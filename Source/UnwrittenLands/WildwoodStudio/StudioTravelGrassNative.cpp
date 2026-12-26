@@ -58,7 +58,7 @@ bool FTravelGrassNative::Commit(AActor& Owner,USceneComponent& Root,UPrimitiveCo
     // Existing renderer and contact owner, original source variants and
     // exact original field/horizon culls; no new mesh, material, WPO or actor.
     const double Started=FPlatformTime::Seconds();
-    auto NewTile=MakeUnique<FNativeTile>();if(!BuildTile(Owner,Root,Supplement,*NewTile,Error,Wind,&Terrain)){RetireTile(Owner,*NewTile);return false;}
+    auto NewTile=MakeUnique<FNativeTile>();if(!BuildTile(Owner,Root,Supplement,*NewTile,Error,Wind,&Terrain,true)){RetireTile(Owner,*NewTile);return false;}
     const auto Drop=[&](const TCHAR* Why){RetireTile(Owner,*NewTile);return Fail(Why);};
     if(NewTile->Instances!=Lease.Stock.Roots||NewTile->SeatedItems.Num()!=int32(Lease.Stock.Roots)||NewTile->TreeColliders||NewTile->FallbackScanColliders)return Drop(TEXT("Travel grass actual registered count/collision"));
     TSet<uint64> Registered;double MaximumCm=0.;

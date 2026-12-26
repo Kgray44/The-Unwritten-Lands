@@ -50,7 +50,7 @@ struct FNativeTile
     bool CloverPocketProcessed=false;unsigned CloverPocketCount=0;uint64 CloverPocketIds=0;TWeakObjectPtr<USceneComponent> CloverPocketComponent; // separate static research, never canonical stock
 };
 struct FStudioWindModeLease;
-bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface=nullptr);
+bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface=nullptr,bool SupplementalTravel=false);
 void RetireTile(AActor& Owner,FNativeTile& Tile);
 bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm=400.);
 void SetStudioWind(UWorld& World,const FVector2D& WindMps);

@@ -111,8 +111,16 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
     }else ActualNear=Prepared.CanonicalNearIds; // exactly same immutable near plan, no actual near instance
     TSet<uint64> NearIds;for(auto Id:ActualNear)NearIds.Add(Id);FString Error;
     if(!TravelArt::FTravelGrassNative::Commit(Owner,Terrain,Terrain,Run.WindMode,*Base,Op.Plan,Prepared.Supplement,Base->TravelBaseGeneration,Op.Plan.PlanDigest,NearIds,true,Error)){
-        S.Book.AbandonBuild(Op.Plan,!Base->TravelGrassSupplement);
-        UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_NATIVE_REJECT %s"),*Error);return Hold(TEXT("native exact supplement"));
+        const bool Abandoned=S.Book.AbandonBuild(Op.Plan,!Base->TravelGrassSupplement);
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_NATIVE_REJECT tile=%d,%d reason=%s actual_no_component=%d"),Op.Plan.Tile.X,Op.Plan.Tile.Y,*Error,int32(Abandoned));
+        // A physically unsupported tile can be rejected, not counted, and
+        // the other genuinely valid habitat still tested. Any asset/identity
+        // or ownership failure holds the entire fixture.
+        if(Abandoned&&(Error.Contains(TEXT("seat"),ESearchCase::IgnoreCase)||Error.Contains(TEXT("terrain support"),ESearchCase::IgnoreCase))){
+            auto It=S.Cache.find(Op.Plan.Tile);if(It!=S.Cache.end()){It->second.Supplement.Items.clear();It->second.Row.Stock={};}
+            return true;
+        }
+        return Hold(TEXT("native exact supplement"));
     }
     Base->TravelExpectedNearIds=MoveTemp(NearIds);
     if(!S.Book.CompleteBuild(Op.Plan,Wanted,true)){
