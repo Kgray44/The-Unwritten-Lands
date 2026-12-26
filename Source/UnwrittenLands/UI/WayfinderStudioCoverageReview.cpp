@@ -164,8 +164,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             const auto Position=Local();int32 ActualNear=0,ActualFar=0;
             const bool Resident=Site->StudioCoverageResident(Position,ActualNear,ActualFar,true);
             const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());const auto* Move=Walker->GetCharacterMovement();
-            UE_LOG(LogTemp,Warning,TEXT("STUDIO_MIXED_WALK_TIMEOUT stage=%d leg=%d station=%d view=%d local_m=%.6f,%.6f movement_mode=%d contact_valid=%d contact_water=%d first_requested=%d first_actual=%d pawn_view=%d stable=%d resident=%d near=%d far=%d dt=%.6f velocity_cmps=%.6f"),
-                Stage,Leg,Station,View,Position.X,Position.Y,(Move?int32(Move->MovementMode.GetValue()):int32(MOVE_None)),int32(Contact.bValid),int32(Contact.Water.Valid),int32(PC->ProvinceFirstPerson()),int32(PC->FirstPersonWalk()),int32(PC->GetViewTarget()==Walker),Stable,int32(Resident),ActualNear,ActualFar,HUD.GetWorld()->GetDeltaSeconds(),Walker->GetVelocity().Size2D());
+            UE_LOG(LogTemp,Warning,TEXT("STUDIO_MIXED_WALK_TIMEOUT stage=%d leg=%d station=%d view=%d local_m=%.6f,%.6f movement_mode=%d contact_valid=%d contact_water=%d first_requested=%d first_actual=%d pawn_view=%d stable=%d resident=%d near=%d far=%d dt=%.6f velocity_cmps=%.6f canonical_requested=%d canonical_valid=%d actual_view_matches=%d auto_samples=%u"),
+                Stage,Leg,Station,View,Position.X,Position.Y,(Move?int32(Move->MovementMode.GetValue()):int32(MOVE_None)),int32(Contact.bValid),int32(Contact.Water.Valid),int32(PC->ProvinceFirstPerson()),int32(PC->FirstPersonWalk()),int32(PC->GetViewTarget()==Walker),Stable,int32(Resident),ActualNear,ActualFar,HUD.GetWorld()->GetDeltaSeconds(),Walker->GetVelocity().Size2D(),int32(CanonicalEye),int32(CanonicalCamera.IsValid()),int32(CanonicalEye?(CanonicalCamera.IsValid()&&PC->GetViewTarget()==CanonicalCamera.Get()):PC->FirstPersonWalk()),AutoEyeWindow.Size);
             return Abort(TEXT("mixed forest walk stage timed out"));
         }
         if(Stage==0){
@@ -409,7 +409,15 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                         const auto* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.LensAttenuation"));const auto* Extended=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
                         if(!Lens||!Extended)return Abort(TEXT("actual eye lens calibration CVar missing"));
                         WildwoodStudio::AutoEye::Result Cal;
-                        if(!AutoEyeWindow.Settled(Lens->GetFloat(),Extended->GetFloat(),Cal))return true;
+                        if(!AutoEyeWindow.Settled(Lens->GetFloat(),Extended->GetFloat(),Cal)){
+                            // Diagnostic readback only. Do not change, bypass or
+                            // widen any existing actual automatic-eye condition.
+                            if(Now>=GateLogAt){GateLogAt=Now+2.;WildwoodStudio::AutoEye::Result Measured;
+                                const bool Full=AutoEyeWindow.Measure(Lens->GetFloat(),Extended->GetFloat(),Measured);
+                                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_UNSETTLED station=%d view=%d samples=%u full_window=%d first_scene=%llu last_scene=%llu gain_ratio=%.9g luminance_ratio=%.9g raw_ratio=%.9g gain_limit=%.3f luminance_raw_limit=%.3f derived_ev=%.9g camera_identity=1 capture_ready=1 diagnostic_only=1 optical_qualified=0 release=0"),
+                                    Station,View,AutoEyeWindow.Size,int32(Full),Measured.FirstScene,Measured.LastScene,Measured.ExposureSpread,Measured.LuminanceSpread,Measured.RawSpread,WildwoodStudio::AutoEye::ExposureRatio,WildwoodStudio::AutoEye::LuminanceRatio,Measured.EV);}
+                            return true;
+                        }
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_SETTLED station=%d view=%d samples=12 first_scene=%llu last_scene=%llu exposure=%.9g luminance=%.9g raw_mid=%.9g q=%.9g extended=%.0f derived_fixed_ev=%.9g gain_ratio=%.9g luminance_ratio=%.9g raw_ratio=%.9g fixed=0 release=0"),Station,View,Cal.FirstScene,Cal.LastScene,Cal.Exposure,Cal.Luminance,Cal.RawMid,Lens->GetFloat(),Extended->GetFloat(),Cal.EV,Cal.ExposureSpread,Cal.LuminanceSpread,Cal.RawSpread);
                     }
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=0 main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f depth=%d"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov,int32(Depth));

@@ -17,7 +17,7 @@ struct Window {
         if(Size){const auto& last=Values[Size-1];if(s.Time-last.Time<MinSpacing||s.Eye<=last.Eye||s.Scene<=last.Scene)return false;}
         if(Size==Count){for(unsigned i=1;i<Count;++i)Values[i-1]=Values[i];--Size;}Values[Size++]=s;return true;
     }
-    bool Settled(double q,double extended,Result& out)const{
+    bool Measure(double q,double extended,Result& out)const{
         if(Size!=Count||Values.back().Time-Values.front().Time<MinSpan-1.e-6||!std::isfinite(q+extended)||q<=0.||(extended!=0.&&extended!=1.))return false;
         std::array<double,Count> gain{},lum{},raw{};
         for(unsigned i=0;i<Count;++i){gain[i]=Values[i].Exposure;lum[i]=Values[i].Luminance;raw[i]=Values[i].RawMid;}
@@ -26,8 +26,13 @@ struct Window {
         const auto mid=[](const auto& a){return .5*(a[5]+a[6]);};
         const double E=mid(gain),Lmax=extended>0.? .78/std::max(q,.01):1.;
         const double ev=std::log2(1./(E*Lmax));
-        if(ratio(gain)>ExposureRatio||ratio(lum)>LuminanceRatio||ratio(raw)>LuminanceRatio||!std::isfinite(ev)||ev< -10.||ev>16.)return false;
+        if(!std::isfinite(ev))return false;
         out={E,mid(lum),mid(raw),ev,ratio(gain),ratio(lum),ratio(raw),Values.front().Scene,Values.back().Scene};return true;
+    }
+    bool Settled(double q,double extended,Result& out)const{
+        Result Measured;
+        if(!Measure(q,extended,Measured)||Measured.ExposureSpread>ExposureRatio||Measured.LuminanceSpread>LuminanceRatio||Measured.RawSpread>LuminanceRatio||Measured.EV< -10.||Measured.EV>16.)return false;
+        out=Measured;return true;
     }
 };
 }
