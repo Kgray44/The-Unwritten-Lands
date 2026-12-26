@@ -52,6 +52,11 @@ struct Site
     bool Channel=false,Wet=false;
     BiomeTargets Biome{};
 };
+// Existing mapped woodland core criteria; the signature core, natural
+// meadow and cherry-grove intent remain protected from a tall hardwood.
+inline bool OakMappedMargin(const BiomeTargets& B){
+    return B.Active&&B.WoodlandMapStrength>=.55&&B.SignatureDistrictInterior<=.42&&B.SignatureGroveIntent<=.35&&B.SignatureCore<=.18&&B.Hardwood>=.15&&B.Age>=.45;
+}
 template<class T> Site FromTerrain(const T& q)
 {
     return {q.Valid,q.HeightM,q.WaterDepthM,q.NormalX,q.NormalY,q.NormalZ,q.Slope,q.Moisture,q.Exposure,q.CanopyPotential,q.FernPotential,q.RockPotential,q.DrainageDistanceM,q.Channel,q.Wet};
@@ -1663,7 +1668,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 for(double dy:{-3.,0.,3.})for(double dx:{-3.,0.,3.}){
                     ++order;if(own)++plan.OakSampled;const double X=CX+dx,Y=CY+dy;const Site H=sample(X,Y);
                     if(!Safe(H,.23,3.2)||H.Wet||H.WaterDepthM>.001||H.Moisture<.28||H.Moisture>.82||H.Exposure<.16||H.Exposure>.88||H.CanopyPotential<.22||H.RockPotential>.55)continue;
-                    if(mapped&&(!H.Biome.Active||H.Biome.Hardwood<.15||H.Biome.Age<.45))continue;
+                    if(mapped&&!OakMappedMargin(H.Biome))continue;
                     // Avoid open meadows and preserve the recognisable existing
                     // tree stand: a genuine gap has neighbouring mature growth.
                     double Near=1000.;for(const auto& C:crowns)Near=std::min(Near,std::hypot(X-C.X,Y-C.Y));

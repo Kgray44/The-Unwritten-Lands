@@ -1711,7 +1711,9 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
 }
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    int32 Expected=HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8;
+    // The old scopes were mutually exclusive. The mapped Oak-margin trial
+    // admits the same actual Oak asset in addition to the real cherry source.
+    int32 Expected=8+(OakCohortCommandScope()?1:0)+(HanamiYoshinoCommandScope()?1:0)+(HanamiIndyAdultRequested()?1:0);
     if(HanamiBeachRoseScope()){
 #if STUDIO_BEACH_ROSE_PIN
         for(bool Approved:BeachRosePrivate::Approved)Expected+=Approved?1:0;
