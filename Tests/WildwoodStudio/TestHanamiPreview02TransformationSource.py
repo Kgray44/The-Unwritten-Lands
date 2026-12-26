@@ -8,6 +8,13 @@ class Transformation(unittest.TestCase):
   self.assertIn('r.Requested==Composed&&r.ActualReviewed',c)
   self.assertIn('Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off',n)
   self.assertIn('!bFixtureProfile||GroupMode!=(Requested==Transformation?',n)
+ def test_exact_menu_fixture_only(self):
+  n=read('StudioHanamiPreview02Native.cpp')
+  self.assertIn('if(TransformationMenu)',n)
+  self.assertIn('!bFixtureProfile||Requested!=Transformation||!GroupMode.IsEmpty()',n)
+  self.assertIn('FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)',n)
+  self.assertIn('!FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage"))',n)
+  self.assertIn('Contains(TEXT("-TransformationMenu-"),ESearchCase::CaseSensitive)',n)
  def test_physical_recipe(self):
   w=read('StudioWorld.cpp');c=read('StudioHanamiPreview02Contract.h')
   self.assertIn('!Has(m,ForestHummocks)',c)
