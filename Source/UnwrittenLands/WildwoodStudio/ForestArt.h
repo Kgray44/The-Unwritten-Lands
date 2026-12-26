@@ -1801,12 +1801,72 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             crowns.insert(crowns.end(),Extra.begin(),Extra.end());
         }
     }
+    // A narrow bank may lie between every ordinary 5.3m crown anchor.
+    // Only an actual shoreline/root-safe seat inside one signed 8m cell
+    // can nominate a second, sparse riparian candidate. Existing canonical
+    // crowns are immutable vetoes; a losing bank cell never deletes one.
+    if(mapped&&coherent&&metrics->HanamiWoodlandExpansion&&metrics->Valid()){
+        constexpr double Cell=8.,BankSpacing=6.,CanonicalSpacing=4.4,BankHalo=10.;
+        const int LX=int(std::floor((minX-BankHalo)/Cell))-1,HX=int(std::ceil((maxX+BankHalo)/Cell))+1;
+        const int LY=int(std::floor((minY-BankHalo)/Cell))-1,HY=int(std::ceil((maxY+BankHalo)/Cell))+1;
+        std::vector<Placement> Banks;
+        for(int J=LY;J<=HY;++J)for(int I=LX;I<=HX;++I){
+            const double CX=(I+.5)*Cell,CY=(J+.5)*Cell;
+            const auto Center=sample(CX,CY);
+            // Distance is only a broad candidate limiter, NEVER wet proof.
+            if(!Center.Valid||(!Center.Wet&&Center.DrainageDistanceM>6.5))continue;
+            const auto K=Key(I,J,seed,UINT64_C(0x524950415249414e));
+            double Best=-1.,Probability=0.;Placement Chosen;
+            for(double DY:{-3.,-1.5,0.,1.5,3.})for(double DX:{-3.,-1.5,0.,1.5,3.}){
+                const double X=CX+DX,Y=CY+DY;const auto H=sample(X,Y);const auto& B=H.Biome;
+                if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9||!B.Active||
+                   B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42||
+                   B.Density<=0.||!std::isfinite(B.Density+B.Closure+B.Pioneer+B.Conifer))continue;
+                const double Aspen=HanamiBankTreeSeats::DrySupport(H,HanamiBankTreeSeats::Species::Aspen)?B.Pioneer:0.;
+                const double Spruce=HanamiBankTreeSeats::DrySupport(H,HanamiBankTreeSeats::Species::Spruce)?B.Conifer:0.;
+                const double Mass=Aspen+Spruce;if(Mass<=0.)continue;
+                const Role Kind=Unit(K^UINT64_C(0x415350454e))<Aspen/Mass?Role::Aspen:Role::Spruce;
+                const unsigned V=CrownVariant(Kind,K,H,1.,metrics);const auto* D=metrics->Scan(Kind,V);if(!D)continue;
+                Placement P{Mix(K),K,Assembly::Canopy,Kind,V,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K^8u),1.,0.,.60,.035,Contact::Trunk};
+                P.BankSeat=HanamiBankTreeSeats::Admit(X,Y,H,Kind==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce,
+                    P.HeelRadiusM,P.Scale,D->WidthM,D->DepthM,D->HeightM,sample);
+                if(!P.BankSeat.Valid)continue;
+                apply(P,H);if(!Accept(P))continue;
+                bool Blocked=false;for(const auto& C:crowns){
+                    const double Sep=std::max(CanonicalSpacing,C.HeelRadiusM+P.HeelRadiusM);
+                    if(std::abs(C.X-X)>=Sep||std::abs(C.Y-Y)>=Sep)continue;
+                    if(std::hypot(C.X-X,C.Y-Y)<Sep||PhysicalConflict(C,P)){Blocked=true;break;}
+                }
+                for(const auto& C:midstory)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                for(const auto& C:bedrock)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                if(Blocked)continue;
+                // One lottery for the signed CELL, after exact dry/shore fit.
+                // Admitted conifer/pioneer mass controls opportunity; never
+                // transfer wetwood/signature mass to another species.
+                const double Chance=std::clamp(Mass*std::sqrt(std::clamp(B.Density,0.,1.))*(.6+.4*std::clamp(B.Closure,0.,1.)),0.,.90);
+                const double Rank=Chance+.14*(1.-P.BankSeat.WetProbeM/P.BankSeat.EnvelopeRadiusM)+.04*(1.-H.Slope/.38);
+                if(Rank>Best){Best=Rank;Probability=Chance;Chosen=P;}
+            }
+            if(Best>=0.&&Unit(K^UINT64_C(0x42414e4b524f4c4c))<=Probability)Banks.push_back(Chosen);
+        }
+        // Resolve the immutable nominations once, not a streaming-order
+        // cascade. existing canonical halo and adjacent Oak cells cover each
+        // owned root and its immediate 6m contender neighbourhood.
+        const auto AllBanks=Banks;
+        std::erase_if(Banks,[&](const Placement& P){for(const auto& Q:AllBanks)if(Q.Id<P.Id&&std::hypot(Q.X-P.X,Q.Y-P.Y)<BankSpacing)return true;return false;});
+        unsigned NativeMature=unsigned(std::count_if(plan.Items.begin(),plan.Items.end(),[](const Placement& P){return Mature(P.Kind);}));
+        for(const auto& P:Banks){
+            if(!Owns(P,tx,ty))continue; // only committed local owner affects further ecology
+            if(NativeMature>=20u)break; // never displace a canonical crown
+            plan.Items.push_back(P);crowns.push_back(P);++NativeMature;
+        }
+    }
     if(layered&&farOnly){if(metrics&&metrics->HorizonCaptureHalo){plan.HorizonCrownHalo=crowns;plan.HorizonMidstoryHalo=midstory;}std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)
     {
-        if(c.Kind==Role::OakCohort||c.Kind==Role::Yoshino)continue; // never add unrelated procedural root collar to authored oak
+        if(c.Kind==Role::OakCohort||c.Kind==Role::Yoshino||c.BankSeat.Valid)continue; // no unqualified procedural root collar on a measured bank seat
         if(c.X<minX-patchHalo||c.X>maxX+patchHalo||c.Y<minY-patchHalo||c.Y>maxY+patchHalo)continue;
         const auto s=sample(c.X,c.Y);
         if(Safe(s,.48,1.5)&&Unit(c.Id^0xaa613ull)<.42+.35*s.Moisture)
