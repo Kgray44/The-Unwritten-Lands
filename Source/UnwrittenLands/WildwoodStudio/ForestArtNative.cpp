@@ -1218,7 +1218,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     if(P.BankSeat.Valid||P.ExistingBankWetM<=P.HeelRadiusM||P.ExistingBankWetM>P.ExistingBankEnvelopeM)
                         return Fail(TEXT("Existing bank envelope observation invalid"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_EXISTING_BANK_CROWN tile=%d,%d id=%016llx role=%u variant=%u xy_m=%.6f,%.6f heel_radius_m=%.6f wet_probe_m=%.6f source_envelope_m=%.6f actual_registered=1 actual_pose=1 existing_root=1 new_root_support_claim=0 actual_optical_overhang=0"),
-                        Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,P.X,P.Y,P.ExistingBankWetM,P.ExistingBankEnvelopeM);
+                        Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,P.X,P.Y,P.HeelRadiusM,P.ExistingBankWetM,P.ExistingBankEnvelopeM);
                 }
                 if(Oak||Cherry){
                     const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);
