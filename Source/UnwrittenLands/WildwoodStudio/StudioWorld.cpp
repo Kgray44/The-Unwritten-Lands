@@ -743,7 +743,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         std::vector<Placement> Crowns,Midstory;
         for(const auto& P:Plan.Items){if(Mature(P.Kind))Crowns.push_back(P);else if(P.Group==Assembly::Midstory)Midstory.push_back(P);}
         const auto Light=[&](double X,double Y,const ForestArt::Site& H){return GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
-        const auto Clear=[&](const Placement& P,const BrackenNear::Form&){return ClearStudioArt(Run,P);};
+        const auto Clear=[&](const Placement& P,const BrackenNear::Form& F){
+            const auto* D=Run.Crowns.Scan(P.Kind,P.Variant);if(!D||!D->Valid()||P.NZ<.90)return false;
+            // Root clearance and visual envelope are distinct. The native original
+            // static fern uses target/maxdim scale (cap2) and a centered bottom pivot.
+            const double Scale=P.TargetLengthM>0.?FMath::Min(2.,P.TargetLengthM/FMath::Max3(D->WidthM,D->DepthM,D->HeightM)):P.Scale;
+            const double Reserve=.5*FMath::Min(D->WidthM,D->DepthM)*Scale*P.NZ;
+            return Scale>0.&&F.EnvelopeRadiusM<=Reserve&&F.Certificate.NativeHeight<=D->HeightM*Scale+.10&&ClearStudioArt(Run,P);
+        };
         const auto Support=[&](const BrackenNear::Proposal& Q,const BrackenNear::Form&){const auto* S=BrackenNearNative::Find(Q.SourceVariant);FTransform Pose;double Delta=0.;return S&&BrackenNearNative::PoseAndSupport(*Terrain,Parent.GetComponentTransform(),Q,*S,Pose,Delta);};
         BrackenRows=BrackenNear::Plan(Plan,BrackenNearNative::Forms(),Sample,Light,Clear,Support);
         for(const auto& Q:BrackenRows){const auto N=Plan.Items.size();std::erase_if(Plan.Items,[&](const auto& P){return P.Id==Q.Original.Id&&P.Kind==Role::Fern&&P.Interaction==Contact::Rooted;});if(Plan.Items.size()+1!=N){Failed.Add(Key);return false;}}
