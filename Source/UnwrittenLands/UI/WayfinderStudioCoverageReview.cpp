@@ -596,6 +596,75 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
     return Abort(TEXT("invalid clover site study state"));
 }
 
+// Keep these sizeable diagnostics out of the legacy giant coverage dispatcher.
+// Explicit no-inline is a code-size boundary, not warning suppression.
+namespace
+{
+struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
+FORCENOINLINE bool StudioCoverageSampleFrame(const TCHAR* Scene,double Now,bool GeoFrameWitnessScope,TArray<double>& Wall,TArray<double>& Gpu,TArray<double>& Game,uint64& PriorFrame,double& PriorWall,int32& Drop,TArray<FGeoFrameWitness>& GeoFrameWitness,uint64& GeoWideRequestFrame,double& GeoWideRequestWall)
+{
+        // Sample actual engine-frame cadence, not display refresh or timer
+        // frequency. Skip nonconsecutive samples instead of inventing time.
+        const uint64 Frame=GFrameCounter;
+        if(Frame==PriorFrame)return false;
+        if(PriorFrame&&Frame==PriorFrame+1&&Now>PriorWall){
+            Wall.Add((Now-PriorWall)*1000.);
+            Game.Add(FApp::GetDeltaTime()*1000.);
+            const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
+            if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
+            if(GeoFrameWitnessScope&&GeoFrameWitness.Num()<180){
+                GeoFrameWitness.Add(FGeoFrameWitness{Frame,PriorFrame,(Now-PriorWall)*1000.,FApp::GetDeltaTime()*1000.,GeoWideRequestWall>0.?(Now-GeoWideRequestWall)*1000.:-1.,GGameThreadTime,GGameThreadWaitTime,GRenderThreadTime,GRenderThreadWaitTime,GRHIThreadTime,GSwapBufferTime,Cycle,FScreenshotRequest::IsScreenshotRequested()});
+            }
+        }else if(PriorFrame)++Drop;
+        PriorFrame=Frame;PriorWall=Now;
+        if(Wall.Num()<180)return false;
+        Wall.Sort();Game.Sort();Gpu.Sort();double Sum=0.,Tail=0.;
+        for(double M:Wall)Sum+=M;const int32 Count=Wall.Num(),TailCount=FMath::Max(1,FMath::CeilToInt(Count*.01));
+        for(int32 I=Count-TailCount;I<Count;++I)Tail+=Wall[I];
+        FTextureMemoryStats Mem;if(GDynamicRHI)RHIGetTextureMemoryStats(Mem);
+        const auto Host=FPlatformMemory::GetStats();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_PERF scene=%s frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f engine_dt_p50_ms=%.3f gpu_cycle_ms_p50=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld"),
+            Scene,Count,Drop,1000.*Count/Sum,1000.*TailCount/Tail,Wall[Count*95/100],Wall[Count*99/100],Game[Game.Num()/2],Gpu.IsEmpty()?-1.:Gpu[Gpu.Num()/2],Gpu.Num(),
+            static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),
+            static_cast<unsigned long long>(Mem.StreamingMemorySize),static_cast<unsigned long long>(Mem.NonStreamingMemorySize),static_cast<long long>(Mem.DedicatedVideoMemory),static_cast<long long>(Mem.TotalGraphicsMemory));
+        if(GeoFrameWitnessScope){
+            // Same exact wall intervals as the summary above. Latest published
+            // engine counters are context only, not a same-frame GPU attribution.
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_WITNESS scene=%s rows=%d summary_rows=%d screenshot_request_frame=%llu first_frame=%llu last_frame=%llu counters_latest=1 deferred=1"),Scene,GeoFrameWitness.Num(),Count,GeoWideRequestFrame,GeoFrameWitness.IsEmpty()?uint64(0):GeoFrameWitness[0].Frame,Frame);
+            GeoFrameWitness.Sort([](const FGeoFrameWitness& A,const FGeoFrameWitness& B){return A.WallMs>B.WallMs;});
+            for(int32 Rank=0;Rank<GeoFrameWitness.Num();++Rank){
+                const auto& S=GeoFrameWitness[Rank];if(Rank>=2&&S.WallMs<25.)break;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_TAIL scene=%s rank=%d frame=%llu previous=%llu wall_ms=%.6f engine_dt_ms=%.6f capture_age_ms=%.6f capture_pending=%d game_latest_ms=%.6f game_wait_latest_ms=%.6f render_latest_ms=%.6f render_wait_latest_ms=%.6f rhi_latest_ms=%.6f swap_latest_ms=%.6f gpu_latest_ms=%.6f"),Scene,Rank,S.Frame,S.Previous,S.WallMs,S.DeltaMs,S.CaptureAgeMs,int32(S.CapturePending),FPlatformTime::ToMilliseconds(S.GameActive),FPlatformTime::ToMilliseconds(S.GameWait),FPlatformTime::ToMilliseconds(S.RenderActive),FPlatformTime::ToMilliseconds(S.RenderWait),FPlatformTime::ToMilliseconds(S.RHI),FPlatformTime::ToMilliseconds(S.Swap),FPlatformTime::ToMilliseconds(S.Gpu));
+            }
+            GeoFrameWitness.Reset();GeoWideRequestFrame=0;GeoWideRequestWall=0.;
+        }
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+    return true;
+}
+FORCENOINLINE bool StudioCoverageBeginTerrainRaw(APlayerCameraManager& Camera,FVector& TerrainRawEye,FRotator& TerrainRawAim,double& TerrainRawFov,uint64& TerrainRawRequestFrame)
+{
+            TerrainRawEye=Camera.GetCameraLocation();TerrainRawAim=Camera.GetCameraRotation();TerrainRawFov=Camera.GetFOVAngle();TerrainRawRequestFrame=GFrameCounter;
+            if(!Radiance::HanamiTerrainRaw::Request({0x48545201u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_REQUEST scene=Offtrail frame=%llu eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f same_wide_request=1 release=0"),TerrainRawRequestFrame,TerrainRawEye.X,TerrainRawEye.Y,TerrainRawEye.Z,TerrainRawAim.Vector().X,TerrainRawAim.Vector().Y,TerrainRawAim.Vector().Z,TerrainRawFov);
+    return true;
+}
+enum class EStudioCoverageRawState{Pending,Failed,Complete};
+FORCENOINLINE EStudioCoverageRawState StudioCoveragePollTerrainRaw(APlayerCameraManager& Camera,const FVector& TerrainRawEye,const FRotator& TerrainRawAim,double TerrainRawFov,uint64 TerrainRawRequestFrame,bool& TerrainRawDone,const TCHAR*& Error)
+{
+        if(FVector::Dist(TerrainRawEye,Camera.GetCameraLocation())>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera.GetCameraRotation().Quaternion()))>.1||FMath::Abs(TerrainRawFov-Camera.GetFOVAngle())>.03){Radiance::HanamiTerrainRaw::Cancel();Error=TEXT("terrain raw exact wide pose changed");return EStudioCoverageRawState::Failed;}
+        Radiance::HanamiTerrainRaw::FResult Result;if(!Radiance::HanamiTerrainRaw::Poll(0x48545201u,Result))return EStudioCoverageRawState::Pending;
+        if(Result.Frame<TerrainRawRequestFrame||Result.Size!=FIntPoint(1280,720)||Result.Planes.Num()!=5||!FMath::IsFinite(Result.PreExposure)||Result.PreExposure<=0.f||FVector::Dist(Result.Eye,TerrainRawEye)>.25||FVector::DotProduct(Result.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Result.Fov-TerrainRawFov)>.1){Error=TEXT("terrain raw actual primary family mismatch");return EStudioCoverageRawState::Failed;}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots");const TCHAR* PlaneNames[]={TEXT("GBufferA"),TEXT("GBufferB"),TEXT("GBufferC"),TEXT("SceneColor"),TEXT("DeviceDepthR32")};
+        for(int32 I=0;I<5;++I){const auto& P=Result.Planes[I];if(P.Name!=FName(PlaneNames[I])||P.BytesPerPixel<=0||P.BytesPerPixel>16||P.Bytes.Num()!=1280*720*P.BytesPerPixel){Error=TEXT("terrain raw actual plane format/bytes refused");return EStudioCoverageRawState::Failed;}
+            if(I==4){if(P.BytesPerPixel!=sizeof(float)||P.Format!=int32(PF_R32_FLOAT)){Error=TEXT("terrain raw depth format refused");return EStudioCoverageRawState::Failed;}for(int32 K=0;K<P.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,P.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f){Error=TEXT("terrain raw depth invalid");return EStudioCoverageRawState::Failed;}}}
+            const FString Path=Folder/(FString(TEXT("OfftrailRaw"))+PlaneNames[I]+TEXT(".bin"));if(FPaths::FileExists(Path)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path)){Error=TEXT("terrain raw fresh plane write failed");return EStudioCoverageRawState::Failed;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PLANE name=%s frame=%llu width=1280 height=720 format=%d bytes_per_pixel=%d srgb=%d bytes=%d packed_native=1 decoded=0 release=0"),PlaneNames[I],Result.Frame,P.Format,P.BytesPerPixel,int32(P.SRGB),P.Bytes.Num());}
+        TerrainRawDone=true;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_COMPLETE scene=Offtrail request_frame=%llu render_frame=%llu completion_frame=%llu planes=5 pre_exposure=%.9g depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f main=1 lit=1 decoded_material_claim=0 release=0"),TerrainRawRequestFrame,Result.Frame,GFrameCounter,Result.PreExposure,Result.Z.X,Result.Z.Y,Result.Z.Z,Result.Z.W,Result.Eye.X,Result.Eye.Y,Result.Eye.Z,Result.Direction.X,Result.Direction.Y,Result.Direction.Z,Result.Fov);
+    return EStudioCoverageRawState::Complete;
+}
+}
+
 // Geography diagnostics use explicit test-only relocations between regions;
 // actual ordinary local walking, crouch, ground contact and rendered captures
 // are independently witnessed. Never report a continuous walked route.
@@ -778,7 +847,6 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     // Only disposable typed geography: retain the exact existing cadence samples,
     // but defer per-frame attribution output until sampling is finished.
-    struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
     static TArray<FGeoFrameWitness> GeoFrameWitness;
     static uint64 GeoWideRequestFrame=0;static double GeoWideRequestWall=0.;
     static FVector TerrainRawEye=FVector::ZeroVector;static FRotator TerrainRawAim=FRotator::ZeroRotator;static double TerrainRawFov=0.;
@@ -2591,9 +2659,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Shot(TEXT("Wide"));
         if(TerrainRawScope&&Region==4){
             if(TerrainRawDone||!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("terrain raw Offtrail camera refused"));
-            TerrainRawEye=PC->PlayerCameraManager->GetCameraLocation();TerrainRawAim=PC->PlayerCameraManager->GetCameraRotation();TerrainRawFov=PC->PlayerCameraManager->GetFOVAngle();TerrainRawRequestFrame=GFrameCounter;
-            if(!Radiance::HanamiTerrainRaw::Request({0x48545201u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("terrain raw queue busy"));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_REQUEST scene=Offtrail frame=%llu eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f same_wide_request=1 release=0"),TerrainRawRequestFrame,TerrainRawEye.X,TerrainRawEye.Y,TerrainRawEye.Z,TerrainRawAim.Vector().X,TerrainRawAim.Vector().Y,TerrainRawAim.Vector().Z,TerrainRawFov);
+            if(!StudioCoverageBeginTerrainRaw(*PC->PlayerCameraManager.Get(),TerrainRawEye,TerrainRawAim,TerrainRawFov,TerrainRawRequestFrame))return Fail(TEXT("terrain raw queue busy"));
             ReviewIndex=270;ReviewAt=Now;StageDeadline=Now+45.;return true;
         }
         if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
@@ -2601,16 +2667,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 270:
     {
         if(!TerrainRawScope||Region!=4||TerrainRawDone||!PC->PlayerCameraManager||!Grounded()){Radiance::HanamiTerrainRaw::Cancel();return Fail(TEXT("terrain raw scope/seat lost"));}
-        if(FVector::Dist(TerrainRawEye,PC->PlayerCameraManager->GetCameraLocation())>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1||FMath::Abs(TerrainRawFov-PC->PlayerCameraManager->GetFOVAngle())>.03){Radiance::HanamiTerrainRaw::Cancel();return Fail(TEXT("terrain raw exact wide pose changed"));}
-        Radiance::HanamiTerrainRaw::FResult Result;if(!Radiance::HanamiTerrainRaw::Poll(0x48545201u,Result))return true;
-        if(Result.Frame<TerrainRawRequestFrame||Result.Size!=FIntPoint(1280,720)||Result.Planes.Num()!=5||!FMath::IsFinite(Result.PreExposure)||Result.PreExposure<=0.f||FVector::Dist(Result.Eye,TerrainRawEye)>.25||FVector::DotProduct(Result.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Result.Fov-TerrainRawFov)>.1)return Fail(TEXT("terrain raw actual primary family mismatch"));
-        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots");const TCHAR* PlaneNames[]={TEXT("GBufferA"),TEXT("GBufferB"),TEXT("GBufferC"),TEXT("SceneColor"),TEXT("DeviceDepthR32")};
-        for(int32 I=0;I<5;++I){const auto& P=Result.Planes[I];if(P.Name!=FName(PlaneNames[I])||P.BytesPerPixel<=0||P.BytesPerPixel>16||P.Bytes.Num()!=1280*720*P.BytesPerPixel)return Fail(TEXT("terrain raw actual plane format/bytes refused"));
-            if(I==4){if(P.BytesPerPixel!=sizeof(float)||P.Format!=int32(PF_R32_FLOAT))return Fail(TEXT("terrain raw depth format refused"));for(int32 K=0;K<P.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,P.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("terrain raw depth invalid"));}}
-            const FString Path=Folder/(FString(TEXT("OfftrailRaw"))+PlaneNames[I]+TEXT(".bin"));if(FPaths::FileExists(Path)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path))return Fail(TEXT("terrain raw fresh plane write failed"));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PLANE name=%s frame=%llu width=1280 height=720 format=%d bytes_per_pixel=%d srgb=%d bytes=%d packed_native=1 decoded=0 release=0"),PlaneNames[I],Result.Frame,P.Format,P.BytesPerPixel,int32(P.SRGB),P.Bytes.Num());}
-        TerrainRawDone=true;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_COMPLETE scene=Offtrail request_frame=%llu render_frame=%llu completion_frame=%llu planes=5 pre_exposure=%.9g depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f main=1 lit=1 decoded_material_claim=0 release=0"),TerrainRawRequestFrame,Result.Frame,GFrameCounter,Result.PreExposure,Result.Z.X,Result.Z.Y,Result.Z.Z,Result.Z.W,Result.Eye.X,Result.Eye.Y,Result.Eye.Z,Result.Direction.X,Result.Direction.Y,Result.Direction.Z,Result.Fov);
+        const TCHAR* RawError=nullptr;
+        const auto RawState=StudioCoveragePollTerrainRaw(*PC->PlayerCameraManager.Get(),TerrainRawEye,TerrainRawAim,TerrainRawFov,TerrainRawRequestFrame,TerrainRawDone,RawError);
+        if(RawState==EStudioCoverageRawState::Pending)return true;
+        if(RawState==EStudioCoverageRawState::Failed)return Fail(RawError);
         Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
         GeoFrameWitness.Reset(180); // preserve the true earlier Wide request provenance; sampling starts afresh
         ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
@@ -2983,42 +3043,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FPlatformMisc::RequestExit(false);return false;
     case 3:
     {
-        // Sample actual engine-frame cadence, not display refresh or timer
-        // frequency. Skip nonconsecutive samples instead of inventing time.
-        const uint64 Frame=GFrameCounter;
-        if(Frame==PriorFrame)return true;
-        if(PriorFrame&&Frame==PriorFrame+1&&Now>PriorWall){
-            Wall.Add((Now-PriorWall)*1000.);
-            Game.Add(FApp::GetDeltaTime()*1000.);
-            const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
-            if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
-            if(GeoFrameWitnessScope&&GeoFrameWitness.Num()<180){
-                GeoFrameWitness.Add(FGeoFrameWitness{Frame,PriorFrame,(Now-PriorWall)*1000.,FApp::GetDeltaTime()*1000.,GeoWideRequestWall>0.?(Now-GeoWideRequestWall)*1000.:-1.,GGameThreadTime,GGameThreadWaitTime,GRenderThreadTime,GRenderThreadWaitTime,GRHIThreadTime,GSwapBufferTime,Cycle,FScreenshotRequest::IsScreenshotRequested()});
-            }
-        }else if(PriorFrame)++Drop;
-        PriorFrame=Frame;PriorWall=Now;
-        if(Wall.Num()<180)return true;
-        Wall.Sort();Game.Sort();Gpu.Sort();double Sum=0.,Tail=0.;
-        for(double M:Wall)Sum+=M;const int32 Count=Wall.Num(),TailCount=FMath::Max(1,FMath::CeilToInt(Count*.01));
-        for(int32 I=Count-TailCount;I<Count;++I)Tail+=Wall[I];
-        FTextureMemoryStats Mem;if(GDynamicRHI)RHIGetTextureMemoryStats(Mem);
-        const auto Host=FPlatformMemory::GetStats();
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_PERF scene=%s frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f engine_dt_p50_ms=%.3f gpu_cycle_ms_p50=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld"),
-            Names[Region],Count,Drop,1000.*Count/Sum,1000.*TailCount/Tail,Wall[Count*95/100],Wall[Count*99/100],Game[Game.Num()/2],Gpu.IsEmpty()?-1.:Gpu[Gpu.Num()/2],Gpu.Num(),
-            static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),
-            static_cast<unsigned long long>(Mem.StreamingMemorySize),static_cast<unsigned long long>(Mem.NonStreamingMemorySize),static_cast<long long>(Mem.DedicatedVideoMemory),static_cast<long long>(Mem.TotalGraphicsMemory));
-        if(GeoFrameWitnessScope){
-            // Same exact wall intervals as the summary above. Latest published
-            // engine counters are context only, not a same-frame GPU attribution.
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_WITNESS scene=%s rows=%d summary_rows=%d screenshot_request_frame=%llu first_frame=%llu last_frame=%llu counters_latest=1 deferred=1"),Names[Region],GeoFrameWitness.Num(),Count,GeoWideRequestFrame,GeoFrameWitness.IsEmpty()?uint64(0):GeoFrameWitness[0].Frame,Frame);
-            GeoFrameWitness.Sort([](const FGeoFrameWitness& A,const FGeoFrameWitness& B){return A.WallMs>B.WallMs;});
-            for(int32 Rank=0;Rank<GeoFrameWitness.Num();++Rank){
-                const auto& S=GeoFrameWitness[Rank];if(Rank>=2&&S.WallMs<25.)break;
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_TAIL scene=%s rank=%d frame=%llu previous=%llu wall_ms=%.6f engine_dt_ms=%.6f capture_age_ms=%.6f capture_pending=%d game_latest_ms=%.6f game_wait_latest_ms=%.6f render_latest_ms=%.6f render_wait_latest_ms=%.6f rhi_latest_ms=%.6f swap_latest_ms=%.6f gpu_latest_ms=%.6f"),Names[Region],Rank,S.Frame,S.Previous,S.WallMs,S.DeltaMs,S.CaptureAgeMs,int32(S.CapturePending),FPlatformTime::ToMilliseconds(S.GameActive),FPlatformTime::ToMilliseconds(S.GameWait),FPlatformTime::ToMilliseconds(S.RenderActive),FPlatformTime::ToMilliseconds(S.RenderWait),FPlatformTime::ToMilliseconds(S.RHI),FPlatformTime::ToMilliseconds(S.Swap),FPlatformTime::ToMilliseconds(S.Gpu));
-            }
-            GeoFrameWitness.Reset();GeoWideRequestFrame=0;GeoWideRequestWall=0.;
-        }
-        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+        if(!StudioCoverageSampleFrame(Names[Region],Now,GeoFrameWitnessScope,Wall,Gpu,Game,PriorFrame,PriorWall,Drop,GeoFrameWitness,GeoWideRequestFrame,GeoWideRequestWall))return true;
         Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
     }
     case 4:
