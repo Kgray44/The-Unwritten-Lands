@@ -53,6 +53,7 @@
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
 #include "StudioWaterClearFilmWitness.h"
+#include "StudioHanamiArtWater.h"
 #include "StudioWaterClearFilmNativeSightline.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -1209,7 +1210,9 @@ bool AIsland::BuildStudio()
         return false;
 #endif
     }
-    const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
+    const bool ArtWater=WildwoodStudio::HanamiPreview02ArtOverhaul();
+    if(ArtWater&&(WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial||WaterWaveActionGpuTrial||!WildwoodStudio::HanamiArtWater::ExactSource()))return false;
+    const bool WaterOpticsTrial=ArtWater||WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
     const auto ClearFilmArm=WildwoodStudio::WaterClearFilm::Requested(GetWorld(),HasAuthority());
     if(ClearFilmArm==WildwoodStudio::WaterClearFilm::Arm::Invalid||
         (ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary&&(WaterOpticsTrial||WildwoodStudio::LocalPreviewRequested())))return false;
@@ -1220,7 +1223,7 @@ bool AIsland::BuildStudio()
         if(!StudioWaterMaterial||StudioWaterMaterial->GetPathName()!=WildwoodStudio::WaterClearFilm::Path(ClearFilmArm)||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
     }
     if(WaterOpticsTrial){
-        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterWaveActionGpuTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.M_WildwoodStudioInlandWaterWaveAction"):WaterPixelFootprintTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint"):WaterLocalAirSpectrumTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAirSpectrum.M_WildwoodStudioInlandWaterLocalAirSpectrum"):WaterLocalAirTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
+        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,ArtWater?WildwoodStudio::HanamiArtWater::Path:WaterWaveActionGpuTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.M_WildwoodStudioInlandWaterWaveAction"):WaterPixelFootprintTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint"):WaterLocalAirSpectrumTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAirSpectrum.M_WildwoodStudioInlandWaterLocalAirSpectrum"):WaterLocalAirTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
         if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
     }
     if(!Run.WindMode.Begin(*GetWorld()))return false;
@@ -1603,6 +1606,7 @@ bool AIsland::BuildStudio()
     if(!WildwoodStudio::BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles,HydraulicSubmittedVertices,HydraulicSubmittedFaces))return false;
     Sea->SetMaterial(0,StudioWaterMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,StudioWaterMaterial);
     if(!StreamWater)return false;
+    if(ArtWater&&!WildwoodStudio::HanamiArtWater::Read(*StreamWater,true,TEXT("Bind"),false))return false;
     for(int32 HydraulicRoleIndex=1;HydraulicRoleIndex<WildwoodStudio::HydraulicSectionCount;++HydraulicRoleIndex)Sea->SetMaterial(HydraulicRoleIndex,StreamWater);
     // No coastal tidal or runoff WPO on this shared physical inland surface.
     StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
@@ -1786,13 +1790,14 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     const bool WaterPixelFootprintRead=MappedWaveRead||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
     const bool WaterWaveActionGpuRead=MappedWaveRead||FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
     const bool WaterLocalAirRead=WaterPixelFootprintRead||WaterLocalAirSpectrumRead||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
-    if(WaterLocalAirRead||WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
+    const bool ArtWaterRead=WildwoodStudio::HanamiPreview02ArtOverhaul();
+    if(ArtWaterRead||WaterLocalAirRead||WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
         FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
         const auto VectorRead=[&](const TCHAR* Key,FLinearColor& V){return StreamWater&&StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const auto ScalarRead=[&](const TCHAR* Key,float& V){return StreamWater&&StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const double LocalClock=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
         const double ServerClock=ClockState?ClockState->GetServerWorldTimeSeconds():LocalClock;const auto OwnerWind=WindAt(ServerClock);
-        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(WaterWaveActionGpuRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.M_WildwoodStudioInlandWaterWaveAction"):WaterPixelFootprintRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint"):WaterLocalAirSpectrumRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAirSpectrum.M_WildwoodStudioInlandWaterLocalAirSpectrum"):WaterLocalAirRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
+        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(ArtWaterRead?WildwoodStudio::HanamiArtWater::Path:WaterWaveActionGpuRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.M_WildwoodStudioInlandWaterWaveAction"):WaterPixelFootprintRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint"):WaterLocalAirSpectrumRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAirSpectrum.M_WildwoodStudioInlandWaterLocalAirSpectrum"):WaterLocalAirRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
             VectorRead(TEXT("WindVelocity"),WindRead)&&ScalarRead(TEXT("TimeOffset"),TimeRead)&&VectorRead(TEXT("RiverJet"),Jet)&&
             ScalarRead(TEXT("Runoff"),RunoffRead)&&ScalarRead(TEXT("SwellGain"),SwellRead)&&ScalarRead(TEXT("SwashReach"),SwashRead)&&
             WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
@@ -1801,6 +1806,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         if(WaterLocalAirRead&&(Stage==TEXT("CoverageBank")||(MappedWaveRead&&Stage==TEXT("MappedWaveReady")))&&Log)
             ReadyWater=ReadyWater&&StudioRun->LocalAirTexture.Readback(*StreamWater,ServerClock,Stage);
 #endif
+        if(ArtWaterRead)ReadyWater=ReadyWater&&WildwoodStudio::HanamiArtWater::Read(*StreamWater,false,Stage,Log);
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
     }
     if(Log){

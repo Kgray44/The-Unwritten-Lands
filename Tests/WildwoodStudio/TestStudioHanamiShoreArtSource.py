@@ -9,4 +9,12 @@ class Shore(unittest.TestCase):
   for x in ('ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul()','!RiverRockApproval::Enabled','ExactOpenColumns','P.FormId>3','GetCollisionEnabled()!=ECollisionEnabled::NoCollision','Ground.Wet||Ground.Channel||Ground.DepthM>.001','Difference< -.03000001||Difference>.10000001','Visible*2<Interior','water_geometry_changed=0','STUDIO_HANAMI_SHORE_ART_TILE'):self.assertIn(x,n)
   f=(R/'ForestArtNative.cpp').read_text()
   self.assertIn('SeatWitness&&(WildwoodStudio::RiverRockDryCommandScope()||WildwoodStudio::HanamiPreview02ArtOverhaul())',f)
+ def test_art_v6_no_grid_and_physical_absorption(self):
+  w=(R/'StudioWorld.cpp').read_text()
+  self.assertIn('const bool ArtWater=WildwoodStudio::HanamiPreview02ArtOverhaul()',w)
+  self.assertIn('ArtWater&&(WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial||WaterWaveActionGpuTrial||!WildwoodStudio::HanamiArtWater::ExactSource())',w)
+  self.assertIn('ArtWaterRead?WildwoodStudio::HanamiArtWater::Path:',w)
+  self.assertIn('WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)',w)
+  h=(R/'StudioHanamiArtWater.h').read_text()
+  for x in ('Bytes.Num()!=77983','6DB336445B94D4179735BD571813E52ACE5ADE4C','GridValid!=0.f','FreshwaterSpectral::Arm::Low','Color(Reference.ScatteringPerCm)','SetVectorParameterValue(TEXT("AbsorbPerCm")','actual_chemistry=0 actual_gust_cue=0'):self.assertIn(x,h)
 if __name__=='__main__':unittest.main()
