@@ -63,6 +63,10 @@ class CloverPocketSource(unittest.TestCase):
         scope=route[route.index("inline bool HanamiCloverSiteSurveyScope"):route.index("inline bool ProjectEnabled")]
         for x in ("HanamiCloverPocketScope()","StudioHanamiCanonicalEye","StudioHanamiWalk","StudioSeatWitness","-SpringFloor-CloverPocket-SiteSurvey-","RenderOffscreen"):
             self.assertIn(x,scope)
+        # The shared Hanami owner admission requires this token; the
+        # specific survey dispatcher precedes the ordinary lake walk.
+        self.assertIn(' FParse::Param(Args,TEXT("StudioHanamiWalk"))&&!FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))',scope)
+        self.assertNotIn('!FParse::Param(Args,TEXT("StudioHanamiWalk"))',scope)
         world=read("StudioWorld.cpp")
         probe=world[world.index("bool AIsland::StudioCloverSurveySeed"):world.index("bool AIsland::StudioMixedWalkPlans")]
         for x in ("0x48414e414d493031","CloverPocketCount<16","CloverPocketIds!=Target.Digest","GetInstanceTransform","Supports(*Surface,Pose,Gap,Bury)","H.Moisture>=.28&&H.Moisture<=.80"):

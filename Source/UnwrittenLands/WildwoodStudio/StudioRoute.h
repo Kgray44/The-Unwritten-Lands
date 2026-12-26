@@ -220,7 +220,7 @@ inline bool HanamiCloverSiteSurveyScope(){
  const TCHAR* Args=FCommandLine::Get();FString Dir,Invalid;
  return HanamiCloverPocketScope()&&FApp::IsUnattended()&&HanamiCloverSiteSurveyRequested()&&
  !FParse::Value(Args,TEXT("StudioHanamiCloverSiteSurvey="),Invalid)&&
- !FParse::Param(Args,TEXT("StudioHanamiWalk"))&&!FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))&&
+ FParse::Param(Args,TEXT("StudioHanamiWalk"))&&!FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))&&
  !FParse::Param(Args,TEXT("StudioMixedForestWalk"))&&FParse::Param(Args,TEXT("StudioSeatWitness"))&&
  FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
  FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-SpringFloor-CloverPocket-SiteSurvey-"),ESearchCase::CaseSensitive);
