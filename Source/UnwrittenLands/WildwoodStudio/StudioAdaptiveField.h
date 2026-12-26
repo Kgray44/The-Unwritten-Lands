@@ -34,8 +34,9 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
 
 inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
                                 std::size_t Budget=StudioAdaptiveTriangleBudget,
-                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr,const TerrainField* TopologyReference=nullptr,bool MeadowRelief=false,MesoHummockComposition::Stats* Composition=nullptr)
+                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr,const TerrainField* TopologyReference=nullptr,bool MeadowRelief=false,MesoHummockComposition::Stats* Composition=nullptr,bool DenseForestMantle=false)
 {
+    if(DenseForestMantle&&(!Composition||!Hummocks||!DryGround))return false;
     if(Composition&&(!DryGround||!Meso||!MesoStats||!Hummocks||Field.GetRecipe().Version!=RosewaterTerrainVersion))return false;
     if(MeadowRelief&&(!Hummocks||(Meso&&!Composition)))return false;
     const double Size=2.*Field.GetRecipe().HalfExtentM;
@@ -84,7 +85,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     std::vector<double> MesoHeight;
     if(Meso&&!Composition&&(!DryGround||!MesoStats||Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalMeso::Prepare(New,*Meso,Classify,MesoHeight,*MesoStats)))return false;
     if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround,Meso&&!Composition?&MesoHeight:nullptr,MesoStats)))return false;
-    if(Hummocks&&(!DryGround||(Meso&&!Composition)||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks,MeadowRelief)))return false;
+    if(Hummocks&&(!DryGround||(Meso&&!Composition)||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks,MeadowRelief,DenseForestMantle)))return false;
     if(Composition){
         PhysicalMeso::Stats Proposed;
         if(!PhysicalMeso::Prepare(New,*Meso,Classify,MesoHeight,Proposed)||!MesoHummockComposition::Apply(New,Raw,std::move(MesoHeight),*Composition))return false;
