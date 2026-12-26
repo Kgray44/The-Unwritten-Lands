@@ -21,7 +21,7 @@ inline bool Matches(const APlayerController& PC,const FSceneViewFamily& Family)
 {
     check(IsInGameThread());
     const auto* Eye=Camera.Get();
-    const auto* Manager=PC.PlayerCameraManager;
+    const APlayerCameraManager* Manager=PC.PlayerCameraManager.Get();
     if(Controller.Get()!=&PC||!Eye||!Manager||!PC.GetPawn()||PC.GetViewTarget()!=Eye||
        Eye->GetWorld()!=PC.GetWorld()||Family.Views.Num()!=1||!Family.Views[0])return false;
     const auto& V=*Family.Views[0];

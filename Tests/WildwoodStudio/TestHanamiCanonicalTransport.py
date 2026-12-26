@@ -9,7 +9,7 @@ class CanonicalTransport(unittest.TestCase):
   for x in ['PC->GetViewTarget()!=PC->GetPawn()','StudioHanamiCanonicalEye','!ProjectEnabled(&World)','!PrivateReadback(World)','Sequential||Mode!=TEXT("baseline")','!CanonicalTransport::Matches(*PC,Family)','Canonical&&(!HasFixed','Family.ExposureSettings.bFixed)return false']:
    self.assertIn(x,a)
   lease=read('WildwoodStudio/StudioHanamiCanonicalTransport.h')
-  for x in ['Controller.Get()!=&PC','PC.GetViewTarget()!=Eye','Eye->GetWorld()!=PC.GetWorld()','V.ViewLocation,Eye->GetActorLocation()','V.ViewLocation,Manager->GetCameraLocation()','!Observed.Frame','Frame-Observed.Frame>8','Observed.EV,-4.614979']:
+  for x in ['const APlayerCameraManager* Manager=PC.PlayerCameraManager.Get();','Controller.Get()!=&PC','PC.GetViewTarget()!=Eye','Eye->GetWorld()!=PC.GetWorld()','V.ViewLocation,Eye->GetActorLocation()','V.ViewLocation,Manager->GetCameraLocation()','!Observed.Frame','Frame-Observed.Frame>8','Observed.EV,-4.614979']:
    self.assertIn(x,lease)
  def test_actual_render_before_each_capture(self):
   s=read('Radiance/Raster.cpp')
