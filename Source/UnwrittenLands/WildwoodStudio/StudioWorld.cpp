@@ -29,6 +29,7 @@
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
+#include "HanamiForestHummockRoutes.h"
 #include "StudioHanamiWholeFloorNative.h"
 #include "StudioSlopeFaceWitness.h"
 #include "StudioSurfaceWindNative.h"
@@ -99,6 +100,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::TerrainField Field;
     WildwoodStudio::BiomePopulation::Frozen Biome;
     Unwritten::Hanami::Walk HanamiWalk;
+    TArray<FVector2D> ForestHummockRoute;double ForestHummockRouteLength=0.;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool PreplanningOpenMeadow=false;
     TArray<FVector2D> OpenMeadowRoute;
@@ -451,6 +453,61 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active());}
     return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
+}
+bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
+{
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    TMap<FIntPoint,std::vector<Placement>> Cached[2][2];bool PlanFailure=false;
+    const auto Sample=[&](unsigned Arm,double X,double Y){
+        const auto q=(Arm?Candidate:Base).Query(X,Y);TerrainSample h;if(!q.Valid)return Run.Biome.Sample(Run.Field,X,Y,h);
+        h.Valid=true;h.HeightM=q.HeightM;h.WaterSurfaceM=q.WaterM;h.WaterDepthM=q.DepthM;h.Wet=q.Wet;h.Channel=q.Channel;
+        h.NormalX=q.NX;h.NormalY=q.NY;h.NormalZ=q.NZ;h.Slope=std::hypot(q.NX,q.NY)/q.NZ;
+        h.Moisture=q.Moisture;h.Exposure=q.Exposure;h.CanopyPotential=q.Canopy;h.FernPotential=q.Fern;h.RockPotential=q.Rock;h.DrainageDistanceM=q.DrainageM;
+        return Run.Biome.Sample(Run.Field,X,Y,h);
+    };
+    const auto Scope=[&](HummockRoutes::Point P){return Sample(0,P.X,P.Y).Biome.YoshinoShare>=.08&&Sample(1,P.X,P.Y).Biome.YoshinoShare>=.08;};
+    const auto surveyed=HummockRoutes::Find(Base,Candidate,Scope);
+    const auto At=[&](unsigned Arm,FIntPoint Key,bool Canopy)->const std::vector<Placement>&{
+        auto& layer=Cached[Arm][unsigned(Canopy)];if(const auto* existing=layer.Find(Key))return *existing;
+        const auto Source=[&](double X,double Y){return Sample(Arm,X,Y);};const auto Clear=[&](const Placement& P){return ClearStudioArt(Run,P);};
+        auto plan=PlanTile(Run.PopulationSeed,Key.X,Key.Y,Source,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
+        if(plan.Truncated)PlanFailure=true;
+        std::erase_if(plan.Items,[](const Placement& P){return P.Interaction!=Contact::Trunk&&P.Interaction!=Contact::Obstacle&&!Mature(P.Kind);});
+        return layer.Add(Key,MoveTemp(plan.Items));
+    };
+    const auto HasCherry=[&](unsigned Arm,HummockRoutes::Point Point){
+        const auto cell=TileAt(FVector2D(Point.X,Point.Y));bool cherry=false,mixed=false;
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)for(const auto& p:At(Arm,cell+FIntPoint(x,y),true)){
+            if(std::hypot(p.X-Point.X,p.Y-Point.Y)>15.)continue;
+            if(p.Kind==Role::Yoshino)cherry=true;else if(Mature(p.Kind))mixed=true;
+        }
+        return cherry&&mixed&&!PlanFailure;
+    };
+    const auto ClearEdge=[&](unsigned Arm,HummockRoutes::Point A,HummockRoutes::Point B){
+        const double len=HummockRoutes::Distance(A,B);const int samples=int(std::ceil(len));
+        for(int i=0;i<=samples;++i){const HummockRoutes::Point q{A.X+(B.X-A.X)*i/samples,A.Y+(B.Y-A.Y)*i/samples};
+            Placement probe;probe.X=q.X;probe.Y=q.Y;probe.HeelRadiusM=.75;probe.Kind=Role::Grass;probe.Interaction=Contact::Obstacle;
+            const auto cell=TileAt(FVector2D(q.X,q.Y));
+            for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)for(bool canopy:{true,false})for(const auto& p:At(Arm,cell+FIntPoint(x,y),canopy))
+                if((p.Interaction==Contact::Trunk||p.Interaction==Contact::Obstacle)&&PhysicalConflict(probe,p))return false;
+            if(PlanFailure)return false;
+        }
+        return true;
+    };
+    unsigned tested=0,habitatRejected=0,obstacleRejected=0;
+    for(const auto& route:surveyed.Routes){++tested;bool habitat=true,clear=true;
+        for(unsigned arm=0;arm<2;++arm){habitat=habitat&&HasCherry(arm,route.Points[1])&&HasCherry(arm,route.Points[2]);if(PlanFailure)return false;}
+        if(!habitat){++habitatRejected;continue;}
+        for(unsigned arm=0;arm<2;++arm){clear=clear&&ClearEdge(arm,route.Points[0],route.Points[1])&&ClearEdge(arm,route.Points[1],route.Points[2]);if(PlanFailure)return false;}
+        if(!clear){++obstacleRejected;continue;}
+        Run.ForestHummockRoute.Reset();for(unsigned j:{0u,1u,2u,1u,0u})Run.ForestHummockRoute.Add(FVector2D(route.Points[j].X,route.Points[j].Y));
+        Run.ForestHummockRouteLength=route.Length;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMMOCK_ROUTE source_grid=%llu safe_sites=%llu meaningful_sites=%llu raw_routes=%llu safe_routes=%llu tested=%u habitat_reject=%u obstacle_reject=%u start_m=%.6f,%.6f middle_m=%.6f,%.6f end_m=%.6f,%.6f local_spans_m=%.6f,%.6f,%.6f planned_m=%.6f both_source_collision_plans=1 original_route_unchanged=1 native_walk_pending=1 release=0"),
+            uint64(surveyed.GridSites),uint64(surveyed.SafeSites),uint64(surveyed.MeaningfulSites),uint64(surveyed.RawRoutes),uint64(surveyed.SafeRoutes),tested,habitatRejected,obstacleRejected,route.Points[0].X,route.Points[0].Y,route.Points[1].X,route.Points[1].Y,route.Points[2].X,route.Points[2].Y,route.Spans[0],route.Spans[1],route.Spans[2],route.Length);
+        return true;
+    }
+    UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMMOCK_ROUTE_HOLD source_grid=%llu safe_sites=%llu meaningful_sites=%llu raw_routes=%llu safe_routes=%llu tested=%u habitat_reject=%u obstacle_reject=%u"),uint64(surveyed.GridSites),uint64(surveyed.SafeSites),uint64(surveyed.MeaningfulSites),uint64(surveyed.RawRoutes),uint64(surveyed.SafeRoutes),tested,habitatRejected,obstacleRejected);
+    return false;
 }
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
@@ -878,6 +935,13 @@ bool AIsland::BuildStudio()
        PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
+    WildwoodStudio::AdaptiveMesh AlternateHummockMesh;
+    if(ForestHummockWitness){
+        WildwoodStudio::AdaptivePlan AlternatePlan;WildwoodStudio::PhysicalGroundRelief::Stats AlternateMacro;
+        WildwoodStudio::ForestHummocks::Stats AlternateHummocks;
+        if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,AlternateHummockMesh,AlternatePlan,WildwoodStudio::StudioAdaptiveTriangleBudget,&AlternateMacro,nullptr,nullptr,ForestHummockCandidate?nullptr:&AlternateHummocks)||
+           AlternatePlan.Cell!=Plan.Cell||AlternateMacro.Raised!=GroundReliefStats.Raised||AlternateMacro.MaximumM!=GroundReliefStats.MaximumM)return false;
+    }
     const auto& MeshVertices=Run.Mesh.Vertices();const auto& MeshIndices=Run.Mesh.Indices();
     if(MeshVertices.size()>std::size_t(MAX_int32)||MeshIndices.size()>std::size_t(MAX_int32))return false;
     const int32 Count=int32(MeshVertices.size());
@@ -932,6 +996,10 @@ bool AIsland::BuildStudio()
     else Arrival=WildwoodStudio::RankStudioArrival(Run.PopulationSeed,ArrivalSample,Run.Crowns,176,Run.Biome.Active());
     if(!Arrival.Valid)return false;
     Run.SpawnM=FVector2D(Arrival.X,Arrival.Y);Run.SpawnYaw=Arrival.YawDegrees;
+    if(ForestHummockWitness){
+        if(!FindHummockNativeRoute(Run,ForestHummockCandidate?AlternateHummockMesh:Run.Mesh,ForestHummockCandidate?Run.Mesh:AlternateHummockMesh))return false;
+        AlternateHummockMesh=WildwoodStudio::AdaptiveMesh{}; // comparison only during entry, no live geometry duplication
+    }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ARRIVAL_PLAN scenic=%d xy_m=%.2f,%.2f height_m=%.3f heading=%.2f mature_near=%d mature_ahead=%d rooted_ahead=%d species_ahead=%d score=%.4f"),
         int32(Arrival.Scenic),Arrival.X,Arrival.Y,Arrival.Height,Arrival.YawDegrees,Arrival.MatureNear,Arrival.MatureAhead,Arrival.RootedAhead,Arrival.SpeciesAhead,Arrival.Score);
     Surface=NewObject<UGenesisTerrain>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
@@ -1801,6 +1869,9 @@ bool AIsland::StudioCloverSurveyTarget(const FVector2D& LocalM,FStudioCloverTarg
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
     Out.Reset();if(!StudioRun||(!Ready&&!StudioRun->PreplanningOpenMeadow))return false;
+    if(!StudioRun->ForestHummockRoute.IsEmpty()){
+        FStudioMixedWalkRoute Cached;Cached.Points=StudioRun->ForestHummockRoute;Cached.Length=StudioRun->ForestHummockRouteLength;Out.Add(MoveTemp(Cached));return true;
+    }
     if((WildwoodStudio::HanamiPreview02FieldSurvey()||WildwoodStudio::HanamiOpenMeadowWalkScope())&&!StudioRun->PreplanningOpenMeadow&&!StudioRun->OpenMeadowRoute.IsEmpty()){
         FStudioMixedWalkRoute Cached;Cached.Points=StudioRun->OpenMeadowRoute;Cached.Length=StudioRun->OpenMeadowLength;Out.Add(MoveTemp(Cached));return true;
     }
