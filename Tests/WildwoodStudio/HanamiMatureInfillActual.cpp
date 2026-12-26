@@ -88,10 +88,10 @@ int main(){
         for(int Y=-16;Y<16;++Y)for(int X=-16;X<16;++X){unsigned Ready=0;
           for(int J=Y*2;J<Y*2+2;++J)for(int I=X*2;I<X*2+2;++I){const auto K=A::Key(I,J,PopulationSeed,0x4d43494e46494c4cull);const double CX=(I+.5)*F::CellM,CY=(J+.5)*F::CellM;
             bool CellReady=false;
-            for(unsigned O=0;O<5;++O){const double Angle=double(O)*A::Pi*.5+2.*A::Pi*A::Unit(K^0x13ull),R=O?F::MaximumOffsetM:0.;const double XX=CX+R*std::cos(Angle),YY=CY+R*std::sin(Angle);const auto H=New(XX,YY);++Sampled;
-              if(!A::Safe(H,.35,1.9))continue;++Safe;if(H.Biome.Conifer+H.Biome.Pioneer>=.12)++Bound;
-              const auto G=F::Respond(H,A::Region(XX,YY,22.,PopulationSeed,0x4d43494e46494c50ull));if(G.Chance<=0.)continue;++Habitat;if(A::Unit(K^0x14ull)>G.Chance)continue;++Lottery;
-              bool Fit=true;for(unsigned N=0;N<8&&Fit;++N){const double A0=N*A::Pi*.25,DX=F::SeatRadiusM*std::cos(A0),DY=F::SeatRadiusM*std::sin(A0);const auto Q=New(XX+DX,YY+DY);const double Z=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;Fit=A::Safe(Q,.35,1.9)&&!Q.Wet&&Q.WaterDepthM<=.001&&Q.NormalZ>=.93&&std::abs(Q.HeightM-Z)<=F::MaxSeatResidualM;}
+            for(unsigned O=0;O<5;++O){const double Angle=double(O)*A::Pi*.5+2.*A::Pi*A::Unit(K^0x13ull),OffsetRadius=O?F::MaximumOffsetM:0.;const double XX=CX+OffsetRadius*std::cos(Angle),YY=CY+OffsetRadius*std::sin(Angle);const auto Site=New(XX,YY);++Sampled;
+              if(!A::Safe(Site,.35,1.9))continue;++Safe;if(Site.Biome.Conifer+Site.Biome.Pioneer>=.12)++Bound;
+              const auto G=F::Respond(Site,A::Region(XX,YY,22.,PopulationSeed,0x4d43494e46494c50ull));if(G.Chance<=0.)continue;++Habitat;if(A::Unit(K^0x14ull)>G.Chance)continue;++Lottery;
+              bool Fit=true;for(unsigned N=0;N<8&&Fit;++N){const double A0=N*A::Pi*.25,DX=F::SeatRadiusM*std::cos(A0),DY=F::SeatRadiusM*std::sin(A0);const auto Q=New(XX+DX,YY+DY);const double Z=Site.HeightM-(Site.NormalX*DX+Site.NormalY*DY)/Site.NormalZ;Fit=A::Safe(Q,.35,1.9)&&!Q.Wet&&Q.WaterDepthM<=.001&&Q.NormalZ>=.93&&std::abs(Q.HeightM-Z)<=F::MaxSeatResidualM;}
               if(Fit){++Ring;CellReady=true;}
             }if(CellReady)++Ready;
           }if(Ready)Sites.push_back({X,Y,Ready});
