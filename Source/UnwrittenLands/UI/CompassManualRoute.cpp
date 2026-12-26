@@ -6,13 +6,13 @@
 
 // The normal book remains the only viewport/input/pause owner. Compass is
 // another native page in it, not a competing fullscreen viewport or save.
-void SWayfinderMenu::OpenCompassManual(FString Category)
+void SWayfinderMenu::OpenCompassManual(FString InitialCategory)
 {
     if(!Session||!Session->HUD.IsValid()||!Session->PC.IsValid()||!Session->Preferences.IsValid())return;
     if(CompassOpen)return;
     if(FParse::Param(FCommandLine::Get(),TEXT("LegacySettings"))){Show(EFieldPage::Settings);return;}
     CompassParent=Page;CompassParentRow=Focus;
-    auto Services=CreateCompassManualServices(Session.ToSharedRef(),Page==EFieldPage::Developer&&Category==TEXT("Developer"));
+    auto Services=CreateCompassManualServices(Session.ToSharedRef(),Page==EFieldPage::Developer&&InitialCategory==TEXT("Developer"));
     if(!Services->Registry||!Services->Registry->Ready()){Show(EFieldPage::Settings);return;}
     const auto Weak=SharedThis(this).ToWeakPtr();
     Services->Close=[Weak]{if(const auto Self=Weak.Pin())Self->LeaveCompassManual();};
@@ -41,7 +41,7 @@ void SWayfinderMenu::OpenCompassManual(FString Category)
         if(I!=INDEX_NONE)Self->Choose(I);
     };
     CompassOpen=true;CompassOwnerPage=false;
-    SAssignNew(CompassPanel,SCompassManual,Services, *Session,MoveTemp(Category));
+    SAssignNew(CompassPanel,SCompassManual,Services, *Session,MoveTemp(InitialCategory));
     ChildSlot.Padding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)[CompassPanel.ToSharedRef()];
     FSlateApplication::Get().SetKeyboardFocus(CompassPanel.ToSharedRef(),EFocusCause::SetDirectly);
 }

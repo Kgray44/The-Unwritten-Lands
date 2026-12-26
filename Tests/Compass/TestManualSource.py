@@ -12,7 +12,7 @@ assert menu.count('CompassOpen) return FReply::Unhandled()')>=4
 assert 'if(CompassOwnerPage&&Next==EFieldPage::Home){ResumeCompassManual();return;}' in menu
 assert 'if(!Saved){Menu->ResumeCompassManual();return;}' in menu
 assert 'Self->Show(EFieldPage::Settings);' in route
-assert 'Page==EFieldPage::Developer&&Category==TEXT("Developer")' in route
+assert 'Page==EFieldPage::Developer&&InitialCategory==TEXT("Developer")' in route
 assert 'OpenCompassManual(TEXT("Flight"))' in read("WayfinderActions.cpp")
 assert 'OpenCompassManual(TEXT("Developer"))' in read("WayfinderDeveloper.cpp")
 assert 'Compass::Storage::Save(Slots,&Registry,Profile,MetadataGeneration)' in bridge

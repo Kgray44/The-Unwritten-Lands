@@ -16,7 +16,6 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
-#include "Misc/LexFromString.h"
 
 namespace {
 FString Str(const std::string& S){return FString(UTF8_TO_TCHAR(S.c_str()));}
@@ -613,7 +612,7 @@ void SCompassManual::EnterNumeric(const Compass::Id& Id,const FText& Text,ETextC
     if(!D->StorageUnit.empty()&&Compass::Units::Compatible(D->StorageUnit,Unit)){
         const Compass::Units::QuantityEdit Edit{D->StorageUnit,Unit,Numeric(V.GetValue()),Utf8(S),true};
         const auto Parsed=Edit.Interpret();if(!Parsed){SetStatus(TEXT("Invalid quantity or incompatible unit."));return;}Value=*Parsed;
-    }else if(!LexTryParseString(Value,*S)){SetStatus(TEXT("Invalid number."));return;}
+    }else{const auto Parsed=Compass::Units::Decimal(Utf8(S));if(!Parsed){SetStatus(TEXT("Invalid number."));return;}Value=*Parsed;}
     if(!FMath::IsFinite(Value)||Value<D->Limits->Minimum||Value>D->Limits->Maximum){SetStatus(TEXT("Outside the admitted range. Previous value preserved."));return;}
     Select(Id);SetValue(Id,Quantized(*D,Value));
 }
