@@ -136,7 +136,7 @@ inline bool HanamiOpenMeadowWalkScope(){
 inline bool HanamiBroadFieldScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
-    return HanamiOpenMeadowWalkScope()&&HanamiMeadowEcotoneScope()&&FParse::Param(Args,TEXT("StudioHanamiBroadField"))&&
+    return HanamiOpenMeadowWalkScope()&&HanamiMeadowEcotoneScope()&&!FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),Invalid)&&!FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))&&!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Invalid)&&!FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))&&FParse::Param(Args,TEXT("StudioHanamiBroadField"))&&
         !FParse::Value(Args,TEXT("StudioHanamiBroadField="),Invalid)&&FParse::Value(Args,TEXT("UserDir="),Dir)&&
         FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadField-"),ESearchCase::CaseSensitive);
 #else
@@ -322,7 +322,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;

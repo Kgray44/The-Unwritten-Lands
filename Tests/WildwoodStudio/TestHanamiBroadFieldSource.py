@@ -19,6 +19,10 @@ class BroadFieldSource(unittest.TestCase):
         route=(S/"StudioRoute.h").read_text()
         self.assertIn("HanamiOpenMeadowWalkScope()&&HanamiMeadowEcotoneScope()",route)
         self.assertIn("-BroadField-",route)
+        scope=route.split('inline bool HanamiBroadFieldScope()',1)[1].split('inline bool HanamiThe8CResearchScope()',1)[0]
+        for flag in ('StudioHanamiMeadowSurface','StudioHanamiHabitatMosaic','StudioHanamiMappedPigment','StudioHanamiPhysicalGroundRelief'):
+            self.assertIn(flag,scope)
+        self.assertIn('TEXT("StudioHanamiBroadField")',route.split('inline bool LocalPreviewCommandScope()',1)[1])
         native=(S/"ForestArtNative.cpp").read_text(encoding="utf-8")
         self.assertIn("Group.Field?HanamiBroadField::Find",native)
         self.assertIn("Art->GetNumTriangles(0))>FieldSource->Triangles",native)
