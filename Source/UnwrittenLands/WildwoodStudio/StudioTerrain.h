@@ -35,11 +35,12 @@ struct TerrainRecipe {
     std::uint64_t Seed=UINT64_C(0x57494c44574f4f44);
     double HalfExtentM=512.,CellM=4.,SeaLevelM=0.,ReliefM=84.;
     double ChannelThresholdM2=2400.,MicroReliefM=.42,FineReliefM=0.;
-    std::uint32_t Version=TerrainVersion;
+    std::uint32_t Version=TerrainVersion;bool ContinuousMeadowTerrace=false;
     bool Valid()const{
         if((Version!=TerrainVersion&&Version!=RockShelfTerrainVersion&&Version!=RosewaterTerrainVersion)||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
         if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.||FineReliefM<0.||FineReliefM>.08)return false;
         if(Version==RosewaterTerrainVersion&&(HalfExtentM<192.||HalfExtentM>256.||CellM>4.))return false;
+        if(ContinuousMeadowTerrace&&Version!=RosewaterTerrainVersion)return false;
         const double cells=2.*HalfExtentM/CellM;
         return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
     }
@@ -84,7 +85,7 @@ class TerrainField {
         for(std::size_t d=0;d<DX.size();++d){const int a=x+DX[d],b=y+DY[d];if(a>=0&&b>=0&&a<static_cast<int>(N)&&b<static_cast<int>(N))fn(Id(static_cast<std::size_t>(a),static_cast<std::size_t>(b)),R.CellM*((DX[d]&&DY[d])?1.414213562373095:1.));}
     }
     double Macro(double x,double y)const{
-        if(R.Version==RosewaterTerrainVersion)return Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM).Terrain;
+        if(R.Version==RosewaterTerrainVersion)return Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM,R.ContinuousMeadowTerrace).Terrain;
         // Coherent, warped ridges and a winding broad valley; no independent
         // per-vertex random noise. The finite outer shelf meets a single datum.
         const double u=x/R.HalfExtentM,v=y/R.HalfExtentM;
@@ -116,7 +117,7 @@ class TerrainField {
     }
     Surface SurfaceAt(double x,double y,bool meshHydraulics=true)const{
         if(R.Version==RosewaterTerrainVersion){
-            const auto q=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM);
+            const auto q=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM,R.ContinuousMeadowTerrace);
             Surface out;out.Macro=out.Height=out.CarvedHeight=q.Terrain;out.Water=q.WaterStage;out.MeshWater=q.MeshStage;
             using W=Rosewater::WetKind;out.Channel=q.Kind==W::Inlet||q.Kind==W::Cascade||q.Kind==W::Outlet;out.Pond=q.Kind==W::Lake;
             out.MeshWaterChannel=out.Channel;out.MeshWaterDX=q.StageDX;out.MeshWaterDY=q.StageDY;out.MeshWaterSourceDistance=q.ChannelDistance;out.MeshWaterSourceWidth=q.ChannelWidth;out.MeshWaterUnclampedStage=q.MeshStage;
@@ -311,7 +312,7 @@ public:
             // stage is a physically supported lake/control profile, not a
             // second hydraulic solver or a claimed volume discharge.
             using W=Rosewater::WetKind;
-            for(std::size_t i=0;i<count;++i){auto& n=next.G[i];const auto q=Rosewater::Evaluate(next.RosewaterLayout,next.X(i),next.Y(i),recipe.MicroReliefM);
+            for(std::size_t i=0;i<count;++i){auto& n=next.G[i];const auto q=Rosewater::Evaluate(next.RosewaterLayout,next.X(i),next.Y(i),recipe.MicroReliefM,recipe.ContinuousMeadowTerrace);
                 n.Pond=q.Kind==W::Lake;n.Channel=q.Kind==W::Inlet||q.Kind==W::Cascade||q.Kind==W::Outlet;
                 n.PondDepthM=n.Pond?std::max(0.,q.WaterStage-q.Terrain):0.;
                 n.PondBasin=n.Pond?0:NoReceiver;n.WaterSurfaceM=q.WaterStage;n.MeshWaterStageM=q.MeshStage;n.MeshPondStageM=next.RosewaterLayout.Stage;
@@ -326,7 +327,7 @@ public:
                 const bool inlet=y>=.19*l.E&&y<=.79*l.E,outlet=y<=-.19*l.E;if(!inlet&&!outlet)continue;
                 const auto i=next.RosewaterRouteNode(y),j=next.RosewaterRouteNode(y-recipe.CellM);
                 if(i==j||j>=count)continue;
-                auto& a=next.G[i];const auto q=Rosewater::Evaluate(l,next.X(i),next.Y(i),recipe.MicroReliefM);
+                auto& a=next.G[i];const auto q=Rosewater::Evaluate(l,next.X(i),next.Y(i),recipe.MicroReliefM,recipe.ContinuousMeadowTerrace);
                 if(q.Terrain>=q.WaterStage||q.Kind==W::Lake)continue;
                 a.Channel=true;a.ChannelWidthM=Rosewater::ChannelHalfWidth(l,y);a.ChannelDepthM=std::max(0.,q.WaterStage-q.Terrain);
                 a.WaterSurfaceM=q.WaterStage;a.MeshWaterStageM=q.MeshStage;
@@ -482,7 +483,7 @@ public:
         TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
         const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.MeshWaterSourceNode=surf.MeshWaterSourceNode;q.MeshWaterSourceDistanceM=surf.MeshWaterSourceDistance;q.MeshWaterSourceWidthM=surf.MeshWaterSourceWidth;q.MeshWaterUnclampedStageM=surf.MeshWaterUnclampedStage;q.MeshWaterSourceBasin=surf.MeshWaterSourceBasin;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
-        if(R.Version==RosewaterTerrainVersion)q.DrainageDistanceM=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM).WaterDistance;
+        if(R.Version==RosewaterTerrainVersion)q.DrainageDistanceM=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM,R.ContinuousMeadowTerrace).WaterDistance;
         return q;
     }
     double DryRockShelfRelief(double x,double y,double grade)const{

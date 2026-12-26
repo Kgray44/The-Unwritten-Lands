@@ -92,7 +92,7 @@ struct Geometry
     double Terrain=0.,WaterStage=0.,MeshStage=0.,StageDX=0.,StageDY=0.,ChannelDistance=0.,ChannelWidth=0.,WaterDistance=0.;
     WetKind Kind=WetKind::Dry;
 };
-inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42)
+inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousMeadowTerrace=false)
 {
     Geometry Q;if(!L.Valid||!std::isfinite(WX+WY+MicroRelief)||std::abs(WX)>L.E||std::abs(WY)>L.E)return Q;Q.Valid=true;
     const auto P=L.Local(WX,WY);const double X=P.X,Y=P.Y,r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
@@ -111,7 +111,10 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
     if(r>1.)H=MixValue(H,BenchHeight,1.-Smooth(.62,1.,BenchR));
     const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
     const double MeadowR=std::hypot((X-M.X)/25.,(Y-M.Y)/32.);
-    if(r>1.06)H=MixValue(H,L.Stage+8.+.04*(X-M.X),1.-Smooth(.52,1.,MeadowR));
+    // A gradual 14m dry-side shoulder retains the authored meadow plateau
+    // but removes the multi-metre discontinuity at the r=1.06 band.
+    const double MeadowInland=ContinuousMeadowTerrace?Smooth(0.,14.,(r-1.06)*shoreM):double(r>1.06);
+    H=MixValue(H,L.Stage+8.+.04*(X-M.X),(1.-Smooth(.52,1.,MeadowR))*MeadowInland);
     // Complete catchment opens to a lower coastal boundary, rather than an
     // infinite disconnected pond. No shoreline inferred from a shader.
     const double Outer=Smooth(.79,1.,std::max(std::abs(X),std::abs(Y))/L.E);
@@ -154,6 +157,17 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
           if(H<CStage){Q.Kind=Inlet?(Y>=.40*L.E&&Y<=.43*L.E?WetKind::Cascade:WetKind::Inlet):WetKind::Outlet;Q.WaterDistance=0.;}}
     }
     if(Q.Kind==WetKind::Dry&&H<L.Sea){Q.Kind=WetKind::Sea;Q.WaterDistance=0.;}
+    if(ContinuousMeadowTerrace&&MeadowR<1.&&r>1.06&&(r-1.06)*shoreM<14.){
+        const auto Historical=Evaluate(L,WX,WY,MicroRelief,false);
+        // Wet classification, depth, stage/gradient and source channel
+        // support are immutable. Dry support immediately beside clipping
+        // boundaries retains its original source height. The adaptive mesh
+        // additionally protects every full wet face for exact clipping.
+        if(Historical.Kind!=WetKind::Dry||Historical.ChannelSupport||
+           Historical.Terrain<=Historical.MeshStage+.025)return Historical;
+        const double DryHeight=std::max(Q.Terrain,Historical.MeshStage+.02501);
+        Q=Historical;Q.Terrain=DryHeight;
+    }
     return Q;
 }
 // Candidate route only. The caller supplies its actual terrain/collision mesh
