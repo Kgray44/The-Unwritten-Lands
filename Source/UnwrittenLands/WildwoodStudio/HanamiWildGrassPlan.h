@@ -39,7 +39,7 @@ struct Basis{double UX=0.,UY=0.,UZ=0.,VX=0.,VY=0.,VZ=0.,NX=0.,NY=0.,NZ=1.;bool V
 inline Basis Frame(const A::Site& H,double Yaw){const double L=std::sqrt(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ);if(!std::isfinite(L)||L<.99||L>1.01)return {};Basis B;B.NX=H.NormalX/L;B.NY=H.NormalY/L;B.NZ=H.NormalZ/L;const double C=std::cos(Yaw),S=std::sin(Yaw),D=C*B.NX+S*B.NY,U=std::sqrt((C-D*B.NX)*(C-D*B.NX)+(S-D*B.NY)*(S-D*B.NY)+D*D*B.NZ*B.NZ);if(U<.9)return {};B.UX=(C-D*B.NX)/U;B.UY=(S-D*B.NY)/U;B.UZ=-D*B.NZ/U;B.VX=B.NY*B.UZ-B.NZ*B.UY;B.VY=B.NZ*B.UX-B.NX*B.UZ;B.VZ=B.NX*B.UY-B.NY*B.UX;B.Valid=true;return B;}
 inline G::Root Offset(const Basis& B,const G::Root& R){return {B.UX*R.X+B.VX*R.Y+B.NX*R.Z,B.UY*R.X+B.VY*R.Y+B.NY*R.Z,B.UZ*R.X+B.VZ*R.Y+B.NZ*R.Z};}
 template<class Sample,class Light,class Foot,class Heel>
-Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear,bool StablePrefix=false,bool HighArea=false){
+Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear,bool StablePrefix=false,bool HighArea=false,bool FarOnly=false){
  Plan Out;if(Sources.size()!=6)return Out;for(const auto& S:Sources)if(!Valid(S))return Out;
  const double X0=TX*A::TileM,Y0=TY*A::TileM;O::RootIndex Across;
  // Per-metre cells distribute the budget throughout eligible ground first,
@@ -100,7 +100,7 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,B
   if(HighArea&&Out.Cost.Units>=StableMedium.Units&&(!OpenExtra||CellProjection[C0.Cell]>=CellGoal[C0.Cell]))continue;
   ++Out.Considered;const auto H=Query(C0.X,C0.Y);const double Light0=Sun(C0.X,C0.Y,H),Slow=A::Region(C0.X,C0.Y,12.,Seed,0x83ba6211ull),Weight=Density(H,Light0,Slow);
   if(C0.Pass==0&&Weight>0.){++Out.EligibleCells;Out.EligibleM2+=Weight;}
-  if(Weight<=0.||(OpenExtra&&OpenCoverageGoal(H,Light0,Slow)<=0.)||A::Unit(C0.Id^4ull)>Weight*(C0.Pass==0?1.:C0.Pass==1?.82:C0.Pass==3||C0.Pass>=4?1.:.55)){++Out.HabitatRejected;continue;}
+  if(Weight<=0.||(FarOnly&&(Light0<.56||H.Exposure<=.34))||(OpenExtra&&OpenCoverageGoal(H,Light0,Slow)<=0.)||A::Unit(C0.Id^4ull)>Weight*(C0.Pass==0?1.:C0.Pass==1?.82:C0.Pass==3||C0.Pass>=4?1.:.55)){++Out.HabitatRejected;continue;}
   const auto B=Frame(H,C0.Yaw);if(!B.Valid){++Out.FitRejected;continue;}
   std::array<unsigned,6> Order{{0,1,2,3,4,5}};
   // Height varies gradually with light. All six original forms remain at
@@ -117,7 +117,7 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,B
     // overhang the seam. The 10mm combined root margins avoid duplication.
     if(X<X0+Seam||X>X0+A::TileM-Seam||Y<Y0+Seam||Y>Y0+A::TileM-Seam||!RootClear(X,Y,.004)){Fits=false;break;}
     const auto Q=Query(X,Y),U=Query(EX,EY);const double QL=Sun(X,Y,Q),QP=A::Region(X,Y,12.,Seed,0x83ba6211ull);
-    if(!G::Suitable(S.Data,Q,QL,QP)||(OpenExtra&&OpenCoverageGoal(Q,QL,QP)<=0.)||!Q.Biome.Active||Q.Biome.Grass<=0.||!U.Valid||U.Wet||U.Channel||U.WaterDepthM>.001){Fits=false;break;}
+    if(!G::Suitable(S.Data,Q,QL,QP)||(FarOnly&&(QL<.56||Q.Exposure<=.34))||(OpenExtra&&OpenCoverageGoal(Q,QL,QP)<=0.)||!Q.Biome.Active||Q.Biome.Grass<=0.||!U.Valid||U.Wet||U.Channel||U.WaterDepthM>.001){Fits=false;break;}
     Low=std::max({Low,Q.HeightM-R.Z-MaxBurial,U.HeightM-E.Z+MinEmergence});High=std::min(High,Q.HeightM-R.Z-MinBurial);if(Low>High){Fits=false;break;}
     Roots.push_back({X,Y});
    }

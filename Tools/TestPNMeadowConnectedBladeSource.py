@@ -33,4 +33,12 @@ class ConnectedBladeSource(unittest.TestCase):
    self.assertIn(t,p+n)
   for t in ("StudioHanamiWildGrassHighArea","-OpenArea-","NearHighRootReserve","NearBaselineRoots","NearHighFallbackReserve","NearHighSourceReserve","W::MaxUnits-TallUsed","STUDIO_HANAMI_WILD_GRASS_OPEN_AREA_STATION","radius_m=10","source_projection_not_union=1"):
    self.assertIn(t,n)
+ def test_far_same_source_residual_owner(self):
+  a=(R/"HanamiArtFarGrassStock.h").read_text();n=(R/"StudioWildGrassNative.cpp").read_text();g=(R/"HanamiWildGrassPlan.h").read_text()
+  for t in ("MaxChunks=32","MaxFar{384,8192,250000,2400000}","!Primary(K,Focus,Ahead)","BlocksPrimary","W::MaxRoots-All.Roots","W::MaxFallback-All.Fallback","W::MaxSource-All.Source"):
+   self.assertIn(t,a)
+  for t in ("StudioHanamiWildGrassFar","-FarGrass-","T->Far","ReadyAt(Focus,true)","S.ConnectedInfill&&!FarJob","HG::Residual","STUDIO_HANAMI_WILD_GRASS_FAR_TILE","actual_canonical_near_missing_halo","primary_stock_first=1","same_material=1 shared_owner=1"):
+   self.assertIn(t,n)
+  self.assertIn("FarOnly&&(Light0<.56||H.Exposure<=.34)",g)
+  self.assertIn("FarOnly&&(QL<.56||Q.Exposure<=.34)",g)
 if __name__=="__main__":unittest.main()
