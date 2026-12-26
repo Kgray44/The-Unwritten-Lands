@@ -190,6 +190,7 @@ struct FStudioGroundLife
     static void RootedGroups(const ForestArt::FNativeTile& Tile,TArray<Group*>& Out)
     {
         for(const auto& Component:Tile.Components)if(auto* G=Cast<Group>(Component.Get());G&&G->ComponentHasTag(TEXT("GroundContactRooted")))Out.Add(G);
+        if(Tile.TravelGrassSupplement)RootedGroups(*Tile.TravelGrassSupplement,Out);
     }
     void ReleaseArt(const ForestArt::FNativeTile& Art)
     {TArray<Group*> Groups;RootedGroups(Art,Groups);Contact.ReleaseGroups(Groups);}

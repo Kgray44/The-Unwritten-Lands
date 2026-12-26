@@ -97,6 +97,7 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
     const auto Hold=[&](const TCHAR* Reason){S.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD tile=%d,%d reason=%s"),Op.Plan.Tile.X,Op.Plan.Tile.Y,Reason);return true;};
     if(!Base)return Hold(TEXT("actual canonical owner missing"));
     if(Op.Kind==TravelStock::Operation::Retire){
+        if(Base->TravelGrassSupplement)Run.GroundLife.ReleaseArt(*Base->TravelGrassSupplement);
         if(!TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true)||!S.Book.CompleteRetirement(Op.Plan,true))return Hold(TEXT("actual retirement"));
         return true;
     }
@@ -115,6 +116,7 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
     }
     Base->TravelExpectedNearIds=MoveTemp(NearIds);
     if(!S.Book.CompleteBuild(Op.Plan,Wanted,true)){
+        if(Base->TravelGrassSupplement)Run.GroundLife.ReleaseArt(*Base->TravelGrassSupplement);
         const bool Retired=TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true);
         S.Book.AbandonBuild(Op.Plan,Retired);return Hold(TEXT("stale native registration"));
     }
