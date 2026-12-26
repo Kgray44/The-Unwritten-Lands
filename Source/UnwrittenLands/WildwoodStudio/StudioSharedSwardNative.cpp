@@ -1,4 +1,5 @@
 #include "StudioSharedSwardNative.h"
+#include "BermudaSharedSeatFollow.h"
 #include "StudioSharedSwardSources.h"
 #include "BermudaMediumSwardSources.h"
 #include "StudioHanamiPreview02Native.h"
@@ -25,7 +26,7 @@
 #include "RHICommandList.h"
 #include <atomic>
 namespace WildwoodStudio {
-namespace G=Ecology::BermudaSharedSeatAtlas;namespace C=Ecology::BermudaConformingSward;namespace A=ForestArt;
+namespace Follow=Ecology::BermudaSharedSeatFollow;namespace G=Ecology::BermudaSharedSeatAtlas;namespace C=Ecology::BermudaConformingSward;namespace A=ForestArt;
 namespace {
 constexpr TCHAR MatFile[]=TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaSharedSeatAtlas.uasset");
 constexpr TCHAR MatPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaSharedSeatAtlas.M_BermudaSharedSeatAtlas");
@@ -66,13 +67,13 @@ struct FStudioSharedSward::FState {
     std::array<G::Cell,G::MaxCells> Cells;
     std::set<uint64> Tried;
     TMap<FIntPoint,std::vector<G::Candidate>> Candidates;
-    G::Cell Pending;
+    G::Cell Pending;Follow::Victim Victim;bool FollowPlayer=false;
     GPURef Readback;
     unsigned Generation=0,Verified=0,Receipts=0;
     double MaxBottomRayCm=0.,MaxNominalRayCm=0.;
     bool CopyQueued=false,ReadQueued=false,PendingInvalid=false,Failed=false,Dirty=false;
     double NextPlan=0.,NextStatus=0.;bool SawAdvance=false;
-    void ResetPending(){Pending={};PendingTexture.Reset();Readback.Reset();Verified=0;MaxBottomRayCm=0.;MaxNominalRayCm=0.;CopyQueued=false;ReadQueued=false;PendingInvalid=false;}
+    void ResetPending(){Pending={};Victim={};PendingTexture.Reset();Readback.Reset();Verified=0;MaxBottomRayCm=0.;MaxNominalRayCm=0.;CopyQueued=false;ReadQueued=false;PendingInvalid=false;}
     void ClearGroups(AActor& Owner){for(auto& Weak:Groups)if(auto* Group=Weak.Get()){Group->ClearInstances();Group->UnregisterComponent();Owner.RemoveInstanceComponent(Group);Group->DestroyComponent();Weak.Reset();}}
     bool UpdateGroups(AActor& Owner,UPrimitiveComponent& Surface){
         for(unsigned V=0;V<2;++V){
@@ -124,7 +125,9 @@ bool FStudioSharedSward::Begin(AActor& Owner,bool ActualBroad){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_ADMISSION original_seal_failed path=%s"),Seal.File?Seal.File:TEXT("null"));
         return Reject(TEXT("original_medium_seal"));}
     UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION profile=1 material_sha1=1 original_medium_seals=10"));
-    auto Next=MakeUnique<FState>();Next->Data=BermudaMediumSwardApproved::Source();
+    const bool FollowPlayer=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow"));
+    if(FollowPlayer&&(!Composite||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SwardFollow-"))))return Reject(TEXT("follow_profile_scope"));
+    auto Next=MakeUnique<FState>();Next->FollowPlayer=FollowPlayer;Next->Data=BermudaMediumSwardApproved::Source();
     if(!G::M::Valid(Next->Data))return Reject(TEXT("private_medium_source_data"));
     auto* Mat=LoadObject<UMaterialInterface>(nullptr,MatPath);if(!Mat)return Reject(TEXT("material_load"));
     const bool NameOK=Mat->GetPathName()==MatPath,MaskOK=Mat->GetBlendMode()==BLEND_Masked,TwoSide=Mat->IsTwoSided(),Foliage=Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage);
@@ -184,6 +187,7 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
     if(S.Dirty){if(!S.UpdateGroups(Owner,Surface)){Fail(TEXT("retired_instance_readback"));return;}for(auto& Weak:S.Groups)if(auto* Group=Weak.Get())Group->SetVisibility(true);}
     if(S.RetiredTexture.Get()&&S.RetiredFence.IsFenceComplete()&&GFrameCounter>S.RetiredFrame+2)S.RetiredTexture.Reset();
     if(S.Pending.Valid){
+        if(S.Victim.Id&&!Follow::StillValid(S.Victim,S.Cells,S.Pending.Place,Walker.X,Walker.Y))S.PendingInvalid=true;
         if(std::hypot(S.Pending.Place.X-Walker.X,S.Pending.Place.Y-Walker.Y)>G::ExitM(S.Pending.Place.Id))S.PendingInvalid=true;
         if(!S.PendingInvalid&&S.Verified<S.Pending.Accepted.size()){
             const double Start=FPlatformTime::Seconds();unsigned Rays=0;
@@ -198,7 +202,7 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
             }
             return;
         }
-        if(S.PendingInvalid&&!S.CopyQueued){S.ResetPending();return;}
+        if(S.PendingInvalid&&!S.CopyQueued){if(S.Victim.Id)S.Tried.erase(S.Pending.Place.Id);S.ResetPending();return;}
         if(!S.CopyQueued){
             if(S.RetiredTexture.Get())return;
             std::vector<G::Pixel> Atlas(G::Width*G::MaxCells);
@@ -226,9 +230,16 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
             Read->Bytes.resize(G::Width*G::MaxCells);for(unsigned Row=0;Row<G::MaxCells;++Row)std::copy_n(Data+Row*Pitch,G::Width,Read->Bytes.begin()+Row*G::Width);Read->Copy.Unlock();Read->Result.store(3);
         });return;}
         if(Result!=3)return;
-        if(S.PendingInvalid){S.ResetPending();return;}
+        if(S.Victim.Id&&!S.PendingInvalid){
+            const FIntPoint CurrentFocus(int32(std::floor(Walker.X/A::TileM)),int32(std::floor(Walker.Y/A::TileM)));
+            unsigned ActualBroadTriangles=0;G::TileTriangleMap CurrentBroad;
+            for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto K=CurrentFocus+FIntPoint(X,Y);const auto I=S.BaseTriangles.find({K.X,K.Y});if(I!=S.BaseTriangles.end()){CurrentBroad.insert(*I);ActualBroadTriangles+=I->second;}}
+            if(!Follow::Fits(S.Cells,S.Victim,S.Pending.Place,CurrentBroad,ActualBroadTriangles))S.PendingInvalid=true;
+        }
+        if(S.PendingInvalid){if(S.Victim.Id)S.Tried.erase(S.Pending.Place.Id);S.ResetPending();return;}
         const auto Verify=[&](const G::Cell& Cell){const auto First=Read->Bytes.begin()+Cell.Row*G::Width;return G::VerifyRow(Cell,std::vector<G::Pixel>(First,First+G::Width));};
         if(!Verify(S.Pending)){Fail(TEXT("gpu_pending_row_identical"));return;}
+        for(const auto& Cell:S.Cells)if(Cell.Valid&&(!S.Victim.Id||Cell.Row!=S.Victim.Row)&&!Verify(Cell)){Fail(TEXT("gpu_resident_row_identical"));return;}
         // Persist the real GPU-mapped row, not the expected CPU texels. This
         // bounded private evidence can reconstruct the exact accepted source
         // triangles and world-space projected alpha coverage offline.
@@ -243,13 +254,20 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ROW id=%016llx generation=%u variant=%u row=%u x_m=%.12f y_m=%.12f z_m=%.12f yaw=%.12f actual_gpu_sha1=%s file=%s accepted=%u actual_bottom_max_cm=%.9f actual_nominal_max_cm=%.9f"),
             P.Id,S.Pending.Generation,P.Variant,S.Pending.Row,P.X,P.Y,P.Z,P.Yaw,*RowSHA,*RowName,unsigned(S.Pending.Accepted.size()),S.MaxBottomRayCm,S.MaxNominalRayCm);
         ++S.Receipts;
-        for(const auto& Cell:S.Cells)if(Cell.Valid&&!Verify(Cell)){Fail(TEXT("gpu_resident_row_identical"));return;}
         G::RowLease Lease{S.Pending.Place.Id,S.Pending.Generation,S.Verified,unsigned(S.Pending.Accepted.size()),true,false};
         if(!G::Commit(Lease,S.Pending.Generation,S.Pending.Place.Id)){Fail(TEXT("actual_row_lease"));return;}
         S.RetiredTexture.Reset(S.VisibleTexture.Get());S.RetiredFrame=GFrameCounter;
         S.VisibleTexture.Reset(Tex);S.MID->SetTextureParameterValue(TEXT("StudioRootSeatAtlas"),Tex);
         UTexture* Actual=nullptr;if(!S.MID->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioRootSeatAtlas"))),Actual)||Actual!=Tex){Fail(TEXT("texture_parameter_live"));return;}
+        const double OldDistance=S.Victim.Id?Follow::Distance(S.Cells[S.Victim.Row].Place,Walker.X,Walker.Y):0.;
+        const double NewDistance=Follow::Distance(S.Pending.Place,Walker.X,Walker.Y);
+        const auto Replacement=S.Victim;
         S.Cells[S.Pending.Row]=MoveTemp(S.Pending);if(!S.UpdateGroups(Owner,Surface)){Fail(TEXT("registered_hism_readback"));return;}S.RetiredFence.BeginFence();
+        if(Replacement.Id){
+            S.Tried.erase(Replacement.Id);
+            const auto& NewCell=S.Cells[Replacement.Row];
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_FOLLOW_COMMIT old_id=%016llx old_generation=%u new_id=%016llx new_generation=%u row=%u old_distance_m=%.6f new_distance_m=%.6f gpu_new_row=1 unaffected_rows_exact=1 old_texture_retained=1 actual_hism=1 fence_queued=1"),Replacement.Id,Replacement.Generation,NewCell.Place.Id,NewCell.Generation,Replacement.Row,OldDistance,NewDistance);
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_GPU actual_rgba32f_readback=1 whole_resident_rows=1 actual_root_rays=%u verified_texture_binding=1 native_vertex_sample=NOT_RUN optical=0"),2*S.Verified);
         S.ResetPending();return;
     }
@@ -257,7 +275,9 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
     const FIntPoint Focus(int32(std::floor(Walker.X/A::TileM)),int32(std::floor(Walker.Y/A::TileM)));
     unsigned ActualTriangles=0;G::TileTriangleMap ActualBroad;
     std::set<uint64> ResidentIds;for(const auto& Cell:S.Cells)if(Cell.Valid)ResidentIds.insert(Cell.Place.Id);
-    unsigned Free=G::MaxCells;for(unsigned Row=0;Row<G::MaxCells;++Row)if(!S.Cells[Row].Valid){Free=Row;break;}if(Free==G::MaxCells||S.Generation>=G::MaxGeneration)return;
+    unsigned Free=G::MaxCells;for(unsigned Row=0;Row<G::MaxCells;++Row)if(!S.Cells[Row].Valid){Free=Row;break;}Follow::Victim Victim;
+    if(Free==G::MaxCells&&S.FollowPlayer){Victim=Follow::Select(S.Cells,Walker.X,Walker.Y);Free=Victim.Row;}
+    if(Free==G::MaxCells||S.Generation>=G::MaxGeneration)return;
     for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto Key=Focus+FIntPoint(X,Y);const auto I=S.BaseTriangles.find({Key.X,Key.Y});if(I!=S.BaseTriangles.end()){ActualBroad.insert(*I);ActualTriangles+=I->second;}}
     G::O::RootIndex Across;
     for(const auto& Cell:S.Cells)if(Cell.Valid)for(const auto& Root:Cell.Accepted){const std::vector<G::O::Point> Pair{{Root.NominalX,Root.NominalY},{Root.BottomX,Root.BottomY}};if(!Across.Clears(Pair)){Fail(TEXT("resident_root_spacing"));return;}Across.Add(Pair);}
@@ -280,13 +300,14 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         const auto RootClear=[&](double PX,double PY,double R){return Lane(PX,PY,R)&&Clear.Root(PX,PY,R);};
         if(!S.Candidates.Contains(Key)){G::DiscoverStats D;auto Discover=G::Discover(Key.X,Key.Y,Seed,S.Data,Sample,Light,Patch,BladeClear,&D);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_DISCOVER tile=%d,%d considered=%u map_inactive=%u grass_absent=%u light_rejected=%u physical_rejected=%u clearance_rejected=%u nonfinite=%u accepted=%u source_invalid=%d"),Key.X,Key.Y,D.Considered,D.MapInactive,D.GrassAbsent,D.LightRejected,D.PhysicalRejected,D.ClearanceRejected,D.Nonfinite,D.Accepted,int32(D.SourceInvalid));S.Candidates.Add(Key,MoveTemp(Discover));}
-        auto Rows=*S.Candidates.Find(Key);Cached+=unsigned(Rows.size());const auto Before=Rows.size();Rows.erase(std::remove_if(Rows.begin(),Rows.end(),[&](const auto& P){return S.Tried.count(P.Id)||ResidentIds.count(P.Id);}),Rows.end());Filtered+=unsigned(Before-Rows.size());
+        auto Rows=*S.Candidates.Find(Key);Cached+=unsigned(Rows.size());const auto Before=Rows.size();Rows.erase(std::remove_if(Rows.begin(),Rows.end(),[&](const auto& P){return S.Tried.count(P.Id)||ResidentIds.count(P.Id)||(Victim.Id&&!Follow::Improves(S.Cells[Victim.Row].Place,P,Walker.X,Walker.Y));}),Rows.end());Filtered+=unsigned(Before-Rows.size());
         const auto Limit0=G::Residual(ActualTriangles);auto Limit=Limit0;G::Budget Used;
-        auto TileUsed=ActualBroad;for(const auto& Cell:S.Cells)if(Cell.Valid){if(!G::Spend(Used,Limit0,Cell.Place.Variant)){Fail(TEXT("aggregate_budget"));return;}TileUsed[{Cell.Place.TileX,Cell.Place.TileY}]+=Cell.SubmittedTriangles;}
+        auto TileUsed=ActualBroad;for(const auto& Cell:S.Cells)if(Cell.Valid&&(!Victim.Id||Cell.Row!=Victim.Row)){if(!G::Spend(Used,Limit0,Cell.Place.Variant)){Fail(TEXT("aggregate_budget"));return;}TileUsed[{Cell.Place.TileX,Cell.Place.TileY}]+=Cell.SubmittedTriangles;}
         Limit.Cells-=Used.Cells;Limit.SourceTriangles-=Used.SourceTriangles;Limit.SourceRoots-=Used.SourceRoots;
         G::SelectStats D;const auto Selected=G::Select(MoveTemp(Rows),{},Walker.X,Walker.Y,Limit,TileUsed,&D);Far+=D.InvalidOrFar;TileBudget+=D.TileBudget;GlobalBudget+=D.GlobalBudget;if(Selected.empty())continue;Status(true);
         const auto& P=Selected.front();S.Tried.insert(P.Id);
         const double Start=FPlatformTime::Seconds();S.Pending=G::Build(S.Source[P.Variant],P,Free,++S.Generation,true,Sample,Light,Patch,BladeClear,RootClear,Across);
+        if(S.Pending.Valid&&Victim.Id){S.Victim=Victim;UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_FOLLOW_STAGE old_id=%016llx old_generation=%u new_id=%016llx new_generation=%u row=%u old_still_visible=1"),Victim.Id,Victim.Generation,P.Id,S.Generation,Free);}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_PLAN id=%016llx variant=%u valid=%d accepted=%u source_triangles=%u rejected_habitat=%u rejected_clearance=%u rejected_residual=%u rejected_spacing=%u plan_ms=%.3f"),P.Id,P.Variant,int32(S.Pending.Valid),unsigned(S.Pending.Accepted.size()),S.Source[P.Variant].Triangles,S.Pending.HabitatRejected,S.Pending.ClearanceRejected,S.Pending.ResidualRejected,S.Pending.SpacingRejected,1000.*(FPlatformTime::Seconds()-Start));
         return;
     }
