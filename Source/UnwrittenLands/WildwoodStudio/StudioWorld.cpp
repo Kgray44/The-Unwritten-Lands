@@ -46,6 +46,8 @@
 #include "YoshinoCGapSurvey.h"
 #include "StudioHanamiSpringFloorScope.h"
 #include "HanamiTerrainSubstrate.h"
+#include "HanamiArtOpenSubstrate.h"
+#include "StudioHanamiArtOpenSubstrateScope.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -1464,6 +1466,8 @@ bool AIsland::BuildStudio()
     double MeadowSum=0.,ForestSum=0.;
     const int32 ContinuityArm=WildwoodStudio::HanamiGroundContinuityArm(FCommandLine::Get());
     if(SubstrateRequested&&ContinuityArm!=3)return false;
+    const bool ArtOpenSubstrate=WildwoodStudio::HanamiArtOpenSubstrateNative::Requested();
+    if(ArtOpenSubstrate&&(!SubstrateRequested||SubstrateArm!=1||ContinuityArm!=3))return false;
     if(ContinuityArm>=0){FarSamples.SetNum(PigmentGrid*PigmentGrid);MapFarUV.Reserve(Count);}
     const int32 FarSubstrateArm=WildwoodStudio::HanamiFarSubstrateArm(FCommandLine::Get());
     const int32 LitterCoatArm=WildwoodStudio::HanamiLitterCoatArm(FCommandLine::Get());
@@ -1499,6 +1503,7 @@ bool AIsland::BuildStudio()
                 const auto SubstrateRole=WildwoodStudio::HanamiTerrainSubstrate::Evaluate({Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.});
                 if(!SubstrateRole.Valid)return false;
                 if(SubstrateArm==1)FarData=FVector2D(SubstrateRole.Meadow,SubstrateRole.Woodland);
+                if(ArtOpenSubstrate){const WildwoodStudio::HanamiTerrainSubstrate::Site MeadowSite{Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.};FarData.X=WildwoodStudio::HanamiArtOpenSubstrate::Meadow(MeadowSite);}
                 if(WildwoodStudio::HanamiPreview02ArtOverhaul()&&Dry&&Mapped){
                     // Material-only broadleaf mantle in physically dry rooted
                     // woodland. Actual terrain slope/normal and rock gate,
@@ -1528,7 +1533,9 @@ bool AIsland::BuildStudio()
             if(FarSubstrateArm>=0||LitterCoatArm>=0){const auto At=[&](int32 Y){return FMath::Lerp(LitterSamples[Y*PigmentGrid+IX],LitterSamples[Y*PigmentGrid+IX+1],GX-IX);};
                 MapLitterUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||(FarSubstrateArm>=0&&ContinuityArm<0&&(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(At(IY),At(IY+1),GY-IY));}
             if(ContinuityArm>=0){const auto AtFar=[&](int32 Y){return FMath::Lerp(FarSamples[Y*PigmentGrid+IX],FarSamples[Y*PigmentGrid+IX+1],GX-IX);};
-                MapFarUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||(SubstrateArm==1?(V.NZ<.62f||V.Rock>.90f):(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(AtFar(IY),AtFar(IY+1),GY-IY));}
+                FVector2D FarUV=V.Channel||V.WaterM>V.HeightM+.001f||(SubstrateArm==1?(V.NZ<.62f||V.Rock>.90f):(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(AtFar(IY),AtFar(IY+1),GY-IY);
+                if(ArtOpenSubstrate&&(V.NZ<.74f||V.Rock>.72f))FarUV.X=0.;
+                MapFarUV.Add(FarUV);}
         }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
         Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
@@ -1727,6 +1734,12 @@ bool AIsland::BuildStudio()
         Soil->SetScalarParameterValue(TEXT("StudioArtForestFloorActive"),1.f);float Read=-1.f;
         if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtForestFloorActive")),Read)||Read!=1.f)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_FOREST_FLOOR scalar=%.0f authentic_leaf_role=leaves_forest_ground source_tile_m=1.26 actual_height_blend=1 authentic_normal_roughness_ao=1 texture_bindings=24 physical_dry_habitat=1 no_global_tint=1 no_fake_geometry=1 release=0"),Read);
+    }
+    if(ArtOpenSubstrate){
+        if(!Soil||FarSubstrateArm!=1||ContinuityArm!=3)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioArtOpenSubstrateActive"),1.f);float OpenRead=-1.f;
+        if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtOpenSubstrateActive")),OpenRead)||OpenRead!=1.f)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_OPEN_SUBSTRATE scalar=%.0f source=Grass001 tile_cm=140 mapped_dry_soil_role=1 original_pbr_normal_rough_ao=1 hard_rock_wet_shade_protected=1 geometry_unchanged=1 physical_roots_claim=0 optical_pending=1 release=0"),OpenRead);
     }
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){

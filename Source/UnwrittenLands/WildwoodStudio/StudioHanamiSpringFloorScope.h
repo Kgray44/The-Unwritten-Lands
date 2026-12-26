@@ -2,6 +2,7 @@
 #include "StudioRoute.h"
 #include "StudioHanamiPetalDepositScope.h"
 #include "StudioHanamiLeafColorScope.h"
+#include "StudioHanamiArtOpenSubstrateScope.h"
 #include "Misc/Paths.h"
 namespace WildwoodStudio
 {
@@ -96,6 +97,7 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 inline constexpr TCHAR HanamiArtForestFloorMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor");
 inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
 {
+    if(HanamiArtOpenSubstrateNative::Requested()&&Arm==1)return HanamiPreview02PetalDepositUndercoat()?HanamiArtOpenSubstrateNative::PetalMaster:HanamiArtOpenSubstrateNative::ArtMaster;
     if(HanamiLeafColor::Requested()&&Arm==1)return HanamiPreview02PetalDepositUndercoat()?HanamiLeafColor::PetalMaster:HanamiLeafColor::ArtMaster;
     if(HanamiPreview02PetalDepositUndercoat()&&Arm==1)return HanamiPetalDeposit::Master;
     if(HanamiPreview02ArtOverhaul()&&Arm==1)return HanamiArtForestFloorMaster;
