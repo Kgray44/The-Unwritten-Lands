@@ -55,7 +55,11 @@ struct Site
 // Existing mapped woodland core criteria; the signature core, natural
 // meadow and cherry-grove intent remain protected from a tall hardwood.
 inline bool OakMappedMargin(const BiomeTargets& B){
-    return B.Active&&B.WoodlandMapStrength>=.55&&B.SignatureDistrictInterior<=.42&&B.SignatureGroveIntent<=.35&&B.SignatureCore<=.18&&B.Hardwood>=.15&&B.Age>=.45;
+    // A response-strength core is sufficient, but a genuine transition
+    // may also support hardwood when its actual mapped canopy closure and
+    // stand density meet the existing woodland geographic-area contract.
+    const bool Wooded=B.WoodlandMapStrength>=.55||(B.WoodlandMapStrength>0.&&B.Closure>=.53&&B.Density>=.34);
+    return B.Active&&Wooded&&B.SignatureDistrictInterior<=.42&&B.SignatureGroveIntent<=.35&&B.SignatureCore<=.18&&B.Hardwood>=.15&&B.Age>=.45;
 }
 template<class T> Site FromTerrain(const T& q)
 {
@@ -179,6 +183,7 @@ struct TilePlan
     unsigned ShadeEligibleCells=0,ShadeTargetCells=0,ShadeBeforeCells=0,ShadeAfterCells=0;
     std::array<unsigned,4> ShadePresentationRoles{};
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
+    unsigned OakPhysicalEligible=0,OakGapTooClose=0,OakGapTooFar=0;
     unsigned HanamiV8FernAdjusted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
@@ -1661,18 +1666,24 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const auto Cohort=[&](int ox,int oy)->Placement{
                 const auto k=Key(ox,oy,seed,0x4f414b01ull);const double CX=(ox+.5)*TileM,CY=(oy+.5)*TileM;
                 const bool own=ox==tx&&oy==ty;
-                // One independent regional candidate per signed cell with nine
-                // actual terrain opportunities; at least 10m spacing across cells.
+                // One independent regional candidate per signed cell; mapped
+                // terrain samples 25 opportunities within the SAME +/-3m
+                // footprint, retaining >=10m cross-cell spacing. Legacy nine
+                // sample positions and their iteration order stay unchanged.
                 struct Choice {Placement P;double Score=-1.;};Choice Best;
                 unsigned order=0;
-                for(double dy:{-3.,0.,3.})for(double dx:{-3.,0.,3.}){
+                const int OakSteps=mapped?5:3;const double OakStep=mapped?1.5:3.;
+                for(int OakY=0;OakY<OakSteps;++OakY)for(int OakX=0;OakX<OakSteps;++OakX){
+                    const double dy=-3.+OakY*OakStep,dx=-3.+OakX*OakStep;
                     ++order;if(own)++plan.OakSampled;const double X=CX+dx,Y=CY+dy;const Site H=sample(X,Y);
                     if(!Safe(H,.23,3.2)||H.Wet||H.WaterDepthM>.001||H.Moisture<.28||H.Moisture>.82||H.Exposure<.16||H.Exposure>.88||H.CanopyPotential<.22||H.RockPotential>.55)continue;
                     if(mapped&&!OakMappedMargin(H.Biome))continue;
+                    if(own)++plan.OakPhysicalEligible;
                     // Avoid open meadows and preserve the recognisable existing
                     // tree stand: a genuine gap has neighbouring mature growth.
                     double Near=1000.;for(const auto& C:crowns)Near=std::min(Near,std::hypot(X-C.X,Y-C.Y));
-                    if(Near<4.4||Near>11.)continue;
+                    if(Near<4.4){if(own)++plan.OakGapTooClose;continue;}
+                    if(Near>11.){if(own)++plan.OakGapTooFar;continue;}
                     if(own)++plan.OakHabitat;
                     Placement P{Mix(k^0x72f1ull),k,Assembly::Canopy,Role::OakCohort,0,X,Y,0.,0.,0.,1.,2.*Pi*Unit(k^0x1355ull),1.,0.,std::max(.60,Radius),.018,Contact::Trunk};
                     P.OakProxyRadiusM=Radius;P.OakProxyHalfHeightM=Half;apply(P,H);

@@ -995,7 +995,10 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         unsigned MatureCount=0,YoungCount=0,ShrubCount=0;
         for(const auto& P:Plan.Items){MatureCount+=unsigned(Mature(P.Kind));YoungCount+=unsigned(P.Group==Assembly::Midstory&&Young(P.Kind));ShrubCount+=unsigned(P.Group==Assembly::Midstory&&P.Kind==Role::ShrubMiddle);}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SPATIAL_MIDSTORY tile=%d,%d mature=%u sapling=%u shrub=%u"),Key.X,Key.Y,MatureCount,YoungCount,ShrubCount);
-        if(Run.Crowns.OakCohort)UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_COHORT_TILE tile=%d,%d sampled=%u habitat=%u clearance_rejected=%u accepted=%u"),Key.X,Key.Y,Plan.OakSampled,Plan.OakHabitat,Plan.OakClearanceRejected,Plan.OakAccepted);
+        if(Run.Crowns.OakCohort){
+            if(WildwoodStudio::HanamiOakMarginRequested()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OAK_MARGIN_TILE tile=%d,%d sampled=%u physical_eligible=%u gap_too_close=%u gap_too_far=%u habitat=%u clearance_rejected=%u accepted=%u source_scale=1 release=0"),Key.X,Key.Y,Plan.OakSampled,Plan.OakPhysicalEligible,Plan.OakGapTooClose,Plan.OakGapTooFar,Plan.OakHabitat,Plan.OakClearanceRejected,Plan.OakAccepted);}
+            else {UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_COHORT_TILE tile=%d,%d sampled=%u habitat=%u clearance_rejected=%u accepted=%u"),Key.X,Key.Y,Plan.OakSampled,Plan.OakHabitat,Plan.OakClearanceRejected,Plan.OakAccepted);}
+        }
     }
     {
         using namespace WildwoodStudio::ForestArt;
