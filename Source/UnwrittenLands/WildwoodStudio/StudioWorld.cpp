@@ -43,6 +43,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "StudioHydraulicWitness.h"
+#include "HanamiMappedHydraulicAnchors.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioStableStreamPacing.h"
@@ -2313,6 +2314,24 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
 {
     if(!StudioWorld||!StudioRun||!Ready||!WildwoodStudio::Visiting(GetWorld())||Kind<0||Kind>4)return false;
     const auto& Run=*StudioRun;struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
+    if(Kind==1&&WildwoodStudio::HanamiPreview02Scope()){
+        if(!Run.HanamiWalk.Found)return false;
+        const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
+        const auto Allow=[&](double X,double Y){const FVector2D M(X,Y);
+            // Named mapped Bank is deliberately close to arrival; keep a distinct 12m anchor and original 28m separation from other geographic sites.
+            if(FVector2D::DistSquared(M,Run.SpawnM)<FMath::Square(12.))return false;
+            for(const auto& Prior:Avoid)if(FVector2D::DistSquared(M,Prior)<FMath::Square(28.))return false;
+            return true;};
+        const auto Bank=WildwoodStudio::MappedHydraulicAnchors::Bank({Run.HanamiWalk.Bank.X,Run.HanamiWalk.Bank.Y,Run.HanamiWalk.Bank.Z},Sample,Allow);
+        if(!Bank)return false;const auto Q=ArtSite(Run,Bank->P.X,Bank->P.Y);
+        Out=FStudioCoveragePoint{};Out.LocalM=FVector2D(Bank->P.X,Bank->P.Y);Out.PlannedArtM=Out.LocalM;
+        Out.World=GetActorTransform().TransformPosition(FVector(Bank->P.X*100.,Bank->P.Y*100.,Q.HeightM*100.+112.));
+        Out.HeightM=Q.HeightM;Out.Canopy=Q.CanopyPotential;Out.Fern=Q.FernPotential;Out.Rock=Q.RockPotential;Out.Moisture=Q.Moisture;
+        Out.Exposure=Q.Exposure;Out.Slope=Q.Slope;Out.WetDistanceM=Bank->Distance;Out.LookYaw=Bank->YawDegrees;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_ANCHOR scene=Bank xy_m=%.6f,%.6f wet_m=%.6f,%.6f source_dry=1 source_wet=1 native_seat_pending=1"),Bank->P.X,Bank->P.Y,Bank->Wet.X,Bank->Wet.Y);
+        return true;
+    }
+
     FString ShrubDir;const bool ShrubAnchor=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
     if(ShrubAnchor&&Kind==1&&Avoid.Num()>=4)return false;
     const bool ShelfSite=Kind==3&&FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfSiteWitness"));
@@ -2805,8 +2824,17 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         if(!SeaWet)return false;
     }
     if(First){
-        if(!Read(TEXT("BankReference"),FVector2D(32.,24.),false))return false;
-        if(!Read(TEXT("ArrivalReference"),FVector2D(-36.,-92.),false))return false;
+        if(WildwoodStudio::HanamiPreview02Scope()){
+            const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
+            const auto Bank=WildwoodStudio::MappedHydraulicAnchors::Bank({Run.HanamiWalk.Bank.X,Run.HanamiWalk.Bank.Y,Run.HanamiWalk.Bank.Z},Sample,[](double,double){return true;});
+            const auto Arrival=Run.HanamiWalk.Approach;const auto Q=Sample(Arrival.X,Arrival.Y);
+            if(!Bank||!WildwoodStudio::MappedHydraulicAnchors::Dry(Q))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_REFERENCE bank_m=%.6f,%.6f arrival_m=%.6f,%.6f source_dry=1 old_wildwood_reference=0"),Bank->P.X,Bank->P.Y,Arrival.X,Arrival.Y);
+            if(!Read(TEXT("BankReference"),FVector2D(Bank->P.X,Bank->P.Y),false)||!Read(TEXT("ArrivalReference"),FVector2D(Arrival.X,Arrival.Y),false))return false;
+        }else{
+            if(!Read(TEXT("BankReference"),FVector2D(32.,24.),false))return false;
+            if(!Read(TEXT("ArrivalReference"),FVector2D(-36.,-92.),false))return false;
+        }
     }
     return true;
 }
@@ -2814,6 +2842,15 @@ bool AIsland::StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const
 {
     if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness")))return false;
     const auto& Run=*StudioRun;
+    if(WildwoodStudio::HanamiPreview02Scope()){
+        const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
+        const auto Shore=WildwoodStudio::MappedHydraulicAnchors::Shore(Sample);if(!Shore)return false;
+        const auto Q=ArtSite(Run,Shore->P.X,Shore->P.Y);Out=FStudioCoveragePoint{};Out.LocalM=FVector2D(Shore->P.X,Shore->P.Y);
+        Out.HeightM=Q.HeightM;Out.Slope=Q.Slope;Out.WetDistanceM=Shore->Distance;Out.LookYaw=Shore->YawDegrees;
+        Out.World=GetActorTransform().TransformPosition(FVector(Shore->P.X*100.,Shore->P.Y*100.,Q.HeightM*100.+112.));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_ANCHOR scene=Shore xy_m=%.6f,%.6f wet_m=%.6f,%.6f source_dry=1 source_wet=1 native_seat_pending=1"),Shore->P.X,Shore->P.Y,Shore->Wet.X,Shore->Wet.Y);
+        return true;
+    }
     double Best=-1.e9;
     for(int32 Y=-248;Y<=248;Y+=4)for(int32 X=-248;X<=248;X+=4){
         if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<200)continue;
@@ -2848,6 +2885,19 @@ bool AIsland::StudioHydraulicOutletProbe(FStudioHydraulicOutlet& Out) const
 {
     if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicCloseWitness")))return false;
     const auto& Run=*StudioRun;const auto& Nodes=Run.Field.Nodes();const auto& Spec=Run.Field.GetRecipe();
+    if(WildwoodStudio::HanamiPreview02Scope()){
+        const auto& Layout=Run.Field.GetRosewaterLayout();const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
+        const auto Outlet=WildwoodStudio::MappedHydraulicAnchors::Outlet(Layout,Sample);if(!Outlet)return false;
+        bool BasinFound=false;for(const auto& Node:Nodes)if(Node.PondBasin==0&&Node.Pond&&Node.MeshPondStageM==Layout.Stage){BasinFound=true;break;}
+        if(!BasinFound)return false;const auto Q=ArtSite(Run,Outlet->P.X,Outlet->P.Y);
+        Out=FStudioHydraulicOutlet{};Out.Basin=0;Out.StageM=Outlet->Wet.Z;Out.OutletM=FVector2D(Outlet->Wet.X,Outlet->Wet.Y);
+        Out.View.LocalM=FVector2D(Outlet->P.X,Outlet->P.Y);Out.View.HeightM=Q.HeightM;Out.View.Slope=Q.Slope;
+        Out.View.WetDistanceM=Outlet->Distance;Out.View.LookYaw=Outlet->YawDegrees;
+        Out.View.World=GetActorTransform().TransformPosition(FVector(Outlet->P.X*100.,Outlet->P.Y*100.,Q.HeightM*100.+112.));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_ANCHOR scene=PondOutlet xy_m=%.6f,%.6f wet_m=%.6f,%.6f source_dry=1 source_wet=1 connected_source_path=1 native_seat_pending=1"),Outlet->P.X,Outlet->P.Y,Outlet->Wet.X,Outlet->Wet.Y);
+        return true;
+    }
+
     const auto N=Run.Field.Width();double Best=-1.e9;
     for(std::size_t Index=0;Index<Nodes.size();++Index){
         const auto& From=Nodes[Index];if(From.PondBasin==WildwoodStudio::NoReceiver||From.Receiver==WildwoodStudio::NoReceiver)continue;
