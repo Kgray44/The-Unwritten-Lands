@@ -33,9 +33,10 @@ inline bool Habitat(const A::Site& H,double Light,double Patch){
 }
 // Signed world fixed centers; residency changes only which real beds can
 // use the expensive near representation. No camera-facing placement or scale.
+struct DiscoverStats{unsigned Considered=0,MapInactive=0,GrassAbsent=0,LightRejected=0,PhysicalRejected=0,ClearanceRejected=0,Nonfinite=0,Accepted=0;bool SourceInvalid=false;};
 template<class Sampler,class LightAt,class PatchAt,class ClearCenter>
-std::vector<Candidate> Discover(int TX,int TY,std::uint64_t Seed,const M::Source& Data,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearCenter& Clear){
-    std::vector<Candidate> Out;if(!M::Valid(Data))return Out;
+std::vector<Candidate> Discover(int TX,int TY,std::uint64_t Seed,const M::Source& Data,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearCenter& Clear,DiscoverStats* Stats=nullptr){
+    std::vector<Candidate> Out;if(!M::Valid(Data)){if(Stats)Stats->SourceInvalid=true;return Out;}
     const double MinX=TX*A::TileM,MinY=TY*A::TileM;
     for(int J=int(std::floor(MinY/CellPitchM));J<=int(std::ceil((MinY+A::TileM)/CellPitchM));++J)
     for(int I=int(std::floor(MinX/CellPitchM));I<=int(std::ceil((MinX+A::TileM)/CellPitchM));++I){
@@ -44,18 +45,28 @@ std::vector<Candidate> Discover(int TX,int TY,std::uint64_t Seed,const M::Source
         // A single signed owner, including partial overlap with neighboring
         // source cells; actual cross-cell roots are indexed globally.
         if(X<MinX||Y<MinY||X>=MinX+A::TileM||Y>=MinY+A::TileM)continue;
+        if(Stats)++Stats->Considered;
         const auto Site=Sample(X,Y);const double L=Light(X,Y,Site),P=Patch(X,Y);
-        if(!Habitat(Site,L,P)||!Clear(X,Y,.004)||!std::isfinite(Site.HeightM))continue;
+        // Exactly the existing short-circuit habitat predicate, split only to
+        // distinguish a missing mapped sampler from real ecology rejection.
+        if(!Site.Biome.Active){if(Stats)++Stats->MapInactive;continue;}
+        if(!(Site.Biome.Grass>0.)){if(Stats)++Stats->GrassAbsent;continue;}
+        if(!(L>=MinLight)){if(Stats)++Stats->LightRejected;continue;}
         const double Weight=BermudaSeat::Habitat(Site,L,P);
+        if(!(Weight>0.)){if(Stats)++Stats->PhysicalRejected;continue;}
+        if(!Clear(X,Y,.004)){if(Stats)++Stats->ClearanceRejected;continue;}
+        if(!std::isfinite(Site.HeightM)){if(Stats)++Stats->Nonfinite;continue;}
+        if(Stats)++Stats->Accepted;
         // Coherent existing habitat field, not a second stochastic thin-root
         // lottery. Actual budget prioritizes the highest real opportunity.
         Out.push_back({Key?Key:1ull,V,TX,TY,X,Y,Site.HeightM,2.*A::Pi*A::Unit(Key^3ull),Weight});
     }
     return Out;
 }
-inline std::vector<Candidate> Select(std::vector<Candidate> Rows,const std::set<std::uint64_t>& Resident,double X,double Y,Budget Limit,const TileTriangleMap& ActualBroad){
+struct SelectStats{unsigned InvalidOrFar=0,MissingTile=0,TileBudget=0,Duplicate=0,GlobalBudget=0,Accepted=0;};
+inline std::vector<Candidate> Select(std::vector<Candidate> Rows,const std::set<std::uint64_t>& Resident,double X,double Y,Budget Limit,const TileTriangleMap& ActualBroad,SelectStats* Stats=nullptr){
     if(!std::isfinite(X+Y))return {};
-    Rows.erase(std::remove_if(Rows.begin(),Rows.end(),[&](const Candidate& P){return !P.Id||P.Variant>=Exact.size()||std::hypot(P.X-X,P.Y-Y)>(Resident.count(P.Id)?ExitM(P.Id):EntryM(P.Id));}),Rows.end());
+    Rows.erase(std::remove_if(Rows.begin(),Rows.end(),[&](const Candidate& P){const bool Reject=!P.Id||P.Variant>=Exact.size()||std::hypot(P.X-X,P.Y-Y)>(Resident.count(P.Id)?ExitM(P.Id):EntryM(P.Id));if(Reject&&Stats)++Stats->InvalidOrFar;return Reject;}),Rows.end());
     std::sort(Rows.begin(),Rows.end(),[&](const Candidate& L,const Candidate& R){
         const bool A0=Resident.count(L.Id)!=0,B0=Resident.count(R.Id)!=0;if(A0!=B0)return A0>B0;
         const double A1=std::hypot(L.X-X,L.Y-Y)-2.*L.Weight,B1=std::hypot(R.X-X,R.Y-Y)-2.*R.Weight;
@@ -65,8 +76,11 @@ inline std::vector<Candidate> Select(std::vector<Candidate> Rows,const std::set<
     for(const auto& P:Rows){
         const TileKey Key{P.TileX,P.TileY};const auto Actual=TileUsed.find(Key);
         // Missing actual committed stock is not free budget.
-        if(Actual==TileUsed.end()||Actual->second>HanamiBroadField::NearTriangleCap||Exact[P.Variant].Triangles>HanamiBroadField::NearTriangleCap-Actual->second)continue;
-        if(Seen.insert(P.Id).second&&Spend(Used,Limit,P.Variant)){Actual->second+=Exact[P.Variant].Triangles;Out.push_back(P);}
+        if(Actual==TileUsed.end()){if(Stats)++Stats->MissingTile;continue;}
+        if(Actual->second>HanamiBroadField::NearTriangleCap||Exact[P.Variant].Triangles>HanamiBroadField::NearTriangleCap-Actual->second){if(Stats)++Stats->TileBudget;continue;}
+        if(!Seen.insert(P.Id).second){if(Stats)++Stats->Duplicate;continue;}
+        if(!Spend(Used,Limit,P.Variant)){if(Stats)++Stats->GlobalBudget;continue;}
+        Actual->second+=Exact[P.Variant].Triangles;Out.push_back(P);if(Stats)++Stats->Accepted;
     }
     return Out;
 }

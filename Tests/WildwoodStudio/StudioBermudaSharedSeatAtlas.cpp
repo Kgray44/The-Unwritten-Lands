@@ -16,7 +16,11 @@ int main(int Argc,char** Argv){
     const auto Bowl=[&](double X,double Y){auto H=Flat(X,Y);H.HeightM+=.4*(X*X+Y*Y);return H;};
     const auto Light=[](double,double,const A::Site&){return .97;};const auto Patch=[](double,double){return .95;};
     const auto Clear=[](double,double,double){return true;};
-    auto Rows=G::Discover(-1,0,123,Data,Flat,Light,Patch,Clear);
+    G::DiscoverStats Mapped,Unmapped;
+    const auto NoBiome=[&](double X,double Y){auto H=Flat(X,Y);H.Biome={};return H;};
+    assert(G::Discover(-1,0,123,Data,NoBiome,Light,Patch,Clear,&Unmapped).empty()&&Unmapped.Considered>0&&Unmapped.MapInactive==Unmapped.Considered);
+    auto Rows=G::Discover(-1,0,123,Data,Flat,Light,Patch,Clear,&Mapped);
+    assert(Mapped.Accepted==Rows.size()&&Mapped.Considered==Mapped.Accepted+Mapped.MapInactive+Mapped.GrassAbsent+Mapped.LightRejected+Mapped.PhysicalRejected+Mapped.ClearanceRejected+Mapped.Nonfinite);
     assert(!Rows.empty());G::TileTriangleMap Actual{{{-1,0},0}};
     auto Chosen=G::Select(Rows,{},-2.,2.,G::Residual(0),Actual);assert(!Chosen.empty()&&Chosen.size()<=G::MaxCells);
     assert(G::Select(Rows,{},-2.,2.,G::Residual(0),{}).empty());
