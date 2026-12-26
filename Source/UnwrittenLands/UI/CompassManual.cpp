@@ -62,8 +62,8 @@ FString FormatValue(const Compass::Value& V,const Compass::Definition& D)
     if(const auto* I=std::get_if<std::int64_t>(&V))Out=FString::Printf(TEXT("%.*f"),D.Limits?int32(D.Limits->Precision):0,DisplayNumber(double(*I),D));
     else if(const auto* N=std::get_if<double>(&V))Out=FString::Printf(TEXT("%.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(*N,D));
     else if(const auto* S=std::get_if<std::string>(&V))return Str(*S);
-    else if(const auto* B=std::get_if<Compass::Binding>(&V))return Str(B->Primary.empty()?std::string("Unbound"):B->Primary)+(B->Secondary.empty()?FString():TEXT(" / ")+Str(B->Secondary));
-    else if(const auto* B=std::get_if<Compass::Bounds>(&V))Out=FString::Printf(TEXT("%.*f – %.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(B->Lower,D),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(B->Upper,D));
+    else if(const auto* Binding=std::get_if<Compass::Binding>(&V))return Str(Binding->Primary.empty()?std::string("Unbound"):Binding->Primary)+(Binding->Secondary.empty()?FString():TEXT(" / ")+Str(Binding->Secondary));
+    else if(const auto* Bounds=std::get_if<Compass::Bounds>(&V))Out=FString::Printf(TEXT("%.*f – %.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(Bounds->Lower,D),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(Bounds->Upper,D));
     else if(const auto* C=std::get_if<Compass::Color>(&V))return FString::Printf(TEXT("R %.2f  G %.2f  B %.2f"),C->Channels[0],C->Channels[1],C->Channels[2]);
     else if(const auto* L=std::get_if<Compass::TextList>(&V)){TArray<FString> Parts;for(const auto& E:*L)Parts.Add(Str(E));return FString::Join(Parts,TEXT(", "));}
     const auto Unit=DisplayUnit(D);return Out+(Unit.empty()?FString():TEXT(" ")+Str(Unit));
@@ -100,7 +100,7 @@ public:
         auto Fibre=Line;Fibre.A=.032f;
         // Fixed sparse short fibres. No per-frame RNG and no tiling texture.
         for(int32 I=0;I<60;++I){const uint32 H=uint32(I+1)*2654435761u;const float X=float(H&65535u)/65535.f*V.X;const float Y=float(H>>16)/65535.f*V.Y;
-            FSlateDrawElement::MakeLines(E,Layer+2,PG,{{X,Y},{X+6.f+float(I%8),Y+float(I%3-1)}},ESlateDrawEffect::None,Fibre,true,.7f);}
+            FSlateDrawElement::MakeLines(E,Layer+2,PG,TArray<FVector2f>{{X,Y},{X+6.f+float(I%8),Y+float(I%3-1)}},ESlateDrawEffect::None,Fibre,true,.7f);}
         return Layer+2;
     }
 };
@@ -142,7 +142,7 @@ public:
     FVector2D ComputeDesiredSize(float)const override{return FVector2D(0,5);}
     EActiveTimerReturnType DrawTick(double Now,float){if(!Start)Start=Now;Progress=FMath::Clamp(float((Now-Start)/.21),0.f,1.f);Invalidate(EInvalidateWidgetReason::Paint);return Progress<1?EActiveTimerReturnType::Continue:EActiveTimerReturnType::Stop;}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 L,const FWidgetStyle&,bool)const override
-    {const auto V=FVector2f(G.GetLocalSize());const float X=V.X*Progress;FSlateDrawElement::MakeLines(E,L,G.ToPaintGeometry(),{{0,V.Y*.7f},{X*.39f,V.Y*.36f},{X*.81f,V.Y*.58f},{X,V.Y*.42f}},ESlateDrawEffect::None,Ink,true,1.3f);return L;}
+    {const auto V=FVector2f(G.GetLocalSize());const float X=V.X*Progress;FSlateDrawElement::MakeLines(E,L,G.ToPaintGeometry(),TArray<FVector2f>{{0,V.Y*.7f},{X*.39f,V.Y*.36f},{X*.81f,V.Y*.58f},{X,V.Y*.42f}},ESlateDrawEffect::None,Ink,true,1.3f);return L;}
 };
 }
 

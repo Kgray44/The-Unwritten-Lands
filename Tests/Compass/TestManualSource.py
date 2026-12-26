@@ -36,3 +36,9 @@ assert 'Services->CompareProfiles' in bridge and 'StageProfileFields' in bridge
 assert 'Services->SaveCategoryPins' in bridge and 'Services->StageRestore' in bridge
 assert 'Session->Visit(' not in route
 print("Compass manual structural checks passed; native build/render/input not run.")
+
+# UE 5.9 has float and deprecated double MakeLines overloads; make the array type explicit.
+assert "MakeLines(E,Layer+2,PG,TArray<FVector2f>{{" in manual
+assert "MakeLines(E,L,G.ToPaintGeometry(),TArray<FVector2f>{{" in manual
+assert "const auto* Binding=std::get_if<Compass::Binding>" in manual
+assert "const auto* Bounds=std::get_if<Compass::Bounds>" in manual
