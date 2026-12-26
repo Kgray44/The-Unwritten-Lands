@@ -7,6 +7,7 @@
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioMappedWaveCapture.h"
+#include "../WildwoodStudio/StudioMappedWaveMaskPreflight.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioBermudaAlphaEdge.h"
@@ -1642,12 +1643,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static uint64 WaveRequestFrame=0;static WMapped::FSeriesCapture WaveCapture;
         static FString WavePending,WaveMaskPending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
         static uint64 WaveMaskFrame=0;static int64 WaveMaskBytes=-1;
-        static bool WaveMoveLease=false,WaveBufferLease=false;
+        static bool WaveMoveLease=false,WaveBufferLease=false,WaveAvatarLease=false,WaveAvatarWasHidden=false;
+        static TWeakObjectPtr<AActor> WaveAvatar;static FVector2D WaveWetPolygons[3][4];
         auto* WaveViewport=GetWorld()->GetGameViewport();auto* WaveBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
         const auto WaveClean=[&](){
             WaveCapture.Cancel();
             if(WaveBufferLease&&WaveViewport&&WaveBuffer){WaveBuffer->Set(*WavePreviousBuffer,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_Lit);WaveBufferLease=false;}
             if(WaveMoveLease){PC->SetIgnoreMoveInput(false);WaveMoveLease=false;}
+            if(WaveAvatarLease){if(auto* A=WaveAvatar.Get()){A->SetActorHiddenInGame(WaveAvatarWasHidden);UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_AVATAR_RESTORE hidden=%d expected=%d actual_owner_only=1 release=0"),int32(A->IsHidden()),int32(WaveAvatarWasHidden));}WaveAvatar.Reset();WaveAvatarLease=false;}
             WildwoodStudio::CanonicalTransport::Clear();
             if(auto* C=WaveCamera.Get()){PC->SetViewTarget(Walker);C->Destroy();WaveCamera.Reset();}
         };
@@ -1695,18 +1698,24 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             }
             auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return WaveHold(TEXT("mapped actual camera refused"));
             WaveCamera=C;C->SetActorLocationAndRotation(Plan.Eye,(Plan.Center-Plan.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);PC->SetViewTarget(C);WildwoodStudio::CanonicalTransport::Bind(*PC,*C);
+            // The camera is above the same physical pawn whose collision was intentionally ignored.
+            // Exclude only its actual own body/wardrobe from this diagnostic, never world foliage.
+            WaveAvatar=Walker;WaveAvatarWasHidden=Walker->IsHidden();WaveAvatarLease=true;Walker->SetActorHiddenInGame(true);
+            if(!Walker->IsHidden())return WaveHold(TEXT("mapped wave diagnostic owner avatar exclusion failed"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_AVATAR_EXCLUDE pawn=%s prior_hidden=%d actual_hidden=1 actual_owner_only=1 physical_seat_unchanged=1 release=0"),*Walker->GetName(),int32(WaveAvatarWasHidden));
             WavePreviousBuffer=WaveBuffer->GetString();WaveBufferLease=true;
             if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
             else{WaveBuffer->Set(*WaveSelector,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);}
             WaveStage=2;return true;
         }
         if(!WaveCamera.IsValid()||PC->GetViewTarget()!=WaveCamera.Get())return WaveHold(TEXT("mapped wave main view ownership lost"));
+        if(!WaveAvatarLease||WaveAvatar.Get()!=Walker||!Walker->IsHidden())return WaveHold(TEXT("mapped wave actual diagnostic avatar exclusion lost"));
         FVector WaveEye;FRotator WaveAim;PC->GetPlayerViewPoint(WaveEye,WaveAim);
         if(FVector::Dist(WaveEye,Plan.Eye)>.5||!WaveAim.Equals((Plan.Center-Plan.Eye).Rotation(),.03)||!PC->PlayerCameraManager||FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-60.f)>.03)return true;
         if(WaveStage==2){
             if(!CaptureReady.Poll(TEXT("MappedWaveGround"))||!Site->StudioGroundTextureReadback(TEXT("MappedWaveGround"),true))return true;
             for(int32 I=0;I<3;++I){
-                FVector2D Poly[4];const FVector P=Plan.Stations[I]+FVector(0.,0.,7.);
+                auto& Poly=WaveWetPolygons[I];const FVector P=Plan.Stations[I]+FVector(0.,0.,7.);
                 const FVector Corners[4]={P+FVector(-150.,-150.,0.),P+FVector(150.,-150.,0.),P+FVector(150.,150.,0.),P+FVector(-150.,150.,0.)};
                 for(int32 K=0;K<4;++K)if(!PC->ProjectWorldLocationToScreen(Corners[K],Poly[K])||
                     Poly[K].X<8.||Poly[K].Y<8.||Poly[K].X>1272.||Poly[K].Y>712.)return WaveHold(TEXT("mapped wave actual wet polygon outside viewport"));
@@ -1730,6 +1739,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WaveMaskBytes){WaveMaskBytes=ActualBytes;return true;}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_MASK stage=%s clock=%.6f request_frame=%llu complete_frame=%llu bytes=%lld selector=ShadingModel actual_view=1"),
                 StartMask?TEXT("Start"):TEXT("End"),Server,WaveMaskFrame,uint64(GFrameCounter),ActualBytes);
+            if(StartMask&&!WMapped::ValidateStartMask(WaveMaskPending,WaveWetPolygons))return WaveHold(TEXT("mapped wave actual start mask lacks stable water-class interior"));
             WaveMaskPending.Empty();
             if(StartMask){
                 if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
