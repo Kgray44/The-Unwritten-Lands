@@ -262,6 +262,18 @@ public:
             M.V[K].NX=float(N.X/L);M.V[K].NY=float(N.Y/L);M.V[K].NZ=float(N.Z/L);}
         *this=std::move(M);return true;
     }
+    // Exact immutable 1m source cell ceiling for conservative visual-particle
+    // retirement: every triangle's ground/water vertices, not sampled guesses.
+    bool SurfaceCellCeiling(double MX,double MY,double& Out)const{
+        if(Width<=0||!std::isfinite(MX)||!std::isfinite(MY)||std::abs(MX)>Extent||std::abs(MY)>Extent)return false;
+        const int CX=std::min(Width-1,int(std::floor(MX+Extent))),CY=std::min(Width-1,int(std::floor(MY+Extent)));
+        const auto Cell=std::size_t(CY)*std::size_t(Width)+std::size_t(CX);
+        if(Cell+1>=Start.size()||Start[Cell]>=Start[Cell+1])return false;
+        Out=-1.e30;
+        for(std::size_t K=Start[Cell];K<Start[Cell+1];++K){const auto& A=V[I[K]];
+            if(!std::isfinite(double(A.HeightM)+A.WaterM))return false;Out=std::max({Out,double(A.HeightM),double(A.WaterM)});}
+        return std::isfinite(Out)&&Out> -1.e29;
+    }
     AdaptiveQuery Query(double MX,double MY)const{
         AdaptiveQuery Q;
         if(Width<=0||!std::isfinite(MX)||!std::isfinite(MY)||std::abs(MX)>Extent||std::abs(MY)>Extent)return Q;

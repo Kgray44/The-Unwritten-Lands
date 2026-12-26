@@ -1914,7 +1914,7 @@ void AIsland::AdvanceStudio(float Delta)
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles,FloorTurn.Petals);
-        if(!Run.DetachedPetals.Tick(*this,*Surface,Run.CanopyTiles,Run.GroundLife.HanamiPetals,Walker->GetActorLocation(),Delta,Now,[&Run](double X,double Y){return PhysicalSite(Run,X,Y);})){
+        if(!Run.DetachedPetals.Tick(*this,*Surface,Run.CanopyTiles,Run.GroundLife.HanamiPetals,Walker->GetActorLocation(),Delta,Now,[&Run](double X,double Y){return PhysicalSite(Run,X,Y);},[&Run](double X,double Y,double& Top){return Run.Mesh.SurfaceCellCeiling(X,Y,Top);})){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_DETACHED_AIR_HOLD native study admission or registration"));Run.DetachedPetals.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}
         if(SharedFloorTrial&&!Run.GroundLife.VerifySharedFloorBudget()){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SHARED_FLOOR_FAIL actual registered budget"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
     }

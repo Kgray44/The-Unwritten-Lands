@@ -3,11 +3,12 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 namespace WildwoodStudio::HanamiDetachedPetals {
 // A bounded, explicitly non-authoritative fixed spring study. Detached
 // particles are visual prior stock, NOT a measured branch release or inventory.
 inline constexpr unsigned Variants=3,SlotsPerVariant=384,MaxAlive=Variants*SlotsPerVariant;
-inline constexpr unsigned MaxCrowns=24,MaxAirQueriesPerTurn=4;
+inline constexpr unsigned MaxCrowns=24,MaxAirQueriesPerTurn=4,FullSlotsPerVariant=1024,FullMaxAlive=Variants*FullSlotsPerVariant,FullMaxCrowns=32,FullAirQueriesPerTurn=8,FullExactSurfaceQueriesPerTurn=96;
 inline constexpr double AirTurnS=.2,EmitTurnS=.5,MaxAirAgeS=1.5,MaxAgeS=14.,MaxStepS=.05;
 struct V{double X=0.,Y=0.,Z=0.; V operator+(V R)const{return {X+R.X,Y+R.Y,Z+R.Z};}V operator-(V R)const{return {X-R.X,Y-R.Y,Z-R.Z};}V operator*(double S)const{return {X*S,Y*S,Z*S};}};
 inline bool Finite(V P){return std::isfinite(P.X+P.Y+P.Z);}
@@ -16,6 +17,7 @@ inline double Unit(std::uint64_t X){return double(Mix(X)>>11)*0x1p-53;}
 struct Air{V Wind;double Seconds=0.,Gust=0.,Wet=0.,Rain=0.;bool Valid=false;};
 inline bool Current(const Air& A,double Now){return A.Valid&&Finite(A.Wind)&&std::isfinite(A.Seconds+Now+A.Gust+A.Wet+A.Rain)&&Now>=A.Seconds&&Now-A.Seconds<=MaxAirAgeS&&A.Gust>=0.&&A.Gust<=1.&&A.Wet>=0.&&A.Wet<=1.&&A.Rain>=0.&&A.Rain<=1.;}
 inline unsigned Opportunity(const Air& A,double Now){if(!Current(A,Now)||A.Rain>.85||A.Wet>.90)return 0;const double Gust=std::clamp(A.Gust,0.,1.);return unsigned(std::floor((1.+5.*Gust)*(1.-.75*A.Wet)*(1.-.8*A.Rain)+.5));}
+inline unsigned FullerOpportunity(const Air& A,double Now){return std::min(12u,3u*Opportunity(A,Now));}
 struct P{std::uint64_t Id=0,Parent=0;V Position,Velocity;double Age=0.,Spin=0.,Angle=0.,FlutterPhase=0.,Sink=.5,Stale=0.;};
 inline P Start(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal,V Position,const Air& A,double Now){
  if(!Parent||!Finite(Position)||!Current(A,Now))return {};
@@ -36,8 +38,29 @@ inline bool Step(P& X,const Air& A,double Now,double Dt,double SurfaceM,bool Val
  return Finite(X.Position)&&X.Position.Z>SurfaceM+.008;
 }
 struct Pool{
- std::array<std::array<P,SlotsPerVariant>,Variants> Slots{};
- bool Add(unsigned Variant,P Item){if(Variant>=Variants||!Item.Id)return false;for(const auto& Group:Slots)for(const auto& S:Group)if(S.Id==Item.Id)return false;for(auto& S:Slots[Variant])if(!S.Id){S=Item;return true;}return false;}
- unsigned Count()const{unsigned N=0;for(const auto& Group:Slots)for(const auto& S:Group)N+=unsigned(S.Id!=0);return N;}
+ std::array<std::vector<P>,Variants> Slots;
+ static constexpr unsigned TableSize=8192,TableMask=TableSize-1;
+ std::array<std::uint64_t,TableSize> IDs{};
+ std::array<unsigned,Variants> Live{},Cursor{};
+ unsigned Limit=SlotsPerVariant,Total=0;bool Fuller=false;
+ explicit Pool(bool IsFuller=false):Limit(IsFuller?FullSlotsPerVariant:SlotsPerVariant),Fuller(IsFuller){for(auto& G:Slots)G.resize(Limit);}
+ unsigned Find(std::uint64_t Id)const{unsigned K=unsigned(Mix(Id))&TableMask;while(IDs[K]&&IDs[K]!=Id)K=(K+1)&TableMask;return K;}
+ bool Add(unsigned Variant,P Item){
+    if(Variant>=Variants||!Item.Id||Live[Variant]>=Limit)return false;
+    const unsigned H=Find(Item.Id);if(IDs[H])return false;
+    const unsigned StartSlot=Fuller?Cursor[Variant]:0;
+    for(unsigned J=0;J<Limit;++J){const unsigned K=(StartSlot+J)%Limit;if(Slots[Variant][K].Id)continue;
+      Slots[Variant][K]=Item;IDs[H]=Item.Id;Cursor[Variant]=(K+1)%Limit;++Live[Variant];++Total;return true;}
+    return false;
+ }
+ bool Retire(unsigned Variant,unsigned Slot){
+    if(Variant>=Variants||Slot>=Limit||!Slots[Variant][Slot].Id)return false;
+    const auto Id=Slots[Variant][Slot].Id;unsigned Hole=Find(Id);if(IDs[Hole]!=Id)return false;
+    // Back-shift deletion avoids tombstone buildup and any per-petal allocation.
+    for(unsigned Next=(Hole+1)&TableMask;IDs[Next];Next=(Next+1)&TableMask){const unsigned Home=unsigned(Mix(IDs[Next]))&TableMask;
+      if(((Next-Home)&TableMask)>=((Hole-Home)&TableMask)){IDs[Hole]=IDs[Next];Hole=Next;}}
+    IDs[Hole]=0;Slots[Variant][Slot]={};--Live[Variant];--Total;return true;
+ }
+ unsigned Count()const{return Total;}
 };
 }
