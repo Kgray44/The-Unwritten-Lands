@@ -86,7 +86,7 @@ HanamiPreview02::Mask ReadPreview02(){
   const bool ShortRichCoverage=Coverage&&bFixtureProfile&&
       FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"),ESearchCase::CaseSensitive)&&
       Seen.Contains(TEXT("studiohanamipreview02richvisual"))&&Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"))&&
-      Seen.Contains(TEXT("studiohanamipreview02terrainraw"))&&Seen.Contains(TEXT("studiohanamipreview02grouped"));
+      (Seen.Contains(TEXT("studiohanamipreview02terrainraw"))||(Seen.Contains(TEXT("studiohanamipreview02woodlandmap"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-WoodlandMap-"),ESearchCase::CaseSensitive)))&&Seen.Contains(TEXT("studiohanamipreview02grouped"));
   if(!FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||Coverage==Menu||(!Coverage&&FParse::Param(Args,TEXT("StudioHanamiWalk")))||
      (!FPaths::GetCleanFilename(Dir).StartsWith(Coverage?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Preview02-"):TEXT("WayfinderTest-Studio-Review-Preview02-"))&&!ShortRichCoverage))return Reject(TEXT("fixture_route_profile"));
  }
