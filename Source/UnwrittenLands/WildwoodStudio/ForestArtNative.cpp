@@ -1504,14 +1504,21 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
     if(!Plan.LowForestApronIds.empty()){
         if(!SeatWitness||Plan.LowForestApronIds.size()>LowForestApronCap||Plan.LowForestApronTriangles>LowForestApronTriangleCap)return Fail(TEXT("Low forest apron source budget mismatch"));
-        unsigned NativeTriangles=0,Fringe=0,Nettles=0;
+        unsigned NativeTriangles=0,Fringe=0,Nettles=0;double NativeEnvelopeM2=0.;
         for(const auto Id:Plan.LowForestApronIds){const FSeatedItem* Found=nullptr;for(const auto& Item:Out.SeatedItems)if(Item.Id==Id){if(Found)return Fail(TEXT("Low forest duplicate native source"));Found=&Item;}
             if(!Found||Found->PhysicalCollider.IsValid()||(Found->Kind!=Role::ShrubFringe&&Found->Kind!=Role::Nettle))return Fail(TEXT("Low forest actual rooted native source missing"));
             const auto* Mesh=Cast<UInstancedStaticMeshComponent>(Found->Component.Get());FTransform Pose;
             if(!Mesh||!Mesh->IsRegistered()||Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Mesh->GetStaticMesh()||Found->StaticIndex<0||!Mesh->GetInstanceTransform(Found->StaticIndex,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return Fail(TEXT("Low forest actual native pose/source changed"));
             NativeTriangles+=unsigned(Mesh->GetStaticMesh()->GetNumTriangles(0));Fringe+=Found->Kind==Role::ShrubFringe;Nettles+=Found->Kind==Role::Nettle;
+            const FVector Bounds=Mesh->GetStaticMesh()->GetBoundingBox().GetSize();NativeEnvelopeM2+=Bounds.X*Bounds.Y*.0001;
         }
         if(NativeTriangles!=Plan.LowForestApronTriangles)return Fail(TEXT("Low forest actual native triangle ledger mismatch"));
+        if(Plan.LowForestApronPockets){
+            if(Plan.LowForestApronPocketIds.size()!=Plan.LowForestApronIds.size())return Fail(TEXT("Low forest pocket ledger mismatch"));
+            TMap<uint64,unsigned> ApronPocketCounts;unsigned LargestPocket=0;
+            for(const auto Id:Plan.LowForestApronPocketIds){if(!Id)return Fail(TEXT("Low forest pocket identity missing"));LargestPocket=FMath::Max(LargestPocket,++ApronPocketCounts.FindOrAdd(Id));}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_FOREST_POCKETS tile=%d,%d actual_pockets=%d max_members=%u actual_roots=%u actual_triangles=%u source_bbox_sum_m2=%.6f no_cap_change=1 true_rooted=1 optical=0"),Plan.X,Plan.Y,ApronPocketCounts.Num(),LargestPocket,Fringe+Nettles,NativeTriangles,NativeEnvelopeM2);
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_FOREST_APRON tile=%d,%d eligible=%u actual=%u shrub_fringe=%u nettle=%u actual_triangles=%u existing_stock_retained=1 native_scale=1 no_collision=1 optical=0 release=0"),Plan.X,Plan.Y,Plan.LowForestApronEligible,Fringe+Nettles,Fringe,Nettles,NativeTriangles);
     }
     if(!ValidateFloorClastNative(Plan,Out,Error,TerrainSurface,SeatWitness))return Fail(*Error);

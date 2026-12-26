@@ -1365,6 +1365,9 @@ bool AIsland::BuildStudio()
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
         }
         Run.Crowns.HanamiLowForestApron=WildwoodStudio::HanamiPreview02CanopyPassage();
+        // Future exact fixture only; central manifest must admit the raw
+        // switch before this branch can run. Owner/default remains unchanged.
+        Run.Crowns.HanamiForestFloorPockets=Run.Crowns.HanamiLowForestApron&&FApp::IsUnattended()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiForestFloorPockets"));
         Run.Crowns.HanamiPhysicalMicroClasts=WildwoodStudio::HanamiPreview02PhysicalMicroClasts();
         Run.Crowns.HanamiLushGuild=WildwoodStudio::HanamiPreview02LushGuildCandidate();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;

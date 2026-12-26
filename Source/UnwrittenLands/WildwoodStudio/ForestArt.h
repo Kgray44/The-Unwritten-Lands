@@ -121,7 +121,7 @@ struct CrownMetrics
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
-    bool HanamiLushGuild=false,HanamiSpringCarpetArt=false,HanamiLowForestApron=false;
+    bool HanamiLushGuild=false,HanamiSpringCarpetArt=false,HanamiLowForestApron=false,HanamiForestFloorPockets=false;
     std::array<std::array<unsigned,6>,2> LowForestApronLod0{};
     bool HanamiPhysicalMicroClasts=false;std::array<std::array<unsigned,6>,3> FloorClastLod0{};
     bool HanamiWoodlandExpansion=false;
@@ -179,7 +179,7 @@ struct TilePlan
     unsigned HabitatRecoveryRoots=0,HabitatRecoveryTriangles=0,HabitatRecoveryEligible=0;std::array<unsigned,3> HabitatRecoveryGuilds{};
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
-    std::vector<std::uint64_t> LowForestApronIds;unsigned LowForestApronTriangles=0,LowForestApronEligible=0;
+    std::vector<std::uint64_t> LowForestApronIds,LowForestApronPocketIds;bool LowForestApronPockets=false;unsigned LowForestApronTriangles=0,LowForestApronEligible=0;
     std::vector<Placement> FloorClastCrowns;std::vector<std::uint64_t> FloorClastIds;unsigned FloorClastGroups=0,FloorClastTriangles=0,FloorClastEligible=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
@@ -1094,11 +1094,37 @@ inline constexpr unsigned LowForestApronCap=88,LowForestApronTriangleCap=120000;
 template<class Sampler,class Clear> void AppendHanamiLowForestAprons(TilePlan& Plan,std::uint64_t Seed,const Sampler& Sample,const Clear& ClearSeat,
     const CrownMetrics& M,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory){
     if(!M.HanamiLowForestApron||!M.CC0Production||Plan.Items.size()>=TileBudget)return;
-    struct Choice{Placement Item;unsigned Cost;double Weight;};std::vector<Choice> Choices;
+    struct Choice{Placement Item;unsigned Cost;double Weight;std::uint64_t Pocket;};std::vector<Choice> Choices;
+    Plan.LowForestApronPockets=M.HanamiForestFloorPockets;
     const double X0=Plan.X*TileM,Y0=Plan.Y*TileM;constexpr double Pitch=.44;
-    for(int J=int(std::floor(Y0/Pitch));J<=int(std::ceil((Y0+TileM)/Pitch));++J)for(int I=int(std::floor(X0/Pitch));I<=int(std::ceil((X0+TileM)/Pitch));++I){
-        const auto K=Key(I,J,Seed,0x48414e414d494c41ull);
-        const double X=(I+.5)*Pitch+.26*(Unit(K^1ull)-.5),Y=(J+.5)*Pitch+.26*(Unit(K^2ull)-.5);
+    struct CandidateSite{double X,Y,Priority;std::uint64_t Key,Pocket;};std::vector<CandidateSite> Sites;
+    if(!M.HanamiForestFloorPockets){
+        for(int J=int(std::floor(Y0/Pitch));J<=int(std::ceil((Y0+TileM)/Pitch));++J)for(int I=int(std::floor(X0/Pitch));I<=int(std::ceil((X0+TileM)/Pitch));++I){
+            const auto K=Key(I,J,Seed,0x48414e414d494c41ull);
+            Sites.push_back({(I+.5)*Pitch+.26*(Unit(K^1ull)-.5),(J+.5)*Pitch+.26*(Unit(K^2ull)-.5),0.,K,0});
+        }
+    }else{
+        // Signed 2m stable centres; native herb/low shrub children in a
+        // coherent <1.5m pocket, NOT a grass carpet in deep shade.
+        // 64 centres x 19 proposals remains below the old .44m raster.
+        for(int J=Plan.Y*8;J<(Plan.Y+1)*8;++J)for(int I=Plan.X*8;I<(Plan.X+1)*8;++I){
+            const auto P=Key(I,J,Seed,0x48414c504f434bull);
+            const double CX=(I+.5)*2.+.42*(Unit(P^1ull)-.5),CY=(J+.5)*2.+.42*(Unit(P^2ull)-.5);
+            const auto H=Sample(CX,CY);if(!Safe(H,.42,1.9)||H.Wet||H.Channel||H.WaterDepthM>.001||!H.Biome.Active||H.Moisture<.34||H.Moisture>.88||H.RockPotential>.48)continue;
+            const double L=GroundLightAt(CX,CY,H,M,Crowns,Midstory),Patch=Region(CX,CY,4.5,Seed,0x48414c415052ull);
+            if(L<.10||L>.62||Patch<.36||(H.Biome.HanamiFloor>.85&&Patch<.63))continue;
+            // Centre priority is common to its children, so the same finite
+            // triangle allowance fills a few readable ground guilds first.
+            const double Priority=Patch+.2*H.Moisture;
+            for(unsigned N=0;N<19;++N){
+                const auto K=Mix(P^Mix(0x48414c504f4300ull+N));const double A=2.*Pi*Unit(P^3ull)+2.399963229728653*N+.2*(Unit(K^1ull)-.5);
+                const double Radius=N?.69*std::sqrt(double(N)/18.):0.;
+                Sites.push_back({CX+Radius*std::cos(A),CY+Radius*std::sin(A),Priority,K,P});
+            }
+        }
+    }
+    for(const auto& Candidate:Sites){
+        const auto K=Candidate.Key;const double X=Candidate.X,Y=Candidate.Y;
         if(X<X0+.45||X>X0+TileM-.45||Y<Y0+.45||Y>Y0+TileM-.45)continue;
         const auto H=Sample(X,Y);if(!Safe(H,.42,1.9)||H.Wet||H.Channel||H.WaterDepthM>.001||!H.Biome.Active||H.Moisture<.34||H.Moisture>.88||H.RockPotential>.48)continue;
         const double Light=GroundLightAt(X,Y,H,M,Crowns,Midstory),Patch=Region(X,Y,4.5,Seed,0x48414c415052ull);
@@ -1109,20 +1135,32 @@ template<class Sampler,class Clear> void AppendHanamiLowForestAprons(TilePlan& P
             if(Dist<1.1||Dist>Outer||Dist>=Closest)continue;Closest=Dist;Parent=&C;}
         if(!Parent)continue;++Plan.LowForestApronEligible;
         const unsigned Guild=Unit(K^3ull)<.62?0u:1u;const Role Kind=Guild?Role::Nettle:Role::ShrubFringe;
-        const unsigned V=unsigned(K%Variants(Kind));const auto* D=M.Scan(Kind,V);const unsigned Cost=M.LowForestApronLod0[Guild][V];
+        unsigned V=unsigned(K%Variants(Kind));
+        if(M.HanamiForestFloorPockets){
+            double Best=-1.;
+            for(unsigned Q=0;Q<Variants(Kind);++Q){
+                const auto* S=M.Scan(Kind,Q);const unsigned C=M.LowForestApronLod0[Guild][Q];
+                if(!S||!C||C>LowForestApronTriangleCap||S->HeightM>.32||std::max(S->WidthM,S->DepthM)>.30)continue;
+                // Actual source footprint envelope per measured triangle;
+                // a tiny cheap sprig is not mistaken for broad visual cover.
+                const double Score=S->WidthM*S->DepthM/double(C)*(.85+.30*Unit(K^Mix(Q+11u)));
+                if(Score>Best){Best=Score;V=Q;}
+            }
+        }
+        const auto* D=M.Scan(Kind,V);const unsigned Cost=M.LowForestApronLod0[Guild][V];
         if(!D||!Cost||Cost>LowForestApronTriangleCap||D->HeightM>.32||std::max(D->WidthM,D->DepthM)>.30)continue;
         const double Heel=std::max(.035,.25*std::hypot(D->WidthM,D->DepthM));
         Placement P{Mix(K^0x48414c4101ull),Parent->AssemblyId,Assembly::CC0Visual,Kind,V,X,Y,H.HeightM-.004,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),1.,0.,Heel,.004,Contact::Rooted,Parent->Id};
         P.GroundCanopyLight=Light;P.HabitatPriority=Patch+H.Moisture*.2;
         bool Valid=ClearSeat(P);for(double A:{-1.,0.,1.})for(double B:{-1.,0.,1.}){const auto Q=Sample(X+A*Heel,Y+B*Heel);const double Z=H.HeightM-(H.NormalX*A+H.NormalY*B)*Heel/H.NormalZ;Valid&=Safe(Q,.42,1.9)&&!Q.Wet&&!Q.Channel&&Q.WaterDepthM<=.001&&std::abs(Q.HeightM-Z)<=.025;}
-        if(Valid)Choices.push_back({P,Cost,P.HabitatPriority+.002*Unit(K^5ull)});
+        if(Valid)Choices.push_back({P,Cost,(M.HanamiForestFloorPockets?Candidate.Priority:P.HabitatPriority)+.002*Unit(K^5ull),Candidate.Pocket});
     }
     std::sort(Choices.begin(),Choices.end(),[](const Choice& A,const Choice& B){return A.Weight!=B.Weight?A.Weight>B.Weight:A.Item.Id<B.Item.Id;});
     for(const auto& C:Choices){if(Plan.LowForestApronIds.size()>=LowForestApronCap||Plan.Items.size()>=TileBudget)break;
         if(C.Cost>LowForestApronTriangleCap-Plan.LowForestApronTriangles)continue;const auto& P=C.Item;
         const auto Blocked=[&](const Placement& Q){return P.Id==Q.Id||PhysicalConflict(P,Q)||(Rooted(Q.Kind)&&std::hypot(P.X-Q.X,P.Y-Q.Y)<std::max(.22,P.HeelRadiusM+Q.HeelRadiusM));};
         if(std::any_of(Plan.Items.begin(),Plan.Items.end(),Blocked)||std::any_of(Crowns.begin(),Crowns.end(),Blocked)||std::any_of(Midstory.begin(),Midstory.end(),Blocked))continue;
-        Plan.Items.push_back(P);Plan.LowForestApronIds.push_back(P.Id);Plan.LowForestApronTriangles+=C.Cost;++Plan.CC0Requested;
+        Plan.Items.push_back(P);Plan.LowForestApronIds.push_back(P.Id);if(Plan.LowForestApronPockets)Plan.LowForestApronPocketIds.push_back(C.Pocket);Plan.LowForestApronTriangles+=C.Cost;++Plan.CC0Requested;
     }
 }
 template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
