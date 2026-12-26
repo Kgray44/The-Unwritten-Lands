@@ -50,6 +50,7 @@
 #include "HanamiArtOpenSubstrate.h"
 #include "StudioHanamiArtOpenSubstrateScope.h"
 #include "StudioHanamiOuterCanopyNative.h"
+#include "StudioHanamiBankOpticalNative.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -2070,6 +2071,62 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Stage==TEXT("HanamiBankOpticalPostMeasure")){
+        using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+        constexpr uint64 TargetId=UINT64_C(15680316710231158667);
+        const auto Hold=[&](const TCHAR* Reason){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_BANK_OPTICAL_HOLD id=%016llx cause=%s branch_material_id=0 release=0"),TargetId,Reason);return false;};
+        const auto& Run=*StudioRun;
+        if(!Log||!HanamiPreview02ArtSurfaceRiparianScope()||!Run.Crowns.HanamiRiparianNomination||
+           !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiRiparianNomination"))||
+           HanamiPreview02GroupPhase()!=HanamiPreview02::GroupPhase::Done||!Sea||!Sea->IsRegistered()||
+           !Surface->IsRegistered()||Digest!=0xa529a4f1u||Run.Mesh.Vertices().size()!=834603||Run.Mesh.Indices().size()!=5001468||
+           Run.PopulationSeed!=UINT64_C(0x732c0925086de310)||
+           Mix(Key(0,-11,Run.PopulationSeed,UINT64_C(0x524950415249414e)))!=TargetId)return Hold(TEXT("exact_a529_post_measure_authority"));
+        if(Sea->GetNumSections()!=3)return Hold(TEXT("actual_hydraulic_sections"));
+        int64 WaterIndices=0;
+        for(int32 I=0;I<3;++I){const auto* S=Sea->GetProcMeshSection(I);if(!S||S->bEnableCollision||!S->bSectionVisible)return Hold(TEXT("actual_hydraulic_section_invalid"));WaterIndices+=S->ProcIndexBuffer.Num();}
+        if(WaterIndices!=66511*3)return Hold(TEXT("exact_hydraulic_triangle_count"));
+        const FVector2D Local(3.,-84.);const auto* Entry=Run.CanopyTiles.Find(TileAt(Local));
+        if(!Entry||!Entry->IsValid())return Hold(TEXT("exact_target_tile_not_resident"));
+        const auto& Tile=**Entry;const FSeatedItem* Selected=nullptr;
+        for(const auto& Item:Tile.SeatedItems)if(Item.Id==TargetId){if(Selected)return Hold(TEXT("duplicate_target_id"));Selected=&Item;}
+        if(!Selected||Selected->Kind!=Role::Aspen||Selected->Variant!=0)return Hold(TEXT("exact_target_not_registered"));
+        auto* Batch=Cast<UInstancedSkinnedMeshComponent>(Selected->Component.Get());
+        auto* Mesh=Batch?Cast<USkeletalMesh>(Batch->GetSkinnedAsset()):nullptr;
+        if(!Batch||!Mesh||!Batch->IsRegistered()||!Selected->SkinId.IsValid())return Hold(TEXT("actual_target_component"));
+        const auto ActorPose=GetActorTransform();
+        if(!ActorPose.GetScale3D().Equals(FVector(1.),.0001)||!ActorPose.GetRotation().GetUpVector().Equals(FVector::UpVector,.0001))return Hold(TEXT("orthographic_world_alignment"));
+        const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+        const auto H=Sample(Local.X,Local.Y);const auto* D=Run.Crowns.Scan(Role::Aspen,0);
+        if(!D)return Hold(TEXT("exact_native_source_dimensions"));
+        const auto Bank=HanamiBankTreeSeats::Admit(Local.X,Local.Y,H,HanamiBankTreeSeats::Species::Aspen,.60,1.,D->WidthM,D->DepthM,D->HeightM,Sample);
+        if(!Bank.Valid||!FMath::IsNearlyEqual(Bank.RootRadiusM,.70,1.e-6))return Hold(TEXT("exact_dry_bank_support"));
+        const FVector WorldProbe=ActorPose.TransformPosition(FVector(Local.X*100.,Local.Y*100.,H.HeightM*100.));
+        FSeatProof Native;
+        if(!ReadNearestSeat(Tile,*Surface,WorldProbe,Role::Aspen,Native,20.)||Native.Id!=TargetId||!Native.Seated||!Native.SurfaceReadback||Native.MeshQueryCollision||
+           FVector::Dist2D(Native.TerrainWorld,WorldProbe)>2.)return Hold(TEXT("actual_target_heel_readback"));
+        FTransform Current;
+        if(!Batch->GetInstanceTransform(Selected->SkinId,Current,true)||!Current.GetScale3D().Equals(FVector(1.),.0001))return Hold(TEXT("native_scale_actual_pose"));
+        // Show-only is component-level; conservatively exclude each other
+        // registered instance's projected expanded native source bounds.
+        const FBox SourceBounds=Mesh->GetBounds().GetBox();if(!SourceBounds.IsValid)return Hold(TEXT("actual_source_bounds"));
+        const FBox TargetBounds=SourceBounds.TransformBy(Current).ExpandBy(100.);
+        TArray<FBox> OtherBounds;int32 ActualBatch=0;
+        for(const auto& Item:Tile.SeatedItems)if(Item.Component.Get()==Batch){
+            ++ActualBatch;if(Item.Id==TargetId)continue;
+            FTransform Pose;if(!Item.SkinId.IsValid()||!Batch->GetInstanceTransform(Item.SkinId,Pose,true))return Hold(TEXT("other_batch_instance_unverified"));
+            OtherBounds.Add(SourceBounds.TransformBy(Pose).ExpandBy(100.));
+        }
+        if(ActualBatch!=Batch->GetInstanceCount())return Hold(TEXT("actual_batch_roster_ambiguous"));
+        const auto Pixel=[&](const FVector& World){
+            const FVector L=ActorPose.InverseTransformPosition(World);const auto P=PhysicalSite(Run,L.X*.01,L.Y*.01);
+            if(!P.Valid)return BankOpticalNative::FPhysicalPixel{};
+            const double GZ=ActorPose.TransformPosition(FVector(L.X,L.Y,P.HeightM*100.)).Z;
+            const double WZ=ActorPose.TransformPosition(FVector(L.X,L.Y,P.WaterSurfaceM*100.)).Z;
+            return BankOpticalNative::FPhysicalPixel{true,P.Wet&&P.WaterDepthM>.025,GZ,WZ,P.RockPotential};
+        };
+        return BankOpticalNative::Measure(*const_cast<AIsland*>(this),*Batch,*Surface,*Sea,TargetId,Native.TerrainWorld,Bank.RootRadiusM,TargetBounds,OtherBounds,Pixel);
+    }
     if(Stage==TEXT("WaterGustSeriesBegin")||Stage==TEXT("WaterGustSeriesEnd")){
         if(!Log||(!WildwoodStudio::MappedWaveNative::Scope(GetWorld(),HasAuthority())&&!FParse::Param(FCommandLine::Get(),TEXT("StudioWaterGustSeries")))||!StudioRun->LocalAirTrial||!StreamWater)return false;
         const auto* Clock=GetWorld()->GetGameState();

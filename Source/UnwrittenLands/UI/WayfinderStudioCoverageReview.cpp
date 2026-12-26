@@ -518,6 +518,13 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     const auto Expected=GroupedWalk==2?WildwoodStudio::HanamiPreview02::GroupPhase::Forest:WildwoodStudio::HanamiPreview02::GroupPhase::Field;
                     if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(Expected,GFrameCounter))return Fail(TEXT("grouped survey phase handoff refused"));
                     if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
+                    // Stop() already flushed the measured attribution; this
+                    // capture-local bank optical result is a separate HOLD/PASS
+                    // and never changes the movement result or camera authority.
+                    if(GroupedWalk==3&&WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()&&FParse::Param(Args,TEXT("StudioHanamiRiparianNomination"))){
+                        const bool BankOptical=Site->StudioGroundTextureReadback(TEXT("HanamiBankOpticalPostMeasure"),true);
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_OPTICAL_GATE crown_over_water=%d woody_branch_review_hold=1 post_performance=1 release=0"),int32(BankOptical));
+                    }
                     if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_TRIAGE_PASS mask=%u single_world=1 forest_field=1 new_long_claim=0 new_geo_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02LandscapeGeoTriage"))){
