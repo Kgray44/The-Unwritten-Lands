@@ -107,6 +107,7 @@ struct CrownMetrics
     bool HanamiUnderstoryGuilds=false; // isolated role-specific understory; never ordinary
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
+    bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -155,7 +156,7 @@ struct TilePlan
     unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0,HanamiV9CResearch=0;
     unsigned HanamiV9BaselineRoots=0,HanamiV9AdditivePatches=0,HanamiV9AdditiveRoots=0;double HanamiV9AdditiveAreaM2=0.;
     unsigned HanamiFieldPatches=0,HanamiFieldRoots=0,HanamiFieldNearTriangles=0,HanamiFieldTallTriangles=0;double HanamiFieldEligibleM2=0.,HanamiFieldSourceProjectionM2=0.;
-    unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear;
+    unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear,HorizonCrownHalo,HorizonMidstoryHalo;
     unsigned HabitatRecoveryRoots=0,HabitatRecoveryTriangles=0,HabitatRecoveryEligible=0;std::array<unsigned,3> HabitatRecoveryGuilds{};
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
@@ -1616,7 +1617,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             crowns.insert(crowns.end(),Extra.begin(),Extra.end());
         }
     }
-    if(layered&&farOnly){std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
+    if(layered&&farOnly){if(metrics&&metrics->HorizonCaptureHalo){plan.HorizonCrownHalo=crowns;plan.HorizonMidstoryHalo=midstory;}std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)

@@ -82,19 +82,38 @@ int main(){
         const auto Clear=[](const A::Placement&){return true;};
         const int CX=int(std::floor(Walk.Meadow.X/16.)),CY=int(std::floor(Walk.Meadow.Y/16.));
         const std::pair<int,int> Offsets[]={{-4,-4},{-4,-2},{-4,0},{-4,2},{-4,4},{-2,4},{0,4},{2,4},{4,4},{4,2},{4,0},{4,-2},{4,-4},{2,-4},{0,-4},{-2,-4}};
-        std::vector<G::Plan> All;const auto Limit=G::Residual(3000,240000);G::Budget Remaining=Limit;
+        std::vector<std::pair<int,int>> Selected(std::begin(Offsets),std::end(Offsets));
+        unsigned SourceBroadRoots=3000,SourceBroadTall=240000;
+        if(Valley){
+            SourceBroadRoots=SourceBroadTall=0;
+            for(int Y=CY-1;Y<=CY+1;++Y)for(int X=CX-1;X<=CX+1;++X){
+                const auto Broad=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
+                assert(!Broad.Truncated);SourceBroadRoots+=Broad.HanamiFieldRoots;SourceBroadTall+=Broad.HanamiFieldTallTriangles;
+            }
+            std::vector<G::Chunk> Ranks;const std::vector<A::Placement> Empty;
+            for(int Y=CY-7;Y<=CY+7;++Y)for(int X=CX-7;X<=CX+7;++X){
+                if(std::abs(X)>=16||std::abs(Y)>=16||std::max(std::abs(X-CX),std::abs(Y-CY))<3)continue;
+                const auto Rank=G::Rank(PopulationSeed,X,Y,New,Trial,Empty,Empty);if(Rank.Score>0.)Ranks.push_back(Rank);
+            }
+            const auto Ranked=G::Select(std::move(Ranks),Walk.Meadow.X,Walk.Meadow.Y,G::Residual(SourceBroadRoots,SourceBroadTall));
+            Selected.clear();for(const auto& R0:Ranked)Selected.emplace_back(R0.X-CX,R0.Y-CY);
+            Trial.HorizonCaptureHalo=true;
+        }
+        std::vector<G::Plan> All;const auto Limit=G::Residual(SourceBroadRoots,SourceBroadTall);G::Budget Remaining=Limit;
+        const unsigned PerChunk=Selected.empty()?0u:std::min({G::MaxRootsPerChunk,Limit.Roots/unsigned(Selected.size()),Limit.Triangles/(unsigned(Selected.size())*G::SourceTriangleCeiling)});
+        const G::Budget Fixed{PerChunk,PerChunk*G::SourceTriangleCeiling};
         unsigned Ranked=0,Open=0,Edge=0,Existing=0,Extra=0,RejectedSeat=0,RejectedConflict=0;
-        for(const auto& Offset:Offsets){
+        for(const auto& Offset:Selected){
             const int X=CX+Offset.first,Y=CY+Offset.second;
             const auto Far=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,true,true);
             std::vector<A::Placement> Crowns,Midstory;
-            for(const auto& T0:Far.Items)if(A::Mature(T0.Kind))Crowns.push_back(T0);else if(T0.Group==A::Assembly::Midstory)Midstory.push_back(T0);
+            if(Valley){Crowns=Far.HorizonCrownHalo;Midstory=Far.HorizonMidstoryHalo;}else for(const auto& T0:Far.Items)if(A::Mature(T0.Kind))Crowns.push_back(T0);else if(T0.Group==A::Assembly::Midstory)Midstory.push_back(T0);
             const auto Rank=G::Rank(PopulationSeed,X,Y,New,Trial,Crowns,Midstory);
             if(Rank.Score<=0.)continue;++Ranked;
             auto Near=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
             const auto Frozen=Near.Items;
-            const auto Plan=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
-            const auto Other=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
+            const auto Plan=G::Build(Rank,PopulationSeed,Valley?Fixed:Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
+            const auto Other=G::Build(Rank,PopulationSeed,Valley?Fixed:Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
             assert(Other.RootCost==Plan.RootCost&&Other.TriangleCost==Plan.TriangleCost);
             for(std::size_t I=0;I<Plan.Roots.size();++I)assert(Plan.Roots[I].Place==Other.Roots[I].Place&&Plan.Roots[I].Supplemental==Other.Roots[I].Supplemental);
             assert(G::AppendNear(Plan,Frozen,Near));assert(Near.Items.size()==Frozen.size()+Plan.RootCost-Plan.ExistingRoots);
