@@ -3162,6 +3162,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
     }
     case 4:
+    {
         if(!ExplorerCrouch::Lowered(Walker)||!IsCaptureReady(TEXT("Ground")))return true;
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
@@ -3179,6 +3180,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(HabitatOptics){ReviewIndex=262;ReviewAt=Now+.7;StageDeadline=Now+30.;return true;}
         if(Region==3&&FParse::Param(Args,TEXT("StudioTileableRockWitness"))){ReviewIndex=261;ReviewAt=Now+.7;StageDeadline=Now+30.;return true;}
         Next(.7);break;
+    }
     case 262:
         if(!HabitatOptics||!HabitatPending.IsEmpty()||HabitatCompleted!=2*(Region+1)||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual habitat optics completion refused"));
         if(Region==2){
