@@ -3550,7 +3550,7 @@ static void LogAstraUnderstoryScreen(const AIsland& Site,const FWildwoodStudioRu
                 auto* Mesh=Skin->GetSkinnedAsset();if(!Mesh||!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)){++Invalid;continue;}
                 Source=Mesh->GetBounds().GetBox();Package=Mesh->GetOutermost()->GetName();Skeletal=true;
             }else if(auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){
-                auto* Mesh=Batch->GetStaticMesh();if(!Mesh||Item.StaticIndex<0||!Batch->GetInstanceTransform(Item.StaticIndex,Actual,true)){++Invalid;continue;}
+                auto* Mesh=Batch->GetStaticMesh().Get();if(!Mesh||Item.StaticIndex<0||Item.StaticIndex>=Batch->GetInstanceCount()||!Batch->GetInstanceTransform(Item.StaticIndex,Actual,true)){++Invalid;continue;}
                 Source=Mesh->GetBoundingBox();Package=Mesh->GetOutermost()->GetName();
             }else{++Invalid;continue;}
             const TCHAR* Expected=SourcePackage(Item.Kind,Item.Variant);
