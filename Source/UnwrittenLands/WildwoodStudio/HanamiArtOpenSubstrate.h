@@ -47,10 +47,18 @@ inline Cover ContinuousMeadow(const HanamiTerrainSubstrate::Site& S,double Densi
  const auto Base=Coherent(S,Density,Closure);
  if(!Base.Valid||!S.Dry||!S.Mapped)return Base;
  using HanamiTerrainSubstrate::Smooth;
- const double Soil=std::min({1.-Smooth(.40,.72,S.Rock),Smooth(.74,.92,S.NormalZ),1.-Smooth(.43,.70,S.Slope)});
- const double Light=1.-Smooth(.25,.57,Base.Canopy);
- const double Moist=Smooth(.13,.31,S.Moisture),Drain=Smooth(.20,1.40,S.DrainageM),Grass=Smooth(.10,.44,S.Grass);
- const double Candidate=.94*std::min({Soil,Light,Moist,Drain,Grass});
+ // Use the exact existing Coherent confidence domains, not tighter
+ // unvalidated substitutes. Their conjunction is bounded by the weakest
+ // independent condition; repeated slope/normal/rock measures do not multiply.
+ const double Soil=std::min({1.-Smooth(.44,.72,S.Rock),Smooth(.74,.92,S.NormalZ),1.-Smooth(.45,.85,S.Slope)});
+ const double Open=1.-Smooth(.25,.68,Base.Canopy);
+ const double Moist=Smooth(.09,.28,S.Moisture),Drain=Smooth(.20,1.40,S.DrainageM);
+ const double Grass=std::max(Smooth(.08,.42,S.Grass),.78*Open*Smooth(.06,.25,S.Grass));
+ // No expansion in the retained shaded woodland. Fade the additional
+ // opportunity continuously to the exact old value at the .57 shade gate.
+ const double ShadeRetention=1.-Smooth(.47,.57,Base.Canopy);
+ const double Opportunity=std::min({Soil,Open,Moist,Drain,Grass});
+ const double Candidate=Base.Meadow+ShadeRetention*std::max(0.,Opportunity-Base.Meadow);
  return {true,Base.Canopy,std::max(Base.Meadow,std::clamp(Candidate,0.,1.)),Base.Woodland};
 }
 }
