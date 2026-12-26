@@ -115,6 +115,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         struct FWalkState {
             WildwoodStudio::AutoEye::Window AutoEyeWindow;
             TWeakObjectPtr<ACameraActor> CanonicalCamera;
+            TArray<TWeakObjectPtr<AActor>> CanonicalSelfHidden;
             FVector CanonicalPivot=FVector::ZeroVector,CanonicalEyeTarget=FVector::ZeroVector;
             double CanonicalLead=0.,CanonicalFov=0.;
             int32 Stage=0,Leg=0,Station=0,View=0;uint64 RequestFrame=0,StableFrame=0;int32 Stable=0;
@@ -139,7 +140,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             FPaths::GetCleanFilename(AttributionDir).Contains(TEXT("-Grouped-"));
         const bool AttributionRequested=(OwnerTrace||GroupedAttribution)&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution"));
         static FWalkState WalkStates[4];auto& StateRef=WalkStates[GroupedWalk];
-        auto& AutoEyeWindow=StateRef.AutoEyeWindow;auto& CanonicalCamera=StateRef.CanonicalCamera;auto& CanonicalPivot=StateRef.CanonicalPivot;auto& CanonicalEyeTarget=StateRef.CanonicalEyeTarget;
+        auto& AutoEyeWindow=StateRef.AutoEyeWindow;auto& CanonicalCamera=StateRef.CanonicalCamera;auto& CanonicalSelfHidden=StateRef.CanonicalSelfHidden;auto& CanonicalPivot=StateRef.CanonicalPivot;auto& CanonicalEyeTarget=StateRef.CanonicalEyeTarget;
         auto& CanonicalLead=StateRef.CanonicalLead;auto& CanonicalFov=StateRef.CanonicalFov;
         auto& Stage=StateRef.Stage;auto& Leg=StateRef.Leg;auto& Station=StateRef.Station;auto& View=StateRef.View;auto& RequestFrame=StateRef.RequestFrame;auto& StableFrame=StateRef.StableFrame;auto& Stable=StateRef.Stable;
         auto& Deadline=StateRef.Deadline;auto& NextStation=StateRef.NextStation;auto& SegmentLength=StateRef.SegmentLength;auto& GateLogAt=StateRef.GateLogAt;auto& ViewRetryAt=StateRef.ViewRetryAt;
@@ -153,7 +154,29 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
-        const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
+        // A canonical measurement camera is the actual first-person-equivalent
+        // main viewport, but its independent view target is NOT the pawn.
+        // OwnerNoSee alone cannot hide that pawn from the detached camera.
+        // Match the proven local Lantern self-visibility lease: own pawn and
+        // actual attached actors only. Never hide vegetation, change world
+        // geometry, move the pawn, or modify an existing local hidden actor.
+        const auto CanonicalSelfMask=[&](){
+            if(!CanonicalScope||!CanonicalEye||!CanonicalCamera.IsValid()||!PC->IsLocalController()||PC->GetPawn()!=Walker)return false;
+            TArray<AActor*> Own;Walker->GetAttachedActors(Own,true,true);Own.AddUnique(Walker);
+            for(auto* Actor:Own){if(!IsValid(Actor))continue;
+                if(Actor!=Walker&&!Actor->IsAttachedTo(Walker))return false;
+                const TObjectPtr<AActor> Ptr(Actor);if(!PC->HiddenActors.Contains(Ptr)){PC->HiddenActors.Add(Ptr);CanonicalSelfHidden.Add(Actor);}
+            }
+            return PC->HiddenActors.Contains(TObjectPtr<AActor>(Walker));
+        };
+        const auto RestoreCanonical=[&](){
+            WildwoodStudio::CanonicalTransport::Clear();
+            if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}
+            const int32 Added=CanonicalSelfHidden.Num();int32 Removed=0;
+            for(const auto& Ref:CanonicalSelfHidden)if(auto* Actor=Ref.Get())Removed+=PC->HiddenActors.Remove(TObjectPtr<AActor>(Actor));
+            CanonicalSelfHidden.Reset();CanonicalCamera.Reset();
+            if(Added)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_SELF_MASK_RESTORE newly_hidden=%d removed=%d remaining=0 local_view_only=1 world_vegetation_hidden=0 release=0"),Added,Removed);
+        };
         const auto Stop=[&](){WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
         const auto Abort=[&](const TCHAR* Why){WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
@@ -372,7 +395,10 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 CanonicalEyeTarget=CanonicalPivot+FRotator(0.,ShotAim.Yaw,0.).Vector()*CanonicalLead;
                 FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioCanonicalEye),true);Params.AddIgnoredActor(Walker);Params.AddIgnoredActor(Camera);
                 FHitResult Hit;if(HUD.GetWorld()->SweepSingleByChannel(Hit,CanonicalPivot,CanonicalEyeTarget,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(2.f),Params))return Abort(TEXT("canonical eye actual optical clearance obstructed"));
+                if(!CanonicalSelfMask())return Abort(TEXT("canonical local own-avatar visibility lease refused"));
                 Camera->SetActorLocationAndRotation(CanonicalEyeTarget,ShotAim);PC->SetViewTarget(Camera);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_SELF_MASK station=%d view=%d own_pawn_hidden=1 newly_hidden=%d pawn_eye_gap_cm=%.6f local_view_only=1 same_canonical_pose=1 world_vegetation_hidden=0 release=0"),
+                    Station,View,CanonicalSelfHidden.Num(),FVector::Dist2D(Walker->GetActorLocation(),CanonicalEyeTarget));
             }
             if(Pair)WildwoodStudio::SetPreview02EyePairAuto(!Depth,GFrameCounter);
             if(LegacyAutoEye||Pair)AutoEyeWindow.Reset();
@@ -383,6 +409,11 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             const auto Eye=PC->PlayerCameraManager->GetCameraLocation();const auto Aim=PC->PlayerCameraManager->GetCameraRotation();
             if(FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(ShotAim.Quaternion()))>.1)return true;
             if(CanonicalEye&&(FVector::Dist(Eye,CanonicalEyeTarget)>.10||FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-CanonicalFov)>.03))return true;
+            if(CanonicalEye){
+                const int32 PriorMasked=CanonicalSelfHidden.Num();
+                if(!CanonicalSelfMask())return Abort(TEXT("canonical own-avatar visibility lease changed"));
+                if(CanonicalSelfHidden.Num()!=PriorMasked){AutoEyeWindow.Reset();return true;}
+            }
             const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
             const bool Depth=View>=4&&!(Hanami&&View==7);if(Depth&&!PrimaryDepth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
@@ -450,6 +481,10 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         }
         if(Stage==6){
             if(!Settled()||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
+            if(CanonicalEye){
+                const int32 PriorMasked=CanonicalSelfHidden.Num();
+                if(!CanonicalSelfMask()||CanonicalSelfHidden.Num()!=PriorMasked)return Abort(TEXT("canonical own-avatar visibility changed during actual capture"));
+            }
             if(!PC->PlayerCameraManager||FVector::Dist(ShotEye,PC->PlayerCameraManager->GetCameraLocation())>.25||
                FMath::Abs(ShotFov-PC->PlayerCameraManager->GetFOVAngle())>.03||FMath::RadiansToDegrees(ShotAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1)return Abort(TEXT("actual mixed walk capture camera changed"));
             const bool RawDepth=PrimaryDepth&&View>=4&&View<7;
