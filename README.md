@@ -4,6 +4,8 @@
 
 **[Waypoint 01 · The First Homestead](docs/Waypoints/01-The-First-Homestead.md)** · Our first shared gameplay goal. Find a ruined watermill together, make it home and return the following morning. [First test](docs/Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam)
 
+**[Project Architect](docs/Architect/README.md)** · Design a room, carve its openings and edit the individual joints. Try a drawing in [Atelier](docs/Atelier/README.md) and bring the plan home to [the mill](docs/Architect/Willowbend.md). Both projects are at design stage.
+
 **[How the systems work together](docs/SYSTEMS.md)** · [Compass settings design](docs/Compass/README.md) · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.

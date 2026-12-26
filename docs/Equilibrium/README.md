@@ -24,6 +24,8 @@ Use [Guide 43](../43-EXPANSION-INTEGRATION.md) for integration. Extend existing 
 
 ## The accounting boundary
 
+At [the mill](../Architect/Services.md#gutter-to-greenhouse) compare roof input, cistern change, pump draw and overflow on one interval. Check structural reactions against [the beam fixture](../Architect/Structures.md#a-reproducible-beam-check) separately. Keep [Atelier experiments](../Atelier/Experiments.md) outside ordinary balances.
+
 Pick a system, interval, coordinate frame, reference origin, elevation datum and model revision before evaluating a claim. For each conserved quantity, record opening store, crossing inputs, crossing outputs and closing store. With nonnegative directed boundary totals the signed residual is
 
 $$

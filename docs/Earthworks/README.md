@@ -22,6 +22,8 @@ This is the target for The Unwritten Lands. The first proof is a small dry cut. 
 
 ## The promise across the whole world
 
+For [Architect foundations](../Architect/Foundations.md), compare terracing, stilts and a basement before cutting. Reuse recovered stone only once. If a proposed cut would undermine a neighbor or open a water path, show the affected area and a revised plan before any commitment.
+
 Aim for continuous editability throughout playable natural geography, from the loose litter under a fern to a rock shelf offshore. Regions gain the same capabilities as they stream in. A designated plot, special demo island or occasional mineable boulder cannot satisfy that goal. Allow work from above, below and the side. The surface trail, arch, cavern and shaft beneath it can all share one horizontal position.
 
 - **At home** terrace a hillside, cut a root cellar, excavate foundation holes, transplant soil, restore the verge and open a window through a cliff.

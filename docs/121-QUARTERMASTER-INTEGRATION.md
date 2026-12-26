@@ -64,7 +64,7 @@ Extend the existing versioned world header and entity deltas. Use stable IDs ind
 | [Embodiment](20-EMBODIMENT.md), [Identity](38-IDENTITY-WARDROBE.md), [Field Camera](31-FIELD-CAMERA.md) | Mount, grip, pose, occupied hands, clearance, appearance and chosen photo | One character and equipment path. Cosmetic changes cannot move stock |
 | [Wayfinder](53-WAYFINDER-II.md), [Explorer](37-EXPLORERS-JOURNEY.md) | Inspectable views, action mapping, remembered pack, pattern and discovery references | Local UI, journal privacy and known geography |
 | [Verdant](54-VERDANT-II.md) and landscape composition | Persistent harvestable identity, valid source geometry, habitat exclusions, removal and regrowth | Canonical world edits. Geography informs optional routes |
-| [Homestead](40-HOMESTEAD.md) and crafting | Supports, local work areas, material requests, installation and salvage | Placement, structure, building rights and recipe rules |
+| [Homestead](40-HOMESTEAD.md) and crafting | Supports, local work areas, material requests, [one installation receipt](Architect/Integration.md) and salvage that excludes free-origin stock | Placement, structure, building rights and recipe rules |
 | [Ingenuity](45-PHYSICAL-ENGINEERING.md), [Tether](62-TETHER.md) | Configured parts, displaced equipment, line paid out, cargo mass, hooks and power | Existing reel and workshop authority, physical line and machine solvers |
 | [Driftwood](42-DRIFTWOOD.md), [Confluence](33-CONFLUENCE.md) | Secured loads, support changes, body coordinates and emergency handoff | Vessel dynamics, water and grounding queries |
 | [Kestrel proposal](95-KESTREL.md) | Back mount, harness compatibility, mass and center | One flight contribution. No new movement controller |

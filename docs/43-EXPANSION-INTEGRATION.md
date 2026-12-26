@@ -26,7 +26,7 @@ Core checks current main, actual repository/worktrees, in-progress owner edits, 
 | Explorer's Journey | Core-assigned Exploration root, discovery/reveal/instruments/physical interaction intent | Core shared physics/identity, Wayfinder backing store/UI, FC/FG equipment/optics |
 | Identity & Wardrobe | Core-assigned Identity root, catalog and clothing composition, customization data | Embodiment rig/solver, Wayfinder preview UI, Core permitted durable/replicated appearance |
 | Living Wilds | Core-assigned Wildlife root, habitat/species, animal behavior/data | Core authority, Landscape habitat, Optimization relevance, EJ/WF records, FC/FG observations |
-| Homestead | Core-assigned Homestead root, modular assets, placement/support/furnishing | Core authoritative placement/edit, Ingenuity mount/port, DW dock, FC/WF private photo selection |
+| Homestead | Core-assigned Homestead root, modular assets, placement/support/furnishing and validation of [Architect proposals](Architect/Integration.md) | Core authoritative placement/edit, Ingenuity mount/port, DW dock, FC/WF private photo selection |
 | Ingenuity | Core-assigned Engineering root, devices and domain networks/fixtures | Core Confluence signed water ledger, HS construction support, EJ instruments and WF UI |
 | [Tether](65-TETHER-INTEGRATION.md) | One proposed Tether leaf for handheld device, hook flight, catch and recall | Ingenuity shared line, Core movement and authority, existing equipment, pose, view and UI owners |
 | Driftwood | Core-assigned Driftwood root, vessel dynamics, buoyancy/paddling/sailing data and tests | Core water/physics/authority, Embodiment pose, FG view, WF interaction, HS mooring |

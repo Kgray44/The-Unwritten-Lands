@@ -14,6 +14,8 @@ A waypoint brings several projects together in one playable outing. The [tracker
 
 ## Related project priorities
 
+**[Architect](Architect/Roadmap.md)** starts with the existing Waypoint 01 beam and extends through editable rooms, hand-cut joints, building services and [Willowbend](Architect/Willowbend.md). [Atelier](Atelier/README.md) tests designs in a separate world. A plan can travel home without importing experimental state. Both sequences describe future work.
+
 > **[Under Sail](106-DRIFTWOOD-II.md)** extends Driftwood from the sailing canoe to a two-sail daysailer. Aim for a solo departure, real tack and safe return before the [wooded island voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
 
 > **21 December 2026 · Current forest priority.** Retain motion checks. Deliver [one towering, multilayered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.

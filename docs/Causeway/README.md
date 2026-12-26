@@ -28,6 +28,8 @@ The eleven divisions are delivery milestones within one project. Their numbers a
 
 ## A valley over time
 
+[Civic](../Architect/Civic.md) can repeat an editable arch along a proposed crossing. Causeway checks the usable route, traffic envelope and access during construction. Change one bay and verify both the path beneath it and the workshop road above.
+
 1. **The walk.** Start with the cottage, a canoe and a footpath. A muddy bend is a better introduction to roadbuilding than a tutorial popup. The player can simply step around it.
 2. **The first useful works.** Carry workshop supplies down to the dock. Compare two alignments, stake the easier bend, reuse excavated material and build a dry crossing. Try the same load after rain. [The Workshop Road](Field-Tests.md#the-workshop-road) is the first playable target.
 3. **The mountain.** Find ore above the pines. Build a switchback trail, then a cable incline powered by the descending payload. Carry lumber from the middle station. Ride to a summit, launch a glider and look back at the actual route.

@@ -34,6 +34,8 @@ Use Kelvin for absolute thermal calculations, SI energy and power and one declar
 
 ## A cabin as an instrument
 
+Use [Architect’s room test](../Architect/Services.md) to compare a sheltered porch, closed room and greenhouse. A section view changes no heat flow. Recompute the affected boundary after a real shutter, glazing or chimney edit.
+
 Represent connected rooms with effective heat capacity, envelope conductance, glazing, openings, ventilation, stored warmth and an outdoor boundary from [environment](../15-ENVIRONMENTAL-SIMULATION.md). Roof, floor, walls, insulation and drafts contribute separately. A chimney routes exhaust and buoyant airflow. A hearth warms nearby surfaces before the far corner. Moving a wet coat changes its exposure. A player should see a warmer room, drying cloth and reduced fuel demand without a compulsory maintenance routine.
 
 Compare the reference cabin against one change at a time. Log inside and outside temperature, useful heat, fuel, window state, time to comfort and overnight cooling. Avoid double counting solar input through glazing. A greenhouse and a conservatory use the same envelope as a cabin with different properties.

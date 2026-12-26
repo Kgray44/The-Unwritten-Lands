@@ -36,6 +36,8 @@ Pin dependencies transitively. Flag cycles, duplicate IDs, missing hardware, uns
 
 ## Parametric design
 
+[Architectural drawings](../Architect/Drawings.md) apply this model to buildings and infrastructure. Resize a covered bridge from 20 to 28 metres, recheck the site, supports and schedule, and print the revision. [Atelier](../Atelier/Exchange.md) carries a bounded design between worlds. Keep both the live structure and the prior revision intact.
+
 Select a 12 m timber bridge. Expose span, clear width, support spacing, deck thickness, stock sizes, material, rail style and truss configuration. Change the span to 18 m. Regenerate the supports and cut list, then check the actual river bed, foundation suitability, headroom, rated connections and imposed loads. If 3 m is the permitted bay length, the simple equal-bay example goes from four to six bays and five to seven support lines including end bearings. More supports may be impossible at this site. Offer a different design or a shorter crossing.
 
 For a single simply supported span under the same uniform load per length, the illustrative peak bending moment scales with span squared. Increasing 12 m to 18 m multiplies that demand by 2.25. Do not apply this single-span comparison to the supported multi-bay option. Structural qualification belongs to the structural model. A regenerated drawing can still be unsafe in game.

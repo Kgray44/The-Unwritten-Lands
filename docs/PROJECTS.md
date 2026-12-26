@@ -1,8 +1,8 @@
 # The Unwritten Lands · Project overview
 
-**Soundtrack review 26 December 2026** · **Reviewed 25 December 2026 · Foundry and Waypoint 01 registered 26 December 2026** · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
+**Soundtrack review 26 December 2026** · **Reviewed 26 December 2026 · Foundry, Waypoint 01, Architect and Atelier registered** · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**121 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 21 local tests, prototypes or private previews · 46 designs · 2 ongoing responsibilities
+**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 21 local tests, prototypes or private previews · 48 designs · 2 ongoing responsibilities
 
 [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
@@ -101,7 +101,9 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
-| [Homestead](40-HOMESTEAD.md) | Playable | 8 · HS01–08 | 40% | Solo placement and use are available. Reopen a furnished shelter, remove a support and verify structural rules, permissions and recovery. |
+| [Homestead](40-HOMESTEAD.md) | Playable | 8 · HS01–08 | 40% | Solo placement and use are available. Keep [Architect proposals](Architect/Integration.md) on this placement path. Reopen a furnished shelter, remove a support and verify structural rules, permissions and recovery. |
+| [Architect · construction and renovation](Architect/README.md) | Design | [20 · AR01–20](Architect/Roadmap.md) | 0% | [One beam](Architect/Willowbend.md#one-beam) at Waypoint 01. Fit delivered timber, restart and rejoin. Check one installed member, one debit and an untouched bay. |
+| [Atelier · creative workshop world](Atelier/README.md) | Design | [6 · ATL01–06](Atelier/README.md#delivery) | 0% | [Break a trial bridge](Atelier/Experiments.md) and take only its drawing home. Verify independent worlds and no free stock. |
 | [Expedition · camping and journeys](Expedition/README.md) | Design | 6 · EX01–06 | 0% | Pack one shared tent, turn back before the ridge and reopen the trip record. Check that it shows only the route actually walked. |
 | [Causeway · civil engineering and transportation](Causeway/README.md) | Design | 11 divisions · CW01–11 | 0% | For [The Workshop Road](Causeway/Field-Tests.md#the-workshop-road), stake a route from workshop to dock, curve it around the cherry tree and cancel the survey. Verify that terrain, collision, stock and shared edits remain unchanged. |
 | [Ingenuity](41-INGENUITY.md) | Playable | 9 · IN01–09 | 40% | [Ground rigs, wiring and the winch](ENGINEERING-ON-FOOT.md) work within a visit. Restore the same working assembly and its connections after reload. |
@@ -202,6 +204,10 @@ These are end-to-end tests of the projects above. The percentages credit only th
 2. **Check what works.** Use the [delivery log](STATUS.md), [integration record](23-INTEGRATION.md), relevant return and build evidence. State where it ran. A private prototype stays private until integrated. A package smoke test covers only the route it exercised. Record visual approval separately.
 3. **Estimate the scope.** Use 0% for ideas and design alone, about 10–25% for isolated implementation, 30–50% for working parts, 55–75% for a repeatable main loop and 80–95% for broad coverage with specific gaps. Reserve 100% for all required checks and acceptance. Use **—** for continuing responsibilities. Reduce estimates when scope grows or evidence fails.
 4. **Leave one testable next step.** Update the review date, summary counts and relevant evidence link. Change the build line only with a matching publication record. Put long test results in the delivery log. Use Git history for earlier estimates.
+
+### Evidence notes · 26 December 2026
+
+- **Construction design.** Architect groups [fifteen divisions](Architect/README.md#the-fifteen-divisions) in one estimate. Atelier has its own world and return test. [Willowbend](Architect/Willowbend.md) extends the existing First Homestead outing. All new checks are NOT RUN. Homestead’s earlier playable scope and published build evidence are unchanged.
 
 ### Evidence notes · 25 December 2026
 
