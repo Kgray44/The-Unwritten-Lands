@@ -3,6 +3,7 @@
 #include "../CoastField.h"
 #include "Engine/World.h"
 #include "StudioGroundLife.h"
+#include "StudioHanamiFloorAssembliesNative.h"
 #include "StudioHanamiDenseLitterNative.h"
 #include "StudioHanamiPetalGroundNative.h"
 #include "StudioDuffBedsScope.h"
@@ -36,6 +37,8 @@ struct FStudioGroundLife
     using TileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
     Verdant::Zephyr::FGroundContact Contact;
     DenseLitter::FOwner Dense;
+    GroundLife::Assemblies::FNativeOwner Aprons;
+    bool NextApronTurn=true;
     Verdant::Zephyr::HanamiGround::FInitialGroundOwner HanamiPetals;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> LitterGroups;
     TMap<unsigned,TStrongObjectPtr<UStaticMesh>> Palette;
@@ -46,7 +49,7 @@ struct FStudioGroundLife
     int32 LastSerial=0;
     bool Audit=false,Drifts=false,Duff=false,HanamiDuff=false;
     bool NextDenseTurn=true;
-    unsigned SharedPeak=0;
+    unsigned SharedPeak=0,ApronPeak=0;
     static constexpr unsigned Codes[]={404,405,407,408,409};
 
     static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
@@ -67,6 +70,7 @@ struct FStudioGroundLife
 #else
         Drifts=false;
 #endif
+        Aprons.Enabled=HanamiPreview02FloorAssemblies();
         HanamiDuff=FParse::Param(Line,TEXT("StudioHanamiHabitatDuff"));
         int32 MappedArm=-1;if(HanamiDuff&&(!HanamiMappedPigmentScope(Line,MappedArm)||MappedArm!=1||!Audit))return false;
         Duff=FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||HanamiDuff;
@@ -74,6 +78,7 @@ struct FStudioGroundLife
         TArray<unsigned> Required;
         for(unsigned Code:Codes)Required.Add(Code);
         if(Duff)for(unsigned Code:GroundLife::DuffCodes)Required.Add(Code);
+        if(Aprons.Enabled)for(unsigned Code:{401u,402u,403u,410u})Required.AddUnique(Code);
         FString DenseArm;const bool DenseRequested=HanamiPreview02Has(HanamiPreview02::DenseDryLitter)||(FParse::Value(Line,TEXT("StudioHanamiDenseLitter="),DenseArm)&&(DenseArm==TEXT("candidate")||DenseArm==TEXT("oriented")));
         if(DenseRequested)for(const auto& Source:DenseLitter::Sources)Required.AddUnique(Source.Code);
         unsigned OrdinarySources=0;
@@ -107,18 +112,21 @@ struct FStudioGroundLife
         return true;
     }
 
-    using FPreparedLitter=GroundLife::PreparedLitter;
+    struct FPreparedLitter:GroundLife::PreparedLitter {std::vector<GroundLife::Litter> ApronChildren;std::vector<GroundLife::DriftShelter> ApronParents;};
     template<class Sample,class Clear,class DuffClear>
-    static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff)
+    static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,bool Coherent=false)
     {
-        return GroundLife::PrepareLitter(Seed,Key.X,Key.Y,InDrifts,InDuff,InHanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
+        FPreparedLitter Result;static_cast<GroundLife::PreparedLitter&>(Result)=GroundLife::PrepareLitter(Seed,Key.X,Key.Y,InDrifts,InDuff,InHanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
+        if(Coherent){auto Combined=Result.Items;GroundLife::Assemblies::Append(Seed,Key.X,Key.Y,Query,ClearDuff,Shelters,Combined);Result.ApronChildren.assign(Combined.begin()+std::ptrdiff_t(Result.Items.size()),Combined.end());Result.ApronParents=Shelters;}
+        return Result;
     }
     template<class Sample,class Clear,class DuffClear>
     void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,FPreparedLitter* Prepared=nullptr)
     {
         if(LitterGroups.Contains(Key))return;
         auto& Registered=LitterGroups.Add(Key);
-        auto Result=Prepared?MoveTemp(*Prepared):PrepareLitter(Key,Seed,Drifts,Duff,HanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
+        auto Result=Prepared?MoveTemp(*Prepared):PrepareLitter(Key,Seed,Drifts,Duff,HanamiDuff,Query,ClearFootprint,Shelters,ClearDuff,Aprons.Enabled);
+        if(Aprons.Enabled&&!Aprons.Submit(Key,MoveTemp(Result.ApronChildren),MoveTemp(Result.ApronParents)))Aprons.Failed=true;
         const auto& Items=Result.Items;const auto Drift=Result.Drift;const auto OrdinaryPlanned=Result.OrdinaryPlanned;const unsigned DuffPlanned=Result.DuffPlanned;
         TMap<unsigned,TArray<FTransform>> ByCode;
         TMap<unsigned,TArray<GroundLife::Litter>> ByCodeItems;
@@ -196,6 +204,7 @@ struct FStudioGroundLife
     {TArray<Group*> Groups;RootedGroups(Art,Groups);Contact.ReleaseGroups(Groups);}
     void RetireTile(FIntPoint Key,const ForestArt::FNativeTile& Art)
     {
+        Aprons.Retire(Key,Contact,true);
         TArray<Group*> Groups;RootedGroups(Art,Groups);
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Groups.Add(G);
         HanamiPetals.AddContactGroups(Key,Groups);
@@ -205,7 +214,7 @@ struct FStudioGroundLife
     }
     void End()
     {
-        Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;Contact.DenseSettled=nullptr;HanamiPetals.End();
+        Aprons.End(Contact);Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;Contact.DenseSettled=nullptr;HanamiPetals.End();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
@@ -216,7 +225,7 @@ struct FStudioGroundLife
     // session ceiling. No extra stock, no second contact owner.
     bool VerifySharedFloorBudget(){
         using namespace Verdant::Zephyr::HanamiGround;
-        if(!Dense.Active||!HanamiPetals.Active||!HanamiPetals.BloomCandidate||Dense.Failed||HanamiPetals.Failed)return false;
+        if(!Dense.Active||!HanamiPetals.Active||!HanamiPetals.BloomCandidate||Dense.Failed||HanamiPetals.Failed||Aprons.Failed)return false;
         unsigned DenseCount=0,PetalCount=0,DenseTriangles=0;
         for(const auto& Entry:Dense.Tiles){DenseCount+=Entry.Value.Count;DenseTriangles+=Entry.Value.Triangles;}
         if(Dense.Work){DenseCount+=Dense.Work->Native.Count;DenseTriangles+=Dense.Work->Native.Triangles;}
@@ -227,6 +236,7 @@ struct FStudioGroundLife
           if(HanamiPetals.Carpet.Active&&(CarpetCount>SpringCarpet::GroupCap*SpringCarpet::ResidentCap||HanamiPetals.CarpetTriangleUpper()>SpringCarpet::TriangleCap*SpringCarpet::ResidentCap||PetalCount>SpringCarpet::LooseCap*SpringCarpet::ResidentCap))return false;
         constexpr unsigned DenseMax=DenseLitter::TileCap*DenseLitter::ResidentCap,PetalMax=Bloom::TileCap*Bloom::ResidentCap;
         if(DenseCount>DenseMax||PetalCount>PetalMax||Count>DenseMax+PetalMax||DenseTriangles>DenseLitter::TriangleCap*DenseLitter::ResidentCap)return false;
+        if(Aprons.Enabled){const unsigned A=Aprons.Count();if(A>GroundLife::Assemblies::TileCap*9u||Count+A>DenseMax+PetalMax)return false; if(A>ApronPeak){ApronPeak=A;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_APRON_SHARED actual=%u original_floor=%u combined=%u shared_cap=%u one_construction_slice=1"),A,Count,Count+A,DenseMax+PetalMax);}}
         if(Count>SharedPeak){SharedPeak=Count;if(HanamiPetals.Carpet.Active)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_CARPET_SHARED actual_carpet_groups=%u source_triangle_upper=%u actual_loose=%u dense=%u combined=%u shared_cap=44064 native_visual_only=1 release=0"),CarpetCount,HanamiPetals.CarpetTriangleUpper(),PetalCount,DenseCount,Count);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHARED_FLOOR dense=%u actual_petals=%u dense_source_triangles=%u combined=%u shared_cap=%u one_construction_slice=1 same_contact_owner=1 release=0"),DenseCount,PetalCount,DenseTriangles,Count,DenseMax+PetalMax);}
         return true;
     }
@@ -235,7 +245,14 @@ struct FStudioGroundLife
     {
         HanamiPetals.Prune(Surface,Walker.GetActorLocation(),Contact);
         Contact.Tick(Delta,Walker.GetActorLocation());
-        if(Structural&&AllowPetalWork)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
+        if(Structural&&AllowPetalWork){
+            if(Aprons.Enabled&&NextApronTurn){
+                const auto Local=Surface.GetComponentTransform().InverseTransformPosition(Walker.GetActorLocation());
+                const FIntPoint Focus(FMath::FloorToInt(Local.X/1600.),FMath::FloorToInt(Local.Y/1600.));
+                if(!Aprons.Tick(Island,Surface,Near,*Structural,Palette,Contact,Focus))Aprons.Failed=true;
+            }else HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
+            if(Aprons.Enabled)NextApronTurn=!NextApronTurn;
+        }
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
         auto* Movement=Walker.GetCharacterMovement();
         if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;
@@ -261,7 +278,7 @@ struct FStudioGroundLife
             if(const auto* Art=Near.Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(Structural)if(const auto* Art=Structural->Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
-            HanamiPetals.AddContactGroups(Key,Groups);
+            Aprons.AddContactGroups(Key,Groups);HanamiPetals.AddContactGroups(Key,Groups);
         }
         Dense.AddContactGroups(Local,Groups);
         if(TrialGroups)Groups.Append(*TrialGroups);
