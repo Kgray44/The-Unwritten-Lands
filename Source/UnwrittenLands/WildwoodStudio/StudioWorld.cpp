@@ -3934,7 +3934,8 @@ bool Validate(const AIsland& Owner,const AActor& Walker,const FView& C,int32 Vie
     if(C.Submerged){
         FCoastalWater EyeWet{};double EyeGround=0.;
         if(!Owner.StudioGround(C.Eye,EyeGround,&EyeWet,nullptr)||!EyeWet.Valid||!EyeWet.IsCreek||EyeWet.HasSwell||
-           FMath::Abs(EyeWet.SurfaceZ-C.Surface.Z)>1.5||FMath::Abs(C.Surface.Z-C.Eye.Z-60.)>.1||C.Eye.Z-EyeGround<120.)return false;
+           FMath::Abs(EyeWet.SurfaceZ-C.Surface.Z)>1.5||FMath::Abs(C.Surface.Z-C.Eye.Z-60.)>.1||
+           FMath::Abs(Owner.GetActorTransform().InverseTransformPosition(C.Bed).Z-EyeGround)>1.5||C.Eye.Z-C.Bed.Z<120.)return false;
         FHitResult BedHit;const FVector Direction=(C.Bed-C.Eye).GetSafeNormal();
         if(!Ground->LineTraceComponent(BedHit,C.Eye,C.Bed+Direction*3.,Params)||BedHit.GetComponent()!=Ground||FVector::Dist(BedHit.ImpactPoint,C.Bed)>1.5)return false;
         FHitResult FirstHit;if(!Owner.GetWorld()->LineTraceSingleByChannel(FirstHit,C.Eye,C.Bed+Direction*3.,ECC_Visibility,Params)||
