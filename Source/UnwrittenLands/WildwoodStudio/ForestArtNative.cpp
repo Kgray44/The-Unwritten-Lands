@@ -679,6 +679,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s material=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Material,S->Triangles,int32(GroundAccentLiving(K)));
             }
             Measured.Scans[R][V]=Size;
+            if(WildwoodStudio::HanamiPreview02CanopyPassage()&&(K==Role::ShrubFringe||K==Role::Nettle)){const int32 Tri=Mesh->GetNumTriangles(0);if(Tri<=0)return false;Measured.LowForestApronLod0[K==Role::Nettle?1:0][V]=unsigned(Tri);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_FOREST_SOURCE role=%u variant=%u triangles=%d source_scale=1"),R,V,Tri);}
             if(RetainMeasuredScanForRichFixture(K,V)&&!Wind.RetainValidatedStaticScan(*Mesh,K,V,Error))return false;
             if(K==Role::Grass||K==Role::Fern||K==Role::ShrubMiddle){const int32 Tri=Mesh->GetNumTriangles(0);if(Tri>0)Measured.HabitatRecoveryLod0[R][V]=unsigned(Tri);
                 if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery))UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GUILD_SOURCE role=%u variant=%u source=%s actual_lod0_triangles=%d width_m=%.6f depth_m=%.6f height_m=%.6f"),R,V,*Mesh->GetPathName(),Tri,Size.WidthM,Size.DepthM,Size.HeightM);}
@@ -1456,6 +1457,18 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(Out.HorizonRoots!=Plan.HorizonRoots||Out.HorizonTriangles!=Plan.HorizonTriangles||Out.HorizonRoots>HanamiHorizonEcology::MaxRootsPerChunk)return Fail(TEXT("Horizon exact registered source budget mismatch"));
     if(Plan.HorizonRoots)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_NATIVE tile=%d,%d actual_roots=%u source_triangles_upper=%u cull_cm=9000,11200 same_canopy_contact_owner=1 exact_native_seat=1 separate_source_id=1 optical=0 release=0"),Plan.X,Plan.Y,Out.HorizonRoots,Out.HorizonTriangles);
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
+    if(!Plan.LowForestApronIds.empty()){
+        if(!SeatWitness||Plan.LowForestApronIds.size()>LowForestApronCap||Plan.LowForestApronTriangles>LowForestApronTriangleCap)return Fail(TEXT("Low forest apron source budget mismatch"));
+        unsigned NativeTriangles=0,Fringe=0,Nettles=0;
+        for(const auto Id:Plan.LowForestApronIds){const FSeatedItem* Found=nullptr;for(const auto& Item:Out.SeatedItems)if(Item.Id==Id){if(Found)return Fail(TEXT("Low forest duplicate native source"));Found=&Item;}
+            if(!Found||Found->PhysicalCollider.IsValid()||(Found->Kind!=Role::ShrubFringe&&Found->Kind!=Role::Nettle))return Fail(TEXT("Low forest actual rooted native source missing"));
+            const auto* Mesh=Cast<UInstancedStaticMeshComponent>(Found->Component.Get());FTransform Pose;
+            if(!Mesh||!Mesh->IsRegistered()||Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Mesh->GetStaticMesh()||Found->StaticIndex<0||!Mesh->GetInstanceTransform(Found->StaticIndex,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return Fail(TEXT("Low forest actual native pose/source changed"));
+            NativeTriangles+=unsigned(Mesh->GetStaticMesh()->GetNumTriangles(0));Fringe+=Found->Kind==Role::ShrubFringe;Nettles+=Found->Kind==Role::Nettle;
+        }
+        if(NativeTriangles!=Plan.LowForestApronTriangles)return Fail(TEXT("Low forest actual native triangle ledger mismatch"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_FOREST_APRON tile=%d,%d eligible=%u actual=%u shrub_fringe=%u nettle=%u actual_triangles=%u existing_stock_retained=1 native_scale=1 no_collision=1 optical=0 release=0"),Plan.X,Plan.Y,Plan.LowForestApronEligible,Fringe+Nettles,Fringe,Nettles,NativeTriangles);
+    }
     if(Plan.ArtFernPolicy){
         const auto PlannedFern=std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Kind==Role::Fern;});
         const auto ActualFern=std::count_if(Out.SeatedItems.begin(),Out.SeatedItems.end(),[](const FSeatedItem& P){return P.Kind==Role::Fern;});

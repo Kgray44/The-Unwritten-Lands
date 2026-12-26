@@ -1259,6 +1259,7 @@ bool AIsland::BuildStudio()
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
         }
+        Run.Crowns.HanamiLowForestApron=WildwoodStudio::HanamiPreview02CanopyPassage();
         Run.Crowns.HanamiLushGuild=WildwoodStudio::HanamiPreview02LushGuildCandidate();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();

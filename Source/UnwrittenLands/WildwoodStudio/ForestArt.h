@@ -121,7 +121,8 @@ struct CrownMetrics
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
-    bool HanamiLushGuild=false,HanamiSpringCarpetArt=false;
+    bool HanamiLushGuild=false,HanamiSpringCarpetArt=false,HanamiLowForestApron=false;
+    std::array<std::array<unsigned,6>,2> LowForestApronLod0{};
     bool HanamiWoodlandExpansion=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
@@ -177,6 +178,7 @@ struct TilePlan
     unsigned HabitatRecoveryRoots=0,HabitatRecoveryTriangles=0,HabitatRecoveryEligible=0;std::array<unsigned,3> HabitatRecoveryGuilds{};
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    std::vector<std::uint64_t> LowForestApronIds;unsigned LowForestApronTriangles=0,LowForestApronEligible=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
     std::array<bool,4096> ShadeCoverageBeforeMask{};
@@ -1083,6 +1085,43 @@ inline bool ShadeEnvelopeOccupied(double x,double y,const Placement& old,const C
     // Conservative geometric canopy-projection *proxy*, not actual leaf area.
     const double a=(co*dx+si*dy)/(.40*d->WidthM*scale),b=(-si*dx+co*dy)/(.40*d->DepthM*scale);
     return a*a+b*b<1.;
+}
+// Actual native low shrub and herb pockets around real canonical mature
+// parents, using spare existing near stock only. No grass substitution.
+inline constexpr unsigned LowForestApronCap=88,LowForestApronTriangleCap=120000;
+template<class Sampler,class Clear> void AppendHanamiLowForestAprons(TilePlan& Plan,std::uint64_t Seed,const Sampler& Sample,const Clear& ClearSeat,
+    const CrownMetrics& M,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory){
+    if(!M.HanamiLowForestApron||!M.CC0Production||Plan.Items.size()>=TileBudget)return;
+    struct Choice{Placement Item;unsigned Cost;double Weight;};std::vector<Choice> Choices;
+    const double X0=Plan.X*TileM,Y0=Plan.Y*TileM;constexpr double Pitch=.44;
+    for(int J=int(std::floor(Y0/Pitch));J<=int(std::ceil((Y0+TileM)/Pitch));++J)for(int I=int(std::floor(X0/Pitch));I<=int(std::ceil((X0+TileM)/Pitch));++I){
+        const auto K=Key(I,J,Seed,0x48414e414d494c41ull);
+        const double X=(I+.5)*Pitch+.26*(Unit(K^1ull)-.5),Y=(J+.5)*Pitch+.26*(Unit(K^2ull)-.5);
+        if(X<X0+.45||X>X0+TileM-.45||Y<Y0+.45||Y>Y0+TileM-.45)continue;
+        const auto H=Sample(X,Y);if(!Safe(H,.42,1.9)||H.Wet||H.Channel||H.WaterDepthM>.001||!H.Biome.Active||H.Moisture<.34||H.Moisture>.88||H.RockPotential>.48)continue;
+        const double Light=GroundLightAt(X,Y,H,M,Crowns,Midstory),Patch=Region(X,Y,4.5,Seed,0x48414c415052ull);
+        if(Light<.10||Light>.62||Patch<.36||(H.Biome.HanamiFloor>.85&&Patch<.63))continue;
+        const Placement* Parent=nullptr;double Closest=1.e10;
+        for(const auto& C:Crowns){if(!Mature(C.Kind))continue;const auto* D=M.Scan(C.Kind,C.Variant);if(!D)continue;
+            const double Dist=std::hypot(X-C.X,Y-C.Y),Outer=.5*std::max(D->WidthM,D->DepthM)*C.Scale;
+            if(Dist<1.1||Dist>Outer||Dist>=Closest)continue;Closest=Dist;Parent=&C;}
+        if(!Parent)continue;++Plan.LowForestApronEligible;
+        const unsigned Guild=Unit(K^3ull)<.62?0u:1u;const Role Kind=Guild?Role::Nettle:Role::ShrubFringe;
+        const unsigned V=unsigned(K%Variants(Kind));const auto* D=M.Scan(Kind,V);const unsigned Cost=M.LowForestApronLod0[Guild][V];
+        if(!D||!Cost||Cost>LowForestApronTriangleCap||D->HeightM>.32||std::max(D->WidthM,D->DepthM)>.30)continue;
+        const double Heel=std::max(.035,.25*std::hypot(D->WidthM,D->DepthM));
+        Placement P{Mix(K^0x48414c4101ull),Parent->AssemblyId,Assembly::CC0Visual,Kind,V,X,Y,H.HeightM-.004,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),1.,0.,Heel,.004,Contact::Rooted,Parent->Id};
+        P.GroundCanopyLight=Light;P.HabitatPriority=Patch+H.Moisture*.2;
+        bool Valid=ClearSeat(P);for(double A:{-1.,0.,1.})for(double B:{-1.,0.,1.}){const auto Q=Sample(X+A*Heel,Y+B*Heel);const double Z=H.HeightM-(H.NormalX*A+H.NormalY*B)*Heel/H.NormalZ;Valid&=Safe(Q,.42,1.9)&&!Q.Wet&&!Q.Channel&&Q.WaterDepthM<=.001&&std::abs(Q.HeightM-Z)<=.025;}
+        if(Valid)Choices.push_back({P,Cost,P.HabitatPriority+.002*Unit(K^5ull)});
+    }
+    std::sort(Choices.begin(),Choices.end(),[](const Choice& A,const Choice& B){return A.Weight!=B.Weight?A.Weight>B.Weight:A.Item.Id<B.Item.Id;});
+    for(const auto& C:Choices){if(Plan.LowForestApronIds.size()>=LowForestApronCap||Plan.Items.size()>=TileBudget)break;
+        if(C.Cost>LowForestApronTriangleCap-Plan.LowForestApronTriangles)continue;const auto& P=C.Item;
+        const auto Blocked=[&](const Placement& Q){return P.Id==Q.Id||PhysicalConflict(P,Q)||(Rooted(Q.Kind)&&std::hypot(P.X-Q.X,P.Y-Q.Y)<std::max(.22,P.HeelRadiusM+Q.HeelRadiusM));};
+        if(std::any_of(Plan.Items.begin(),Plan.Items.end(),Blocked)||std::any_of(Crowns.begin(),Crowns.end(),Blocked)||std::any_of(Midstory.begin(),Midstory.end(),Blocked))continue;
+        Plan.Items.push_back(P);Plan.LowForestApronIds.push_back(P.Id);Plan.LowForestApronTriangles+=C.Cost;++Plan.CC0Requested;
+    }
 }
 template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
     const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
@@ -2276,6 +2315,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     if(denseGround&&ecology&&metrics&&metrics->HanamiBroadField&&!farOnly)AppendHanamiBroadField(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiGroundGuildRecovery&&!farOnly)AppendHabitatGuildRecovery(plan,seed,sample,ArtClear,*metrics,crowns,midstory);
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLushGuild&&!farOnly)AppendLushGuild(plan,seed,sample,ArtClear,*metrics,crowns,midstory);
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLowForestApron&&!farOnly)AppendHanamiLowForestAprons(plan,seed,sample,Accept,*metrics,crowns,midstory);
     // Last, spare ordinary budget only: genuine low woody debris below real
     // crown cover. Never displace or rescale the existing living stock.
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiDryBranches&&!metrics->GroundArtTrial&&!farOnly){
