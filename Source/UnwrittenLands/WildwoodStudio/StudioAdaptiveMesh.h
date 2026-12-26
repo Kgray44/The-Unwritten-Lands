@@ -158,6 +158,42 @@ public:
             if(!(L>0))return false;V[K].NX=float(N.X/L);V[K].NY=float(N.Y/L);V[K].NZ=float(N.Z/L);}
         if(SignedForest)SignedForestReliefApplied=true;else DryReliefApplied=true;return true;
     }
+    // Morph only existing dry physical terrain vertices. Every face that
+    // touches actual wet clipping support retains all three original heights.
+    // Water stage, index topology and wet source vertices cannot change.
+    template<class Fn> bool ApplyContinuousDryValley(Fn Height)
+    {
+        if(V.empty()||I.empty()||I.size()%3!=0)return false;
+        std::vector<unsigned char> Protected(V.size(),0);
+        for(std::size_t K=0;K<I.size();K+=3){
+            bool Wet=false;for(unsigned J=0;J<3;++J){const auto& A=V[I[K+J]];Wet|=A.Channel||double(A.HeightM)<=double(A.WaterM)+.025;}
+            if(Wet)for(unsigned J=0;J<3;++J)Protected[I[K+J]]=1;
+        }
+        std::vector<float> Heights(V.size());
+        for(std::size_t K=0;K<V.size();++K){
+            const auto& A=V[K];const double Target=Height(A);
+            if(!std::isfinite(Target))return false;
+            // Preserve near-shore slope support rather than creating isolated
+            // tall spikes immediately adjacent to an unchanged clipped face.
+            const double T=std::clamp(double(A.DrainageM)/3.,0.,1.);
+            const double New=double(A.HeightM)+(Target-A.HeightM)*T*T*(3.-2.*T);
+            Heights[K]=Protected[K]?A.HeightM:float(std::max(New,double(A.WaterM)+.025));
+            if(!Protected[K]&&(std::abs(double(Heights[K])-A.HeightM)>96.||double(Heights[K])<=A.WaterM))return false;
+        }
+        for(std::size_t K=0;K<V.size();++K)V[K].HeightM=Heights[K];
+        std::vector<Vec> Norm(V.size());
+        for(std::size_t K=0;K<I.size();K+=3){
+            const auto& A=V[I[K]];const auto& B=V[I[K+1]];const auto& C=V[I[K+2]];
+            const Vec U{X(C)-X(A),Y(C)-Y(A),double(C.HeightM)-A.HeightM};
+            const Vec W{X(B)-X(A),Y(B)-Y(A),double(B.HeightM)-A.HeightM};
+            const Vec N{U.Y*W.Z-U.Z*W.Y,U.Z*W.X-U.X*W.Z,U.X*W.Y-U.Y*W.X};
+            if(!(N.Z>0))return false;
+            for(unsigned J=0;J<3;++J){auto& Q=Norm[I[K+J]];Q.X+=N.X;Q.Y+=N.Y;Q.Z+=N.Z;}
+        }
+        for(std::size_t K=0;K<V.size();++K){const auto N=Norm[K];const double L=std::sqrt(N.X*N.X+N.Y*N.Y+N.Z*N.Z);
+            if(!(L>0))return false;V[K].NX=float(N.X/L);V[K].NY=float(N.Y/L);V[K].NZ=float(N.Z/L);}
+        return true;
+    }
     const std::vector<std::uint32_t>& Indices()const{return I;}
     const std::vector<std::size_t>& CellFaceOffsets()const{return Start;}
     template<class Fn> bool Build(const AdaptivePlan& Plan,Fn Sample)

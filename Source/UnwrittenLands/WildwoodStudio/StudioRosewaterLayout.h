@@ -92,10 +92,11 @@ struct Geometry
     double Terrain=0.,WaterStage=0.,MeshStage=0.,StageDX=0.,StageDY=0.,ChannelDistance=0.,ChannelWidth=0.,WaterDistance=0.;
     WetKind Kind=WetKind::Dry;
 };
-inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42)
+// Same authored pre-channel landform at any cross-section sample. This is
+// not a second terrain owner and does not query or synthesize water.
+inline double UncutTerrain(const Layout& L,double X,double Y,bool ContinuousValley)
 {
-    Geometry Q;if(!L.Valid||!std::isfinite(WX+WY+MicroRelief)||std::abs(WX)>L.E||std::abs(WY)>L.E)return Q;Q.Valid=true;
-    const auto P=L.Local(WX,WY);const double X=P.X,Y=P.Y,r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
+    const double r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
     const double shoreM=std::max(1.,std::min(L.RX,L.RY));
     // Physical depression slopes from the shared level; true island relief is
     // unioned into this exact terrain, not a mesh above a flat water impostor.
@@ -108,17 +109,33 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
     const double BenchX=L.LakeX-L.RX-13.,BenchY=-.10*L.RY;
     const double BenchR=std::hypot((X-BenchX)/22.,(Y-BenchY)/17.);
     const double BenchHeight=L.Stage+.62+.105*std::max(0.,L.LakeX-L.RX-X);
-    if(r>1.)H=MixValue(H,BenchHeight,1.-Smooth(.62,1.,BenchR));
+    // The original hard gate admitted a nonzero terrace blend at the shore.
+    // This opt-in dry envelope is zero at the actual water edge, with
+    // metre-based C1 transition; wet bathymetry/stage equations are untouched.
+    const double BenchInland=ContinuousValley?Smooth(0.,8.,(r-1.)*shoreM):double(r>1.);
+    H=MixValue(H,BenchHeight,(1.-Smooth(.62,1.,BenchR))*BenchInland);
     const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
     const double MeadowR=std::hypot((X-M.X)/25.,(Y-M.Y)/32.);
-    if(r>1.06)H=MixValue(H,L.Stage+8.+.04*(X-M.X),1.-Smooth(.52,1.,MeadowR));
+    // A gradual 14m dry-side shoulder retains the authored meadow plateau
+    // but removes the multi-metre discontinuity at the r=1.06 band.
+    const double MeadowInland=ContinuousValley?Smooth(0.,14.,(r-1.06)*shoreM):double(r>1.06);
+    H=MixValue(H,L.Stage+8.+.04*(X-M.X),(1.-Smooth(.52,1.,MeadowR))*MeadowInland);
     // Complete catchment opens to a lower coastal boundary, rather than an
     // infinite disconnected pond. No shoreline inferred from a shader.
     const double Outer=Smooth(.79,1.,std::max(std::abs(X),std::abs(Y))/L.E);
     H=MixValue(H,L.Sea-2.5,Outer);
+    return H;
+}
+inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false)
+{
+    Geometry Q;if(!L.Valid||!std::isfinite(WX+WY+MicroRelief)||std::abs(WX)>L.E||std::abs(WY)>L.E)return Q;Q.Valid=true;
+    const auto P=L.Local(WX,WY);const double X=P.X,Y=P.Y,r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
+    const double shoreM=std::max(1.,std::min(L.RX,L.RY));
+    double H=UncutTerrain(L,X,Y,ContinuousDryValley);
     const bool Inlet=Y>=.19*L.E&&Y<=.82*L.E,Outlet=Y<=-.19*L.E;
     const double CX=CenterX(L,Y),D=std::abs(X-CX),W=ChannelHalfWidth(L,Y),Depth=ChannelDepth(L,Y);
     const double Stage=Inlet?InletStage(L,Y):OutletStage(L,Y);
+    const double UncutDryHeight=H;
     if((Inlet||Outlet)&&D<W+4.5){
         const double T=D/W;
         const double Bed=Stage-Depth+Depth*T*T;
@@ -126,9 +143,30 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
         const double BaseProfile=T<=1.?Bed:Bank;
         const double Profile=Inlet?MixValue(BaseProfile,std::max(BaseProfile,Stage+.6),Smooth(.76*L.E,.82*L.E,Y)):BaseProfile;
         const double Blend=1.-Smooth(W+1.2,W+4.5,D);
-        const double Carved=MixValue(H,Profile,Blend);
+        // The historical lake-side Min() and inland carve disagreed at r=1.
+        // At the dry shoulder, ease the inland carve from the real lake edge.
+        // Fully wet original source, channel stage/support are retained below.
+        const double Landward=ContinuousDryValley&&r>1.&&D>W?Smooth(0.,7.,(r-1.)*shoreM):1.;
+        const double Carved=MixValue(H,Profile,Blend*Landward);
         if(r<=1.&&H<L.Stage)H=std::min(H,Carved);else H=Carved;
         if(D<W+1.2){Q.ChannelSupport=true;Q.ChannelDistance=D;Q.ChannelWidth=W;}
+    }
+    // The original narrow outlet cuts through a ridge with up to ~78m of
+    // actual dry head. Design a whole cross-section, not a 3m sidewall.
+    // Sample the same authored uncut hill on each side and derive a bounded
+    // valley width from that section head. Leave wet bed/stages untouched.
+    if(ContinuousDryValley&&Outlet&&r>1.&&D>=W+1.2){
+        const double Side=X<CX?-1.:1.;
+        const double ReferenceX=std::clamp(CX+Side*88.,-L.E,L.E);
+        const double Bank=Stage+.66;
+        const double Head=std::clamp(UncutTerrain(L,ReferenceX,Y,true)-Bank,0.,92.);
+        const double Width=std::clamp(8.+1.85*Head,12.,142.);
+        const double Across=D-(W+1.2);
+        const double BankLine=Bank+.45*Across;
+        const double Valley=MixValue(BankLine,UncutDryHeight,Smooth(0.,Width,Across));
+        const double Reach=Smooth(0.,15.,(r-1.)*shoreM)*Smooth(.19*L.E,.25*L.E,-Y)*
+                           (1.-Smooth(.89*L.E,.98*L.E,-Y));
+        H=MixValue(H,std::min(H,Valley),Reach);
     }
     const double ShoreDistance=std::abs(r-1.)*shoreM,IslandDistance=std::abs(ir-1.)*std::min(L.IRX,L.IRY);
     Q.WaterDistance=std::min(ShoreDistance,r<1.?IslandDistance:ShoreDistance);
@@ -154,6 +192,16 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
           if(H<CStage){Q.Kind=Inlet?(Y>=.40*L.E&&Y<=.43*L.E?WetKind::Cascade:WetKind::Inlet):WetKind::Outlet;Q.WaterDistance=0.;}}
     }
     if(Q.Kind==WetKind::Dry&&H<L.Sea){Q.Kind=WetKind::Sea;Q.WaterDistance=0.;}
+    if(ContinuousDryValley){
+        const auto Historical=Evaluate(L,WX,WY,MicroRelief,false);
+        // Wet classification, depth, stage/gradient and source channel
+        // support are immutable. Dry support immediately beside clipping
+        // boundaries retains its original source height. The adaptive mesh
+        // additionally protects every full wet face for exact clipping.
+        if(Historical.Kind!=WetKind::Dry||Historical.Terrain<=Historical.MeshStage+.025)return Historical;
+        const double DryHeight=std::max(Q.Terrain,Historical.MeshStage+.02501);
+        Q=Historical;Q.Terrain=DryHeight;
+    }
     return Q;
 }
 // Candidate route only. The caller supplies its actual terrain/collision mesh

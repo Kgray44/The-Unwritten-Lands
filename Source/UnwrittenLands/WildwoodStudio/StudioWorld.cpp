@@ -851,6 +851,8 @@ bool AIsland::BuildStudio()
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
     if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
+    const bool DryValleyWitness=WildwoodStudio::HanamiPreview02Scope()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness"));
+    Spec.ContinuousDryValley=DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley"));
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -959,8 +961,13 @@ bool AIsland::BuildStudio()
     if(PreviewHummocks&&(!PreviewRelief||PhysicalMesoTrial||ForestHummockWitness))return false;
     WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
+    WildwoodStudio::TerrainField HistoricalTopology;
+    if(Spec.ContinuousDryValley){
+        auto OldSpec=Spec;OldSpec.ContinuousDryValley=false;
+        if(!HistoricalTopology.Build(OldSpec)||ForestHummockWitness)return false;
+    }
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
-       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr,Spec.ContinuousDryValley?&HistoricalTopology:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
     WildwoodStudio::AdaptiveMesh AlternateHummockMesh;
@@ -1049,6 +1056,29 @@ bool AIsland::BuildStudio()
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
+    if(DryValleyWitness){
+        const auto& ValleyLayout=Run.Field.GetRosewaterLayout();const FTransform ValleyFrame=Surface->GetComponentTransform();
+        if(!ValleyLayout.Valid||!Surface->IsRegistered()||!Surface->IsPhysicsStateCreated())return false;
+        constexpr std::array<double,3> ValleySections{-.35,-.54,-.72};
+        for(unsigned ValleySection=0;ValleySection<ValleySections.size();++ValleySection){
+            const double ValleyY=ValleySections[ValleySection]*ValleyLayout.E;
+            const double ValleyCenter=WildwoodStudio::Rosewater::CenterX(ValleyLayout,ValleyY);
+            for(int ValleyOffset=-96;ValleyOffset<=96;ValleyOffset+=2){
+                const auto ValleyPoint=ValleyLayout.World(ValleyCenter+double(ValleyOffset),ValleyY);
+                const auto ValleySample=Run.Mesh.Query(ValleyPoint.X,ValleyPoint.Y);
+                if(!ValleySample.Valid||ValleySample.NZ<=0.)return false;
+                const FVector ValleyFloor(ValleyPoint.X*100.,ValleyPoint.Y*100.,ValleySample.HeightM*100.);
+                FHitResult ValleyHit;
+                if(!Surface->LineTraceComponent(ValleyHit,ValleyFrame.TransformPosition(ValleyFloor+FVector(0,0,200.)),ValleyFrame.TransformPosition(ValleyFloor-FVector(0,0,200.)),FCollisionQueryParams::DefaultQueryParam)||ValleyHit.GetComponent()!=Surface.Get())return false;
+                const FVector ValleyActual=ValleyFrame.InverseTransformPosition(ValleyHit.ImpactPoint);
+                const double ValleyError=FMath::Abs(ValleyActual.Z-ValleyFloor.Z);
+                if(ValleyError>1.5)return false;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_VALLEY_SECTION candidate=%d section=%u offset_m=%d xy_m=%.9f,%.9f physical_height_m=%.9f native_ground_m=%.9f water_stage_m=%.9f depth_m=%.9f wet=%d grade=%.9f contact_error_cm=%.9f actual_collision=1 release=0"),
+                    int32(Spec.ContinuousDryValley),ValleySection,ValleyOffset,ValleyPoint.X,ValleyPoint.Y,ValleySample.HeightM,ValleyActual.Z*.01,ValleySample.WaterM,ValleySample.DepthM,int32(ValleySample.Wet),std::hypot(ValleySample.NX,ValleySample.NY)/ValleySample.NZ,ValleyError);
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CONTINUOUS_DRY_VALLEY candidate=%d baseline_topology_intents=1 single_collision_owner=1 wet_source_retained=1 actual_sections=3 actual_samples=291 geometry_digest=%08x native_geometry=1 release=0"),int32(Spec.ContinuousDryValley),Digest);
+    }
     if(PhysicalGroundReliefTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_GROUND_RELIEF raised=%llu vertices=%llu triangles=%llu max_rise_m=%.6f rms_m=%.6f max_added_edge_grade=%.6f geometry_digest=%08x shared_collision=1 deformed_before_placement=1 water_stage_unchanged=1 release=0"),
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
     if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
@@ -1102,6 +1132,15 @@ bool AIsland::BuildStudio()
     // Exact shared hydraulic mesh, clipped at native terrain depth zero.
     // Shared vertices remove faceted lighting without flattening real grade.
     const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh,true);
+    if(DryValleyWitness){
+        FSHA1 ValleyWaterHash;
+        const auto AddValleyWater=[&](const auto& Value){ValleyWaterHash.Update(reinterpret_cast<const uint8*>(&Value),sizeof(Value));};
+        for(const auto& WV:HydraulicMesh.Vertices){AddValleyWater(WV.X);AddValleyWater(WV.Y);AddValleyWater(WV.Z);AddValleyWater(WV.Depth);AddValleyWater(WV.NX);AddValleyWater(WV.NY);AddValleyWater(WV.NZ);}
+        for(const auto VIndex:HydraulicMesh.Indices)AddValleyWater(VIndex);
+        for(const auto VFace:HydraulicMesh.SourceFaces)AddValleyWater(VFace);
+        ValleyWaterHash.Final();uint8 ValleyWaterBytes[20];ValleyWaterHash.GetHash(ValleyWaterBytes);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_VALLEY_WATER candidate=%d source_sha1=%s source_vertices=%llu source_faces=%u local_stage_geometry=1 flow_solved=0 release=0"),int32(Spec.ContinuousDryValley),*BytesToHex(ValleyWaterBytes,20),uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
+    }
     const auto HydraulicRoles=WildwoodStudio::SeparateRapids(Run.Field,Run.Mesh,HydraulicMesh);
     int32 HydraulicSubmittedVertices=0,HydraulicSubmittedFaces=0;
     if(!WildwoodStudio::BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles,HydraulicSubmittedVertices,HydraulicSubmittedFaces))return false;
