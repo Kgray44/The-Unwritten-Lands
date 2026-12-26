@@ -30,6 +30,8 @@ Keep the remaining original working titles together with their musical intent.
 
 ## A tune that has a place
 
+Use the [album and songbook crosswalk](../Soundtrack/Themes.md#from-album-to-playable-repertoire) before commissioning an overlapping title. Give a derived edition the parent composition ID and its own playable arrangement revision. Preserve independent pieces and regional names. A guitar reduction and an orchestral master can share an identity without sharing audio or distribution permissions.
+
 Let the original menu motif return in fragments on a ridge, as evening piano, then in a maritime arrangement. Later, open the full sheet and play it yourself. Soundtrack owns the composition, stems, keys, eligible transitions and rights. Cadence owns playable parts. On Play, fade the competing bed at a musical boundary, preserve weather and important cues and keep compatible layers only if authored. Return smoothly after the last tail with a short grace period for instrument swaps. Offer optional backing, silence and a permitted personal composition as a local home theme. A shared home needs an explicit choice by its authorized occupants.
 
 - Find handwritten pages in a ruined house, a sea chest on a wreck, a box cylinder in a workshop, an instrument in a mountain cabin or a bell pattern at a village. Follow seasonal gatherings, trade with a friend, experiment, or learn from a future wandering musician. Add an inked entry with provenance. A player may leave a ruin untouched and still enjoy music.

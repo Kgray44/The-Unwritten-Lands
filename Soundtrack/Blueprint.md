@@ -2,6 +2,8 @@
 
 **For the remaining 46 tracks across five albums, capture the playable score before printing audio.** Track 01 shows how much work a stereo-only passage creates. A future take should arrive with everything needed to edit a single attack and audition it in context.
 
+Use the [production checklist](../docs/Soundtrack/Production.md) and copy the [cue sheet](../docs/Soundtrack/Cue-Sheet.md) for each new composition. Take the permanent ID from the [catalogue](../docs/Soundtrack/Catalogue.md). For game editions, deliver the marked transitions required by [Conductor](../docs/Soundtrack/Conductor.md).
+
 ## Start a cue
 
 Give the song a permanent number. Keep album, display title, game location, intended trigger, owner, arrangement revision and approval date in its brief. Record whether the ending rings out, loops or hands off to another cue. Album sequencing can change independently of file IDs.
