@@ -123,6 +123,7 @@ struct CrownMetrics
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
     bool HanamiLushGuild=false,HanamiSpringCarpetArt=false,HanamiLowForestApron=false;
     std::array<std::array<unsigned,6>,2> LowForestApronLod0{};
+    bool HanamiPhysicalMicroClasts=false;std::array<std::array<unsigned,6>,3> FloorClastLod0{};
     bool HanamiWoodlandExpansion=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
@@ -179,6 +180,7 @@ struct TilePlan
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     std::vector<std::uint64_t> LowForestApronIds;unsigned LowForestApronTriangles=0,LowForestApronEligible=0;
+    std::vector<Placement> FloorClastCrowns;std::vector<std::uint64_t> FloorClastIds;unsigned FloorClastGroups=0,FloorClastTriangles=0,FloorClastEligible=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
     std::array<bool,4096> ShadeCoverageBeforeMask{};
@@ -2364,6 +2366,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.Items.push_back(BranchPick.Item);++plan.GroundAccents;
         }
     }
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiPhysicalMicroClasts&&!farOnly&&!physicalRouteOnly)plan.FloorClastCrowns=crowns;
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }

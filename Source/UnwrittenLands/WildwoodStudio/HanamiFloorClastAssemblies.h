@@ -11,7 +11,7 @@ struct Source{A::Role Kind=A::Role::Moss;unsigned Variant=0;A::ScanDimensions Bo
 struct Child{A::Placement Pose;unsigned Lod0=0;double Crest=0.;};
 struct Plan{unsigned Eligible=0,Rejected=0,Groups=0,Triangles=0;std::vector<Child> Children;};
 inline bool Valid(const Source& S){return S.Bounds.Valid()&&S.ActualLod0>0&&S.ActualLod0<=MaxLod0&&(S.Kind==A::Role::Root||S.Kind==A::Role::Moss||S.Kind==A::Role::Stone)&&S.Variant<A::Variants(S.Kind);}
-template<class Query,class Clear> Plan Build(int tx,int ty,std::uint64_t seed,const Query& Sample,const Clear& ClearRoute,const std::vector<Source>& Sources,const std::vector<A::Placement>& canonical,const std::vector<A::Placement>& crowns){
+template<class Query,class Clear> Plan Build(int tx,int ty,std::uint64_t seed,const Query& Sample,const Clear& ClearRoute,const std::vector<Source>& Sources,const std::vector<A::Placement>& canonical,const std::vector<A::Placement>& crowns,unsigned ChildLimit=MaxChildren){
  Plan Out;struct Opportunity{std::uint64_t Id,Parent;double X,Y,Yaw,Weight;};std::vector<Opportunity> Choices;
  const double left=tx*A::TileM,bottom=ty*A::TileM;
  const auto Habitat=[](const A::Site& h){return A::Safe(h,.35,2.8)&&!h.Wet&&!h.Channel&&h.WaterDepthM<=.001&&h.Biome.Active&&h.Moisture>=.32&&h.Moisture<=.9&&h.CanopyPotential>=.30&&h.RockPotential<=.62;};
@@ -33,7 +33,7 @@ template<class Query,class Clear> Plan Build(int tx,int ty,std::uint64_t seed,co
   }
  }
  std::sort(Choices.begin(),Choices.end(),[](const auto& a,const auto& b){return a.Weight!=b.Weight?a.Weight>b.Weight:a.Id<b.Id;});
- for(const auto& C:Choices){if(Out.Groups>=MaxAssemblies||Out.Children.size()>=MaxChildren)break;
+ for(const auto& C:Choices){if(Out.Groups>=MaxAssemblies||Out.Children.size()>=std::min(MaxChildren,ChildLimit))break;
   const auto Old=Out.Children.size();const auto BudgetBefore=Out.Triangles;
   for(unsigned child=0;child<4;++child){const auto id=Key(C.Id,100+child);const auto Kind=child==0?A::Role::Root:(child==3&&A::Unit(id^2ull)<.35?A::Role::Stone:A::Role::Moss);
    const double along=child==0?0.:.42+.26*(child-1),side=child==0?0.:(child&1?.51:-.51);
@@ -65,7 +65,7 @@ template<class Query,class Clear> Plan Build(int tx,int ty,std::uint64_t seed,co
    const auto Block=[&](const A::Placement& Q){return P.Id==Q.Id||A::PhysicalConflict(P,Q)||(std::hypot(P.X-Q.X,P.Y-Q.Y)<P.HeelRadiusM+Q.HeelRadiusM+.025);};
    fit&=!std::any_of(canonical.begin(),canonical.end(),Block)&&!std::any_of(crowns.begin(),crowns.end(),Block)&&!std::any_of(Out.Children.begin(),Out.Children.end(),[&](const Child& Q){return Block(Q.Pose);});
    if(!fit){++Out.Rejected;continue;}
-   Out.Children.push_back({P,S.ActualLod0,crest});Out.Triangles+=S.ActualLod0;if(Out.Children.size()>=MaxChildren)break;
+   Out.Children.push_back({P,S.ActualLod0,crest});Out.Triangles+=S.ActualLod0;if(Out.Children.size()>=std::min(MaxChildren,ChildLimit))break;
   }
   // A real root/stone cluster requires two independently support-seated
   // members, not an isolated scatter item. No retained partial fake group.

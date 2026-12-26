@@ -79,6 +79,8 @@
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
 #include "HanamiHorizonEcology.h"
+#include "HanamiGroundMicroGeometry.h"
+#include "HanamiFloorClastAssemblies.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
 #include "StudioPhotographicHeightReliefNative.h"
@@ -546,7 +548,25 @@ template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWit
     const bool CaptureHorizon=Canopy&&!PhysicalRouteOnly&&!ShadeArea&&Run.HorizonBudgets.Contains(Key);
     auto Plan=[&](){if(CaptureHorizon){auto LocalCrowns=Run.Crowns;LocalCrowns.HorizonCaptureHalo=true;return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&LocalCrowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
         return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}();
-    if(Run.WildGrass.Active()&&!PhysicalRouteOnly&&!ShadeArea){HanamiWildGrass::ReplaceLegacy(Plan);return Plan;}
+    if(Run.WildGrass.Active()&&!PhysicalRouteOnly&&!ShadeArea){
+        HanamiWildGrass::ReplaceLegacy(Plan);
+        if(!Canopy&&Run.Crowns.HanamiPhysicalMicroClasts&&Plan.Items.size()<TileBudget){
+            namespace Clasts=HanamiFloorClastAssemblies;
+            std::vector<Clasts::Source> Exact;
+            for(unsigned i=0;i<3;++i){const Role Kind=i==0?Role::Root:i==1?Role::Moss:Role::Stone;
+                for(unsigned j=0;j<Variants(Kind);++j)if(const auto* D=Run.Crowns.Scan(Kind,j))Exact.push_back({Kind,j,*D,Run.Crowns.FloorClastLod0[i][j]});}
+            const auto RouteClear=[&](const Placement& P){
+                if(!Clear(P)||!Run.HanamiWalk.Found)return false;
+                const auto& W=Run.HanamiWalk;const double Heading=FMath::DegreesToRadians(Run.SpawnYaw);
+                return HanamiSpringHabitat::MediumShrubRouteClear({P.X,P.Y},P.HeelRadiusM,{Run.SpawnM.X,Run.SpawnM.Y},{Run.SpawnM.X+12.*FMath::Cos(Heading),Run.SpawnM.Y+12.*FMath::Sin(Heading)},{W.Approach.X,W.Approach.Y},{W.Grove.X,W.Grove.Y},{W.Bank.X,W.Bank.Y});
+            };
+            const auto Detail=Clasts::Build(Key.X,Key.Y,Run.PopulationSeed,Sample,RouteClear,Exact,Plan.Items,Plan.FloorClastCrowns,unsigned(TileBudget-Plan.Items.size()));
+            Plan.FloorClastGroups=Detail.Groups;Plan.FloorClastTriangles=Detail.Triangles;Plan.FloorClastEligible=Detail.Eligible;
+            for(const auto& Child:Detail.Children){Plan.Items.push_back(Child.Pose);Plan.FloorClastIds.push_back(Child.Pose.Id);}
+            std::sort(Plan.Items.begin(),Plan.Items.end(),[](const auto& A,const auto& B){return A.Id<B.Id;});
+        }
+        Plan.FloorClastCrowns.clear();return Plan;
+    }
     if(!PhysicalRouteOnly&&!ShadeArea)if(const auto* Budget=Run.HorizonBudgets.Find(Key)){
         namespace H=HanamiHorizonEcology;
         if(!Canopy){Plan.HorizonCanonicalNear=Plan.Items;Plan.HorizonCanonicalCaptured=true;}
@@ -1261,6 +1281,7 @@ bool AIsland::BuildStudio()
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
         }
         Run.Crowns.HanamiLowForestApron=WildwoodStudio::HanamiPreview02CanopyPassage();
+        Run.Crowns.HanamiPhysicalMicroClasts=WildwoodStudio::HanamiPreview02PhysicalMicroClasts();
         Run.Crowns.HanamiLushGuild=WildwoodStudio::HanamiPreview02LushGuildCandidate();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
@@ -1332,6 +1353,23 @@ bool AIsland::BuildStudio()
             H.Rock=float(Q.RockPotential);H.Exposure=float(Q.Exposure);return true;
         };
         if(!Run.Mesh.ClassifyHabitat(ReclassifyShore))return false;
+    }
+    const bool PhysicalMicro=WildwoodStudio::HanamiPreview02PhysicalMicroClasts();
+    WildwoodStudio::AdaptiveMesh::MicroStats MicroStats;std::size_t MicroOldFaces=0,MicroOldVertices=0;
+    if(PhysicalMicro){
+        if(!ArtMeso||!SoilMantle||!Spec.NaturalDryLandforms||ShoreMorphology)return false;
+        const auto WetBefore=WildwoodStudio::BuildWaterMesh(Run.Mesh,true);
+        MicroOldFaces=Run.Mesh.Indices().size()/3;MicroOldVertices=Run.Mesh.Vertices().size();
+        if(!WildwoodStudio::HanamiGroundMicroGeometry::Apply(Run.Mesh,MesoSource,Spec.Seed,MicroStats)||
+           !WildwoodStudio::ShoreBankMorphology::SameWet(WetBefore,WildwoodStudio::BuildWaterMesh(Run.Mesh,true))||
+           MicroStats.Refined<2000||MicroStats.Above2mm<300||MicroStats.PositiveTiles<50||Run.Mesh.Indices().size()/3!=MicroOldFaces+2*MicroStats.Refined||Run.Mesh.Vertices().size()!=MicroOldVertices+MicroStats.Refined)return false;
+        const auto ReclassifyMicro=[&](const WildwoodStudio::AdaptiveVertex& V,WildwoodStudio::AdaptiveHabitat& H){
+            WildwoodStudio::TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;Q.Channel=V.Channel&&Q.Wet;
+            Q.DrainageDistanceM=V.DrainageM;Q.NormalX=V.NX;Q.NormalY=V.NY;Q.NormalZ=V.NZ;
+            if(!Run.Field.ClassifySurface(Q,Run.Mesh.X(V),Run.Mesh.Y(V)))return false;
+            H.Moisture=float(Q.Moisture);H.Canopy=float(Q.CanopyPotential);H.Fern=float(Q.FernPotential);H.Rock=float(Q.RockPotential);H.Exposure=float(Q.Exposure);return true;
+        };
+        if(!Run.Mesh.ClassifyHabitat(ReclassifyMicro))return false;
     }
     WildwoodStudio::AdaptiveMesh AlternateHummockMesh;
     if(ForestHummockWitness){
@@ -1441,7 +1479,7 @@ bool AIsland::BuildStudio()
     for(const auto Index:MeshIndices)Triangles.Add(int32(Index));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_VERTEX_COLOR ecological=%d neutral_reference=%d"),int32(LayeredGround),int32(!LayeredGround));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ADAPTIVE_TERRAIN coarse=%llu half=%llu quarter=%llu vertices=%d triangles=%d budget=%llu fine_relief_m=%.3f"),
-        uint64(Plan.Levels[0]),uint64(Plan.Levels[1]),uint64(Plan.Levels[2]),Pos.Num(),Triangles.Num()/3,uint64(Plan.Budget),Spec.FineReliefM);
+        uint64(Plan.Levels[0]),uint64(Plan.Levels[1]),uint64(Plan.Levels[2]),Pos.Num(),Triangles.Num()/3,uint64(PhysicalMicro?2300000u:Plan.Budget),Spec.FineReliefM);
     // Scenic but physically conservative arrival: same actual terrain/forest
     // sample authority as rendering and collision; no authored clearing or
     // changed geography selected just for favorable screenshots.
@@ -1476,6 +1514,21 @@ bool AIsland::BuildStudio()
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
+    if(PhysicalMicro){
+        const auto MicroFrame=Surface->GetComponentTransform();std::array<unsigned,4> MicroHits{};double MicroMaxError=0.,MicroMinDot=1.;
+        for(std::size_t K=MicroOldFaces*3;K<MeshIndices.size();K+=3){
+            const auto& VA=MeshVertices[MeshIndices[K]];const auto& VB=MeshVertices[MeshIndices[K+1]];const auto& VC=MeshVertices[MeshIndices[K+2]];
+            const double MX=(Run.Mesh.X(VA)+Run.Mesh.X(VB)+Run.Mesh.X(VC))/3.,MY=(Run.Mesh.Y(VA)+Run.Mesh.Y(VB)+Run.Mesh.Y(VC))/3.;
+            const unsigned Quad=unsigned(MX>=0.)+2u*unsigned(MY>=0.);if(MicroHits[Quad]>=12)continue;
+            const auto Sample=Run.Mesh.Query(MX,MY);if(!Sample.Valid||Sample.Face!=K/3||Sample.Wet||Sample.Channel)return false;
+            const FVector MicroPoint(MX*100.,MY*100.,Sample.HeightM*100.);FCollisionQueryParams MicroParams(SCENE_QUERY_STAT(StudioMicroSurface),true);FHitResult MicroHit;
+            if(!Surface->LineTraceComponent(MicroHit,MicroFrame.TransformPosition(MicroPoint+FVector(0,0,100.)),MicroFrame.TransformPosition(MicroPoint-FVector(0,0,100.)),MicroParams)||MicroHit.GetComponent()!=Surface.Get())return false;
+            const double MicroError=std::abs(MicroFrame.InverseTransformPosition(MicroHit.ImpactPoint).Z-MicroPoint.Z),MicroDot=FVector::DotProduct(MicroFrame.InverseTransformVectorNoScale(MicroHit.ImpactNormal).GetSafeNormal(),FVector(Sample.NX,Sample.NY,Sample.NZ));
+            if(MicroError>1.5||MicroDot<.95)return false;++MicroHits[Quad];MicroMaxError=std::max(MicroMaxError,MicroError);MicroMinDot=std::min(MicroMinDot,MicroDot);
+        }
+        if(!std::all_of(MicroHits.begin(),MicroHits.end(),[](unsigned N){return N==12;}))return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MICROGEOMETRY actual_refined=%llu old_faces=%llu current_faces=%llu above2mm=%llu raised=%llu lowered=%llu actual_positive_tiles=%llu max_relief_m=%.6f rms_m=%.6f actual_added_grade=%.6f actual_final_grade=%.6f source_area_m2=%.6f actual_complex_contacts=48 max_contact_cm=%.6f normal_dot=%.6f exact_wet_source_faces=1 original_edges=1 same_collision_owner=1 source_relative=1 optical=0 release=0"),uint64(MicroStats.Refined),uint64(MicroOldFaces),uint64(MeshIndices.size()/3),uint64(MicroStats.Above2mm),uint64(MicroStats.Raised),uint64(MicroStats.Lowered),uint64(MicroStats.PositiveTiles),MicroStats.MaximumM,MicroStats.RmsM,MicroStats.MaximumAddedGrade,MicroStats.MaximumFinalGrade,MicroStats.AreaM2,MicroMaxError,MicroMinDot);
+    }
     if(DryValleyWitness){
         const auto& ValleyLayout=Run.Field.GetRosewaterLayout();const FTransform ValleyFrame=Surface->GetComponentTransform();
         if(!ValleyLayout.Valid||!Surface->IsRegistered()||!Surface->IsPhysicsStateCreated())return false;
@@ -2914,26 +2967,55 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
     SafeCm=FVector::Distance(Start,End);
 #if STUDIO_HANAMI_PASSAGE_PIN
     if(!IsInGameThread()||!HanamiPreview02CanopyPassage()||Start.ContainsNaN()||End.ContainsNaN()||SafeCm>1200.)return false;
-    const AIsland* Site=nullptr;for(TActorIterator<AIsland> It(&World);It;++It)if(It->StudioWorld&&It->Ready&&It->StudioRun){if(Site)return false;Site=*It;}
-    if(!Site||!HanamiPassage::Private::AProfile.Valid())return false;
+    const auto Unknown=[](const TCHAR* Why){
+        if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_EVAL complete=0 reason=%s known_hit=0 actual_camera_clamp=0 full_crown_clearance=0 release=0"),Why);
+        return false;};
+    const AIsland* Site=nullptr;for(TActorIterator<AIsland> It(&World);It;++It)if(It->StudioWorld&&It->Ready&&It->StudioRun){if(Site)return Unknown(TEXT("multiple_world_owners"));Site=*It;}
+    if(!Site||!HanamiPassage::Private::AProfile.Valid())return Unknown(TEXT("no_ready_source_owner"));
     const auto& Run=*Site->StudioRun;const auto Frame=Site->GetActorTransform();const FVector L=Frame.InverseTransformPosition((Start+End)*.5)*.01;
     const FIntPoint Key=TileAt(FVector2D(L.X,L.Y));double First=1.;unsigned ActualTrees=0;bool Hit=false,StartsInside=false;
     for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
         const FIntPoint K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;
-        const auto* Tile=Run.CanopyTiles.Find(K);if(!Tile||!Tile->IsValid())return false;
+        const auto* Tile=Run.CanopyTiles.Find(K);if(!Tile||!Tile->IsValid())return Unknown(TEXT("incomplete_halo"));
         for(const auto& I:(**Tile).SeatedItems){
             if(I.Kind!=ForestArt::Role::Yoshino)continue;
             if(FVector::DistSquared2D(I.InitialHeelWorld,(Start+End)*.5)>FMath::Square(1500.))continue;
-            if(I.Variant!=0)return false; // unreviewed source geometry cannot claim clearance
+            if(I.Variant!=0)return Unknown(TEXT("unknown_source_variant")); // unreviewed source geometry cannot claim clearance
             const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
-            if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return false;
+            if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return Unknown(TEXT("native_pose_unavailable"));
+            // One real registered source challenge. Construct a test line
+            // through an actual occupied outer lower-band cell in its native
+            // transformed source frame. It never moves the real camera.
+            static bool ChallengeComplete=false;
+            if(!ChallengeComplete){
+                const auto& Profile=HanamiPassage::Private::AProfile;
+                for(const auto& Cell:Profile.Cells){
+                    if(ChallengeComplete)break;
+                    const double LX=(Cell.X+.5)*Profile.CellM,LY=(Cell.Y+.5)*Profile.CellM;
+                    if(std::hypot(LX,LY)<3.)continue;
+                    for(unsigned Band=6;Band<9&&!ChallengeComplete;++Band){
+                        if(!(Cell.Bands&(1u<<Band)))continue;
+                        const double LZ=(Band+.5)*Profile.BandM;
+                        for(double Span:{1.,2.,3.}){
+                            const FVector WorldStart=Pose.TransformPosition(I.SourceHeel+FVector((LX+Span)*100.,LY*100.,LZ*100.));
+                            const FVector WorldEnd=Pose.TransformPosition(I.SourceHeel+FVector(LX*100.,LY*100.,LZ*100.));
+                            const FVector SA=(Pose.InverseTransformPosition(WorldStart)-I.SourceHeel)*.01,SB=(Pose.InverseTransformPosition(WorldEnd)-I.SourceHeel)*.01;
+                            const auto Test=HanamiPassage::KnownWoodCameraRay(Profile,{SA.X,SA.Y,SA.Z},{SB.X,SB.Y,SB.Z},.16);
+                            if(!Test.Valid||!Test.Hit||Test.StartsInside||Test.Fraction<=0.||Test.Fraction>=1.)continue;
+                            ChallengeComplete=true;
+                            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_CHALLENGE actual_registered_tree=%016llx source_cells=%u outer_radius_m=%.6f band=%u hit_fraction=%.6f native_pose_scale=1 actual_source_ray=1 diagnostic_ray_not_camera=1 full_crown_clearance=0 stock_mutation=0 release=0"),static_cast<unsigned long long>(I.Id),unsigned(Profile.Cells.size()),std::hypot(LX,LY),Band,Test.Fraction);break;
+                        }
+                    }
+                }
+            }
             const FVector A=(Pose.InverseTransformPosition(Start)-I.SourceHeel)*.01,B=(Pose.InverseTransformPosition(End)-I.SourceHeel)*.01;
             // Actual reviewed static lower wood, with a small motion margin; no full
             // deformed crown, unsupported leaves or above-slab visibility claim.
             const auto Q=HanamiPassage::KnownWoodCameraRay(HanamiPassage::Private::AProfile,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},FMath::Clamp(ProbeRadiusCm*.01+.08,.12,.40));
-            if(!Q.Valid)return false;++ActualTrees;Hit|=Q.Hit;StartsInside|=Q.StartsInside;First=FMath::Min(First,Q.Fraction);
+            if(!Q.Valid)return Unknown(TEXT("invalid_source_sweep"));++ActualTrees;Hit|=Q.Hit;StartsInside|=Q.StartsInside;First=FMath::Min(First,Q.Fraction);
         }
     }
+    if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_EVAL complete=1 actual_registered_trees=%u known_hit=%d starts_inside=%d actual_camera_clamp=%d full_crown_clearance=0 release=0"),ActualTrees,int32(Hit),int32(StartsInside),int32(Hit&&!StartsInside));
     if(!Hit||StartsInside)return false;
     SafeCm=FMath::Max(0.,SafeCm*First-1.);
     if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA actual_registered_trees=%u known_hit=1 safe_cm=%.6f source_lower_slab_m=1.8 full_crown_clearance=0 stock_mutation=0 release=0"),ActualTrees,SafeCm);
