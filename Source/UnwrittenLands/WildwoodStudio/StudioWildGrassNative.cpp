@@ -68,7 +68,7 @@ void FStudioWildGrass::Remember(FIntPoint Key,bool Canopy0,const A::TilePlan& Pl
  Rows.Add(Key,Plan.Items);}
 void FStudioWildGrass::Forget(AActor& Owner,FIntPoint Key,bool Canopy0){if(!State)return;auto& S=*State;(Canopy0?S.Canopy:S.Near).Remove(Key);S.Invalidate(Key);
  for(auto It=S.Tiles.CreateIterator();It;++It)if(Distance(It.Key(),Key)<=1){Destroy(Owner,It.Value());It.RemoveCurrent();}}
-bool FStudioWildGrass::ReadyAt(FIntPoint Focus,bool Medium)const{if(!State)return true;const auto& S=*State;if(S.Failed)return false;const int Radius=Medium?2:1;for(int Y=-Radius;Y<=Radius;++Y)for(int X=-Radius;X<=Radius;++X){const auto K=Focus+FIntPoint(X,Y);if(FMath::Abs(K.X)>=16||FMath::Abs(K.Y)>=16)continue;const auto* T=S.Tiles.Find(K);if(!T||(Distance(K,Focus)<=1&&!T->Near))return false;}return true;}
+bool FStudioWildGrass::ReadyAt(FIntPoint Focus,bool Medium)const{if(!State)return true;const auto& S=*State;if(S.Failed)return false;const int Radius=Medium?2:1;for(int Y=-Radius;Y<=Radius;++Y)for(int X=-Radius;X<=Radius;++X){const auto K=Focus+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;const auto* T=S.Tiles.Find(K);if(!T||(Distance(K,Focus)<=1&&!T->Near))return false;}return true;}
 bool FStudioWildGrass::Witness(FVector2D LocalM,int32 Station,bool Field,unsigned& Roots)const{
  Roots=0;if(!State)return true;const auto& S=*State;unsigned Units=0;uint64 Digest=0;double Projection=0.,Nearest=1.e20;
  for(const auto& Tile:S.Tiles)for(unsigned V=0;V<S.Sources.size();++V){const auto& Src=S.Sources[V];const UInstancedStaticMeshComponent* G0=nullptr;for(const auto& Weak:Tile.Value.Groups)if(const auto* G1=Weak.Get();G1&&G1->GetStaticMesh()==S.Meshes[V].Get()){if(G0)return false;G0=G1;}
@@ -102,7 +102,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // until every pair intersects the real physical triangle surface correctly.
   while(S.SeatIndex<P.Plan.Seats.size()&&Work<128){const auto& Seat=P.Plan.Seats[S.SeatIndex];const auto& Src=S.Sources[Seat.SourceIndex];const auto NativePose=Pose(Seat.Pose);
    const auto& B=Src.Data.Roots[S.RootIndex];const auto& E=Src.Emergence[S.RootIndex];
-   const auto Ray=[&](const G::Root& R,double& Gap){const auto Point=Frame.TransformPosition(NativePose.TransformPosition(FVector(R.X*100.,R.Y*100.,R.Z*100.)));FHitResult Hit;if(!Surface.LineTraceComponent(Hit,Point+FVector(0,0,25.),Point-FVector(0,0,25.),FCollisionQueryParams::DefaultQueryParam))return false;Gap=Hit.ImpactPoint.Z-Point.Z;return FMath::IsFinite(Gap);};
+   const auto Ray=[&](const G::Root& R,double& Gap){const auto Point=Frame.TransformPosition(NativePose.TransformPosition(FVector(R.X*100.,R.Y*100.,R.Z*100.)));FHitResult Hit;const FCollisionQueryParams ExactTerrain(SCENE_QUERY_STAT(HanamiWildGrassRoot),true);if(!Surface.LineTraceComponent(Hit,Point+FVector(0,0,25.),Point-FVector(0,0,25.),ExactTerrain)||Hit.GetComponent()!=&Surface)return false;Gap=Hit.ImpactPoint.Z-Point.Z;return FMath::IsFinite(Gap);};
    double Below=0.,Above=0.;if(!Ray(B,Below)||!Ray(E,Above)||Below<.1||Below>3.5||Above>-.4){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WILD_GRASS_HOLD actual_connected_root seat=%016llx root=%u burial_cm=%.6f emergence_cm=%.6f"),Seat.Pose.Id,S.RootIndex,Below,-Above);return false;}
    S.MaxBuried=FMath::Max(S.MaxBuried,Below);S.MinAbove=FMath::Min(S.MinAbove,-Above);S.ActualRays+=2;++Work;
    if(++S.RootIndex==Src.Data.Roots.size()){S.RootIndex=0;++S.SeatIndex;}
@@ -129,7 +129,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  TArray<FIntPoint> Work;for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X)Work.AddUnique(Focus+FIntPoint(X,Y));
  for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X)Work.AddUnique(NextFocus+FIntPoint(X,Y));
  Work.Sort([&](const FIntPoint& L,const FIntPoint& R){const auto Rank=[&](FIntPoint K){const auto* Prior=S.Tiles.Find(K);const bool NeedNear=Distance(K,Focus)<=1||Distance(K,NextFocus)<=1;if(Prior&&Prior->Near&&!NeedNear)return -1;return Distance(K,Focus)<=1?0:Distance(K,NextFocus)<=1?1:2;};const int L0=Rank(L),R0=Rank(R);if(L0!=R0)return L0<R0;const double DL=FVector2D::DistSquared(Walker,FVector2D((L.X+.5)*16.,(L.Y+.5)*16.)),DR=FVector2D::DistSquared(Walker,FVector2D((R.X+.5)*16.,(R.Y+.5)*16.));return DL!=DR?DL<DR:L.X!=R.X?L.X<R.X:L.Y<R.Y;});
- for(const auto Key:Work){const bool Near=Distance(Key,Focus)<=1||Distance(Key,NextFocus)<=1;const auto* Old=S.Tiles.Find(Key);if(Old&&Old->Near==Near)continue;
+ for(const auto Key:Work){if(Key.X< -16||Key.X>=16||Key.Y< -16||Key.Y>=16)continue;const bool Near=Distance(Key,Focus)<=1||Distance(Key,NextFocus)<=1;const auto* Old=S.Tiles.Find(Key);if(Old&&Old->Near==Near)continue;
   std::vector<A::Placement> Plants,Crowns,Mid;bool Complete=true;
   for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto K=Key+FIntPoint(X,Y);const auto* N=S.Near.Find(K);const auto* C=S.Canopy.Find(K);if(!N||!C){Complete=false;continue;}Plants.insert(Plants.end(),N->begin(),N->end());for(const auto& Item:*C){Plants.push_back(Item);if(A::Mature(Item.Kind))Crowns.push_back(Item);else if(Item.Group==A::Assembly::Midstory)Mid.push_back(Item);}}
   if(!Complete)continue;
