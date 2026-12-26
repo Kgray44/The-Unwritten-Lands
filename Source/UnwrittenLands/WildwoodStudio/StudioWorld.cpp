@@ -1906,7 +1906,9 @@ bool AIsland::BuildStudio()
         const auto& Wet=Run.HanamiWalk.WetReach;
         const auto Actual=Run.Mesh.Query(Wet.X,Wet.Y);
         if(!Actual.Valid||!Actual.Wet||Actual.Channel||Actual.DepthM<=.025)return false;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_BEGIN xy_m=%.6f,%.6f actual_depth_m=%.6f actual_water_stage_m=%.6f fixed_wet_patch=1 side=9 spacing_m=8 shared_air=1 action_atlas=0 no_camera_anchor=1 release=0"),Wet.X,Wet.Y,Actual.DepthM,Actual.WaterM);
+        const auto WorldCenter=Surface->GetComponentTransform().TransformPosition(FVector(Wet.X*100.,Wet.Y*100.,Actual.WaterM*100.))*.01;
+        if(WorldCenter.ContainsNaN())return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_BEGIN xy_m=%.6f,%.6f world_xy_m=%.6f,%.6f expected_grid_origin_m=%.6f,%.6f actual_depth_m=%.6f actual_water_stage_m=%.6f fixed_wet_patch=1 side=9 spacing_m=8 shared_air=1 action_atlas=0 no_camera_anchor=1 release=0"),Wet.X,Wet.Y,WorldCenter.X,WorldCenter.Y,8.*std::floor(WorldCenter.X/8.)-32.,8.*std::floor(WorldCenter.Y/8.)-32.,Actual.DepthM,Actual.WaterM);
     }
 #endif
     unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
