@@ -1,4 +1,4 @@
-import pathlib,sys,unittest
+import hashlib,pathlib,sys,unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/"Tools/Verdant/Studio"))
 from StudioHanamiLivingSurfaceRoles import candidate,extend_exact_current,OLD
 class Living(unittest.TestCase):
@@ -38,11 +38,18 @@ class Living(unittest.TestCase):
         rock=(.20,.90,.90,.80)
         self.assertEqual(self.check(rock,0.,.5,0.),self.check(rock,0.,.5,1.))
     def test_graph_surgical_and_debug(self):
-        # Exact anchor syntax, not a fabricated native material readback.
-        raw=OLD+"\nMeadowW+=OpenArtNonRock+OpenArtRock;\nGreenMossP.b LeafP.b M1N M2N GreenMossBase.SampleGrad\nif(StudioWeightDebug>4.5 && StudioWeightDebug<5.5)"
-        edited=extend_exact_current(raw)
-        self.assertIn(OLD,edited)
-        self.assertIn("StudioLivingSurfaceRolesActive",edited)
-        self.assertIn("return float3(SpringCoverW,MeadowW,GreenMossW);",edited)
-        with self.assertRaises(AssertionError):extend_exact_current(edited)
+        from StudioHanamiArtForestFloor import HLSL
+        from StudioHanamiArtOpenSubstrate import extend_exact_current as previous
+        from StudioHanamiPetalDepositUndercoatMaterial import apply
+        # Reconstruct source-only exact graph, verify against actual prior
+        # independent native donor HLSL digests (not a synthetic token stub).
+        for code,expected in ((HLSL,"fded895251254e43f7f0419311ca12472feead1d395a14178004fb3d26c72385"),(apply(HLSL),"9e458ec661a2636db5a28b181b00d029ecd52165b759fc955082b4109331a73f")):
+            raw=previous(code)
+            self.assertEqual(hashlib.sha256(raw.encode()).hexdigest(),expected)
+            edited=extend_exact_current(raw)
+            self.assertIn(OLD,edited)
+            self.assertNotIn("M1N",edited);self.assertNotIn("M2N",edited)
+            self.assertIn("StudioLivingSurfaceRolesActive",edited)
+            self.assertIn("return float3(SpringCoverW,MeadowW,GreenMossW);",edited)
+            with self.assertRaises(AssertionError):extend_exact_current(edited)
 if __name__=="__main__":unittest.main()

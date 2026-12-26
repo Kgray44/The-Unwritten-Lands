@@ -44,7 +44,7 @@ OpenArt=lerp(OpenArt,max(OpenArt,LivingOpen),saturate(StudioLivingSurfaceRolesAc
 MOSS="""// Damp shade moss pockets, authentic pre-existing Moss001 Base/Normal/ORH.
 float LivingWood=saturate(StudioLivingSurfaceRolesActive)*smoothstep(.20,.65,saturate(StudioMappedFarSubstrate.y))*smoothstep(.35,.75,m)*smoothstep(.28,.65,c)*(1.-smoothstep(.52,.82,e))*(1.-smoothstep(.45,.72,r))*(1.-smoothstep(.25,.60,saturate(StudioMappedFarSubstrate.x)));
 float LivingMossHeight=.55+.45*smoothstep(-.20,.20,saturate(GreenMossP.b)-saturate(LeafP.b));
-float LivingMoss=.52*LivingWood*smoothstep(.36,.66,.72*M1N+.28*M2N)*LivingMossHeight;
+float LivingMoss=.52*LivingWood*smoothstep(.36,.66,field.noiseCell(metres+float2(53.1,-8.7),2.0))*LivingMossHeight;
 float LivingMossTransfer=LeafW*LivingMoss+MossLitterW*LivingMoss*.70+SoilW*LivingMoss*.55+NeedleW*LivingMoss*.65;
 LeafW*=1.-LivingMoss; MossLitterW*=1.-.70*LivingMoss; SoilW*=1.-.55*LivingMoss; NeedleW*=1.-.65*LivingMoss;
 GreenMossW+=LivingMossTransfer;
@@ -52,7 +52,12 @@ GreenMossW+=LivingMossTransfer;
 def extend_exact_current(code):
     assert code.count(OLD)==1 and code.count("MeadowW+=OpenArtNonRock+OpenArtRock;")==1
     assert "StudioLivingSurfaceRolesActive" not in code and "GreenMossP.b" in code and "LeafP.b" in code
-    assert "M1N" in code and "M2N" in code and "GreenMossBase.SampleGrad" in code
+    # Exact current Art/Petal donor reconstruction matches actual fresh graph
+    # hashes. It uses this same existing 2m world-space moss pocket, not the
+    # earlier EcologyV3 M1N/M2N symbols (which are absent in both donors).
+    assert code.count("field.noiseCell(metres+float2(53.1,-8.7),2.0)")==2
+    assert code.count("float3 GreenMossB=GreenMossBase.SampleGrad(")==1
+    assert code.count("float3 GreenMossP=GreenMossORH.SampleGrad(")==1
     debug="if(StudioWeightDebug>4.5 && StudioWeightDebug<5.5)"
     assert code.count(debug)==1 and "StudioWeightDebug>6.5" not in code
     return code.replace(OLD,NEW,1).replace("MeadowW+=OpenArtNonRock+OpenArtRock;","MeadowW+=OpenArtNonRock+OpenArtRock;\n"+MOSS,1).replace(debug,"if(StudioWeightDebug>6.5 && StudioWeightDebug<7.5)return float3(SpringCoverW,MeadowW,GreenMossW);\n"+debug,1)
