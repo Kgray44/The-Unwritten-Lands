@@ -1,6 +1,7 @@
 #include "ForestArtNative.h"
 #include "HanamiOuterCanopyLOD.h"
 #include "StudioHanamiOuterCanopyNative.h"
+#include "StudioRiverShoreContactQuery.h"
 #include "StudioYoungGrowthNative.h"
 #include "StudioBrackenNearNative.h"
 #include "StudioHanamiMaterialEvidence.h"
@@ -1207,10 +1208,24 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 if(P.BankSeat.Valid){
                     if(P.Kind!=Role::Aspen&&P.Kind!=Role::Spruce)return Fail(TEXT("Bank root source role changed"));
                     const FVector Heel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(FVector(0,0,Bounds.Min.Z)));FHitResult Ground;
-                    if(!TerrainSurface||!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,100.),Heel-FVector(0,0,100.),FCollisionQueryParams::DefaultQueryParam)||
-                       Ground.GetComponent()!=TerrainSurface||!Ground.bBlockingHit||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.||
+                    // UE5.9 direct component geometry hit does not classify a channel Block.
+                    // Ignore only this exact just-registered trunk capsule, never the terrain
+                    // owner or other geometry. Require independent real blocking Visibility.
+                    FCollisionQueryParams BankRootParams(SCENE_QUERY_STAT(HanamiBankTreeActualRoot),true);BankRootParams.AddIgnoredComponent(Trunk);
+                    RiverSuccession::ShoreContactReadback ContactProof;
+                    const bool Pair=TerrainSurface&&RiverSuccession::ExactShoreTerrainContact(*TerrainSurface,Heel+FVector(0,0,100.),Heel-FVector(0,0,100.),BankRootParams,Ground,ContactProof);
+                    const double HeelError=Pair?FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.):1000000.;
+                    if(!Pair||Ground.GetComponent()!=TerrainSurface||!Ground.bBlockingHit||HeelError>1.||
                        RadiusCm>=100.*P.BankSeat.RootRadiusM||P.BankSeat.WetProbeM<=P.BankSeat.RootRadiusM||
-                       P.BankSeat.WetProbeM>P.BankSeat.EnvelopeRadiusM||Trunk->CanEverAffectNavigation())return Fail(TEXT("Actual bank root native heel or footprint differs"));
+                       P.BankSeat.WetProbeM>P.BankSeat.EnvelopeRadiusM||Trunk->CanEverAffectNavigation()){
+                        UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_BANK_TREE_CONTACT_HOLD id=%016llx component_hit=%d component_block=%d component_identity=%d world_hit=%d world_block=%d world_identity=%d response_blocks=%d pair_delta_cm=%.6f"),
+                            static_cast<unsigned long long>(P.Id),int32(ContactProof.ComponentReported),int32(ContactProof.ComponentBlocking),int32(ContactProof.ComponentIdentity),int32(ContactProof.WorldReported),int32(ContactProof.WorldBlocking),int32(ContactProof.WorldIdentity),int32(ContactProof.SurfaceBlocks),ContactProof.DeltaCm);
+                        return Fail(TEXT("Actual bank root native heel or footprint differs"));
+                    }
+                    if(!SeatWitness||Out.SeatedItems.Num()==0||Out.SeatedItems.Last().Id!=P.Id)return Fail(TEXT("Actual bank exact seat owner readback missing"));
+                    Out.SeatedItems.Last().PhysicalCollider=Trunk;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_TREE_CONTACT_PAIR id=%016llx component_hit=1 component_block=%d world_block=1 same_surface=1 pair_delta_cm=%.6f heel_error_cm=%.6f exact_own_trunk_ignored=1 other_geometry_retained=1"),
+                        static_cast<unsigned long long>(P.Id),int32(ContactProof.ComponentBlocking),ContactProof.DeltaCm,HeelError);
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_TREE_INSTANCE tile=%d,%d id=%016llx role=%u variant=%u xy_m=%.6f,%.6f root_radius_m=%.6f wet_probe_m=%.6f source_envelope_m=%.6f actual_registered=1 actual_pose=1 actual_root=1 planned_support_samples=16 actual_optical_overhang=0"),
                         Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,P.X,P.Y,P.BankSeat.RootRadiusM,P.BankSeat.WetProbeM,P.BankSeat.EnvelopeRadiusM);
                 }
