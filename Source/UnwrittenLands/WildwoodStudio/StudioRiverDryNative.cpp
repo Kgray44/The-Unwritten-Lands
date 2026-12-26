@@ -30,7 +30,7 @@ constexpr const TCHAR* Names[]={TEXT("SM_gravel_001"),TEXT("SM_gravel_002"),TEXT
 Form NativeForm(unsigned Id){return Id<=4?Form::GravelSheet:Id<=8?Form::LowStoneAggregate:Form::ReliefStoneAggregate;}
 bool ProfileScope(AActor& Owner,FString& Dir){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- if(!Owner.HasAuthority()||!WildwoodStudio::Visiting(Owner.GetWorld())||!WildwoodStudio::RiverRockDryCommandScope())return false;
+ if(!Owner.HasAuthority()||!WildwoodStudio::Visiting(Owner.GetWorld())||(!WildwoodStudio::RiverRockDryCommandScope()&&!WildwoodStudio::HanamiPreview02ArtOverhaul()))return false;
  if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);return true;
 #else
  (void)Owner;(void)Dir;return false;
@@ -110,7 +110,8 @@ bool SamePlan(const DryPlan& A,const DryPlan& B){
 }
 }
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
- if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial")))return true;
+ ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
+ if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))&&!ShoreArt)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  FString Dir;if(!NativeCC0||!ProfileScope(Owner,Dir)||!RiverRockApproval::Enabled||RiverRockApproval::QualifiedModels<1||RiverRockApproval::QualifiedModels>3||!RiverRockApproval::OpenSheetOpticalEnabled)return false;
  const FString Receipt=Dir/TEXT("StudioRiverRockDryApproval.tsv");
@@ -154,7 +155,8 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
   if(!FormData.Valid()||!ExactOpenColumns(*Mesh,FormData,Triangles))return false;Forms.push_back(MoveTemp(FormData));FSource S;S.Id=Id;S.Mesh.Reset(Mesh);Sources.Add(MoveTemp(S));
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SOURCE id=%u object=%s triangles=%d native_render=%d columns=%d exact_receipt=1 native_scale=1 native_columns_recomputed=1"),Id,*Object,Triangles,RenderTriangles,Points.Num()-1);
  }
- Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ADMISSION models=%d private=1 dry_only=1 collision=0 hydraulic_change=0"),Sources.Num());return true;
+ Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ADMISSION models=%d private=1 dry_only=1 collision=0 hydraulic_change=0"),Sources.Num());
+ if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ART_ADMISSION purchased_models=%d native_scale=1 tile_cap=%u resident_cap=%u dry_actual_support=1 wet_geometry_unchanged=1 release=0"),Sources.Num(),ShoreTileCap,ShoreResidentTileCap);}return true;
 #else
  (void)Owner;(void)NativeCC0;return false;
 #endif
@@ -166,10 +168,11 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
  if(!Active||Failed||Now<Next)return;Next=Now+.18;
  if(!FMath::IsFinite(Walker.X+Walker.Y)||FMath::Abs(Walker.X)>=256.||FMath::Abs(Walker.Y)>=256.)return;
  const FIntPoint Focus(int32(FMath::FloorToInt(Walker.X/16.)),int32(FMath::FloorToInt(Walker.Y/16.)));
- TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& K:Keys)if(FMath::Max(FMath::Abs(K.X-Focus.X),FMath::Abs(K.Y-Focus.Y))>1)Retire(Owner,K);
- for(int32 Ring=0;Ring<=1;++Ring)for(int32 Dy=-Ring;Dy<=Ring;++Dy)for(int32 Dx=-Ring;Dx<=Ring;++Dx){
+ const int32 RadiusTiles=ShoreArt?2:1;
+ TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& K:Keys)if(FMath::Max(FMath::Abs(K.X-Focus.X),FMath::Abs(K.Y-Focus.Y))>RadiusTiles)Retire(Owner,K);
+ for(int32 Ring=0;Ring<=RadiusTiles;++Ring)for(int32 Dy=-Ring;Dy<=Ring;++Dy)for(int32 Dx=-Ring;Dx<=Ring;++Dx){
   if(FMath::Max(FMath::Abs(Dx),FMath::Abs(Dy))!=Ring)continue;const FIntPoint K=Focus+FIntPoint(Dx,Dy);
-  if(Residents.Num()>=int32(DryResidentTileCap)||Residents.Contains(K)||K.X<=-16||K.Y<=-16||K.X>=15||K.Y>=15)continue;
+  if(Residents.Num()>=int32(ShoreArt?ShoreResidentTileCap:DryResidentTileCap)||Residents.Contains(K)||K.X<=-16||K.Y<=-16||K.X>=15||K.Y>=15)continue;
   bool Ready=true;for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);const auto* N=LiveNear.Find(Q);const auto* C=LiveCanopy.Find(Q);Ready=Ready&&Near.Contains(Q)&&CanopyPlans.Contains(Q)&&N&&C&&N->IsValid()&&C->IsValid()&&unsigned((**N).SeatedItems.Num())==(**N).Instances&&unsigned((**C).SeatedItems.Num())==(**C).Instances;}if(!Ready)continue;
   const auto Clear=[&](double X,double Y,double Radius){
    const FVector2D D=FVector2D(X,Y)-Spawn;const double Yaw=FMath::DegreesToRadians(SpawnYaw),Along=D.X*FMath::Cos(Yaw)+D.Y*FMath::Sin(Yaw),Across=FMath::Abs(D.X*FMath::Sin(Yaw)-D.Y*FMath::Cos(Yaw));
@@ -185,7 +188,7 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
   };
   const auto Habitat=[&](double X,double Y){return Read(Field,Terrain,X,Y);};
   const auto Sample=[&](double X,double Y){return Terrain.Query(X,Y);};
-  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear);
+  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt);
   const DryPlan* Former=Frozen.Find(K);if(Former&&!SamePlan(*Former,Desired)){Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL deterministic reentry tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
   if(!Former)Frozen.Add(K,Desired);
   auto& Resident=Residents.Add(K);bool NativeOK=true;unsigned ActualClearanceHeld=0;
@@ -250,8 +253,9 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
   if(!NativeOK){Retire(Owner,K);Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL physical registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_TILE tile=%d,%d habitat=%u clear_reject=%u support_reject=%u crest_reject=%u accepted=%d resident=%d reentry=%d dry_only=1"),K.X,K.Y,Desired.Habitat,Desired.ClearanceRejected,Desired.SupportRejected,Desired.CrestRejected,Resident.Components.Num(),Residents.Num(),Former!=nullptr);
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ACTUAL_CLEARANCE tile=%d,%d planned=%u accepted=%d actual_held=%u dry_only=1"),K.X,K.Y,unsigned(Desired.Seats.size()),Resident.Components.Num(),ActualClearanceHeld);
+  if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ART_TILE tile=%d,%d near_wet_candidates=%u accepted=%d support_reject=%u physical_clear_reject=%u registered=1 wet_geometry_unchanged=1 release=0"),K.X,K.Y,Desired.Habitat,Resident.Components.Num(),Desired.SupportRejected,Desired.ClearanceRejected+ActualClearanceHeld);}
   return;
  }
 }
-void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();Active=false;}
+void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();Active=false;ShoreArt=false;}
 }

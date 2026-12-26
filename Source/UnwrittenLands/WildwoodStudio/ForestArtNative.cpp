@@ -1014,7 +1014,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
     FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
-    const bool CompleteRiverRockSeats=SeatWitness&&WildwoodStudio::RiverRockDryCommandScope();
+    const bool CompleteRiverRockSeats=SeatWitness&&(WildwoodStudio::RiverRockDryCommandScope()||WildwoodStudio::HanamiPreview02ArtOverhaul());
     const bool CompleteCloverSeats=SeatWitness&&WildwoodStudio::HanamiCloverPocketScope();
     FString BloomPocketArm;const bool CompleteBloomSeats=SeatWitness&&(HanamiPreview02Has(HanamiPreview02::BloomPockets)||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomPocketArm)&&(BloomPocketArm==TEXT("control")||BloomPocketArm==TEXT("candidate"))));
     FString DenseLitterArm;const bool CompleteDenseSeats=SeatWitness&&(HanamiPreview02Scope()||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseLitterArm)&&(DenseLitterArm==TEXT("control")||DenseLitterArm==TEXT("candidate"))));
