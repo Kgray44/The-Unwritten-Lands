@@ -35,10 +35,10 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
  std::vector<std::vector<ThinSheetPoint>> Sheets;Sheets.reserve(Sorted.size());
  for(const auto* F:Sorted)Sheets.push_back(F->OpenSheetReview?MarkNativeSheetRim(F->Columns,F->Envelope):std::vector<ThinSheetPoint>{});
  const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(shoreArt?0x53484f5245415254ull:0ull)^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
- const unsigned Side=shoreArt?8u:4u;const double Step=16./Side;
- for(unsigned slot=0;slot<Side*Side&&out.Seats.size()<(shoreArt?ShoreTileCap:DryTileCap);++slot){
+ const unsigned ShoreCandidateGridSide=shoreArt?8u:4u;const double Step=16./ShoreCandidateGridSide;
+ for(unsigned slot=0;slot<ShoreCandidateGridSide*ShoreCandidateGridSide&&out.Seats.size()<(shoreArt?ShoreTileCap:DryTileCap);++slot){
   const auto H=Mix64(Key+std::uint64_t(slot)*0x9e3779b97f4a7c15ull);
-  const double X=16.*TX+Step*.5+Step*double(slot%Side)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+Step*.5+Step*double(slot/Side)+(Rand01(H^29)-.5)*1.1;
+  const double X=16.*TX+Step*.5+Step*double(slot%ShoreCandidateGridSide)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+Step*.5+Step*double(slot/ShoreCandidateGridSide)+(Rand01(H^29)-.5)*1.1;
   DryFormOpportunity W;double BankYaw=0.;
   if(shoreArt){
    // A real dry deposit beside actual wet terrain; never manufacture a shore from a noise mask.
