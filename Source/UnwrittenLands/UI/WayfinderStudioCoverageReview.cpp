@@ -137,7 +137,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             !WildwoodStudio::HanamiAttendedPreviewRequested()&&FParse::Value(Args,TEXT("UserDir="),AttributionDir)&&
             FPaths::IsSamePath(FPaths::GetPath(AttributionDir),TEXT("D:/UnwrittenLands/Tests"))&&
             FPaths::GetCleanFilename(AttributionDir).StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"))&&
-            FPaths::GetCleanFilename(AttributionDir).Contains(TEXT("-Grouped-"));
+            (WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(AttributionDir).Contains(TEXT("-Grouped-")));
         const bool AttributionRequested=(OwnerTrace||GroupedAttribution)&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution"));
         static FWalkState WalkStates[4];auto& StateRef=WalkStates[GroupedWalk];
         auto& AutoEyeWindow=StateRef.AutoEyeWindow;auto& CanonicalCamera=StateRef.CanonicalCamera;auto& CanonicalSelfHidden=StateRef.CanonicalSelfHidden;auto& CanonicalPivot=StateRef.CanonicalPivot;auto& CanonicalEyeTarget=StateRef.CanonicalEyeTarget;

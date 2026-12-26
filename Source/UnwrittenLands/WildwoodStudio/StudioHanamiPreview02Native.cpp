@@ -84,11 +84,15 @@ HanamiPreview02::Mask ReadPreview02(){
  FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()),Relocated=Root/TEXT("HanamiPrivatePreview02Runtime")/Revision.Left(12)/TEXT("Project");
  FPaths::NormalizeDirectoryName(Project);FPaths::NormalizeDirectoryName(Relocated);
  const bool RetiredExperimental=DisposableFailFast&&FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioV2Runtime/b904c3acad5e/Project"));
+ const bool SurfaceRiparianNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ if(SurfaceRiparianNamed&&!RetiredExperimental)return Reject(TEXT("surface_riparian_exact_disposable_runtime_only"));
  if(!FPaths::IsSamePath(Project,Relocated)&&(!bFixtureProfile||(!FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioRuntime/a724ed927c96/Project"))&&!RetiredExperimental)))return Reject(TEXT("project_directory"));
  // Only base owner infrastructure and fixture-only observations, never a raw feature/arm.
  const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview02"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
  const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("NoSound")};
  const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02ColdPlanning"),TEXT("StudioHanamiPreview02ColdStartWitness"),TEXT("StudioHanamiPreview02AsyncRoute"),TEXT("StudioHanamiPreview02DryValleyWitness"),TEXT("StudioHanamiPreview02ContinuousDryValley"),TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage"),TEXT("StudioHanamiPreview02LandscapeGeoTriage"),TEXT("StudioHanamiPreview02CoherentGeology"),TEXT("StudioHanamiPreview02RichVisual"),TEXT("StudioHanamiPreview02MappedWoodland"),TEXT("StudioHanamiPreview02SolarSpectrum"),TEXT("StudioHanamiPreview02TerrainRaw"),TEXT("StudioHanamiPreview02SharedSward"),TEXT("StudioHanamiPreview02SharedSwardFollow"),TEXT("StudioHanamiPreview02MeadowStripReadback"),TEXT("StudioHanamiPreview02RichMapComposite"),TEXT("StudioHanamiPreview02BrackenD"),TEXT("StudioHanamiPreview02MappedRichPhoto"),TEXT("StudioHanamiPreview02MeadowRelief"),TEXT("StudioHanamiPreview02NaturalInletBanks"),TEXT("StudioHanamiPreview02CompositeCalibrated"),TEXT("StudioHanamiPreview02OakMargin"),TEXT("StudioHanamiPreview02DryBranches"),TEXT("StudioHanamiPreview02TravelGrassStock"),TEXT("StudioHanamiPreview02LowLeafStock"),TEXT("StudioHanamiPreview02PetalGap"),TEXT("StudioHanamiPreview02DetachedPetals"),TEXT("StudioHanamiPreview02DetachedPetalsFuller"),TEXT("StudioHanamiPreview02ArtOverhaul"),TEXT("StudioHanamiPreview02CalibratedForestEye"),TEXT("StudioHanamiPreview02SoilMantle"),TEXT("StudioHanamiPreview02NaturalDryLandforms"),TEXT("StudioHanamiPreview02DielectricWater"),TEXT("StudioHanamiPreview02PetalDepositUndercoat"),TEXT("StudioHanamiPNConnectedInfill"),TEXT("StudioHanamiPreview02CanopyPassage"),TEXT("StudioHanamiPreview02LeafColorTransfer"),TEXT("StudioHanamiPreview02PhysicalMicroClasts"),TEXT("StudioHanamiWildGrassFar"),TEXT("StudioHanamiWildGrassLowSward"),TEXT("StudioHanamiOuterCanopyStock"),TEXT("StudioHanamiOuterCanopyLODStudy"),TEXT("StudioHanamiPreview02LivingMeadowContinuity"),TEXT("StudioHanamiPreview02StockCanopyCamera"),TEXT("StudioHanamiPreview02SedimentContour"),TEXT("StudioHanamiWildGrassTallOpenStock"),TEXT("StudioHanamiPreview02ArtLocalWater"),TEXT("StudioHanamiPreview02LivingSurfaceRoles"),TEXT("StudioHanamiPreview02HumanLandforms"),TEXT("StudioHanamiPreview02ForestSoilMicrorelief"),TEXT("StudioHanamiPreview02CrownAirFresh"),TEXT("StudioHanamiPreview02CrownAirLOD"),TEXT("StudioHanamiPreview02CrownAirCurtain"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiPreview02CrownAirRaster"),TEXT("StudioHanamiPreview02SharedCanopyAir"),TEXT("StudioHanamiPreview02ArtOpenSubstrate"),TEXT("StudioHanamiShoreSmall008Witness"),TEXT("StudioHanamiPreview02TerrainGeomorphology"),TEXT("StudioHanamiPreview02BankCutbanks"),TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate"),TEXT("StudioHanamiShoreDepositBands"),TEXT("StudioHanamiPreview02CrownFallUndercoat"),TEXT("StudioHanamiWildGrassHighArea"),TEXT("StudioHanamiPreview02FreshwaterScattering"),TEXT("StudioHanamiPreview02FloorAssemblies"),TEXT("StudioHanamiPreview02ShoreMorphology"),TEXT("StudioHanamiWildGrassSettledPrefix")};
+ // Optional bits are fixed by index: plume=1, vertex meadow=2, broad rosettes=4, fine ecotone=8.
+ const TArray<FString> SurfaceRiparianOptional={TEXT("StudioHanamiPreview02CrownAirPlume"),TEXT("StudioHanamiPreview02VertexLivingMeadow"),TEXT("StudioHanamiPNBroadRosettes"),TEXT("StudioHanamiPNFineEcotone")};
  const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview02ManifestSHA1"),TEXT("StudioHanamiPreview02AntiRepeat"),TEXT("StudioHanamiPreview02AntiRepeat3m"),TEXT("StudioHanamiPreview02RockMossFinish")};
  TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
@@ -109,10 +113,36 @@ HanamiPreview02::Mask ReadPreview02(){
   const bool FarSubstrateValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02FarSubstrate"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool CoatValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LitterCoat"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control")||V==TEXT("ground-guild"));
-  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!MappedWaveValue&&!MappedWaveBuffer&&!HorizonValue&&!LushValue&&!PassageValue&&!CompositeSpectrumValue&&!WoodlandMapValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
+  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!MappedWaveValue&&!MappedWaveBuffer&&!HorizonValue&&!LushValue&&!PassageValue&&!CompositeSpectrumValue&&!WoodlandMapValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))&&!(SurfaceRiparianNamed&&Has(SurfaceRiparianOptional))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
   Seen.Add(Lower);
  }
  for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower())){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION missing_key=%s"),*Flag);return Reject(TEXT("required_switch"));}
+ uint32 SurfaceRiparianBits=0;
+ if(SurfaceRiparianNamed){
+    const TArray<FString> ExactBase={
+      TEXT("abslog"),TEXT("forceres"),TEXT("game"),TEXT("nosound"),TEXT("nosplash"),
+      TEXT("renderoffscreen"),TEXT("resx"),TEXT("resy"),TEXT("savetouserdir"),TEXT("studiobiomepopulationtrial"),
+      TEXT("studiocc0production"),TEXT("studiogroundfootprintwitness"),TEXT("studiogroundlifewitness"),TEXT("studiohanamiframeattribution"),TEXT("studiohanamioutercanopylodstudy"),
+      TEXT("studiohanamioutercanopystock"),TEXT("studiohanamipnconnectedinfill"),TEXT("studiohanamipreview02"),TEXT("studiohanamipreview02antirepeat"),TEXT("studiohanamipreview02antirepeat3m"),
+      TEXT("studiohanamipreview02artcoherentopensubstrate"),TEXT("studiohanamipreview02artlocalwater"),TEXT("studiohanamipreview02artopensubstrate"),TEXT("studiohanamipreview02artoverhaul"),TEXT("studiohanamipreview02bankcutbanks"),
+      TEXT("studiohanamipreview02brackend"),TEXT("studiohanamipreview02calibratedforesteye"),TEXT("studiohanamipreview02canopypassage"),TEXT("studiohanamipreview02compositecalibrated"),TEXT("studiohanamipreview02continuousdryvalley"),
+      TEXT("studiohanamipreview02crownaircurtain"),TEXT("studiohanamipreview02crownairfresh"),TEXT("studiohanamipreview02crownairlod"),TEXT("studiohanamipreview02crownairraster"),TEXT("studiohanamipreview02crownfallundercoat"),
+      TEXT("studiohanamipreview02detachedpetalsfuller"),TEXT("studiohanamipreview02dielectricwater"),TEXT("studiohanamipreview02dryvalleywitness"),TEXT("studiohanamipreview02eyepair"),TEXT("studiohanamipreview02floorassemblies"),
+      TEXT("studiohanamipreview02forestsoilmicrorelief"),TEXT("studiohanamipreview02freshwaterscattering"),TEXT("studiohanamipreview02grouped"),TEXT("studiohanamipreview02humanlandforms"),TEXT("studiohanamipreview02landscape"),
+      TEXT("studiohanamipreview02landscapegeotriage"),TEXT("studiohanamipreview02leafcolortransfer"),TEXT("studiohanamipreview02livingmeadowcontinuity"),TEXT("studiohanamipreview02livingsurfaceroles"),TEXT("studiohanamipreview02manifestsha1"),
+      TEXT("studiohanamipreview02mappedwoodland"),TEXT("studiohanamipreview02meadowrelief"),TEXT("studiohanamipreview02naturaldrylandforms"),TEXT("studiohanamipreview02naturalinletbanks"),TEXT("studiohanamipreview02petaldepositundercoat"),
+      TEXT("studiohanamipreview02physicalmicroclasts"),TEXT("studiohanamipreview02richmapcomposite"),TEXT("studiohanamipreview02richvisual"),TEXT("studiohanamipreview02rockmossfinish"),TEXT("studiohanamipreview02sedimentcontour"),
+      TEXT("studiohanamipreview02sharedcanopyair"),TEXT("studiohanamipreview02soilmantle"),TEXT("studiohanamipreview02stockcanopycamera"),TEXT("studiohanamipreview02terraingeomorphology"),TEXT("studiohanamipreview02terrainraw"),
+      TEXT("studiohanamipreview02woodlandmap"),TEXT("studiohanamishoredepositbands"),TEXT("studiohanamiwildgrassfar"),TEXT("studiohanamiwildgrasshigharea"),TEXT("studiohanamiwildgrasslowsward"),
+      TEXT("studiohanamiwildgrasssettledprefix"),TEXT("studiohanamiwildgrasstallopenstock"),TEXT("studiohydraulicclosewitness"),TEXT("studiohydraulicwitness"),TEXT("studiolightingreadback"),
+      TEXT("studioseatwitness"),TEXT("unattended"),TEXT("userdir"),TEXT("wayfinderreview"),TEXT("waymarktest"),
+      TEXT("wildwoodstudiocoverage"),TEXT("wildwoodstudiogroundtrial"),TEXT("wildwoodstudioproject"),TEXT("windowed")};
+    if(!DisposableFailFast)return Reject(TEXT("surface_riparian_disposable"));
+    for(const FString& K:ExactBase)if(!Seen.Contains(K))return Reject(TEXT("surface_riparian_required_base"));
+    for(int32 I=0;I<SurfaceRiparianOptional.Num();++I)if(Seen.Contains(SurfaceRiparianOptional[I].ToLower()))SurfaceRiparianBits|=uint32(1)<<I;
+    for(const FString& K:Seen)if(!ExactBase.Contains(K)&&!SurfaceRiparianOptional.ContainsByPredicate([&](const FString& S){return S.ToLower()==K;}))return Reject(TEXT("surface_riparian_extra_switch"));
+    FString X,Y;if(!FParse::Value(Args,TEXT("ResX="),X)||X!=TEXT("1280")||!FParse::Value(Args,TEXT("ResY="),Y)||Y!=TEXT("720"))return Reject(TEXT("surface_riparian_exact_resolution"));
+ }
  // One exact compact filename for the complete named inlet/meadow research
  // fixture. All old individual filename rules apply otherwise. This never
  // replaces a typed switch, actual value, loaded module or physical gate.
@@ -126,7 +156,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const bool AssemblyCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Aprons-c01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const auto NaturalArtName=[&](const TCHAR* Suffix){return FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-Landforms-%s"),*Revision.Left(4),Suffix),ESearchCase::CaseSensitive);};
  const bool BaseGeomorphNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-OpenSubstrate-Small008Witness-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
- const bool ForestSoilNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool ForestSoilNamed=SurfaceRiparianNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  if(Seen.Contains(TEXT("studiohanamipreview02forestsoilmicrorelief"))!=ForestSoilNamed)return Reject(TEXT("forest_soil_microrelief_exact_fixture_only"));
  const bool TallOpenNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAT-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||ForestSoilNamed;
  if(Seen.Contains(TEXT("studiohanamiwildgrasstallopenstock"))!=TallOpenNamed)return Reject(TEXT("tall_open_stock_exact_fixture_only"));
@@ -295,9 +325,9 @@ HanamiPreview02::Mask ReadPreview02(){
   if(Seen.Contains(TEXT("studiohanamipreview02farsubstrate"))&&(!Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiohanamipreview02eyepair"))||!Seen.Contains(TEXT("studiolightingreadback"))||Seen.Contains(TEXT("studiohanamipreview02littercoat"))||Seen.Contains(TEXT("studiohanamipreview02photometric"))||Seen.Contains(TEXT("studiohanamipreview02worldcomposite"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarSubstrate-"))))return Reject(TEXT("far_substrate_scope"));
   if(Seen.Contains(TEXT("studiohanamipreview02littercoat"))&&(!Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiolightingreadback"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LitterCoat-"))))return Reject(TEXT("litter_coat_scope"));
   if(Seen.Contains(TEXT("studiohanamipreview02photometric"))&&(!Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiohanamipreview02eyepair"))||!Seen.Contains(TEXT("studiolightingreadback"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Photometric-"))))return Reject(TEXT("photometric_scope"));
-  if(Seen.Contains(TEXT("studiohanamipreview02eyepair"))&&((!Seen.Contains(TEXT("studiohanamipreview02survey"))&&!Seen.Contains(TEXT("studiohanamipreview02grouped")))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-EyePair-"))))return Reject(TEXT("eye_pair_scope"));
+  if(Seen.Contains(TEXT("studiohanamipreview02eyepair"))&&((!Seen.Contains(TEXT("studiohanamipreview02survey"))&&!Seen.Contains(TEXT("studiohanamipreview02grouped")))||(!SurfaceRiparianNamed&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-EyePair-")))))return Reject(TEXT("eye_pair_scope"));
   if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),Group)&&(!Coverage||FParse::Param(Args,TEXT("StudioHanamiWalk"))||
-       FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Grouped-"))||
+       FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)||(!SurfaceRiparianNamed&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Grouped-")))||
        !FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"))))return Reject(TEXT("group_scope"));
   if(FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)&&(!Coverage||!FParse::Param(Args,TEXT("StudioHanamiWalk"))||!FPaths::GetCleanFilename(Dir).Contains(Survey==TEXT("field")?TEXT("-FieldSurvey-"):TEXT("-ForestSurvey-"))))return Reject(TEXT("survey_scope"));
   // The only alternate coverage prefix is the explicitly typed rich woodland
@@ -518,10 +548,13 @@ HanamiPreview02::Mask ReadPreview02(){
       Preview02Hex(ReviewedRows[9],64)&&Preview02Hex(ReviewedRows[10],64)&&Preview02Hex(ReviewedRows[11],64);
   }
  }
- if(bFixtureProfile&&(Lines[7]!=TEXT("-")||Lines[8]!=TEXT("-")))return Reject(TEXT("fixture_review_rows"));
+ if(SurfaceRiparianNamed){
+  if(Lines[7]!=TEXT("ART_SURFACE_RIPARIAN_V1")||Lines[8]!=FString::FromInt(int32(SurfaceRiparianBits))||Requested!=GroundGuildCandidate)return Reject(TEXT("surface_riparian_manifest_optional_bits"));
+ }else if(bFixtureProfile&&(Lines[7]!=TEXT("-")||Lines[8]!=TEXT("-")))return Reject(TEXT("fixture_review_rows"));
  const Mask Admitted=Admit({bOwnerProfile?HanamiPreview02::Owner:HanamiPreview02::Fixture,Requested,true,true,true,true,FApp::IsUnattended(),false,SameDLL,Reviewed});
  if(!Admitted)return Reject(SameDLL?TEXT("typed_policy"):TEXT("loaded_module_identity"));
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
+ if(SurfaceRiparianNamed&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_SURFACE_RIPARIAN_ADMISSION exact_profile=1 full_hst_soil_base=1 manifest_optional_bits=%u native_feature_proof_required=1 owner=0 release=0"),SurfaceRiparianBits);
  if(CompactArtProfile&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_OVERHAUL candidate=1 mask=%u atlas=0 low_leaf=1 detached_air=1 independent_source_admission_required=1 same_camera_claim=0 causal_attribution=0 visual_acceptance_pending=1 owner=0 release=0"),Admitted);}
  if(DetachedNamed&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_ADMISSION candidate=%d source_branch_release=0 visual_prior=1 owner=0 release=0"),int32(DetachedPetals));
  if((DetachedFullerNamed||CompleteNamed)&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FULLER_AIR_ADMISSION candidate=1 original_botanical_scale=1 visual_prior=1 owner=0 release=0"));}
@@ -585,6 +618,20 @@ HanamiPreview02::Mask HanamiPreview02Mask(){
  static const auto Admitted=ReadPreview02();return Admitted;
 #else
  return HanamiPreview02::Off;
+#endif
+}
+bool HanamiPreview02ArtSurfaceRiparianScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ static const bool Admitted=[](){
+  if(!FApp::IsUnattended()||HanamiPreview02Mask()!=HanamiPreview02::GroundGuildCandidate)return false;
+  FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return false;
+  FPaths::NormalizeDirectoryName(Dir);
+  const FString Revision=Genesis::RunningBuild::Revision;
+  return Revision.Len()==40&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ }();
+ return Admitted;
+#else
+ return false;
 #endif
 }
 namespace {

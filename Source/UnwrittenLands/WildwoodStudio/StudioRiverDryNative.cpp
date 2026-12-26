@@ -188,7 +188,7 @@ bool SamePlan(const DryPlan& A,const DryPlan& B){
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
  ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
  ShoreBands=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands"));
- if(ShoreBands){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive))return false;}
+ if(ShoreBands){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive)))return false;}
  if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))&&!ShoreArt)return true;
  if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))){
   FString Profile;if(!NativeCC0||!HanamiPreview02SedimentContour()||!ShoreBands||FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))||!ProfileScope(Owner,Profile)||!BeginSediment(Owner,Profile))return false;

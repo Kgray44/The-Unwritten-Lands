@@ -12,6 +12,8 @@ bool HanamiPreview04Owner();
 inline bool HanamiPreview04Smoke(){return HanamiPreview04Owner()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview04Smoke"));}
 inline bool HanamiPreview02Requested(){FString Value;return HanamiPreview04Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02"))||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02="),Value);}
 HanamiPreview02::Mask HanamiPreview02Mask();
+// Exact centrally admitted compact HST-soil fixture alias only, no owner.
+bool HanamiPreview02ArtSurfaceRiparianScope();
 inline bool HanamiPreview02Scope(){return HanamiPreview02Mask()!=HanamiPreview02::Off;}
 inline bool HanamiPreview02Has(HanamiPreview02::Feature Id){return HanamiPreview02::Has(HanamiPreview02Mask(),Id);}
 enum class EPreview02Survey{None,Forest,Field};
@@ -55,7 +57,7 @@ inline bool HanamiPreview02RichMapComposite(){return HanamiPreview02RichVisual()
 // One explicitly disposable art candidate; no owner/default activation. Native
 // component owners retain their own exact source and physical admission.
 inline bool HanamiPreview02ArtOverhaul(){return FApp::IsUnattended()&&HanamiPreview02RichMapComposite()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOverhaul"));}
-inline bool HanamiPreview02SedimentContour(){FString Dir;return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAS-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))));}
+inline bool HanamiPreview02SedimentContour(){FString Dir;return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAS-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))));}
 inline bool HanamiPreview02NaturalDryLandforms(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"));}
 inline bool HanamiPreview02PetalDepositUndercoat(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalDepositUndercoat"));}
 inline bool HanamiPreview02CanopyPassage(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CanopyPassage"));}

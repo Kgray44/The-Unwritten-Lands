@@ -1,4 +1,5 @@
 #include "StudioWildGrassNative.h"
+#include "StudioHanamiPreview02Native.h"
 #include "HanamiWildGrassPlan.h"
 #include "HanamiArtFarGrassStock.h"
 #include "VendorGrassTallSources.h"
@@ -57,7 +58,7 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  if(!ExplicitArt)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  if(!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))return false;
- FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-")))return false;
+ FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-"))))return false;
  using namespace VendorGrassTallApproved;
  if(SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassTallTrialReceipt.json"),ReceiptSHA1))return false;
  for(unsigned I=0;I<SealCount;++I)if(!Seals[I].File||!FString(Seals[I].File).StartsWith(TEXT("Content/NaniteFoliageGrass/"))||!Exact(FPaths::ProjectDir()/Seals[I].File,Seals[I].SHA1))return false;
@@ -70,10 +71,10 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  }
  Next->LowSward=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward"));
  Next->TallOpenStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock"));
- if(Next->TallOpenStock&&(!Next->LowSward||!(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))))))return false;
+ if(Next->TallOpenStock&&(!Next->LowSward||!(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))))))return false;
 
  if(Next->LowSward){
-  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-"))||!Next->SettledPrefix||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill")))return false;
+  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-")))||!Next->SettledPrefix||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill")))return false;
   if(VendorGrassDenseApproved::SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassDenseTrialReceipt.json"),VendorGrassDenseApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<VendorGrassDenseApproved::SealCount;++J){const auto& Seal=VendorGrassDenseApproved::Seals[J];if(!Seal.File||!Exact(FPaths::ProjectDir()/Seal.File,Seal.SHA1))return false;}
   const auto Lower=VendorGrassDenseApproved::Sources();if(Lower.size()!=6)return false;
@@ -88,11 +89,11 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  }
  Next->TallSources=Next->Sources;Next->HighOpenArea=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"));Next->FarGrass=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassFar"));Next->ConnectedInfill=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill"));
  Next->FineEcotone=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNFineEcotone"));
- if(Next->FineEcotone&&(!Next->ConnectedInfill||!Next->SettledPrefix||!Next->LowSward||!Next->HighOpenArea||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FineEcotone-"),ESearchCase::CaseSensitive)))return false;
- if(Next->FarGrass&&(!Next->HighOpenArea||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarGrass-"))))return false;
- if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-"))))return false;
+ if(Next->FineEcotone&&(!Next->ConnectedInfill||!Next->SettledPrefix||!Next->LowSward||!Next->HighOpenArea||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FineEcotone-"),ESearchCase::CaseSensitive))))return false;
+ if(Next->FarGrass&&(!Next->HighOpenArea||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarGrass-")))))return false;
+ if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-")))))return false;
  if(Next->ConnectedInfill){
-  if(!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-")))return false;
+  if(!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-"))))return false;
   using namespace PNConnectedBladeApproved;
   if(PNConnectedBladeApproved::SealCount!=36||!Exact(Dir/TEXT("StudioPNConnectedBladeTrialReceipt.json"),PNConnectedBladeApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<PNConnectedBladeApproved::SealCount;++J){const auto& Z=PNConnectedBladeApproved::Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
@@ -108,7 +109,7 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  }
  Next->BroadRosettes=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes"));
  if(Next->BroadRosettes){
-  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive))return false;
+  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive)))return false;
   namespace RB=PNBroadRosetteApproved;
   const unsigned ApprovedMask=RB::QualifiedVariantMask;if(ApprovedMask!=1&&ApprovedMask!=3)return false;
   const unsigned ExactSourceCount=ApprovedMask==1?1u:2u;const unsigned ExactClosureCount=ApprovedMask==1?14u:18u;

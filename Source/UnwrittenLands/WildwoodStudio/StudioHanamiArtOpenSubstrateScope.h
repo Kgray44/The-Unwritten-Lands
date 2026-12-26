@@ -25,7 +25,7 @@ inline bool Requested(){
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
     const FString Leaf=FPaths::GetCleanFilename(Dir);const auto* Args=FCommandLine::Get();
     // Only the exact centrally admitted next cohort may shorten the name.
-    const bool HumanAirLeaf=(Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAF-r01"),ESearchCase::CaseSensitive)||
+    const bool HumanAirLeaf=(HanamiPreview02ArtSurfaceRiparianScope()||Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAF-r01"),ESearchCase::CaseSensitive)||
         (Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAS-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour")))||
         (Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAT-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock")))||
         ((Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),ESearchCase::CaseSensitive)||(Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief"))))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock"))));
