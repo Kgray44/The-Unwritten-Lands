@@ -1276,6 +1276,15 @@ template<class Sampler,class Clear> void ApplyBeachRose(TilePlan& Plan,std::uint
     std::sort(Candidates.begin(),Candidates.end(),[](const Candidate& A,const Candidate& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
     for(const auto& C:Candidates){if(Plan.BeachRoseCount>=Rose::PerNearTileCap)break;Plan.Items[C.Index]=C.Item;++Plan.BeachRoseCount;++Plan.BeachRoseVariants[C.Item.Variant];}
 }
+inline bool SpringCarpetFernCore(const Site& H){
+    const auto& B=H.Biome;return B.Active&&B.HanamiFloor>=.30&&(B.SignatureCore>=.40||B.SignatureDistrictInterior>=.50||B.YoshinoShare>=.35);
+}
+inline bool SpringCarpetFernSeep(const Site& H){return H.Moisture>=.76&&H.Exposure<=.42&&H.CanopyPotential>=.40&&H.DrainageDistanceM<=3.5;}
+inline bool SpringCarpetFernAllowed(const Site& H,double X,double Y,std::uint64_t Id,std::uint64_t Seed){
+    if(!SpringCarpetFernCore(H))return true;
+    const bool Sparse=H.Moisture>=.53&&H.Exposure<=.56&&Region(X,Y,3.5,Seed,0x48414645524eull)>.52&&Unit(Id^0x48414645524eull)<.08;
+    return SpringCarpetFernSeep(H)||Sparse;
+}
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false,bool physicalRouteOnly=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
@@ -1287,13 +1296,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // visible petals and low flora. Apply BEFORE every native role budget.
     const auto ArtClear=[&](const Placement& P){
         if(plan.ArtFernPolicy&&P.Kind==Role::Fern&&P.Interaction==Contact::Rooted){
-            const auto H=sample(P.X,P.Y);const auto& B=H.Biome;
-            const bool Core=B.Active&&B.HanamiFloor>=.30&&(B.SignatureCore>=.40||B.SignatureDistrictInterior>=.50||B.YoshinoShare>=.35);
-            if(Core){++plan.ArtFernConsidered;
-                const bool Seep=H.Moisture>=.76&&H.Exposure<=.42&&H.CanopyPotential>=.40&&H.DrainageDistanceM<=3.5;
-                const bool Sparse=H.Moisture>=.53&&H.Exposure<=.56&&Region(P.X,P.Y,3.5,seed,0x48414645524eull)>.52&&Unit(P.Id^0x48414645524eull)<.08;
-                if(!Seep&&!Sparse){++plan.ArtFernRejected;return false;}
-            }
+            const auto H=sample(P.X,P.Y);
+            if(SpringCarpetFernCore(H)){++plan.ArtFernConsidered;if(!SpringCarpetFernAllowed(H,P.X,P.Y,P.Id,seed)){++plan.ArtFernRejected;return false;}}
         }
         return clear(P);
     };
