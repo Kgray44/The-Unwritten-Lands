@@ -203,6 +203,8 @@ HanamiPreview02::Mask ReadPreview02(){
  // Exact opt-in same new mapped woodland and candidate terrain for a
  // short independent fixed/auto photometric comparison. No raw materials,
  // new grass/fern role, wave, or other test arm may enter this route.
+ // One unique MapPhoto token replaces redundant map filename tokens only
+ // here, while all exact typed map flags remain mandatory (MAX_PATH).
  if(MappedRichPhoto){FString MapArm,PhotoArm;
     if(!bFixtureProfile||!FApp::IsUnattended()||!SameDLL||!RichPhoto||!HasTriage||HasLandscapeGeo||
        !HasMappedWoodland||!HasWoodlandMap||Landscape!=HanamiPreview02::LandscapeArm::Candidate||
@@ -210,8 +212,7 @@ HanamiPreview02::Mask ReadPreview02(){
        HasMappedWave||TerrainRaw||RichMapComposite||SharedSward||RichBrackenD||HasComposite||HasHorizon||HasLush||LandscapeSubstrate||HasCold||HasCoat||HasContinuity||HasFar||
        Seen.Contains(TEXT("studiohanamipreview02antirepeat"))||Seen.Contains(TEXT("studiohanamipreview02antirepeat3m"))||
        Seen.Contains(TEXT("studiohanamipreview02coherentgeology"))||Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
-       !FPaths::GetCleanFilename(Dir).Contains(TEXT("-MappedRichPhoto-"),ESearchCase::CaseSensitive)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-MappedWoodland-"),ESearchCase::CaseSensitive)||
-       !FPaths::GetCleanFilename(Dir).Contains(TEXT("-WoodlandMap-"),ESearchCase::CaseSensitive)||
+       !FPaths::GetCleanFilename(Dir).Contains(TEXT("-MapPhoto-"),ESearchCase::CaseSensitive)||
        !FParse::Value(Args,TEXT("StudioHanamiPreview02WoodlandMap="),MapArm)||MapArm!=TEXT("candidate")||
        !FParse::Value(Args,TEXT("StudioHanamiPreview02Photometric="),PhotoArm)||(PhotoArm!=TEXT("reference")&&PhotoArm!=TEXT("calibrated")))
        return Reject(TEXT("mapped_rich_photo_fixture_only"));
