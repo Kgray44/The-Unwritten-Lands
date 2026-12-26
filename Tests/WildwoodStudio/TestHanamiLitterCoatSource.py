@@ -18,5 +18,5 @@ class Tests(unittest.TestCase):
  def test_exact_map_readback_and_scope(self):
   w=(W/'StudioWorld.cpp').read_text(encoding='utf-8-sig'); n=(W/'StudioHanamiPreview02Native.cpp').read_text(encoding='utf-8-sig'); a=(TOOLS/'AuthorHanamiLitterCoat.py').read_text(encoding='utf-8-sig')
   for x in ('Site.Biome.Litter','Site.CanopyPotential','UV3.Equals(MapLitterUV[i]','wet_zero','actual_scalar','same_pbr=1 geometry_unchanged=1 optical_cover=0'):self.assertIn(x,w)
-  self.assertIn('Requested!=Transformation',n);self.assertIn('CoatValue=bFixtureProfile',n);self.assertIn('len(w)==41',a);self.assertIn('w.pop(\'StudioMappedLitter\')[2]==[3,1.,1.]',a)
+  self.assertIn('Requested!=Transformation',n);self.assertIn('CoatValue=bFixtureProfile',n);self.assertIn('len(w)==41',a);self.assertIn("SRC+'.M_HanamiMeadowSurface'",a);self.assertIn("DST+'.M_HanamiLitterCoat'",a);self.assertIn('w.pop(\'StudioMappedLitter\')[2]==[3,1.,1.]',a)
 if __name__=='__main__':unittest.main()

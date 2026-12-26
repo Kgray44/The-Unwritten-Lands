@@ -18,7 +18,7 @@ PKG='Content/Foundry/StudioTerrain/HanamiLitterCoat/M_HanamiLitterCoat.uasset';E
 plan=json.loads(PLAN.read_bytes());assert plan['status']=='PRIVATE_EXACT_HANAMI_LITTER_COAT_AUTHOR_APPROVED' and plan['root']==str(ROOT) and not plan['release_eligible']
 old_packages={p.relative_to(ROOT).as_posix():sha(p) for p in (ROOT/'Content').rglob('*.uasset') if p.relative_to(ROOT).as_posix()!=PKG};assert old_packages==plan['original_packages']
 out=E/(MODE+'.json');assert not out.exists()
-base=u.load_asset(SRC);assert isinstance(base,u.Material) and base.get_path_name()==SRC+'.M_HanamiMappedPigment'
+base=u.load_asset(SRC);assert isinstance(base,u.Material) and base.get_path_name()==SRC+'.M_HanamiMeadowSurface'
 def graph(mat):
  c=lib.get_material_property_input_node(mat,P.MP_BASE_COLOR);assert isinstance(c,u.MaterialExpressionCustom)
  assert all(lib.get_material_property_input_node(mat,q)==c for q in (P.MP_NORMAL,P.MP_ROUGHNESS,P.MP_AMBIENT_OCCLUSION))
@@ -46,7 +46,7 @@ if MODE=='author':
  uv.set_editor_property('coordinate_index',3)
  assert lib.add_custom_input(c,'StudioMappedLitter')==40 and lib.connect_material_expressions(uv,'',c,'StudioMappedLitter')
 else:mat=u.load_asset(DST)
-assert isinstance(mat,u.Material) and mat.get_path_name()==DST+'.M_HanamiHabitatMosaic';c,w=graph(mat)
+assert isinstance(mat,u.Material) and mat.get_path_name()==DST+'.M_HanamiLitterCoat';c,w=graph(mat)
 assert c.get_editor_property('code').replace('\r','')==HLSL and len(w)==41
 assert w.pop('StudioLitterCoatActive')[2]==['StudioLitterCoatActive',0.] and w.pop('StudioMappedLitter')[2]==[3,1.,1.]
 assert w==original_wires and w['StudioMappedPigmentActive'][2]==['StudioMappedPigmentActive',0.] and w['StudioMappedHabitat'][2]==[2,1.,1.] and w['StudioMeadowSurfaceActive'][2]==['StudioMeadowSurfaceActive',0.]
