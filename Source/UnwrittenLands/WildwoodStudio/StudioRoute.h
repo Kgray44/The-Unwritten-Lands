@@ -169,6 +169,26 @@ inline bool HanamiBeachRoseScope(){
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString OpticalValue,OpticalDir,MappedValue;
+    const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
+    const bool MappedDiagnostic=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedValue);
+    if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),OpticalValue)||
+       (FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!MappedDiagnostic))return false;
+    if(CanonicalDiagnostic||MappedDiagnostic){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(!CanonicalDiagnostic||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+           !HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||HanamiAttendedPreviewRequested()||
+           ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+           !FParse::Param(Args,TEXT("StudioHanamiWalk"))||!FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"))||
+           FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"))||
+           !FParse::Value(Args,TEXT("UserDir="),OpticalDir)||!FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-CanonicalEye-")))return false;
+        if(MappedDiagnostic&&((MappedValue!=TEXT("control")&&MappedValue!=TEXT("candidate"))||
+           !FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
+           !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-MappedPigment-"))))return false;
+#else
+        return false;
+#endif
+    }
     FString GuildValue;if(FParse::Value(Args,TEXT("StudioHanamiUnderstoryGuildTrial="),GuildValue)||(FParse::Param(Args,TEXT("StudioHanamiUnderstoryGuildTrial"))&&!HanamiUnderstoryGuildsScope()))return false;
     FString YoungValue;if(FParse::Value(Args,TEXT("StudioYoungGrowthTrial="),YoungValue)||(YoungGrowthRequested()&&!YoungGrowthCommandScope()))return false;
     FString RiverValue;if((RiverRockDryRequested()||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),RiverValue))&&!RiverRockDryCommandScope())return false;
@@ -232,7 +252,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution")})
+    for(const TCHAR* Flag:{TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
