@@ -141,7 +141,8 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  const FIntPoint Focus(FMath::FloorToInt(Walker.X/16.),FMath::FloorToInt(Walker.Y/16.));
  const double Speed=Velocity.Size();const FVector2D Ahead=Walker+(Speed>8.?Velocity*(8./Speed):Velocity)*2.;
  const FIntPoint NextFocus(FMath::FloorToInt(Ahead.X/16.),FMath::FloorToInt(Ahead.Y/16.));
- if(Now>=S.NextReport){S.NextReport=Now+2.;unsigned Units=0,Roots=0,NearUnits=0,Fallback=0,Source=0,NearDone=0;for(const auto& E:S.Tiles){const auto& C=E.Value.Plan.Cost;Units+=C.Units;Roots+=C.Roots;Fallback+=C.Fallback;Source+=C.Source;if(Distance(E.Key,Focus)<=1&&E.Value.Near){++NearDone;NearUnits+=C.Units;}}
+ const bool ReportNow=Now>=S.NextReport;
+ if(ReportNow){S.NextReport=Now+2.;unsigned Units=0,Roots=0,NearUnits=0,Fallback=0,Source=0,NearDone=0;for(const auto& E:S.Tiles){const auto& C=E.Value.Plan.Cost;Units+=C.Units;Roots+=C.Roots;Fallback+=C.Fallback;Source+=C.Source;if(Distance(E.Key,Focus)<=1&&E.Value.Near){++NearDone;NearUnits+=C.Units;}}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_RESIDENCY focus=%d,%d near_complete_tiles=%u near_units=%u total_units=%u actual_roots=%u source_tri=%u fallback_tri=%u actual_wind_mid=1 owner_wind_mps=%.6f,%.6f pending=%d optical=0"),Focus.X,Focus.Y,NearDone,NearUnits,Units,Roots,Source,Fallback,Wind.X,Wind.Y,int32(S.Pending.IsSet()||S.Job.IsValid()));
   if(S.FarGrass){unsigned Chunks=0,FUnits=0,FRoots=0,FFallback=0,FSource=0;double FArea=0.;for(const auto& E:S.Tiles)if(E.Value.Far){++Chunks;const auto& C=E.Value.Plan.Cost;FUnits+=C.Units;FRoots+=C.Roots;FFallback+=C.Fallback;FSource+=C.Source;FArea+=E.Value.Plan.SourceProjection;}
    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_FAR_RESIDENCY focus=%d,%d actual_chunks=%u actual_units=%u actual_roots=%u actual_source_tri=%u actual_fallback_tri=%u source_projection_sum_m2=%.6f actual_zero_tiles=%d primary_ready=%d optical=0"),Focus.X,Focus.Y,Chunks,FUnits,FRoots,FSource,FFallback,FArea,S.FarRejected.Num(),int32(ReadyAt(Focus,true)));}
@@ -217,6 +218,15 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  unsigned PrimaryUsed=0;for(const auto& E:S.Tiles)PrimaryUsed+=PrimaryCount(E.Value.Plan);
  const unsigned MissingReserve=MandatoryReserve(FIntPoint(MAX_int32,MAX_int32));
  const unsigned Deficit=W::RequiredPrimaryRebalance(PrimaryUsed,MissingReserve);
+
+ if(S.HighOpenArea&&Deficit&&Focus==NextFocus){
+  TOptional<FIntPoint> Retire;double Farther=-1.;
+  for(const auto& E:S.Tiles)if((E.Value.Far||Distance(E.Key,Focus)>2)&&PrimaryCount(E.Value.Plan)>0){
+   const double D=FVector2D::DistSquared(Walker,FVector2D((E.Key.X+.5)*16.,(E.Key.Y+.5)*16.));
+   if(!Retire.IsSet()||D>Farther||(D==Farther&&(E.Key.X<Retire->X||(E.Key.X==Retire->X&&E.Key.Y<Retire->Y)))){Retire=E.Key;Farther=D;}
+  }
+  if(Retire.IsSet()){auto& R=S.Tiles.FindChecked(Retire.GetValue());Destroy(Owner,R);S.Tiles.Remove(Retire.GetValue());UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_RESERVE_RETIRE tile=%d,%d actual_deficit=%u mandatory_first=1 optical=0"),Retire->X,Retire->Y,Deficit);return true;}
+ }
  TOptional<FIntPoint> RebalanceNear;unsigned RebalanceLimit=0,RebalanceExisting=0;
  // When moving into a new focus, an already registered near tile may
  // contain extras allocated before this new mandatory ring existed.
@@ -234,10 +244,10 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   }
   if(RebalanceNear.IsSet()){
    Work.Remove(RebalanceNear.GetValue());Work.Insert(RebalanceNear.GetValue(),0);
-   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_REBALANCE focus=%d,%d tile=%d,%d actual_primary=%u missing_reserve=%u deficit=%u old_units=%u new_limit=%u medium_per_tile=%u no_cap_change=1 real_reseat_required=1 optical=0"),Focus.X,Focus.Y,RebalanceNear->X,RebalanceNear->Y,PrimaryUsed,MissingReserve,Deficit,RebalanceExisting,RebalanceLimit,MediumReserve);
+
   }
  }
- if(Now>=S.NextReport-.02&&MissingReserve)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_RESERVE focus=%d,%d actual_primary=%u mandatory_missing_reserve=%u medium_per_tile=%u minimum_tall_roots=%u deficit=%u cap=%u no_fake_ready=1 optical=0"),Focus.X,Focus.Y,PrimaryUsed,MissingReserve,MediumReserve,MinTallRoots,Deficit,W::MaxUnits);
+ if(ReportNow&&MissingReserve)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_RESERVE focus=%d,%d actual_primary=%u mandatory_missing_reserve=%u medium_per_tile=%u minimum_tall_roots=%u deficit=%u cap=%u no_fake_ready=1 optical=0"),Focus.X,Focus.Y,PrimaryUsed,MissingReserve,MediumReserve,MinTallRoots,Deficit,W::MaxUnits);
  TSet<FIntPoint> FarWork;
  if(S.FarGrass&&Now>=S.NextFarSchedule&&Focus==NextFocus&&ReadyAt(Focus,true)){
   S.NextFarSchedule=Now+.25;unsigned ResidentFar=0;for(const auto& E:S.Tiles)if(E.Value.Far)++ResidentFar;
@@ -307,6 +317,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // When capacity is exhausted, preserve registered prior grass (not a fake
   // zero-ready near tile). Retry only after actual residency changes.
   if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;
+  if(Rebalance){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_REBALANCE focus=%d,%d tile=%d,%d actual_primary=%u missing_reserve=%u deficit=%u old_units=%u new_limit=%u medium_per_tile=%u no_cap_change=1 real_reseat_required=1 optical=0"),Focus.X,Focus.Y,RebalanceNear->X,RebalanceNear->Y,PrimaryUsed,MissingReserve,Deficit,RebalanceExisting,RebalanceLimit,MediumReserve);}
   S.JobKey=Key;S.JobNear=Near;S.JobFar=FarJob;S.Invalid=false;const auto* Data=&S.TallSources;const auto* PND=&S.PNSources;const bool Infill=S.ConnectedInfill&&!FarJob;const uint64 Rev=S.Revision;const bool SettledPrefix=S.SettledPrefix;const bool LowSward=S.LowSward&&HighArea;
   S.Job=Async(EAsyncExecution::ThreadPool,[Key,Near,Seed,Metrics,Spawn,SpawnYaw,Sample,Plants=MoveTemp(Plants),Crowns=MoveTemp(Crowns),Mid=MoveTemp(Mid),Data,PND,Limit,Rev,SettledPrefix,Infill,B,SharedLimit,HighArea,FarJob,MissingNearHalo,LowSward](){
    const FVector2D Forward(std::cos(FMath::DegreesToRadians(SpawnYaw)),std::sin(FMath::DegreesToRadians(SpawnYaw)));
