@@ -5,6 +5,9 @@ namespace A=WildwoodStudio::ForestArt;
 namespace Y=WildwoodStudio::YoshinoBC;
 int main(){
  assert(Y::Exact(Y::B,Y::MeasuredB)&&Y::Exact(Y::C,Y::MeasuredC)&&!Y::Exact(3u,Y::MeasuredC));
+ assert(Y::InteriorCohort(Y::B,.10,.45,1.,1.)&&Y::InteriorCohort(Y::C,.218,.61,1.,1.));
+ assert(!Y::InteriorCohort(Y::B,.10,.68,1.,1.)&&!Y::InteriorCohort(Y::B,0.,.45,1.,1.)&&!Y::InteriorCohort(Y::C,.10,.50,.60,1.)&&!Y::InteriorCohort(Y::C,.10,.50,1.,.50));
+ assert(!Y::LineageHabitat(Y::C,.10,.50,.20,.20));
  auto Bad=Y::MeasuredC;Bad.RadiusM=.03;assert(!Y::Exact(Y::C,Bad));double X=0.,Z=0.;
  assert(Y::Rotated(Y::MeasuredC,A::Pi*.5,X,Z)&&std::abs(X+Y::MeasuredC.OffsetY)<1.e-12&&std::abs(Z-Y::MeasuredC.OffsetX)<1.e-12);
  A::CrownMetrics Base{{8.,6.,4.},{5.,3.,2.}};Base.SpatialLayers=true;Base.Yoshino=true;Base.YoshinoProxyRadiusM=.15;Base.YoshinoProxyHalfHeightM=.40;Base.YoshinoProxyEmbedM=.08;
