@@ -1,0 +1,134 @@
+#pragma once
+#include "ForestArtNative.h"
+#include "StudioRoute.h"
+#include "StudioHanamiThe8FloorSources.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/FileHelper.h"
+#include "Misc/SecureHash.h"
+#include "CollisionQueryParams.h"
+#include "GameFramework/Actor.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiCloverPocketPrivate.h")
+#include "StudioHanamiCloverPocketPrivate.h"
+#define STUDIO_CLOVER_POCKET_PIN 1
+#else
+#define STUDIO_CLOVER_POCKET_PIN 0
+#endif
+namespace WildwoodStudio::CloverPocket {
+inline constexpr unsigned Cap=32;
+inline constexpr double RadiusM=.055; // actual native AABB corner radius < .054m
+inline constexpr const TCHAR* Contract=TEXT("1f7a27a9ff4d3d6ad573a3d9fccd8e238987e659c0d29b7164c0569c9b5014b3");
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+inline UStaticMesh* Source(){
+ const auto* S=HanamiThe8FloorNative::Source(3);
+ auto* M=LoadObject<UStaticMesh>(nullptr,S->Mesh);auto* Mat=M?M->GetMaterial(0):nullptr;
+ if(!M||!Mat||M->IsCompiling()||!M->IsNaniteEnabled()||!M->HasValidRenderData(true)||M->GetPathName()!=S->Mesh||
+    Mat->GetPathName()!=S->Material||!Mat->IsTwoSided()||Mat->GetBlendMode()!=BLEND_Opaque||M->GetStaticMaterials().Num()!=1||
+    !M->GetBoundingBox().Min.Equals(S->Min,.025)||!M->GetBoundingBox().Max.Equals(S->Max,.025)||S->SupportCount!=6||S->Scale!=1.)return nullptr;
+ return M;
+}
+#endif
+inline bool Admit(){
+ if(!HanamiCloverPocketRequested())return true;
+#if STUDIO_CLOVER_POCKET_PIN
+ static constexpr const TCHAR* Paths[]={
+ TEXT("Content/CherryBlossom/Materials/MF/MF_NormalStrength.uasset"),
+ TEXT("Content/CherryBlossom/Materials/Master/M_Grass.uasset"),
+ TEXT("Content/CherryBlossom/Materials/Plants/Grass/MI_Grass_Clover.uasset"),
+ TEXT("Content/CherryBlossom/Meshs/Plants/Grass/SM_Grass_Clover.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Base/T_Base_Color.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Base/T_Base_Normal.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Base/T_Base_Roughness.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Plants/Grass/T_Grass_D.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Plants/Grass/T_Grass_N.uasset"),
+ TEXT("Content/CherryBlossom/Textures/Plants/Grass/T_Grass_R.uasset")};
+ FString Dir;
+ if(!HanamiCloverPocketScope()||!CloverPocketPrivate::ApprovedStaticResearch||!FString(CloverPocketPrivate::ContractSHA256).Equals(Contract,ESearchCase::IgnoreCase)||
+ !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||UE_ARRAY_COUNT(CloverPocketPrivate::ContentSHA1)!=UE_ARRAY_COUNT(Paths))return false;
+ const auto Match=[](const FString& P,const TCHAR* H){TArray<uint8> B;if(!H||FCString::Strlen(H)!=40||!FFileHelper::LoadFileToArray(B,*P)||B.IsEmpty())return false;uint8 D[20];FSHA1::HashBuffer(B.GetData(),B.Num(),D);return BytesToHex(D,20).Equals(H,ESearchCase::IgnoreCase);};
+ if(!Match(Dir/TEXT("StudioHanamiCloverPocketReceipt.json"),CloverPocketPrivate::ReceiptSHA1))return false;
+ for(int32 I=0;I<int32(UE_ARRAY_COUNT(Paths));++I)if(!Match(FPaths::Combine(FPaths::ProjectDir(),Paths[I]),CloverPocketPrivate::ContentSHA1[I]))return false;
+ if(!Source())return false;
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_SOURCE variant=3 supports=6 scale=1 static_authored=1 WPO=0 physical_stock=0 release=0"));return true;
+#else
+ return false;
+#endif
+}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+inline bool Habitat(const ForestArt::Site& H,double Light){
+ return H.Valid&&H.Biome.Active&&H.Biome.HanamiFloor>.45&&H.Biome.YoshinoShare>.18&&!H.Wet&&!H.Channel&&
+ H.WaterDepthM<=.001&&H.Slope<=.24&&H.NormalZ>=.95&&H.Moisture>=.28&&H.Moisture<=.80&&H.RockPotential<.42&&Light>=.25&&Light<=.82;
+}
+inline bool Supports(UPrimitiveComponent& Surface,const FTransform& Pose,double& Gap,double& Bury){
+ const auto* S=HanamiThe8FloorNative::Source(3);Gap=Bury=0.;
+ for(int32 I=0;I<S->SupportCount;++I){
+ const FVector W=Pose.TransformPosition(S->Support[I]);FHitResult Hit;
+ if(!Surface.LineTraceComponent(Hit,W+FVector(0,0,30),W-FVector(0,0,30),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface||Hit.ImpactNormal.Z<.95)return false;
+ const double R=W.Z-Hit.ImpactPoint.Z;Gap=FMath::Max(Gap,R);Bury=FMath::Max(Bury,-R);
+ }
+ return Gap<=.35&&Bury<=.55;
+}
+template<class Sample,class Light,class Clear>
+bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed,const Sample& Query,const Light& L,const Clear& Safe,ForestArt::FNativeTile& Tile){
+ using namespace ForestArt;
+ if(Tile.CloverPocketProcessed||!HanamiCloverPocketScope())return false;
+ auto* Mesh=Source();if(!Mesh)return false;
+ const auto* S=HanamiThe8FloorNative::Source(3);
+ const uint64 Anchor=Mix(Seed^0x434c4f5645523031ull^Mix((uint64(uint32(K.X))<<32)|uint32(K.Y)));
+ const FTransform Frame=Owner.GetActorTransform();
+ TArray<FTransform> Poses;TArray<uint64> Ids;unsigned Candidate=0;
+ // Fixed signed-tile anchors, not camera or residency-order scatter.
+ // One bounded coherent pocket, at most 32 plants, original native scale.
+ for(unsigned A=0;A<9&&Poses.IsEmpty();++A){
+ const unsigned I=(A+unsigned(Anchor%9))%9;
+ const double CX=16.*K.X+4.+4.*(I%3),CY=16.*K.Y+4.+4.*(I/3);
+ if(!Habitat(Query(CX,CY),L(CX,CY)))continue;
+ Candidate=I;
+ for(unsigned N=0;N<Cap;++N){
+ const uint64 Id=Mix(Anchor^Mix(uint64(I)*Cap+N+1));
+ const double X=CX+(double(N%8)-3.5)*.125+(Unit(Id)-.5)*.008;
+ const double Y=CY+(double(N/8)-1.5)*.125+(Unit(Id^0x35)-.5)*.008;
+ const auto H=Query(X,Y);if(!Habitat(H,L(X,Y))||!Safe(X,Y,RadiusM,Id))continue;
+ const FVector P=Frame.TransformPosition(FVector(X*100.,Y*100.,H.HeightM*100.));FHitResult Hit;
+ if(!Surface.LineTraceComponent(Hit,P+FVector(0,0,30),P-FVector(0,0,30),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface||FVector::Dist(P,Hit.ImpactPoint)>1.5||Hit.ImpactNormal.Z<.95)continue;
+ const double Yaw=Unit(Id^0x619)*2.*PI;const FQuat Q=FRotationMatrix::MakeFromZX(Hit.ImpactNormal,FVector(FMath::Cos(Yaw),FMath::Sin(Yaw),0.)).ToQuat();
+ FTransform Pose(Q,Hit.ImpactPoint-Hit.ImpactNormal*.03-Q.RotateVector(FVector(0,0,S->RootPlaneCm)),FVector::OneVector);
+ double Gap=0.,Bury=0.;if(!Supports(Surface,Pose,Gap,Bury))continue;
+ Poses.Add(Pose);Ids.Add(Id);
+ }
+ // A sparse failed candidate is not a pocket. Try the next stable anchor.
+ if(Poses.Num()<16){Poses.Reset();Ids.Reset();}
+ }
+ if(Poses.Num()>int32(Cap))return false;
+ uint64 Digest=0;double MaxGap=0.,MaxBury=0.;
+ if(!Poses.IsEmpty()){
+ auto* Batch=NewObject<UInstancedStaticMeshComponent>(&Owner);if(!Batch)return false;
+ Owner.AddInstanceComponent(Batch);Batch->SetupAttachment(&Surface);Batch->SetStaticMesh(Mesh);Batch->SetMaterial(0,Mesh->GetMaterial(0));
+ Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);
+ Batch->SetEvaluateWorldPositionOffset(false);Batch->SetCastShadow(true);Batch->ComponentTags.Add(TEXT("StudioHanamiCloverPocket"));
+ Batch->RegisterComponent();
+ const auto Fail=[&](){Owner.RemoveInstanceComponent(Batch);Batch->DestroyComponent();return false;};
+ if(!Batch->IsRegistered()||Batch->IsQueryCollisionEnabled()||Batch->GetStaticMesh()!=Mesh||Batch->GetMaterial(0)!=Mesh->GetMaterial(0)||Batch->bEvaluateWorldPositionOffset)return Fail();
+ for(int32 I=0;I<Poses.Num();++I){
+ const int32 Index=Batch->AddInstance(Poses[I],true);FTransform Actual;double G=0.,B=0.;
+ if(Index!=I||!Batch->GetInstanceTransform(Index,Actual,true)||!Actual.Equals(Poses[I],.005)||!Supports(Surface,Actual,G,B))return Fail();
+ MaxGap=FMath::Max(MaxGap,G);MaxBury=FMath::Max(MaxBury,B);Digest=Mix(Digest^Ids[I]);
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_ITEM tile=%d,%d anchor=%llu id=%llu index=%d support=6 gap_cm=%.6f bury_cm=%.6f scale=1 actual_registered=1"),K.X,K.Y,Anchor,Ids[I],Index,G,B);
+ }
+ if(Batch->GetInstanceCount()!=Poses.Num())return Fail();
+ Tile.Components.Add(Batch);Tile.CloverPocketComponent=Batch; // same native near-tile lifetime, canonical SeatedItems/stock/digest untouched
+ }
+ Tile.CloverPocketProcessed=true;Tile.CloverPocketCount=unsigned(Poses.Num());Tile.CloverPocketIds=Digest;
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_TILE tile=%d,%d anchor=%llu candidate=%u actual=%u ids=%016llx gap_cm=%.6f bury_cm=%.6f halo=1 canonical_unchanged=1 static_only=1 biological_stock=0 optical_pending=1 release=0"),K.X,K.Y,Anchor,Candidate,Tile.CloverPocketCount,Digest,MaxGap,MaxBury);
+ return true;
+}
+inline void Retire(AActor& Owner,ForestArt::FNativeTile& Tile){
+ if(auto* C=Tile.CloverPocketComponent.Get()){
+ Tile.Components.RemoveAll([&](const auto& Entry){return Entry.Get()==C;});
+ Owner.RemoveInstanceComponent(C);C->DestroyComponent();
+ }
+ Tile.CloverPocketComponent.Reset();Tile.CloverPocketProcessed=false;Tile.CloverPocketCount=0;Tile.CloverPocketIds=0;
+}
+#endif
+}
