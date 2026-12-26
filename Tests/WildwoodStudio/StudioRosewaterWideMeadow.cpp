@@ -78,24 +78,35 @@ void Validate(std::uint64_t Seed,bool Full){
     Check(MA&&MB&&MA->Name=="rosewater-hollow-v7"&&MB->Name=="rosewater-wide-meadow-v1","distinct physical and mapped area recipe");
     BiomePopulation::Frozen OldMap,NewMap;Check(OldMap.Begin(*MA,Old,H::YoshinoLineage,true)&&NewMap.Begin(*MB,New,H::YoshinoLineage,true)&&OldMap.Fingerprint()!=NewMap.Fingerprint(),"actual unique deterministic biome source");
     constexpr int N=81;std::vector<unsigned char> OldMask(N*N),NewMask(N*N);
-    unsigned Mapped=0,OpenCount=0;double CoreGrade=0.,CoreX=0.,CoreY=0.;
+    unsigned Mapped=0,OpenCount=0,CoreCount=0;double CoreGrade=0.,CoreX=0.,CoreY=0.;
     const auto M=B.Local(B.Meadow.X,B.Meadow.Y);
     for(int J=0;J<N;++J)for(int I=0;I<N;++I){
         const auto P=B.World(M.X+2.*(I-40),M.Y+2.*(J-40));const auto U=AS(P.X,P.Y),V=BS(P.X,P.Y);
         OldMask[std::size_t(J*N+I)]=Open(U);NewMask[std::size_t(J*N+I)]=Open(V);
         if(Open(V)){++OpenCount;const auto Site=NewMap.Sample(After,P.X,P.Y,V,true);if(Site.Valid&&Site.Biome.Grass>=.50&&Site.CanopyPotential<=.50)++Mapped;}
-        const auto L=B.Local(P.X,P.Y);if(Rosewater::WideMeadowWeight(B,L.X,L.Y)>.90&&V.Slope>CoreGrade){CoreGrade=V.Slope;CoreX=L.X;CoreY=L.Y;}
+        const auto L=B.Local(P.X,P.Y);if(Rosewater::WideMeadowWeight(B,L.X,L.Y)>.90){++CoreCount;if(V.Slope>CoreGrade){CoreGrade=V.Slope;CoreX=L.X;CoreY=L.Y;}}
     }
     const auto C0=Connected(OldMask,N),C1=Connected(NewMask,N);
-    std::printf("WIDE_MEADOW seed=%llx changed_nodes=%u max_delta_m=%.3f receiver_changes=%u unchanged_wet=%u support=%u old_connected_m2=%u new_connected_m2=%u span_m=%ux%u mapped=%u/%u core_max_grade=%.4f core_local_xy=%.3f,%.3f\n",static_cast<unsigned long long>(Seed),Changed,MaxDelta,ReceiverChanges,Wet,Support,C0.Count*4,C1.Count*4,C1.Width*2,C1.Depth*2,Mapped,OpenCount,CoreGrade,CoreX,CoreY);
+    std::printf("WIDE_MEADOW seed=%llx changed_nodes=%u max_delta_m=%.3f receiver_changes=%u unchanged_wet=%u support=%u old_connected_m2=%u new_connected_m2=%u span_m=%ux%u mapped=%u/%u core_max_grade=%.4f core_local_xy=%.3f,%.3f core_m2=%u\n",static_cast<unsigned long long>(Seed),Changed,MaxDelta,ReceiverChanges,Wet,Support,C0.Count*4,C1.Count*4,C1.Width*2,C1.Depth*2,Mapped,OpenCount,CoreGrade,CoreX,CoreY,CoreCount*4);
     std::fflush(stdout);
-    Check(C1.Count*4>=3000&&C1.Count>=2*C0.Count&&C1.Width*2>=48&&C1.Depth*2>=48&&CoreGrade<=.35&&Mapped*10>=OpenCount*7,"broad connected actual open meadow and mapped habitat, not artificial scatter");
+    Check(C1.Count*4>=3000&&C1.Count>=2*C0.Count&&C1.Width*2>=48&&C1.Depth*2>=48&&CoreCount*4>=2000&&CoreGrade<=.35&&Mapped*10>=OpenCount*7,"broad connected actual open meadow and mapped habitat, not artificial scatter");
     if(!Full)return;
     AdaptiveMesh Mesh;AdaptivePlan Plan;Check(BuildStudioAdaptive(After,Mesh,Plan),"actual alternate adaptive terrain");
     const auto Water=BuildWaterMesh(Mesh,true);const auto Rapids=SeparateRapids(After,Mesh,Water);
+    // Independent baseline physical mesh: exact same lake/stream footprint,
+    // stage and supported cascade geometry must survive the alternate dry land.
+    {AdaptiveMesh BaselineMesh;AdaptivePlan BaselinePlan;Check(BuildStudioAdaptive(Before,BaselineMesh,BaselinePlan),"actual baseline adaptive terrain");
+     const auto BaselineWater=BuildWaterMesh(BaselineMesh,true);const auto BaselineRapids=SeparateRapids(Before,BaselineMesh,BaselineWater);
+     std::printf("WIDE_MEADOW_WATER_PARITY baseline_faces=%u new_faces=%u baseline_area=%.9f new_area=%.9f baseline_rapids=%u new_rapids=%u\n",BaselineWater.Faces,Water.Faces,BaselineWater.AreaM2,Water.AreaM2,BaselineRapids.RapidFaceCount,Rapids.RapidFaceCount);
+     Check(BaselineWater.Faces==Water.Faces&&std::abs(BaselineWater.AreaM2-Water.AreaM2)<1.e-6&&BaselineRapids.RapidFaceCount==Rapids.RapidFaceCount,"baseline actual adaptive hydraulic geometry unchanged");}
     double Contact=0.;for(const auto& P:Water.Vertices){const auto Q=Mesh.Query(P.X,P.Y);Check(Q.Valid,"actual native-source water support");Contact=std::max(Contact,std::abs((P.Z-Q.HeightM)-P.Depth));}
     Check(Water.Faces>1000&&Water.AreaM2>7000.&&Contact<.002&&Rapids.Faces.size()==Water.Faces&&Rapids.RapidFaceCount>0&&Rapids.UnsupportedSteepAreaM2<=.01,"actual adaptive water geometry and supported rapid contact");
     const auto MeshSample=[&](double X,double Y){const auto Q=Mesh.Query(X,Y);auto V=After.SurfaceSample(X,Y);V.Valid=Q.Valid;V.HeightM=Q.HeightM;V.WaterSurfaceM=Q.WaterM;V.WaterDepthM=Q.DepthM;V.Wet=Q.Wet;V.Channel=V.Channel&&Q.Wet;V.Pond=V.Pond&&Q.Wet;V.NormalZ=Q.NZ;V.Slope=std::hypot(Q.NX,Q.NY)/Q.NZ;return V;};
+    double ActualCoreGrade=0.;unsigned ActualCore=0;
+    for(int J=0;J<N;++J)for(int I=0;I<N;++I){const auto P=B.World(M.X+2.*(I-40),M.Y+2.*(J-40));const auto L=B.Local(P.X,P.Y);
+        if(Rosewater::WideMeadowWeight(B,L.X,L.Y)>.90){const auto V=MeshSample(P.X,P.Y);Check(V.Valid&&!V.Wet&&V.WaterDepthM<=.001,"actual adaptive core dry");ActualCoreGrade=std::max(ActualCoreGrade,V.Slope);++ActualCore;}}
+    std::printf("WIDE_MEADOW_ADAPTIVE_CORE area=%u grade=%.6f\n",ActualCore*4,ActualCoreGrade);
+    Check(ActualCore*4>=2000&&ActualCoreGrade<=.35,"actual adaptive core broad and gently graded");
     const auto ActualWalk=Rosewater::FindWalk(B,MeshSample);
     Check(ActualWalk.Found&&ActualWalk.MeadowFound,"same actual dry crossing and new adaptive meadow");
     std::printf("WIDE_MEADOW_FULL faces=%zu water_faces=%u area=%.3f rapids=%u unsupported=%.8f contact=%.8f\n",Mesh.Indices().size()/3,Water.Faces,Water.AreaM2,Rapids.RapidFaceCount,Rapids.UnsupportedSteepAreaM2,Contact);

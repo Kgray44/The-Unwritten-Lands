@@ -84,7 +84,7 @@ inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double 
     if(WideMeadow){
         // A physically wider gently graded east bench, not a terrain decal.
         // The old shoreline bench and all water landmarks remain authoritative.
-        L.Meadow=L.World(L.LakeX+L.RX+L.E*.24,-L.RY*.25,L.Stage+9.);
+        L.Meadow=L.World(L.LakeX+L.RX*1.80,-L.RY*.05,L.Stage+9.);
         L.Ridge=L.World(L.LakeX+L.RX+L.E*.24,L.RY*.95+L.E*.20,L.Stage+27.);
     }
     L.LakeCenter=L.World(L.LakeX,0.,L.Stage);L.IslandCrown=L.World(L.IX,L.IY,L.Stage+3.1);L.IslandLanding=L.World(L.IX-L.IRX*.82,L.IY,L.Stage+.45);
@@ -96,26 +96,41 @@ inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double 
 // support weight is C1 continuous and vanishes outside a wholly dry
 // shoulder, upstream of the existing coastal falloff and away from
 // lake support, the island, inlet/outlet channels and actual shores.
-inline double WideMeadowWeight(const Layout& L,double X,double Y){
+// A broad radial shoulder follows the actual inland catchment, not a
+// Cartesian platform across a cliff. Its geological transition is wider than
+// the grass habitat; the latter is never used to weaken physical seat tests.
+inline double WideMeadowTerrainWeight(const Layout& L,double X,double Y){
     if(!L.Valid||!L.WideMeadow)return 0.;
-    const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
-    const double D=std::hypot((X-M.X)/(.28*L.E),(Y-M.Y)/(.39*L.E));
-    const double Shore=Smooth(1.22,1.55,LakeRadius(L,X,Y));
+    const double R=LakeRadius(L,X,Y);
+    const double Inland=Smooth(1.22,1.52,R)*(1.-Smooth(2.22,2.69,R));
+    const double East=Smooth(.13,.31,(X-L.LakeX)/L.E);
+    const double Along=1.-Smooth(.30,.50,std::abs(Y+.05*L.RY)/L.E);
     const double Coast=1.-Smooth(.68,.79,std::max(std::abs(X),std::abs(Y))/L.E);
     const double Channel=Smooth(ChannelHalfWidth(L,Y)+10.,ChannelHalfWidth(L,Y)+18.,std::abs(X-CenterX(L,Y)));
-    return (1.-Smooth(.55,1.,D))*Shore*Coast*Channel;
+    return Inland*East*Along*Coast*Channel;
+}
+inline double WideMeadowWeight(const Layout& L,double X,double Y){
+    if(!L.Valid||!L.WideMeadow)return 0.;
+    const double R=LakeRadius(L,X,Y);
+    // Deliberate open shoulder interior, before the coastal and radial
+    // escarpment transitions. Real grade/water/clearance still qualify it.
+    return Smooth(1.52,1.64,R)*(1.-Smooth(2.05,2.18,R))*
+        Smooth(.20,.32,(X-L.LakeX)/L.E)*(1.-Smooth(.23,.34,std::abs(Y+.05*L.RY)/L.E))*
+        (1.-Smooth(.60,.66,std::max(std::abs(X),std::abs(Y))/L.E));
 }
 inline double WideMeadowGradeHeight(const Layout& L,double X,double Y){
-    const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
-    // Constant positive outward grade drains back toward the catchment;
-    // broad small-scale curvature/noise has no enclosed flat artificial pad.
-    const double R=LakeRadius(L,M.X,M.Y),ShoreM=std::min(L.RX,L.RY);
-    // Keep the new shoulder near its natural elevation: no deep excavation
-    // to an arbitrary near-lake datum. A small cross-slope convexity drains
-    // toward the same lake, while avoiding a perfectly planar platform.
-    const double Center=L.Stage+.13*(R-1.)*ShoreM+std::min(44.,L.Relief*.52)*Smooth(1.10,2.55,R);
-    const double DY=Y-M.Y;
-    return Center+.15*(X-M.X)+.025*DY+.0008*DY*DY+.35*Noise(L.Seed,X,Y,48.,0x7721ull);
+    const double ShoulderR=1.80,ShoreM=std::min(L.RX,L.RY);
+    const double Height=L.Stage+.13*(ShoulderR-1.)*ShoreM+std::min(44.,L.Relief*.52)*Smooth(1.10,2.55,ShoulderR);
+    // Positive radial grade naturally returns runoff toward the lake. Mild
+    // long-wavelength relief remains, but the source r-bend follows the
+    // landform rather than the arbitrary cardinal plane used previously.
+    return Height+.13*ShoreM*(LakeRadius(L,X,Y)-ShoulderR)+.25*Noise(L.Seed,X,Y,48.,0x7721ull);
+}
+inline double BoundedMeadowDelta(double Delta){
+    const double A=std::abs(Delta);
+    // Exact authored shoulder for ordinary deltas, C1 saturation only near
+    // the large-deformation guard. Do not leave a residual cliff everywhere.
+    return A<=12.?Delta:std::copysign(12.+4.*std::tanh((A-12.)/4.),Delta);
 }
 struct Geometry
 {
@@ -147,7 +162,7 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
         // A C1 bounded alteration gives the original hill a broad shoulder,
         // with no large vertical excavation or sharp clipping discontinuity.
         const double Delta=WideMeadowGradeHeight(L,X,Y)-H;
-        H+=WideMeadowWeight(L,X,Y)*16.*std::tanh(Delta/16.);
+        H+=WideMeadowTerrainWeight(L,X,Y)*BoundedMeadowDelta(Delta);
     }
     // Complete catchment opens to a lower coastal boundary, rather than an
     // infinite disconnected pond. No shoreline inferred from a shader.
