@@ -16,6 +16,23 @@ template<class Site> double Opportunity(const Site& H,double Light,double Field)
     const double Colony=GroundCurve(.22,.78,Field);
     return Ground*Moist*(.18+.82*Open)*(.24+.76*Sun)*(.20+.80*Colony);
 }
+
+// Add only to a previously unfilled micro-patch, never replace viable V9
+// roots. Existing physical dry/meadow rules remain authoritative. Broad
+// open sun and actual crown light are separate from moisture: a dry-rooted
+// humid meadow is not automatically unsuitable. Noise ranks colony edges.
+inline constexpr unsigned AdditivePatchCap=3,AdditiveRootCap=192;
+inline constexpr double OpenMinimumLight=.78,OpenMinimumExposure=.48,OpenMinimumOpportunity=.25;
+template<class Site> double OpenOpportunity(const Site& H,double Light,double Field){
+    using Ecology::GroundCurve;
+    if(!HanamiSpringHabitat::Meadow(H,Light)||!std::isfinite(Field+H.Exposure+H.Moisture+H.Slope+H.NormalZ+H.DrainageDistanceM+H.RockPotential)||
+       H.RockPotential>=.56||Light<OpenMinimumLight||H.Exposure<OpenMinimumExposure)return 0.;
+    const double Sun=GroundCurve(OpenMinimumExposure,.82,H.Exposure),Open=GroundCurve(OpenMinimumLight,.96,Light);
+    const double Moisture=.65+.35*GroundCurve(.22,.55,H.Moisture);
+    const double Ground=(1.-.55*GroundCurve(.30,.56,H.RockPotential))*(1.-.45*GroundCurve(.25,.40,H.Slope));
+    const double Colony=GroundCurve(.20,.80,Field);
+    return Ground*Moisture*(.55+.45*Open)*(.65+.35*Sun)*(.75+.25*Colony);
+}
 inline constexpr double MinimumOpportunity=.075;
 inline double CellRank(double Sum,double Best,unsigned Eligible,double Roll){
     if(!Eligible||!std::isfinite(Sum+Best+Roll))return 0.;

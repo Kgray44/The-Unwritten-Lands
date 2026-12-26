@@ -42,7 +42,7 @@ static A::CrownMetrics Metrics()
     return M;
 }
 int main(){
-    unsigned AllRoots=0,AllFlowers=0;
+    unsigned AllRoots=0,AllFlowers=0,AllAdded=0;
     for(std::uint64_t seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)}){
         W::TerrainRecipe T;T.Seed=seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
         W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
@@ -79,7 +79,14 @@ int main(){
             const auto P0=A::PlanTile(PopulationSeed,X,Y,New,Clear,&M,true,true,false,true);
             const auto Q=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
             const auto Repeat=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
-            assert(Q.Items==Repeat.Items&&Q.HanamiV9Patches<=W::HanamiMeadowV9::PatchCap&&Q.GrassSwardAccepted<=W::HanamiMeadowV9::RootCap);
+            assert(Q.Items==Repeat.Items&&Q.HanamiV9Patches<=W::HanamiMeadowV9::PatchCap+W::HanamiMeadowEcotone::AdditivePatchCap&&Q.GrassSwardAccepted<=W::HanamiMeadowV9::RootCap);
+            assert(Q.HanamiV9BaselineRoots==P0.GrassSwardAccepted&&Q.GrassSwardAccepted==P0.GrassSwardAccepted+Q.HanamiV9AdditiveRoots&&Q.HanamiV9Patches==P0.HanamiV9Patches+Q.HanamiV9AdditivePatches);
+            assert(Q.HanamiV9AdditiveRoots<=W::HanamiMeadowEcotone::AdditiveRootCap&&Q.HanamiV9AdditivePatches<=W::HanamiMeadowEcotone::AdditivePatchCap);
+            for(const auto& Item:P0.Items)assert(std::find(Q.Items.begin(),Q.Items.end(),Item)!=Q.Items.end());
+            for(const auto& Item:Q.Items)if(std::find(P0.Items.begin(),P0.Items.end(),Item)==P0.Items.end()){
+                const auto H0=New(Item.X,Item.Y);assert(Item.Group==A::Assembly::GrassSward&&Item.Kind==A::Role::Grass&&Item.GrassSwardLight>=W::HanamiMeadowEcotone::OpenMinimumLight&&H0.Exposure>=W::HanamiMeadowEcotone::OpenMinimumExposure);
+            }
+            AllAdded+=Q.HanamiV9AdditiveRoots;
             for(const auto& Item:P0.Items)if(Item.Group!=A::Assembly::GrassSward){assert(std::find(Q.Items.begin(),Q.Items.end(),Item)!=Q.Items.end());++Canonical;Flowers+=unsigned(Item.Kind==A::Role::Flower);}
             for(const auto& Item:Q.Items)if(Item.Group==A::Assembly::GrassSward){
                 const auto H0=New(Item.X,Item.Y);assert(A::Owns(Item,X,Y)&&Clear(Item)&&!H0.Wet&&!H0.Channel&&H0.WaterDepthM<=.001&&Item.ParentId);
@@ -96,7 +103,34 @@ int main(){
         Site.Valid=true;Site.Wet=false;Site.Channel=false;Site.WaterDepthM=0.;Site.Slope=.05;Site.NormalZ=1.;Site.DrainageDistanceM=5.;Site.Exposure=.85;Site.RockPotential=.1;Site.Moisture=.65;Site.Biome.Active=true;Site.Biome.HanamiFloor=.95;Site.Biome.Grass=1.;
         using W::HanamiMeadowEcotone::Opportunity;
         assert(Opportunity(Site,.92,.75)>Opportunity(Site,.69,.75));assert(Opportunity(Site,.92,.75)>Opportunity(Site,.92,.35));assert(Opportunity(Site,.50,.85)==0.);
-        Site.Wet=true;assert(Opportunity(Site,.92,.75)==0.);Site.Wet=false;Site.Biome.HanamiFloor=.3;assert(Opportunity(Site,.92,.75)==0.);
+        using W::HanamiMeadowEcotone::OpenOpportunity;
+        assert(OpenOpportunity(Site,.92,.75)>OpenOpportunity(Site,.79,.75));assert(OpenOpportunity(Site,.70,.75)==0.);
+        Site.Moisture=.90;assert(OpenOpportunity(Site,.92,.75)>W::HanamiMeadowEcotone::OpenMinimumOpportunity);
+        Site.Wet=true;assert(Opportunity(Site,.92,.75)==0.&&OpenOpportunity(Site,.92,.75)==0.);
+        Site.Wet=false;Site.Biome.HanamiFloor=.3;assert(Opportunity(Site,.92,.75)==0.&&OpenOpportunity(Site,.92,.75)==0.);
     }
     assert(AllRoots>0&&AllFlowers>0);
+    // Controlled open field fixture: actual native source dimensions, real
+    // planner and signed parents, but intentionally flat dry synthetic terrain.
+    // The candidate must add useful roots without changing any prior placement.
+    auto M=Metrics();M.HanamiSpringHabitatV8=true;M.GrassSwardTier=3;M.HanamiMeadowV9=true;M.HanamiMeadowIrregular=true;
+    A::Site Open;Open.Valid=true;Open.NormalZ=1.;Open.Moisture=.87;Open.Exposure=.85;Open.CanopyPotential=.05;Open.RockPotential=.1;Open.DrainageDistanceM=5.;
+    Open.Biome.Active=true;Open.Biome.HanamiFloor=.95;Open.Biome.Grass=1.;
+    const auto Sample=[&](double,double){return Open;};const auto Clear=[](const A::Placement&){return true;};
+    unsigned AddedOpen=0;for(int Tile=-2;Tile<=2;++Tile){
+        A::TilePlan Base;Base.X=Tile;Base.Y=-1;
+        for(unsigned I=0;I<16;++I){A::Placement Parent;Parent.Id=UINT64_C(0x341001)+I;Parent.Group=A::Assembly::GroundMass;Parent.Kind=A::Role::Grass;Parent.Interaction=A::Contact::Rooted;Parent.X=Tile*A::TileM+2.+4.*double(I%4);Parent.Y=-A::TileM+2.+4.*double(I/4);Parent.HeelRadiusM=.09;Parent.GroundCanopyLight=.90;Base.Items.push_back(Parent);}
+        const std::vector<A::Placement> NoCanopy;
+        A::AppendHanamiMeadowV9(Base,UINT64_C(0x6052),Sample,Clear,M,NoCanopy,NoCanopy);
+        auto Candidate=Base;A::AppendHanamiMeadowV9Phase(Candidate,UINT64_C(0x6052),Sample,Clear,M,NoCanopy,NoCanopy,true);
+        assert(Candidate.Items.size()==Base.Items.size()+Candidate.HanamiV9AdditiveRoots&&std::equal(Base.Items.begin(),Base.Items.end(),Candidate.Items.begin()));
+        assert(Candidate.GrassSwardAccepted<=W::HanamiMeadowV9::RootCap&&Candidate.HanamiV9AdditiveRoots<=W::HanamiMeadowEcotone::AdditiveRootCap);
+        AddedOpen+=Candidate.HanamiV9AdditiveRoots;
+        const auto Closed=[&](double,double){auto H=Open;H.Exposure=.25;return H;};
+        auto ClosedTrial=Base;A::AppendHanamiMeadowV9Phase(ClosedTrial,UINT64_C(0x6052),Closed,Clear,M,NoCanopy,NoCanopy,true);assert(ClosedTrial.Items==Base.Items);
+        const auto Wet=[&](double,double){auto H=Open;H.Wet=true;H.WaterDepthM=.03;return H;};
+        auto WetTrial=Base;A::AppendHanamiMeadowV9Phase(WetTrial,UINT64_C(0x6052),Wet,Clear,M,NoCanopy,NoCanopy,true);assert(WetTrial.Items==Base.Items);
+    }
+    assert(AddedOpen>0);
+    std::printf("HANAMI_ADDITIVE synthetic_open_added=%u actual_field_plan_added=%u native=0 optical=0\n",AddedOpen,AllAdded);
 }
