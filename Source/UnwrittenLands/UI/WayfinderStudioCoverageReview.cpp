@@ -66,6 +66,25 @@
 
 namespace Shrub=WildwoodStudio::ShrubOptical;
 
+// Exact active master identity for the same native terrain MID. The Art
+// derivative retains the original moss finish/debug ABI; never accept an
+// arbitrary material or switch renderer controls on a different terrain.
+static FORCENOINLINE bool StudioCoverageSubstrateMaterialMatches(UMaterialInstanceDynamic* MID,bool MossOnly)
+{
+    if(!MID||!MID->GetMaterial())return false;
+    const FString Path=MID->GetMaterial()->GetPathName();
+    if(WildwoodStudio::HanamiPreview02ArtOverhaul()){
+        float Active=-1.f;
+        const bool ExactPath=Path==TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor");
+        const bool Scalar=MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtForestFloorActive")),Active);
+        const bool Admit=ExactPath&&Scalar&&Active==1.f;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_ACTIVE_MASTER path=%s typed_art=1 actual_active=%.6f scalar_read=%d moss_only=%d admitted=%d release=0"),*Path,Active,int32(Scalar),int32(MossOnly),int32(Admit));
+        return Admit;
+    }
+    return Path==TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")||
+        (!MossOnly&&Path==TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m"));
+}
+
 // The real mixed-walk state machine is deliberately separate from the large
 // coverage dispatcher: MSVC C4883 otherwise disables optimization of the whole
 // dispatcher when the independent long stream witness is added.
@@ -2724,9 +2743,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         // camera, no new anchor, to separate exposed rock from authored soil.
         if(TerrainRoleScope&&TerrainRawScope&&(Region==0||Region==1||Region==2)&&FParse::Param(Args,TEXT("StudioHanamiPreview02RichMapComposite"))){
             TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* MID=nullptr;
-            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||(M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m")&&M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")))continue;if(MID)return Fail(TEXT("ambiguous wide substrate material"));MID=M;}
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!StudioCoverageSubstrateMaterialMatches(M,false))continue;if(MID)return Fail(TEXT("ambiguous wide substrate material"));MID=M;}
             auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
-            const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());if(!MID||!Camera||!Grounded()||!Env.bValid||Env.Water.Valid||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("wide substrate actual dry pose/material refused"));
+            const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());const bool DrySeat=Grounded()&&Env.bValid&&!Env.Water.Valid;
+            const bool ModeRead=MID&&MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode);
+            if(!MID||!Camera||!DrySeat||!ModeRead||Mode!=0.f){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE_REFUSED mid=%d camera=%d dry_seat=%d env_valid=%d water=%d mode_read=%d mode=%.6f"),int32(MID!=nullptr),int32(Camera!=nullptr),int32(DrySeat),int32(Env.bValid),int32(Env.Water.Valid),int32(ModeRead),Mode);return Fail(TEXT("wide substrate actual dry pose/material refused"));}
             TerrainRoleMID=MID;TerrainRawEye=Camera->GetCameraLocation();TerrainRawAim=Camera->GetCameraRotation();TerrainRawFov=Camera->GetFOVAngle();TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=275;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
         }
         if(TerrainRawScope&&Region==4){
@@ -2744,7 +2765,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(RawState==EStudioCoverageRawState::Pending)return true;
         if(RawState==EStudioCoverageRawState::Failed)return Fail(RawError);
         if(TerrainRoleScope){TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* RoleMID=nullptr;
-            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||(M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m")&&M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")))continue;if(RoleMID)return Fail(TEXT("ambiguous role witness material"));RoleMID=M;}
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!StudioCoverageSubstrateMaterialMatches(M,false))continue;if(RoleMID)return Fail(TEXT("ambiguous role witness material"));RoleMID=M;}
             float Mode=-1.f;if(!RoleMID||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("role witness exact prior scalar refused"));
             TerrainRoleMID=RoleMID;RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),5.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=271;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
         }
@@ -2768,7 +2789,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FString FinishArm;
         if(FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),FinishArm)){
             float Active=-1.f;
-            if(!RoleMID->GetMaterial()||RoleMID->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")||
+            if(!StudioCoverageSubstrateMaterialMatches(RoleMID,true)||
                (FinishArm!=TEXT("reference")&&FinishArm!=TEXT("candidate"))||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(FinishArm==TEXT("candidate")?1.f:0.f))return Fail(TEXT("moss optical witness actual independent material arm refused"));
             TerrainRoleMID=RoleMID;RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),6.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=272;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
         }
@@ -3236,7 +3257,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FString CloseMossArm;
         if(TerrainRoleScope&&(Region==0||Region==1||Region==4)&&FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),CloseMossArm)){
             TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* CloseMID=nullptr;
-            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish"))continue;if(CloseMID)return Fail(TEXT("ambiguous close moss material"));CloseMID=M;}
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!StudioCoverageSubstrateMaterialMatches(M,true))continue;if(CloseMID)return Fail(TEXT("ambiguous close moss material"));CloseMID=M;}
             auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f,Active=-1.f;const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());
             if(!Camera||!CloseMID||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Env.bValid||Env.Water.Valid||(CloseMossArm!=TEXT("reference")&&CloseMossArm!=TEXT("candidate"))||!CloseMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f||!CloseMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(CloseMossArm==TEXT("candidate")?1.f:0.f))return Fail(TEXT("actual close moss dry seat/material refused"));
             TerrainRoleMID=CloseMID;TerrainRawEye=Camera->GetCameraLocation();TerrainRawAim=Camera->GetCameraRotation();TerrainRawFov=Camera->GetFOVAngle();TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=273;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
