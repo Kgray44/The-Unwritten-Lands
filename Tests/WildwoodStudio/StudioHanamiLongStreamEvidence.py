@@ -61,7 +61,29 @@ def inspect(text,async_enabled,owner_trace=False):
  if owner_trace:
   for tag,row in (('start',check[0]),('end',check[-1])):
    x,y=point(row,'xy');focus=f'{math.floor(x/16)},{math.floor(y/16)}';frame=int(row['frame'])
-   candidates=[z for z in all_resident if z['focus']==focus and abs(int(z['frame'])-frame)<=60 and float(z['speed_cmps'])<5 and all(int(z[k])==0 for k in ('near_missing2','near_missing4','canopy_missing2','canopy_missing14'))]
+   adjacent=[z for z in all_resident if z['focus']==focus and abs(int(z['frame'])-frame)<=60]
+   complete=lambda z:all(int(z[k])==0 for k in ('near_missing2','near_missing4','canopy_missing2','canopy_missing14'))
+   signature=lambda z:tuple(z[k]for k in ('focus','near2_ids','canopy2_ids','near2_instances','canopy2_instances'))
+   candidates=[z for z in adjacent if float(z['speed_cmps'])<5 and complete(z)]
+   if prefix and not candidates:
+    # Native Stage2 checkpoint runs only after 3 consecutive real <=5cm/s,
+    # <=80ms frames. Its exact start/end checkpoint full ring bit is direct
+    # evidence; periodic stream samples need not land on the same frame.
+    # Retain independent fully resident adjacent samples and prove invariant
+    # signed critical IDs/counts across every same-focus sample in the window.
+    req(row['full_resident']=='1' and row['actual_ground']=='1' and len(adjacent)>=2 and len({signature(z)for z in adjacent})==1 and all(int(z['near_missing2'])==int(z['canopy_missing2'])==0 for z in adjacent),'Exact native settled full ring and signed adjacent ring mismatch at '+tag)
+    candidates=[z for z in adjacent if complete(z) and abs(int(z['frame'])-frame)<=24]
+    # The actual stream log is ordered even where retirement omits frame.
+    # No near/canopy mutation of any tile in the signed radius2 may occur
+    # between the earliest relevant witness, exact checkpoint and last witness.
+    lo_token='STUDIO_HANAMI_LONG_RESIDENT frame='+adjacent[0]['frame']+' '
+    hi_token='STUDIO_HANAMI_LONG_RESIDENT frame='+adjacent[-1]['frame']+' '
+    cp_token='STUDIO_HANAMI_LONG_CHECKPOINT frame='+row['frame']+' '
+    req(all(text.count(k)==1 for k in (lo_token,hi_token,cp_token)),'Unique actual ordered witness markers')
+    left=min(text.index(lo_token),text.index(cp_token));right=max(text.index(hi_token),text.index(cp_token))
+    fxy=tuple(map(int,focus.split(',')))
+    mutations=fields(text[left:right],'STUDIO_STREAM_PLAN')+fields(text[left:right],'STUDIO_ART_RETIRE')
+    req(all(max(abs(a-b)for a,b in zip(fxy,map(int,z['tile'].split(','))))>2 for z in mutations),'Actual intervening signed critical tile mutation at '+tag)
    req(candidates,'Actual settled same focus full ring missing at '+tag)
    z=min(candidates,key=lambda x:abs(int(x['frame'])-frame))
    settled[tag]={k:z[k]for k in ('focus','near2_ids','canopy2_ids','near2_instances','canopy2_instances')}
