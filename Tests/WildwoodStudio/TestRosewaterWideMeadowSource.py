@@ -1,0 +1,28 @@
+from pathlib import Path
+import unittest
+S=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands/WildwoodStudio"
+class WideMeadow(unittest.TestCase):
+    def test_distinct_geography_no_default(self):
+        h=(S/"StudioTerrain.h").read_text()
+        c=(S/"StudioRosewaterMeadowContract.h").read_text()
+        self.assertIn("RosewaterWideMeadowTerrainVersion=4",h)
+        self.assertIn("Version=TerrainVersion",h)
+        self.assertIn("!R.GroundMeso&&!R.Hummocks&&!R.RockShelf&&!R.ExistingSave",c)
+        self.assertIn("Terrain.Version!=RosewaterTerrainVersion",c)
+    def test_exact_water_and_real_dry_shape(self):
+        l=(S/"StudioRosewaterLayout.h").read_text()
+        self.assertIn("Smooth(1.22,1.39,LakeRadius(L,X,Y))",l)
+        self.assertIn("1.-Smooth(.70,.79",l)
+        self.assertIn("ChannelHalfWidth(L,Y)+10.",l)
+        self.assertIn("WideMeadowGradeHeight",l)
+        self.assertIn("L.WideMeadow?Point{L.LakeX+L.RX+L.E*.075",l)
+        self.assertIn("L.WideMeadow?1.-.32*WideMeadowWeight",l)
+    def test_shared_biome_no_stacking(self):
+        m=(S/"HanamiMappedBiome.h").read_text()
+        p=(S/"StudioBiomePopulation.h").read_text()
+        a=(S/"StudioAdaptiveField.h").read_text()
+        self.assertIn("rosewater-wide-meadow-v1",m)
+        self.assertIn("Meadow.InnerM=.13*L.E;Meadow.OuterM=.26*L.E",m)
+        self.assertIn("WideMeadow!=(Terrain.Version==RosewaterWideMeadowTerrainVersion)",p)
+        self.assertIn("Field.GetRecipe().Version!=RosewaterTerrainVersion",a)
+if __name__=="__main__":unittest.main()

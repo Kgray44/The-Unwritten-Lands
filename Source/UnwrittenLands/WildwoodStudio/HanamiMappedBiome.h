@@ -240,4 +240,23 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterInteriorCohorts
     auto Base=AuthorRosewaterConnectedGroves(Terrain,A,L,Surface);if(!Base)return {};
     Base->Name="rosewater-hollow-v7";return Base;
 }
+// New explicitly separate physical geography, not a new population owner or
+// an alias of V7. The larger open region follows the actual graded landform;
+// physical terrain/crown/light acceptance remains authoritative at every root.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterWideMeadow(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
+{
+    if(Terrain.Version!=WildwoodStudio::RosewaterWideMeadowTerrainVersion||!L.WideMeadow||!A.First.MeadowFound)return {};
+    auto Base=AuthorRosewaterInteriorCohorts(Terrain,A,L,Surface);if(!Base)return {};
+    auto& R=*Base;R.Name="rosewater-wide-meadow-v1";
+    for(std::size_t I=0;I<R.Size;++I)if(R.Regions[I].Definition.RegionId==0x48410114u){
+        auto& Meadow=R.Regions[I];
+        Meadow.Name="graded-east-meadow";Meadow.X=A.First.Meadow.X;Meadow.Y=A.First.Meadow.Y;
+        Meadow.InnerM=.13*L.E;Meadow.OuterM=.26*L.E;Meadow.JitterM=5.;
+        // Preserve previous open-family Grass/Fern/Shrub role rules; only
+        // physical footprint and independent map name change.
+        return R.Fingerprint(Terrain)?Base:std::nullopt;
+    }
+    return {};
+}
 }

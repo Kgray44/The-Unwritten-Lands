@@ -14,7 +14,7 @@ struct Layout
 {
     std::uint64_t Seed=0;double E=0.,Sea=0.,Stage=0.,Relief=0.,LakeX=0.,RX=0.,RY=0.,IX=0.,IY=0.,IRX=0.,IRY=0.;unsigned Quarter=0;
     Point Approach{},Grove{},Bank{},Meadow{},Ridge{},IslandCrown{},IslandLanding{},LakeCenter{},InletHead{},FallsTop{},FallsFoot{},OutletSill{};
-    bool Valid=false;
+    bool Valid=false,WideMeadow=false; // alternate physical landform, default unchanged
     // Cardinal rotation preserves exact square terrain boundary and grid.
     Point World(double X,double Y,double Z=0.)const
     {switch(Quarter){case 1:return {-Y,X,Z};case 2:return {-X,-Y,Z};case 3:return {Y,-X,Z};default:return {X,Y,Z};}}
@@ -69,9 +69,9 @@ inline double ChannelHalfWidth(const Layout& L,double Y)
 {return Y>0.?2.8-1.0*Smooth(.37*L.E,.40*L.E,Y)* (1.-Smooth(.43*L.E,.47*L.E,Y)):2.8;}
 inline double ChannelDepth(const Layout& L,double Y)
 {return Y>0.?1.05-.38*Smooth(.37*L.E,.40*L.E,Y)*(1.-Smooth(.43*L.E,.47*L.E,Y)):.50+.45*Smooth(.28*L.E,.40*L.E,-Y);}
-inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double Relief)
+inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double Relief,bool WideMeadow=false)
 {
-    Layout L;L.Seed=Seed;L.E=HalfExtent;L.Sea=Sea;L.Relief=Relief;
+    Layout L;L.Seed=Seed;L.E=HalfExtent;L.Sea=Sea;L.Relief=Relief;L.WideMeadow=WideMeadow;
     if(!std::isfinite(HalfExtent+Sea+Relief)||HalfExtent<192.||HalfExtent>512.||Relief<20.||Relief>180.)return L;
     L.Quarter=unsigned(Mix(Seed^0x721a82ull)&3ull);L.Stage=Sea+22.+5.*Unit(Seed^41);
     L.LakeX=HalfExtent*(.04*(2.*Unit(Seed^43)-1.));
@@ -81,10 +81,35 @@ inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double 
     const double x=L.LakeX-L.RX,y=-.10*L.RY;
     L.Approach=L.World(x-25.,y,L.Stage+2.8);L.Grove=L.World(x-12.,y,L.Stage+1.8);L.Bank=L.World(x-3.5,y,L.Stage+.55);
     L.Meadow=L.World(L.LakeX+L.RX+L.E*.075,-L.RY*.45,L.Stage+8.);L.Ridge=L.World(L.LakeX+L.RX+L.E*.24,-L.RY*.30,L.Stage+27.);
+    if(WideMeadow){
+        // A physically wider gently graded east bench, not a terrain decal.
+        // The old shoreline bench and all water landmarks remain authoritative.
+        L.Meadow=L.World(L.LakeX+L.RX+L.E*.21,-L.RY*.25,L.Stage+9.);
+        L.Ridge=L.World(L.LakeX+L.RX+L.E*.24,L.RY*.95+L.E*.20,L.Stage+27.);
+    }
     L.LakeCenter=L.World(L.LakeX,0.,L.Stage);L.IslandCrown=L.World(L.IX,L.IY,L.Stage+3.1);L.IslandLanding=L.World(L.IX-L.IRX*.82,L.IY,L.Stage+.45);
     L.InletHead=L.World(CenterX(L,.745*L.E),.745*L.E,InletStage(L,.745*L.E));
     L.FallsTop=L.World(CenterX(L,.43*L.E),.43*L.E,InletStage(L,.43*L.E));L.FallsFoot=L.World(CenterX(L,.40*L.E),.40*L.E,InletStage(L,.40*L.E));
     L.OutletSill=L.World(CenterX(L,-.25*L.E),-.25*L.E,OutletStage(L,-.25*L.E));L.Valid=true;return L;
+}
+// Candidate broad meadow shape in local catchment coordinates. Every
+// support weight is C1 continuous and vanishes outside a wholly dry
+// shoulder, upstream of the existing coastal falloff and away from
+// lake support, the island, inlet/outlet channels and actual shores.
+inline double WideMeadowWeight(const Layout& L,double X,double Y){
+    if(!L.Valid||!L.WideMeadow)return 0.;
+    const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
+    const double D=std::hypot((X-M.X)/(.28*L.E),(Y-M.Y)/(.39*L.E));
+    const double Shore=Smooth(1.22,1.39,LakeRadius(L,X,Y));
+    const double Coast=1.-Smooth(.70,.79,std::max(std::abs(X),std::abs(Y))/L.E);
+    const double Channel=Smooth(ChannelHalfWidth(L,Y)+10.,ChannelHalfWidth(L,Y)+18.,std::abs(X-CenterX(L,Y)));
+    return (1.-Smooth(.58,1.,D))*Shore*Coast*Channel;
+}
+inline double WideMeadowGradeHeight(const Layout& L,double X,double Y){
+    const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
+    // Constant positive outward grade drains back toward the catchment;
+    // broad small-scale curvature/noise has no enclosed flat artificial pad.
+    return L.Stage+9.+.065*(X-M.X)+.012*(Y-M.Y)+.45*Noise(L.Seed,X,Y,48.,0x7721ull);
 }
 struct Geometry
 {
@@ -109,9 +134,10 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
     const double BenchR=std::hypot((X-BenchX)/22.,(Y-BenchY)/17.);
     const double BenchHeight=L.Stage+.62+.105*std::max(0.,L.LakeX-L.RX-X);
     if(r>1.)H=MixValue(H,BenchHeight,1.-Smooth(.62,1.,BenchR));
-    const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
+    const auto M=L.WideMeadow?Point{L.LakeX+L.RX+L.E*.075,-L.RY*.45,0.}:L.Local(L.Meadow.X,L.Meadow.Y);
     const double MeadowR=std::hypot((X-M.X)/25.,(Y-M.Y)/32.);
     if(r>1.06)H=MixValue(H,L.Stage+8.+.04*(X-M.X),1.-Smooth(.52,1.,MeadowR));
+    if(L.WideMeadow)H=MixValue(H,WideMeadowGradeHeight(L,X,Y),WideMeadowWeight(L,X,Y));
     // Complete catchment opens to a lower coastal boundary, rather than an
     // infinite disconnected pond. No shoreline inferred from a shader.
     const double Outer=Smooth(.79,1.,std::max(std::abs(X),std::abs(Y))/L.E);
@@ -136,7 +162,10 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
     Q.WaterDistance=std::min(Q.WaterDistance,std::max(0.,L.E-std::max(std::abs(X),std::abs(Y))-3.));
     // Keep actual microtopography out of hydraulically supporting banks and
     // the island shoreline so terrain and water use precisely one surface.
-    const double Fine=std::clamp(MicroRelief,0.,.65)*Noise(L.Seed,X,Y,4.7,725)*Smooth(1.5,7.,Q.WaterDistance);
+    // The wider graded grass shoulder retains real low hummock relief,
+    // but reduces bedrock-scale roughness only inside its own dry core.
+    const double MeadowMicro=L.WideMeadow?1.-.32*WideMeadowWeight(L,X,Y):1.;
+    const double Fine=std::clamp(MicroRelief,0.,.65)*Noise(L.Seed,X,Y,4.7,725)*Smooth(1.5,7.,Q.WaterDistance)*MeadowMicro;
     if(H>L.Stage+.06&&Q.WaterDistance>1.5)H+=Fine;
     Q.Terrain=H;Q.WaterStage=L.Sea;Q.MeshStage=L.Sea;
     if(r<1.18){
