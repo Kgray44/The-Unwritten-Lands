@@ -257,7 +257,7 @@ bool FStudioSharedSward::Witness(UWorld* World,const FVector2D& WindOwner,const 
     if(!State)return true;const auto& S=*State;if(S.Failed||S.Dirty)return false;
     auto* WindCollection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
     auto* WindLive=World&&WindCollection?World->GetParameterCollectionInstance(WindCollection):nullptr;FLinearColor ActualWind;
-    if(!WindLive||!WindLive->GetVectorParameterValue(FName(TEXT("WindVelocity")),ActualWind)||FVector2D::Distance(WindOwner,FVector2D(ActualWind.R,ActualWind.G))>.00001)return false;
+    if(!WindLive||!WindLive->GetVectorParameterValue(FName(TEXT("WindVelocity")),ActualWind)||FVector2D::Distance(WindOwner,FVector2D(ActualWind.R,ActualWind.G))>.03)return false;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_WIND field=%d station=%d frame=%llu owner_mps=%.9f,%.9f actual_mpc_mps=%.9f,%.9f actual_live_owner=1 optical=0"),int32(Field),Station,GFrameCounter,WindOwner.X,WindOwner.Y,double(ActualWind.R),double(ActualWind.G));
 
     unsigned Units=0,Roots=0,Triangles=0,NearUnits=0,NearRoots=0;

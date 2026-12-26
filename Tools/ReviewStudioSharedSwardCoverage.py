@@ -29,7 +29,7 @@ def gpu_row(path,digest,generation,v,count):
 def fields(line):
     return {k:v for k,v in re.findall(r"([a-zA-Z0-9_]+)=([^\s]+)",line)}
 def parse(log,saved):
-    rows={};station_cells={};stations=[]
+    rows={};station_cells={};station_wind={};stations=[]
     for line in log.read_text(errors="replace").splitlines():
         if "STUDIO_SHARED_SWARD_FAILED " in line:raise RuntimeError("actual native sward failure")
         if "STUDIO_SHARED_SWARD_ROW " in line:
@@ -37,6 +37,11 @@ def parse(log,saved):
             require(key not in rows and p.parent==saved and re.fullmatch(r"SharedSwardGPU_[0-9a-f]{16}_[0-9]+\.bin",p.name) and 0<=v<2 and 0<=int(d["row"])<24 and float(d["actual_bottom_max_cm"])<=.81 and float(d["actual_nominal_max_cm"])<=1.6,"actual root/row source gate")
             mask=gpu_row(p,d["actual_gpu_sha1"],key[1],v,int(d["accepted"]))
             rows[key]=(d,mask)
+        elif "STUDIO_SHARED_SWARD_WIND " in line:
+            d=fields(line);key=(int(d["field"]),int(d["station"]),int(d["frame"]))
+            owner=tuple(map(float,d["owner_mps"].split(",")));mpc=tuple(map(float,d["actual_mpc_mps"].split(",")))
+            require(key not in station_wind and d["actual_live_owner"]=="1" and math.dist(owner,mpc)<=.030000002,"actual source LivingGround MPC matches live owner")
+            station_wind[key]={"wind_owner_mps":owner,"wind_mpc_mps":mpc}
         elif "STUDIO_SHARED_SWARD_STATION_CELL " in line:
             d=fields(line);key=(int(d["field"]),int(d["station"]),int(d["frame"]))
             require(d["actual_pose"]==d["actual_custom_data"]=="1","actual instance transform/custom data")
@@ -50,8 +55,8 @@ def parse(log,saved):
                 require(c["row"]==r["row"] and c["variant"]==r["variant"],"same actual native row")
                 refs.append((r,mask))
             require(sum(int(r["accepted"]) for r,_ in refs)==int(d["actual_roots"]) and sum(TRIS[int(r["variant"])] for r,_ in refs)==int(d["source_triangles"])<=720000,"station source budget/roots")
-            stations.append((d,refs))
-    require(not station_cells and stations and len({(d["field"],d["station"]) for d,_ in stations})==len(stations),"complete distinct survey observations")
+            require(key in station_wind,"actual same-frame wind owner");d.update(station_wind.pop(key));stations.append((d,refs))
+    require(not station_cells and not station_wind and stations and len({(d["field"],d["station"]) for d,_ in stations})==len(stations),"complete distinct survey observations")
     return rows,stations
 def mark(mask,tri,uv,alpha,origin):
     p=(tri-origin)/STEP
