@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "Misc/SecureHash.h"
 #include "StaticMeshResources.h"
 #include "TextureResource.h"
@@ -61,10 +62,11 @@ struct FStudioSharedSward::FState {
     TMap<FIntPoint,std::vector<G::Candidate>> Candidates;
     G::Cell Pending;
     GPURef Readback;
-    unsigned Generation=0,Verified=0;
+    unsigned Generation=0,Verified=0,Receipts=0;
+    double MaxBottomRayCm=0.,MaxNominalRayCm=0.;
     bool CopyQueued=false,ReadQueued=false,PendingInvalid=false,Failed=false,Dirty=false;
     double NextPlan=0.;
-    void ResetPending(){Pending={};PendingTexture.Reset();Readback.Reset();Verified=0;CopyQueued=false;ReadQueued=false;PendingInvalid=false;}
+    void ResetPending(){Pending={};PendingTexture.Reset();Readback.Reset();Verified=0;MaxBottomRayCm=0.;MaxNominalRayCm=0.;CopyQueued=false;ReadQueued=false;PendingInvalid=false;}
     void ClearGroups(AActor& Owner){for(auto& Weak:Groups)if(auto* Group=Weak.Get()){Group->ClearInstances();Group->UnregisterComponent();Owner.RemoveInstanceComponent(Group);Group->DestroyComponent();Weak.Reset();}}
     bool UpdateGroups(AActor& Owner,UPrimitiveComponent& Surface){
         for(unsigned V=0;V<2;++V){
@@ -86,6 +88,8 @@ struct FStudioSharedSward::FState {
             }
             if(!Group->IsRegistered()||Group->GetStaticMesh()!=Meshes[V].Get()||Group->GetMaterial(0)!=MID.Get()||Group->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Group->CanEverAffectNavigation()||Group->GetGenerateOverlapEvents())return false;
         }
+        unsigned Roots=0,Triangles=0,Units=0;for(const auto& Cell:Cells)if(Cell.Valid){++Units;Roots+=unsigned(Cell.Accepted.size());Triangles+=Cell.SubmittedTriangles;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_RESIDENCY frame=%llu units=%u roots=%u source_triangles=%u actual_groups=2 optical=0"),GFrameCounter,Units,Roots,Triangles);
         Dirty=false;return true;
     }
     void Invalidate(FIntPoint Key){
@@ -149,7 +153,9 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
                 const auto& Root=S.Pending.Accepted[S.Verified];
                 for(bool Nominal:{false,true}){const FVector Local((Nominal?Root.NominalX:Root.BottomX)*100.,(Nominal?Root.NominalY:Root.BottomY)*100.,Root.BottomZ*100.);
                     const FVector World=Surface.GetComponentTransform().TransformPosition(Local);FHitResult Hit;
-                    if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,20.),World-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||FVector::Dist(Hit.ImpactPoint,World)>(Nominal?1.6:.81)){Fail(TEXT("actual_terrain_root_ray"));return;}++Rays;}
+                    if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,20.),World-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)){Fail(TEXT("actual_terrain_root_ray"));return;}
+                    const double Error=FVector::Dist(Hit.ImpactPoint,World);if(Error>(Nominal?1.6:.81)){Fail(TEXT("actual_terrain_root_ray_residual"));return;}
+                    auto& Maximum=Nominal?S.MaxNominalRayCm:S.MaxBottomRayCm;Maximum=FMath::Max(Maximum,Error);++Rays;}
                 ++S.Verified;
             }
             return;
@@ -185,6 +191,20 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         if(S.PendingInvalid){S.ResetPending();return;}
         const auto Verify=[&](const G::Cell& Cell){const auto First=Read->Bytes.begin()+Cell.Row*G::Width;return G::VerifyRow(Cell,std::vector<G::Pixel>(First,First+G::Width));};
         if(!Verify(S.Pending)){Fail(TEXT("gpu_pending_row_identical"));return;}
+        // Persist the real GPU-mapped row, not the expected CPU texels. This
+        // bounded private evidence can reconstruct the exact accepted source
+        // triangles and world-space projected alpha coverage offline.
+        if(S.Receipts>=1024){Fail(TEXT("private_gpu_receipt_capacity"));return;}
+        const auto& P=S.Pending.Place;
+        const FString RowName=FString::Printf(TEXT("SharedSwardGPU_%016llx_%06u.bin"),P.Id,S.Pending.Generation);
+        const FString RowFile=FPaths::ProjectSavedDir()/RowName;TArray<uint8> ActualRow;
+        const auto* Bytes=reinterpret_cast<const uint8*>(Read->Bytes.data()+S.Pending.Row*G::Width);
+        ActualRow.Append(Bytes,int32(G::Width*sizeof(G::Pixel)));
+        if(IFileManager::Get().FileExists(*RowFile)||!FFileHelper::SaveArrayToFile(ActualRow,*RowFile)){Fail(TEXT("private_gpu_row_receipt"));return;}
+        const FString RowSHA=FSHA1::HashBuffer(ActualRow.GetData(),ActualRow.Num()).ToString().ToLower();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ROW id=%016llx generation=%u variant=%u row=%u x_m=%.12f y_m=%.12f z_m=%.12f yaw=%.12f actual_gpu_sha1=%s file=%s accepted=%u actual_bottom_max_cm=%.9f actual_nominal_max_cm=%.9f"),
+            P.Id,S.Pending.Generation,P.Variant,S.Pending.Row,P.X,P.Y,P.Z,P.Yaw,*RowSHA,*RowName,unsigned(S.Pending.Accepted.size()),S.MaxBottomRayCm,S.MaxNominalRayCm);
+        ++S.Receipts;
         for(const auto& Cell:S.Cells)if(Cell.Valid&&!Verify(Cell)){Fail(TEXT("gpu_resident_row_identical"));return;}
         G::RowLease Lease{S.Pending.Place.Id,S.Pending.Generation,S.Verified,unsigned(S.Pending.Accepted.size()),true,false};
         if(!G::Commit(Lease,S.Pending.Generation,S.Pending.Place.Id)){Fail(TEXT("actual_row_lease"));return;}
