@@ -24,4 +24,11 @@ class Source(unittest.TestCase):
   p=self.read("HanamiDenseLitter.h")
   for q in ("GroundLife::DriftHabitat","nearest>=8.","hanami<.25","TriangleCap","!Clear(c.X,c.Y,radius,blocked)","!Clear(c.X,c.Y,radius,accepted)","form->ReliefM*scale+.002","ProjectedM2","BaseCap"):
    self.assertIn(q,p)
+ def test_union_scope_and_actual_collision_provenance(self):
+  r=self.read("StudioRoute.h");p=self.read("StudioHanamiDenseLitterNative.h")
+  scope=r[r.index("if(DenseLitterScope)"):r.index("FString WholeFloorValue;")]
+  self.assertIn('TEXT("StudioHanamiYoshinoBCTrial")',scope);self.assertIn('TEXT("StudioOpenFieldOnly")',scope)
+  self.assertIn('!seat.Component.IsValid()||!seat.Component->IsRegistered()',p)
+  self.assertIn('!center.bBlockingHit||center.GetComponent()!=&surface',p)
+  self.assertIn('!hit.bBlockingHit||hit.GetComponent()!=&surface',p)
 if __name__=="__main__":unittest.main()

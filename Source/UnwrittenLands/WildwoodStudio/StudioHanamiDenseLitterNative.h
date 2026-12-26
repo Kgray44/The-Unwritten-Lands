@@ -53,7 +53,7 @@ struct FOwner {
             const auto* N=near.Find(k);const auto* C=canopy.Find(k);const auto* O=ordinary.Find(k);
             if(!N||!N->IsValid()||!C||!C->IsValid()||!O||unsigned((*N)->SeatedItems.Num())!=(*N)->Instances||unsigned((*C)->SeatedItems.Num())!=(*C)->Instances)return false; // actual complete canonical parent halo
             for(const auto* tile:{N->Get(),C->Get()})for(const auto& seat:tile->SeatedItems){
-                if(!seat.Component.IsValid())continue;
+                if(!seat.Component.IsValid()||!seat.Component->IsRegistered())return false;
                 if(const auto* collider=seat.PhysicalCollider.Get()){
                     if(collider->IsRegistered()&&collider->IsQueryCollisionEnabled()){
                         const auto box=collider->Bounds;const double radius=.01*FMath::Max(box.BoxExtent.X,box.BoxExtent.Y);
@@ -61,8 +61,8 @@ struct FOwner {
                     }
                 }
             }
-            for(const auto& weak:*O)if(auto* g=weak.Get()){
-                if(!g->IsRegistered())return false;
+            for(const auto& weak:*O){
+                auto* g=weak.Get();if(!g||!g->IsRegistered())return false;
                 unsigned code=0;for(const auto tag:g->ComponentTags){const FString name=tag.ToString();if(name.StartsWith(TEXT("GroundContactCode")))code=FCString::Atoi(*name.RightChop(17));}
                 const auto* form=Verdant::Arbor::Litter::Find(code);if(!form)return false;
                 for(int32 index=0;index<g->GetInstanceCount();++index){FTransform pos;if(!g->GetInstanceTransform(index,pos,true))return false;
@@ -76,13 +76,13 @@ struct FOwner {
         const auto& q=item.L;const auto* form=Verdant::Arbor::Litter::Find(q.Code);if(!form)return false;
         const auto frame=surface.GetComponentTransform();const FVector local(q.X*100.,q.Y*100.,q.Z*100.);
         const FVector world=frame.TransformPosition(local);FCollisionQueryParams params(SCENE_QUERY_STAT(HanamiDenseLitter),false);
-        FHitResult center;if(!surface.LineTraceComponent(center,world+FVector(0,0,12),world-FVector(0,0,12),params)||FMath::Abs(center.ImpactPoint.Z-world.Z)>1.5||center.ImpactNormal.Z<.90)return false;
+        FHitResult center;if(!surface.LineTraceComponent(center,world+FVector(0,0,12),world-FVector(0,0,12),params)||!center.bBlockingHit||center.GetComponent()!=&surface||FMath::Abs(center.ImpactPoint.Z-world.Z)>1.5||center.ImpactNormal.Z<.90)return false;
         const auto rotation=FRotationMatrix::MakeFromZX(FVector(q.NX,q.NY,q.NZ),FVector(FMath::Cos(q.Yaw),FMath::Sin(q.Yaw),0)).ToQuat();
         const double radius=form->RadiusM*q.Scale*100.;
         for(unsigned k=0;k<8;++k){
             const double a=double(k)*.7853981633974483;
             const FVector probe=center.ImpactPoint+frame.TransformVectorNoScale(rotation.RotateVector(FVector(radius*FMath::Cos(a),radius*FMath::Sin(a),0)));
-            FHitResult hit;if(!surface.LineTraceComponent(hit,probe+FVector(0,0,5),probe-FVector(0,0,5),params)||hit.ImpactNormal.Z<.90||
+            FHitResult hit;if(!surface.LineTraceComponent(hit,probe+FVector(0,0,5),probe-FVector(0,0,5),params)||!hit.bBlockingHit||hit.GetComponent()!=&surface||hit.ImpactNormal.Z<.90||
                 FMath::Abs(hit.ImpactPoint.Z-probe.Z)>(form->ReliefM*q.Scale+.002)*100.)return false;
         }
         result=FTransform(rotation,frame.InverseTransformPosition(center.ImpactPoint),FVector(q.Scale));return true;
