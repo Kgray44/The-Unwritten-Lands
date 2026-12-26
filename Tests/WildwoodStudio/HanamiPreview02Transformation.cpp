@@ -8,6 +8,8 @@ static_assert(Admit(FixtureRequest(Transformation))==Transformation);
 static_assert(Admit(FixtureRequest(TransformationControl))==TransformationControl);
 static_assert(Admit(OwnerRequest(Transformation))==Off&&Admit(OwnerRequest(TransformationControl))==Off);
 static_assert(Admit(OwnerRequest(Composed))==Composed);
+static_assert(GroundGuildCandidate==2447&&Admit(FixtureRequest(GroundGuildCandidate))==GroundGuildCandidate);
+static_assert(Admit(OwnerRequest(GroundGuildCandidate))==Off&&NextGroupPhase(GroundGuildCandidate,GroupPhase::Long)==GroupPhase::Geography);
 static_assert(Admit(FixtureRequest(Transformation|16u))==Off);
 static_assert(NextGroupPhase(Transformation,GroupPhase::Long)==GroupPhase::Geography);
 static_assert(NextGroupPhase(TransformationControl,GroupPhase::Long)==GroupPhase::Forest);
