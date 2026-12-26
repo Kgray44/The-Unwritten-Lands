@@ -22,6 +22,7 @@ class FTextureOwner {
         uint32 CRC=0;
     };
     FSlot Slots[3];
+    FArtWaterGeometryCache ArtGeometry;
     WaveActionPreviewNative::FPreviewOwner WaveActionStudy;
     FRenderCommandFence UploadFence;
     int32 Before=INDEX_NONE,After=INDEX_NONE,Pending=INDEX_NONE,BoundBefore=INDEX_NONE,BoundAfter=INDEX_NONE;
@@ -97,7 +98,7 @@ public:
                     const double X=Old.OriginX+4.*Old.GridSpacingM,Y=Old.OriginY+4.*Old.GridSpacingM;
                     if(FMath::Abs(Center.X*.01-X)<=16.&&FMath::Abs(Center.Y*.01-Y)<=16.){Focus.X=(X+.1)*100.;Focus.Y=(Y+.1)*100.;}}
                 const double Began=FPlatformTime::Seconds();Field New;
-                if(BuildOwnerGrid(Isle,Focus,New)){
+                if(BuildOwnerGrid(Isle,Focus,New,&ArtGeometry)){
                     if(WaveActionPreviewNative::Requested())WaveActionStudy.Observe(Isle,New);
                     auto Bytes=MakeShared<FUpload,ESPMode::ThreadSafe>();Bytes->Data=Pixels(New);
                     auto& Slot=Slots[Free];Slot.Owner=New;Slot.CRC=FCrc::MemCrc32(Bytes->Data.data(),int32(sizeof(Bytes->Data)));

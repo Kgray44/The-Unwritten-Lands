@@ -3,6 +3,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioSharedCanopyAirScope.h"
+#include "../WildwoodStudio/StudioArtWaterGeometryCache.h"
 #endif
 #include "../Verdant/Biosphere/Woodland.h"
 #include "Engine/World.h"
@@ -65,10 +66,23 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
     q.Heat=Atmosphere::HeatFactor(Coherent.Climate.Elevation,Cloud,
         FMath::Clamp(double(Coherent.Wetness),0.,1.),0.,0.);
-    const auto Height=[&](double X,double Y)->std::optional<double>{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // This scope is granted only by the fixed ArtLocal fixture; the live
+    // atmospheric owner still supplies current weather and identity below.
+    auto* Geometry=StudioRun?WildwoodStudio::SurfaceWind::ActiveArtGeometry:nullptr;
+    if(Geometry)Geometry->Bind(this,Pose,q.Id.World,q.Id.TerrainRevision);
+#endif
+    const auto ActualHeight=[&](double X,double Y)->std::optional<double>{
         double H=0.;const FVector At=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
         if(!SampleGround(At,H,Coherent.ServerSeconds,nullptr)||!FMath::IsFinite(H))return {};
         return H*.01;
+    };
+    const auto Height=[&](double X,double Y)->std::optional<double>{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(Geometry&&Geometry->Matches(this,q.Id.World,q.Id.TerrainRevision))
+            return Geometry->Height(X,Y,[&]{return ActualHeight(X,Y);});
+#endif
+        return ActualHeight(X,Y);
     };
     // A drifting core retains the properties of its origin. Observer shade
     // still controls local shelter but cannot suddenly extinguish the core.

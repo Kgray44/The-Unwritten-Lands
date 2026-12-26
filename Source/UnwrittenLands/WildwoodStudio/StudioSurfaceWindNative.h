@@ -3,6 +3,7 @@
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
 #include "StudioSurfaceWindField.h"
+#include "StudioArtWaterGeometryCache.h"
 #include "StudioControlledGustFrontNative.h"
 #include "StudioHanamiPreview02Native.h"
 #include "Engine/World.h"
@@ -52,8 +53,11 @@ inline Node SampleOwnerNode(const AIsland& Isle,double X,double Y,double T,doubl
         N.Id={Air.Id.World,Air.Id.TerrainRevision,Air.Id.WeatherRevision,Air.Id.CanopyRevision};
         N.Seconds=Air.Seconds;N.WindX=Air.Wind.x;N.WindY=Air.Wind.y;N.Gust=Air.GustEnvelope;N.Wet=Contact.Water.Valid;
         N.FetchM=UpwindFetch(X,Y,N.WindX,N.WindY,{N.Wet,Contact.Water.SurfaceZ*.01},[&](double FX,double FY){
-            const auto Actual=Isle.WaterAt(FVector(FX*100.,FY*100.,P.Z),T);
-            return FetchContact{Actual.Valid,Actual.SurfaceZ*.01};
+            const auto Read=[&]{const auto Actual=Isle.WaterAt(FVector(FX*100.,FY*100.,P.Z),T);
+                return FetchContact{Actual.Valid,Actual.SurfaceZ*.01};};
+            if(auto* Cache=ActiveArtGeometry;Cache&&Cache->Matches(&Isle,N.Id.World,N.Id.Terrain))
+                return Cache->Fetch(FX,FY,P.Z,Read);
+            return Read();
         });
         N.Valid=true;return N;
 }
@@ -65,7 +69,7 @@ inline bool DetailScope(const AIsland& Isle){
     // Exact previously proven physical corridor, no moving camera/ROI anchor.
     return FParse::Value(FCommandLine::Get(),TEXT("StudioGustCorridorCandidate="),Expected)&&Expected==TEXT("1");
 }
-inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
+inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid,FArtWaterGeometryCache* Geometry=nullptr){
     if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
     const auto* Clock=Isle.GetWorld()->GetGameState();
     const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
@@ -79,6 +83,7 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
         return Grid.Build(20.,8.,Time,Sample,4.);
     }
     if(ArtLocalScope(Isle.GetWorld(),Isle.HasAuthority())){
+        FArtWaterGeometryScope GeometryScope(Geometry,WorldCenter);
         // Exact registered-canopy coverage may be unavailable at some shore
         // halo nodes. Never mix different canopy/world generations, and never
         // call unknown canopy open. Keep only the fixed wet center's actual
@@ -95,7 +100,7 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
             return N;
         };
         const bool Valid=Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,SameOwner);
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_FIELD clock=%.6f center_canopy_revision=%llu canopy_known=%d excluded_nodes=%u valid_nodes=%u wet_nodes=%u fixed_owner=1 release=0"),Time,uint64(CenterNode.Id.Canopy),int32(CenterNode.Id.Canopy!=0),Missing,Grid.ValidCount,Grid.WetCount);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_FIELD clock=%.6f center_canopy_revision=%llu canopy_known=%d excluded_nodes=%u valid_nodes=%u wet_nodes=%u fixed_owner=1 release=0 frame=%llu height_hits=%u height_misses=%u fetch_hits=%u fetch_misses=%u"),Time,uint64(CenterNode.Id.Canopy),int32(CenterNode.Id.Canopy!=0),Missing,Grid.ValidCount,Grid.WetCount,GFrameCounter,Geometry?Geometry->HeightHits:0u,Geometry?Geometry->HeightMisses:0u,Geometry?Geometry->FetchHits:0u,Geometry?Geometry->FetchMisses:0u);
         return Valid&&Grid.WetCount>=2;
     }
     return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
