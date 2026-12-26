@@ -49,6 +49,8 @@ The seven-day short preset and Decorative starting fire select the gentler end o
 
 ## How the projects meet
 
+[Life in the world diagram](../SYSTEMS.md#what-becomes-a-memory) · Trace a shared outing from movement and interaction to the journal, keepsakes and world history.
+
 - **World truth.** Core owns the descriptor, accepted terrain and water changes, clock, persistent storage, host authority and release. Atlas specifies regional continuity, Continuum persistence and Fellowship shared commands. [Guide 43](../43-EXPANSION-INTEGRATION.md) controls their common interfaces. The same stable item travels from shore to pack, to boat, to workshop and back. No second inventory or parallel save system.
 - **Time and matter.** Solstice supplies astronomical conditions to the shared timeline. [Weatherglass](../Weatherglass/README.md) supplies weather and proposed instruments. Confluence admits water transfers. [Keystone](../Keystone/README.md) supplies shared material and measurement definitions. [Earthworks](../Earthworks/README.md) supplies terrain changes. Test the same rain event through shelter, collection, soil and stream without double credit.
 - **Places.** [Hanami](../Hanami/README.md) is a seasonal visit. [Causeway](../Causeway/README.md) links homes and crossings. [Meridian](../Meridian/README.md) can survey the sky and route. Hollow is the underground project, distinct from the Lantern Hollow forest and Rosewater Hollow. A silhouette can guide travel without filling an unseen map.
