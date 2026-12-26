@@ -9,6 +9,8 @@ class NaturalInletNativeScope(unittest.TestCase):
   self.assertIn('Contains(TEXT("-InletBanks-"),ESearchCase::CaseSensitive)',s)
   self.assertIn("NaturalInletBanks&&(!SameDLL||Landscape!=HanamiPreview02::LandscapeArm::Candidate",s)
   self.assertIn("((RichMapComposite||SharedSward||RichBrackenD||TerrainRaw)&&!NaturalInletBanks)",s)
+  self.assertIn("same_physical_terrain=0 natural_inlet=1 meadow_relief=%d",s)
+  self.assertIn("same_physical_terrain=1 independent_feature_receipts_required=1",s)
  def test_exact_physical_owner(self):
   s=(ROOT/"StudioWorld.cpp").read_text()
   for k in ("Spec.NaturalInletBanks=NaturalInletRequested","OldSpec.NaturalInletBanks=false","MappedWaterDryOwner||!WildwoodStudio::HanamiPreview02RichVisual()","InletHit.GetComponent()!=Surface.Get()","InletError>1.5","InletContacts!=66","STUDIO_HANAMI_NATURAL_INLET_CONTACT","STUDIO_HANAMI_NATURAL_INLET_BANKS","STUDIO_HANAMI_NATURAL_INLET_WATER","HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511"):self.assertIn(k,s)

@@ -299,7 +299,10 @@ HanamiPreview02::Mask ReadPreview02(){
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
  if(MappedRichPhoto){FString Arm;FParse::Value(Args,TEXT("StudioHanamiPreview02Photometric="),Arm);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_RICH_PHOTOMETRIC map_arm=candidate candidate_geometry=1 mask=%u photo_arm=%s spectrum=%d optical_only=1 raw_material=0 new_grass=0 new_bracken=0 new_geography_claim=0 full_group=0 owner=0 release=0"),Admitted,*Arm,int32(SolarSpectrum));}
- if(RichMapComposite){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RICH_MAP_COMPOSITE candidate=1 mask=%u woodland_map=1 antirepeat=1 encoded_raw=1 shared_sward_requested=%d bracken_d_requested=%d same_physical_terrain=1 independent_feature_receipts_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted,int32(SharedSward),int32(RichBrackenD));}
+ if(RichMapComposite){
+    if(NaturalInletBanks){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RICH_MAP_COMPOSITE candidate=1 mask=%u woodland_map=1 antirepeat=1 encoded_raw=1 shared_sward_requested=%d bracken_d_requested=%d same_physical_terrain=0 natural_inlet=1 meadow_relief=%d independent_feature_receipts_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted,int32(SharedSward),int32(RichBrackenD),int32(MeadowRelief));}
+    else{UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RICH_MAP_COMPOSITE candidate=1 mask=%u woodland_map=1 antirepeat=1 encoded_raw=1 shared_sward_requested=%d bracken_d_requested=%d same_physical_terrain=1 independent_feature_receipts_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted,int32(SharedSward),int32(RichBrackenD));}
+ }
  if(HasComposite){
     const bool CompositeCandidate=CompositeArm==HanamiPreview02::WorldCompositeArm::Candidate;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WORLD_COMPOSITE candidate=%d mask=%u litter_coat=%d oriented_litter=%d ground_guild=%d preexisting_native_required=0 per_feature_readback_required=1 combined_visual_only=1 attribution=0 owner=0 release=0"),int32(CompositeCandidate),Admitted,int32(CompositeCandidate),int32(CompositeCandidate),int32(CompositeCandidate));
