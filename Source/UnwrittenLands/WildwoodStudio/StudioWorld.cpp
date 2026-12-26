@@ -151,9 +151,9 @@ struct FWildwoodStudioRun
     // above outlive every task; only game thread owns native tiles/components.
     struct FAttendedPlanSlot { FIntPoint Key=FIntPoint::ZeroValue; TFuture<FPreparedCanopy> Result; };
     std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::NearJobs> AttendedNearJobs;
-    std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::CanopyJobs> AttendedCanopyJobs;
+    std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::ColdCanopyJobs> AttendedCanopyJobs;
     TMap<FIntPoint,FPreparedCanopy> AttendedNearCache,AttendedCanopyCache;
-    bool AttendedAsyncStarted=false,AttendedAsyncDiagnostic=false;
+    bool AttendedAsyncStarted=false,AttendedAsyncDiagnostic=false,ColdPlanning=false,ColdPlanningLogged=false;
     double LastAttendedAsyncLog=0.,LastLongStreamLog=0.;
     uint32 AttendedIssued=0,AttendedConsumed=0,AttendedDiscarded=0;
     bool StreamWitness=false,StreamPrefetch=false,StableStreamPacing=false;
@@ -526,7 +526,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     const double TileStarted=FPlatformTime::Seconds();
     const bool Precomputed=Prepared&&Prepared->Canopy==Canopy&&Prepared->Key==Key&&Prepared->Plan.X==Key.X&&Prepared->Plan.Y==Key.Y;
     // Never let a live attended request fall back to a blocking pure planner.
-    if(Run.AttendedAsyncStarted&&!Precomputed){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ASYNC invalid_prepared tile=%d,%d canopy=%d"),Key.X,Key.Y,int32(Canopy));return false;}
+    if((Run.AttendedAsyncStarted||Run.ColdPlanning)&&!Precomputed){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ASYNC invalid_prepared tile=%d,%d canopy=%d"),Key.X,Key.Y,int32(Canopy));return false;}
     auto Plan=Precomputed?MoveTemp(Prepared->Plan):MakeStudioArtPlan(Run,Key,Canopy);
     const double PlanFinished=FPlatformTime::Seconds();
     if(Run.StreamWitness||Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
@@ -1145,6 +1145,10 @@ bool AIsland::BuildStudio()
     if(!Run.CC0Textures.Begin(Run.Crowns.CC0Production))return false;
     const auto TrialSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
     if(!Run.CC0Trial.Begin(*this,*Surface,Run.SpawnM,Run.SpawnYaw,TrialSample,Run.NearTiles))return false;
+    // The real synchronous spawn 3x3 collision/visual bootstrap and source
+    // admission above remain mandatory. Only an exact typed disposable
+    // observation may parallelize the remaining curtain halo planning.
+    Run.ColdPlanning=WildwoodStudio::HanamiPreview02Scope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ColdPlanning"));
     Ready=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD_TIMING prepare_ms=%.3f physical_mesh_cook_register_ms=%.3f initial_art_ms=%.3f total_ms=%.3f"),1000.*(CollisionStarted-EntryStarted),1000.*(CollisionFinished-CollisionStarted),1000.*(FPlatformTime::Seconds()-ArtStarted),1000.*(FPlatformTime::Seconds()-EntryStarted));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=2 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
@@ -1288,6 +1292,7 @@ bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
 {
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
+    if(Run.ColdPlanning)return false; // full halo AND drained cold work before reveal/route
     const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
     const int32 ReadyRadius=Run.StableStreamPacing?WildwoodStudio::StableStreaming::CanopyFull:8;
     for(int32 Y=-ReadyRadius;Y<=ReadyRadius;++Y)for(int32 X=-ReadyRadius;X<=ReadyRadius;++X){
@@ -1514,18 +1519,38 @@ void AIsland::AdvanceStudio(float Delta)
             };
             // The original full arrival ring must exist before handing off.
             // No live synchronous fallback once that initial ring is registered.
-            if(Complete(false,NearRadius)&&Complete(true,CanopyRadius)){
+            const bool FullNear=Complete(false,NearRadius),FullCanopy=Complete(true,CanopyRadius);
+            if(Run.ColdPlanning&&!Run.ColdPlanningLogged){
+                Run.ColdPlanningLogged=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COLD_PLAN_BEGIN frame=%llu near=%d canopy=%d near_jobs=%d canopy_jobs=%d real_bootstrap=1 release=0"),
+                    GFrameCounter,Run.NearTiles.Num(),Run.CanopyTiles.Num(),AsyncPace::NearJobs,AsyncPace::ColdCanopyJobs);
+            }
+            const auto PendingCold=[](const auto& Jobs){int Count=0;for(const auto& Job:Jobs)Count+=int(Job.Result.IsValid());return Count;};
+            if(Run.ColdPlanning&&(Run.FailedNear.Num()||Run.FailedCanopy.Num())){
+                UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_COLD_PLAN_FAIL near=%d canopy=%d"),Run.FailedNear.Num(),Run.FailedCanopy.Num());
+                FPlatformMisc::RequestExitWithStatus(false,1);return;
+            }
+            // In cold mode wait by ticking, never by blocking a future. At
+            // full real halo, Prepare harvests stale completed work and
+            // drops cached tiles before the exact normal live handoff.
+            const bool FullDrained=AsyncPace::ColdHandoff(FullNear,FullCanopy,PendingCold(Run.AttendedNearJobs),PendingCold(Run.AttendedCanopyJobs),Run.AttendedNearCache.Num(),Run.AttendedCanopyCache.Num());
+            if(FullNear&&FullCanopy&&(!Run.ColdPlanning||FullDrained)){
+                if(Run.ColdPlanning){
+                    Run.ColdPlanning=false;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COLD_PLAN_END frame=%llu near=%d canopy=%d issued=%u consumed=%u discarded=%u queues_drained=1 full_halo=1 release=0"),
+                        GFrameCounter,Run.NearTiles.Num(),Run.CanopyTiles.Num(),Run.AttendedIssued,Run.AttendedConsumed,Run.AttendedDiscarded);
+                }
                 Run.AttendedAsyncStarted=true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ASYNC begin frame=%llu near=%d canopy=%d near_jobs=%d canopy_jobs=%d near_cache=%d canopy_cache=%d no_live_sync=1"),GFrameCounter,Run.NearTiles.Num(),Run.CanopyTiles.Num(),AsyncPace::NearJobs,AsyncPace::CanopyJobs,AsyncPace::NearCache,AsyncPace::CanopyCache);
             }
         }
-        if(Run.AttendedAsyncStarted){
+        if(Run.AttendedAsyncStarted||Run.ColdPlanning){
             const AK Here{Focus.X,Focus.Y};
             const FVector LV=GetActorTransform().InverseTransformVectorNoScale(Walker->GetVelocity())*.01;
-            const AK Ahead=AsyncPace::Predict(Here,Local.X*.01,Local.Y*.01,LV.X,LV.Y,Bound);
+            const AK Ahead=Run.ColdPlanning?Here:AsyncPace::Predict(Here,Local.X*.01,Local.Y*.01,LV.X,LV.Y,Bound);
             const auto ToUE=[](AK K){return FIntPoint(K.X,K.Y);};
             const auto ToKey=[](FIntPoint K){return AK{K.X,K.Y};};
-            const auto Prepare=[&](bool Canopy,auto& Jobs,auto& Cache,int Radius,int SafeRadius,int CacheCap){
+            const auto Prepare=[&](bool Canopy,auto& Jobs,auto& Cache,int Radius,int SafeRadius,int CacheCap,int JobLimit){
                 const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
                 const auto& Failed=Canopy?Run.FailedCanopy:Run.FailedNear;
                 const auto Wanted=[&](FIntPoint K){return AsyncPace::Wanted(ToKey(K),Here,Ahead,Radius,Bound);};
@@ -1548,8 +1573,8 @@ void AIsland::AdvanceStudio(float Delta)
                 // Bound both running jobs AND total retained results. The pool
                 // never has an unbounded queue even on fast turns/teleports.
                 for(auto& Job:Jobs)if(!Job.Result.IsValid()){
-                    int Reserved=Cache.Num();for(const auto& Other:Jobs)Reserved+=int(Other.Result.IsValid());
-                    if(Reserved>=CacheCap)break;
+                    int Running=0;for(const auto& Other:Jobs)Running+=int(Other.Result.IsValid());
+                    if(Cache.Num()+Running>=CacheCap||Running>=JobLimit)break;
                     auto Candidate=AsyncPace::Next(Here,Ahead,SafeRadius,Bound,Eligible);
                     if(!Candidate)Candidate=AsyncPace::Next(Here,Ahead,Radius,Bound,Eligible);
                     if(!Candidate)break;
@@ -1564,8 +1589,8 @@ void AIsland::AdvanceStudio(float Delta)
             // Prioritize current/predicted safety ring, then replenish the
             // original full visual ring even in motion. No extra density or
             // reduced far radius: only planning and registration order change.
-            Prepare(false,Run.AttendedNearJobs,Run.AttendedNearCache,NearRadius,AsyncPace::NearSafe,AsyncPace::NearCache);
-            Prepare(true,Run.AttendedCanopyJobs,Run.AttendedCanopyCache,CanopyRadius,AsyncPace::CanopySafe,AsyncPace::CanopyCache);
+            Prepare(false,Run.AttendedNearJobs,Run.AttendedNearCache,NearRadius,AsyncPace::NearSafe,AsyncPace::NearCache,AsyncPace::NearJobs);
+            Prepare(true,Run.AttendedCanopyJobs,Run.AttendedCanopyCache,CanopyRadius,AsyncPace::CanopySafe,AsyncPace::CanopyCache,AsyncPace::CanopyJobLimit(Run.ColdPlanning));
             const auto Missing=[&](bool Canopy,int Radius){
                 const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;int Count=0;
                 for(int DY=-Radius;DY<=Radius;++DY)for(int DX=-Radius;DX<=Radius;++DX){
@@ -2449,6 +2474,7 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
 {
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
+    if(Run.ColdPlanning)return false; // full halo AND drained cold work before reveal/route
     const FIntPoint K=TileAt(LocalM);
     constexpr int32 Bound=int32(StudioExtent/16.);
     int32 Missing=0;
