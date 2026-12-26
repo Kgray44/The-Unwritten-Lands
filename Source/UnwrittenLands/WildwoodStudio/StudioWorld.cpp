@@ -20,6 +20,7 @@
 #include "HanamiFirstWalk.h"
 #include "HanamiNaturalPassage.h"
 #include "HanamiKnownWoodCamera.h"
+#include "HanamiStockCanopyCameraPolicy.h"
 #include "StudioHanamiKnownWoodCamera.h"
 #include "EngineUtils.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiPassagePrivate.h")
@@ -3337,6 +3338,7 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
     if(!Site||!HanamiPassage::Private::AProfile.Valid())return Unknown(TEXT("no_ready_source_owner"));
     const auto& Run=*Site->StudioRun;const auto Frame=Site->GetActorTransform();const FVector L=Frame.InverseTransformPosition((Start+End)*.5)*.01;
     const FIntPoint Key=TileAt(FVector2D(L.X,L.Y));double First=1.;unsigned ActualTrees=0;bool Hit=false,StartsInside=false;
+    const bool Stock=HanamiPreview02StockCanopyCamera();bool UpperEnvelope=false;unsigned EnvelopeTrees=0;
     for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
         const FIntPoint K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;
         const auto* Tile=Run.CanopyTiles.Find(K);if(!Tile||!Tile->IsValid())return Unknown(TEXT("incomplete_halo"));
@@ -3347,6 +3349,14 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
             const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
             if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return Unknown(TEXT("native_pose_unavailable"));
             const FVector A=(Pose.InverseTransformPosition(Start)-I.SourceHeel)*.01,B=(Pose.InverseTransformPosition(End)-I.SourceHeel)*.01;
+            if(Stock){
+                // The exact actual registered original A source bounding box is
+                // a conservative camera-envelope precaution, not a triangle hit.
+                const auto* Asset=Skin->GetSkinnedAsset();
+                if(Asset->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"))return Unknown(TEXT("stock_source_path"));
+                const auto Box=Asset->GetBounds().GetBox();if(!Box.IsValid)return Unknown(TEXT("stock_native_bounds"));
+                if(B.Z>1.8&&Box.ExpandBy(ProbeRadiusCm).IsInsideOrOn(Pose.InverseTransformPosition(End))){UpperEnvelope=true;++EnvelopeTrees;}
+            }
             // Actual reviewed static lower wood, with a small motion margin; no full
             // deformed crown, unsupported leaves or above-slab visibility claim.
             const auto Q=HanamiPassage::KnownWoodCameraRay(HanamiPassage::Private::AProfile,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},FMath::Clamp(ProbeRadiusCm*.01+.08,.12,.40));
@@ -3354,7 +3364,19 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
         }
     }
     if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_EVAL complete=1 actual_registered_trees=%u known_hit=%d starts_inside=%d actual_camera_clamp=%d full_crown_clearance=0 release=0"),ActualTrees,int32(Hit),int32(StartsInside),int32(Hit&&!StartsInside));
-    if(!Hit||StartsInside)return false;
+    if(StartsInside)return false;
+    if(Stock&&UpperEnvelope){
+        const auto Ground=Site->SampleEnvironment(Start);if(!Ground.bValid||Ground.Water.Valid)return false;
+        const auto C=HanamiStockCamera::ElevatedCrownCompression(Ground.FloorZ*.01,Start.Z*.01,End.Z*.01,SafeCm*.01,true);
+        if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_CANDIDATE actual_registered_trees=%u upper_envelope_trees=%u ground_m=%.6f pivot_z_m=%.6f desired_z_m=%.6f desired_cm=%.6f conservative_fraction=%.6f policy_candidate=%d source_bounds_only=1 full_crown_clearance=0 release=0"),ActualTrees,EnvelopeTrees,Ground.FloorZ*.01,Start.Z*.01,End.Z*.01,SafeCm,C.Fraction,int32(C.Valid));
+        if(C.Valid){
+            const double Requested=SafeCm;SafeCm=FMath::Max(0.,Requested*FMath::Min(First,C.Fraction)-1.);
+            if(SafeCm<80.)return false; // stock view remains if camera/body clearance cannot be preserved
+            if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_ENVELOPE actual_registered_trees=%u upper_envelope_trees=%u ground_m=%.6f requested_z_m=%.6f chosen_z_m=%.6f requested_cm=%.6f chosen_cm=%.6f lower_known_hit=%d upper_triangle_hit_claim=0 stock_mutation=0 release=0"),ActualTrees,EnvelopeTrees,Ground.FloorZ*.01,End.Z*.01,(Start+(End-Start).GetSafeNormal()*SafeCm).Z*.01,Requested,SafeCm,int32(Hit));
+            return true;
+        }
+    }
+    if(!Hit)return false;
     SafeCm=FMath::Max(0.,SafeCm*First-1.);
     if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA actual_registered_trees=%u known_hit=1 safe_cm=%.6f source_lower_slab_m=1.8 full_crown_clearance=0 stock_mutation=0 release=0"),ActualTrees,SafeCm);
     return true;

@@ -1,5 +1,7 @@
 #include "WayfinderLens.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
+#include "../WildwoodStudio/StudioHanamiKnownWoodCamera.h"
+#include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 #include "HighwoodSky.h"
 #include "../Radiance/Raster.h"
 #include "FieldVideo.h"
@@ -125,6 +127,26 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Existing stock editor camera is the real grouped third-person owner;
+    // FreeGaze is optional and keeps its own independent collision handling.
+    if(WalkingLens&&OnPawn&&Eligible&&WildwoodStudio::HanamiPreview02StockCanopyCamera()&&!UFreeGazeCamera::Find(PC)){
+        const auto* Walker=PC->GetCharacter();const auto* Arm=Walker?Walker->FindComponentByClass<USpringArmComponent>():nullptr;
+        if(Arm&&Arm->TargetArmLength>.01f&&Arm->bDoCollisionTest&&PC->GetWorld()){
+            const FVector Pivot=Arm->GetComponentLocation()+Arm->TargetOffset,Ray=View.Location-Pivot;
+            const auto Probe=FCollisionShape::MakeSphere(FMath::Clamp(Arm->ProbeSize,12.f,24.f));
+            double Safe=Ray.Size();
+            if(WildwoodStudio::HanamiKnownWoodCameraClamp(*PC->GetWorld(),Pivot,View.Location,Probe.GetSphereRadius(),Safe)&&Safe>=80.&&Safe<Ray.Size()){
+                const FVector Candidate=Pivot+Ray.GetSafeNormal()*Safe;
+                FHitResult Physical;FCollisionQueryParams Query(SCENE_QUERY_STAT(HanamiStockCanopyCamera),false,Walker);
+                // Same actual stock gameplay collision channel, no proxy bypass.
+                const bool Block=PC->GetWorld()->SweepSingleByChannel(Physical,Pivot,Candidate,FQuat::Identity,Arm->ProbeChannel,Probe,Query);
+                if(!Block&&!Physical.bStartPenetrating){View.Location=Candidate;}
+                if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_APPLIED stock_camera=1 physical_sweep_clear=%d actual_applied=%d aim_unchanged=1 fov_unchanged=1 foliage_hidden=0 full_crown_clearance=0 release=0"),int32(!Block&&!Physical.bStartPenetrating),int32(!Block&&!Physical.bStartPenetrating));
+            }
+        }
+    }
+#endif
     if (Sun > 0.f && !WildwoodStudio::PreserveReferenceGrade(*PC,View,WalkingLens))
     {
         View.PostProcessBlendWeight = 1.f;
