@@ -27,6 +27,25 @@ int main(){
     assert(Compatible(A,B));double Blend=-1.;
     assert(BlendAt(A,B,2.75,Blend)&&std::abs(Blend-.5)<1.e-10);
     assert(!BlendAt(A,B,3.51,Blend));
+    // Actual initial f8ad anchor and serial-1 clock are source evidence.
+    // Wet boundary and later wind values below are synthetic test inputs,
+    // not reconstructed native samples or a claim of observed gust.
+    constexpr double WetX=6.059606,WetY=-80.926886,FirstClock=.000500;
+    const auto FixedShore=[&](double X,double Y,double T){
+        return Node{true,Y>=-82.,Id,T,X,Y,6.+.2*T,2.,.3,6.};
+    };
+    assert(FixedShore(WetX,WetY,FirstClock).Wet&&!FixedShore(.1,-87.9,FirstClock).Wet);
+    Field PreviousFixed;assert(PreviousFixed.Build(WetX,WetY,FirstClock,FixedShore));
+    for(int I=1;I<=12;++I){
+        const double Clock=FirstClock+.5*I;Field CurrentFixed;
+        assert(CurrentFixed.Build(WetX,WetY,Clock,FixedShore));
+        assert(CurrentFixed.OriginX==-32.&&CurrentFixed.OriginY==-120.&&CurrentFixed.WetCount>=2);
+        assert(Compatible(PreviousFixed,CurrentFixed));
+        const auto Sample=CurrentFixed.Query(WetX,WetY,Clock,Id);
+        assert(Sample.Valid&&Sample.Wet&&Sample.WindX>6.);
+        double FixedBlend=0.;assert(BlendAt(PreviousFixed,CurrentFixed,Clock+.25,FixedBlend)&&std::abs(FixedBlend-.5)<1e-10);
+        PreviousFixed=CurrentFixed;
+    }
     Field DetailA,DetailB;
     assert(DetailA.Build(20.,8.,2.,Admitted,4.)&&DetailB.Build(20.,8.,2.25,Admitted,4.));
     assert(DetailA.OriginX==4.&&DetailA.OriginY==-8.&&DetailA.GridSpacingM==4.&&DetailA.DisplayDelayS==.25&&DetailA.ValidCount==81);
