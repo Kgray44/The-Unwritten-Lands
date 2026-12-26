@@ -222,6 +222,20 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    FString WholeFloorValue;
+    const bool WholeFloor=FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorValue);
+    if(FParse::Param(Args,TEXT("StudioHanamiWholeFloorGeometry"))&&!WholeFloor)return false;
+    if(WholeFloor){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FString WholeDir;
+        if((WholeFloorValue!=TEXT("control")&&WholeFloorValue!=TEXT("candidate"))||
+           !FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))||
+           !FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
+           !FParse::Value(Args,TEXT("UserDir="),WholeDir)||!FPaths::GetCleanFilename(WholeDir).Contains(TEXT("-WholeFloorGeometry-"),ESearchCase::CaseSensitive))return false;
+#else
+        return false;
+#endif
+    }
     FString PhysicalGroundValue;
     if(FParse::Value(Args,TEXT("StudioHanamiPhysicalGroundRelief="),PhysicalGroundValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))){
