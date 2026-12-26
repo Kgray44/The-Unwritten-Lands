@@ -1941,9 +1941,15 @@ void AIsland::AdvanceStudio(float Delta)
     if(!Run.BermudaTrial.AdvanceVendorInteraction(*this))return;
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();
+    // PN material is a consumer of the SAME current owner sample. Publish
+    // through the existing shared owner before its strict readback, not
+    // one frame after it. Other scopes keep their previous tile cadence.
+    const bool ImmediateGrassWind=Run.WildGrass.NeedsCurrentWindSample();
+    const FVector2D CurrentStudioWind=WindAt(Now);
+    if(ImmediateGrassWind)WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),CurrentStudioWind);
     if(Run.WildGrass.Active()&&Surface){const auto Frame=Surface->GetComponentTransform();const auto Local=Frame.InverseTransformPosition(Walker->GetActorLocation())*.01,WildVelocity=Frame.InverseTransformVectorNoScale(Walker->GetVelocity())*.01;
         const TFunction<WildwoodStudio::ForestArt::Site(double,double)> Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
-        if(!Run.WildGrass.Tick(*this,*Surface,FVector2D(Local.X,Local.Y),FVector2D(WildVelocity.X,WildVelocity.Y),WindAt(Now),Now,Run.PopulationSeed,Run.Crowns,Run.SpawnM,Run.SpawnYaw,Sample)){
+        if(!Run.WildGrass.Tick(*this,*Surface,FVector2D(Local.X,Local.Y),FVector2D(WildVelocity.X,WildVelocity.Y),CurrentStudioWind,Now,Run.PopulationSeed,Run.Crowns,Run.SpawnM,Run.SpawnYaw,Sample)){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WILD_GRASS_HOLD actual native geometry or owner"));Run.WildGrass.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}}
     if(Run.Microclimate.Enabled){
         const auto Sample=[&](double X,double Y){const auto P=PhysicalSite(Run,X,Y);return Radiance::Microclimate::Ground{P.Valid,P.Wet,P.HeightM,P.WaterSurfaceM,P.WaterDepthM,P.Moisture,P.CanopyPotential};};
@@ -1964,7 +1970,7 @@ void AIsland::AdvanceStudio(float Delta)
     const bool StableMoving=Run.StableStreamPacing&&Run.StableMotion.Update(Now,Walker->GetVelocity().Size2D());
     if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
-    WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
+    if(!ImmediateGrassWind)WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),CurrentStudioWind);
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
     if(Run.GroundLife.Dense.Active&&Surface&&FloorTurn.Dense){

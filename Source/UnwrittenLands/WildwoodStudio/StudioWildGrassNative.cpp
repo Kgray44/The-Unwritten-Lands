@@ -88,6 +88,7 @@ void FStudioWildGrass::Remember(FIntPoint Key,bool Canopy0,const A::TilePlan& Pl
  Rows.Add(Key,Plan.Items);}
 void FStudioWildGrass::Forget(AActor& Owner,FIntPoint Key,bool Canopy0){if(!State)return;auto& S=*State;(Canopy0?S.Canopy:S.Near).Remove(Key);S.Invalidate(Key);
  for(auto It=S.Tiles.CreateIterator();It;++It)if(Distance(It.Key(),Key)<=1){Destroy(Owner,It.Value());It.RemoveCurrent();}}
+bool FStudioWildGrass::NeedsCurrentWindSample()const{return State&&State->ConnectedInfill;}
 bool FStudioWildGrass::ReadyAt(FIntPoint Focus,bool Medium)const{if(!State)return true;const auto& S=*State;if(S.Failed)return false;const int Radius=(Medium||S.SettledPrefix)?2:1;for(int Y=-Radius;Y<=Radius;++Y)for(int X=-Radius;X<=Radius;++X){const auto K=Focus+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;const auto* T=S.Tiles.Find(K);if(!T||(Distance(K,Focus)<=1&&!T->Near)||(S.SettledPrefix&&(S.Dirty.Contains(K)||T->Near!=(Distance(K,Focus)<=1))))return false;}return true;}
 bool FStudioWildGrass::Witness(FVector2D LocalM,int32 Station,bool Field,unsigned& Roots)const{
  Roots=0;if(!State)return true;const auto& S=*State;unsigned Units=0;uint64 Digest=0;double Projection=0.,Nearest=1.e20;

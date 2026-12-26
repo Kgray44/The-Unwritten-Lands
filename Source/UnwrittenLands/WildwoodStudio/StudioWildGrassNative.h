@@ -15,6 +15,7 @@ public:
  bool ReadyAt(FIntPoint Focus,bool Medium=false)const;
  bool Witness(FVector2D LocalM,int32 Station,bool Field,unsigned& Roots)const;
  bool Active()const{return State.IsValid();}
+ bool NeedsCurrentWindSample()const;
  void End(AActor& Owner);
 };
 }

@@ -17,4 +17,14 @@ class ConnectedBladeSource(unittest.TestCase):
   for t in ("StudioHanamiPNConnectedInfill","-PNInfill-","PNConnectedBladeApproved::SealCount!=36","S.MaterialFor(V)","PN::BuildInfill","STUDIO_PN_CONNECTED_TILE","actual_root_endpoints","projected_alpha_unmeasured=1","S.PNWind.Advance","X.Origin"):
    self.assertIn(t,n)
   self.assertIn("SealCount=0",h)
+ def test_native_shared_owner_order_and_diagnostic_gain(self):
+  n=(R/"StudioWorld.cpp").read_text();w=(R/"StudioPNConnectedBladeWind.h").read_text()
+  self.assertLess(n.index("if(ImmediateGrassWind)WildwoodStudio::ForestArt::SetStudioWind"),n.index("Run.WildGrass.Tick"))
+  self.assertIn("if(!ImmediateGrassWind)WildwoodStudio::ForestArt::SetStudioWind",n)
+  for t in ("CurrentStudioWind,Now,Run.PopulationSeed","NeedsCurrentWindSample()"):self.assertIn(t,n)
+  for t in ("PNConnectedBladeWindLaw::Map(V.X,V.Y,LastD)","gain_saturated=%d","shared_mpc_current_owner_mismatch","directional_optical=0"):self.assertIn(t,w)
+  self.assertNotIn("V.Size()>6.",w)
+  law=(R/"PNConnectedBladeWindLaw.h").read_text()
+  self.assertIn("std::min(Speed,ReviewedGainRangeMps)/ReviewedGainRangeMps",law)
+  self.assertIn("std::hypot(X,Y)",law)
 if __name__=="__main__":unittest.main()
