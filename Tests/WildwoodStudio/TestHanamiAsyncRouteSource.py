@@ -22,6 +22,15 @@ class AsyncRoute(unittest.TestCase):
   ui=read(R/"UI/WayfinderStudioCoverageReview.cpp")
   self.assertIn("if(Deadline<=0.)Deadline=Now+120.",ui)
   self.assertIn("Site->StudioCancelMixedWalkPlans();Stop();",ui)
+  self.assertIn("CompletedRouteTiles%64u==0u",s)
+  self.assertIn("STUDIO_MIXED_WALK_ASYNC_PROGRESS",s)
+  self.assertIn("int32(Cancel())",s)
+  self.assertIn("HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Off",ui)
+  self.assertIn("Deadline=Now+360.",ui)
+  self.assertIn("STUDIO_MIXED_WALK_ASYNC_BUDGET seconds=360 absolute=1 precommit_only=1 fallback=0 release=0",ui)
+  self.assertLess(ui.index("if(Deadline>0.&&Now>Deadline)"),ui.index("Deadline=Now+360."))
+  self.assertLess(ui.index("if(Deadline<=0.){"),ui.index("Deadline=Now+360."))
+  self.assertIn("SetStage(1,120.)",ui)
  def test_unchanged_physical_owner(self):
   p=read(W/"StudioMixedRoutePhysicalPlan.h")
   for v in ("A::Safe(h,.32,1.2)",">.35","{-.65,.65}","HeelRadiusM=.75","dx*dx+dy*dy<=225.","A::PhysicalConflict(probe,art)","MW::Plan(Habitat,Edge,OakNear"):

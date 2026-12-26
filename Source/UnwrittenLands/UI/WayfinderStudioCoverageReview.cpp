@@ -131,7 +131,24 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         if(Stage==0){
             if(!Site->StudioMixedWalkPlansPending()){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
             TArray<AIsland::FStudioMixedWalkRoute> Plans;
-            if(!Site->StudioMixedWalkPlans(Plans)){if(Site->StudioMixedWalkPlansPending()){if(Deadline<=0.)Deadline=Now+120.;return true;}return Abort(TEXT("no source planned dry mixed hardwood walk"));}
+            if(!Site->StudioMixedWalkPlans(Plans)){
+                if(Site->StudioMixedWalkPlansPending()){
+                    if(Deadline<=0.){
+                        // Only the typed disposable landscape plan receives this
+                        // bounded precommit budget; movement/seat/capture gates
+                        // and ordinary/owner routes keep their original deadlines.
+                        const bool LandscapePlan=LongHanami&&WildwoodStudio::HanamiPreview02Scope()&&
+                            WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Off&&
+                            FParse::Param(Args,TEXT("StudioHanamiPreview02AsyncRoute"));
+                        if(LandscapePlan){
+                            Deadline=Now+360.;
+                            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_BUDGET seconds=360 absolute=1 precommit_only=1 fallback=0 release=0"));
+                        }else if(Deadline<=0.)Deadline=Now+120.;
+                    }
+                    return true;
+                }
+                return Abort(TEXT("no source planned dry mixed hardwood walk"));
+            }
             Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(OwnerPrefix?(Route.Points.Num()!=51||Route.Length<100.||Route.Length>120.):(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.)):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;

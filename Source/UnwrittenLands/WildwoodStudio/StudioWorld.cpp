@@ -2096,8 +2096,14 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
                 const double Started=FPlatformTime::Seconds();
                 const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
                 const auto Cancel=[&](){return State->LongRouteCancel.load(std::memory_order_relaxed);};
+                uint32 CompletedRouteTiles=0;
                 const auto Tile=[&](int X,int Y,bool Canopy){const double At=FPlatformTime::Seconds();
-                    auto Plan=MakeStudioArtPlan(*State,FIntPoint(X,Y),Canopy,false,true);Prepared.TileMs+=(FPlatformTime::Seconds()-At)*1000.;return Plan;};
+                    auto Plan=MakeStudioArtPlan(*State,FIntPoint(X,Y),Canopy,false,true);Prepared.TileMs+=(FPlatformTime::Seconds()-At)*1000.;
+                    ++CompletedRouteTiles;
+                    if(CompletedRouteTiles%64u==0u)
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_PROGRESS tiles=%u elapsed_ms=%.3f tile_plan_ms=%.3f canceled=%d immutable_source=1 fallback=0"),
+                            CompletedRouteTiles,(FPlatformTime::Seconds()-Started)*1000.,Prepared.TileMs,int32(Cancel()));
+                    return Plan;};
                 Prepared.Plan=WildwoodStudio::MixedRoutePhysical::Build(Sample,Tile,Cancel,WildwoodStudio::ForestArt::Role::Yoshino);
                 Prepared.PlanMs=(FPlatformTime::Seconds()-Started)*1000.;return Prepared;
             });
