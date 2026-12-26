@@ -141,7 +141,7 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
     const double Top=F.OpenSheetReview?Scale*(Sheet.XAxis.Z*A+Sheet.YAxis.Z*B+Sheet.Normal.Z*F.MaxZ):F.MaxZ;
     Crest=std::max(Crest,Fit.Z+Top-Q.HeightM);
    }
-   if(!Dry){++out.SupportRejected;continue;}if(Crest>.10){++out.CrestRejected;continue;}
+   if(!Dry){++out.SupportRejected;continue;}if(Crest>.10-(shoreArt?ShoreSeatInteriorMarginM:0.)){++out.CrestRejected;continue;}
    const auto Id=Mix64(Key^Mix64(std::uint64_t(slot)+0x52495645524f434bull)^Mix64(F.Id)^(Tier?Mix64(0x5343414c45464954ull+Tier):0ull));if(!Id)continue;
    out.Seats.push_back({Id,F.Id,X,Y,Fit.Z,Yaw,Radius,Crest,F.OpenSheetReview,Sheet.XAxis,Sheet.YAxis,Sheet.Normal,Scale,FittedPlane});
    if(shoreBands)out.BandOccupiedGridAreaProxyM2+=F.Envelope.SpanXM*F.Envelope.SpanYM*Scale*Scale*double(F.Columns.size())/(19.*19.);

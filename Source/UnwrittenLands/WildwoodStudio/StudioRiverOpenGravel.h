@@ -29,6 +29,10 @@ struct ThinSheetAxis {double X=0.,Y=0.,Z=0.;};
 inline ThinSheetAxis Cross(ThinSheetAxis a,ThinSheetAxis b){return {a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X};}
 inline ThinSheetAxis Unit(ThinSheetAxis v){const double n=std::sqrt(v.X*v.X+v.Y*v.Y+v.Z*v.Z);return n>1.e-8?ThinSheetAxis{v.X/n,v.Y/n,v.Z/n}:ThinSheetAxis{};}
 enum class ThinSheetReject:unsigned char {None,Source,Center,DryDrainage,EndpointSlope,EndpointClearance,SupportInterval,VisibleRelief,FittedPlane,Count};
+// ShoreArt source fit must sit slightly inside real native contact limits.
+// Observed 0ddb actual rim 0.010000/0.010001m, component/world hit exactly
+// same surface; 0.1mm source headroom only, NOT a looser native gate.
+inline constexpr double ShoreSeatInteriorMarginM=.0001;
 struct ThinSheetFitOptions {double Scale=1.;bool StrictDryDrainage=false,FittedPlane=false;};
 struct ThinSheetSeat {
  bool Valid=false;double Z=0.,MaxRimGap=0.,MaxBurial=0.,MaxVisibleCrest=0.;
@@ -79,6 +83,7 @@ template<class Sample,class Clear> ThinSheetSeat SeatOpenGravel(const NativeEnve
  const auto ay=Unit(Cross(n,h));const auto ax=Unit(Cross(ay,n));out.XAxis=ax;out.YAxis=ay;out.Normal=n;
  if(n.Z<=.9){out.Reject=ThinSheetReject::Center;return out;}
  struct Pair {double L=0.,H=0.;bool Rim=false;};std::vector<Pair> offsets;offsets.reserve(points.size());
+ const double Margin=Options.StrictDryDrainage?ShoreSeatInteriorMarginM:0.;
  double lo=-1.e9,hi=1.e9;
  for(const auto& pt:points){
   const auto& c=pt.Surface;
@@ -92,8 +97,8 @@ template<class Sample,class Clear> ThinSheetSeat SeatOpenGravel(const NativeEnve
   Pair v;v.Rim=pt.Rim;if(!sampleEndpoint(c.Lower,v.L)||!sampleEndpoint(c.Upper,v.H))return out;
   // Maximum visible crest 10cm; maximum concealed lower surface 3cm.
   // Actual source rim at most 1cm above terrain. No volume assumed.
-  lo=std::max(lo,v.L-.03);hi=std::min(hi,v.H+.10);
-  if(pt.Rim){hi=std::min(hi,v.H+.01);++out.Rim;}else ++out.Interior;
+  lo=std::max(lo,v.L-(.03-Margin));hi=std::min(hi,v.H+(.10-Margin));
+  if(pt.Rim){hi=std::min(hi,v.H+(.01-Margin));++out.Rim;}else ++out.Interior;
   offsets.push_back(v);
  }
  if(lo>hi||out.Rim<12||out.Interior<24){out.Reject=ThinSheetReject::SupportInterval;out.SupportDeficitM=std::max(0.,lo-hi);return out;}
@@ -102,7 +107,7 @@ template<class Sample,class Clear> ThinSheetSeat SeatOpenGravel(const NativeEnve
   out.MaxBurial=std::max(out.MaxBurial,v.L-out.Z);
   out.MaxVisibleCrest=std::max(out.MaxVisibleCrest,out.Z-v.H);
   if(v.Rim)out.MaxRimGap=std::max(out.MaxRimGap,out.Z-v.H);
-  else if(out.Z-v.H>=.003)++out.VisibleInterior;
+  else if(out.Z-v.H>=.003+Margin)++out.VisibleInterior;
  }
  if(out.VisibleInterior*2<out.Interior||out.MaxRimGap>.01000001||out.MaxBurial>.03000001||out.MaxVisibleCrest>.10000001){out.Reject=ThinSheetReject::VisibleRelief;return out;}
  out.Valid=true;out.Reject=ThinSheetReject::None;return out;
