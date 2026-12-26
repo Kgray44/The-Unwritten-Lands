@@ -155,6 +155,8 @@ struct FWildwoodStudioRun
         WildwoodStudio::ForestArt::TilePlan Plan;
         double PlanMs=0.;
         bool Canopy=true;
+        TOptional<WildwoodStudio::FStudioGroundLife::FPreparedLitter> GroundLitter;
+        TOptional<WildwoodStudio::ForestArt::GroundCoverage> GroundFootprint;
     };
     // Attended-only bounded asynchronous planning. The immutable recipe fields
     // above outlive every task; only game thread owns native tiles/components.
@@ -600,6 +602,57 @@ bool PrepareHorizonBudget(FWildwoodStudioRun& Run)
     (void)Run;return true;
 #endif
 }
+// Read-only immutable terrain/roster planning; no assets, components or collision calls.
+// Every source support trace and ground contact registration remains on game thread.
+WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const FWildwoodStudioRun& Run,FIntPoint Key,const WildwoodStudio::ForestArt::TilePlan& WholePlan)
+{
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    std::vector<WildwoodStudio::GroundLife::DriftShelter> DriftShelters;
+    if(Run.GroundLife.Drifts){
+        using namespace WildwoodStudio::ForestArt;
+        for(const auto& P:WholePlan.Items){
+            const unsigned Kind=Mature(P.Kind)||Young(P.Kind)||P.Kind==Role::Root||P.Kind==Role::ScanRoot||P.Kind==Role::Stump?1u:
+                P.Kind==Role::Deadwood||P.Kind==Role::ScanDeadfall?2u:
+                P.Kind==Role::Moss||P.Kind==Role::Stone||P.Kind==Role::Cliff?3u:0u;
+            if(!Kind)continue;
+            const double Radius=FMath::Clamp(P.HeelRadiusM,.10,2.0),Length=FittedLong(P)?P.HalfLengthM:Radius,Width=FittedLong(P)?P.HalfWidthM:Radius;
+            DriftShelters.push_back({P.Id,Kind,P.X,P.Y,FittedLong(P)?P.FootprintYaw:P.Yaw,Length,Width});
+        }
+    }
+    std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
+    for(const auto& P:WholePlan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
+    std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
+    if(Run.GroundLife.Duff)for(const auto& P:WholePlan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
+    auto NearItems=WholePlan.Items;std::erase_if(NearItems,[](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P);});
+        const auto ClearLitter=[&](double X,double Y,double Radius){
+            for(const auto& Art:NearItems)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
+            WildwoodStudio::ForestArt::Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
+            return true;
+        };
+        const auto ClearDuff=[&](double X,double Y,double Radius){
+            if(Run.GroundLife.HanamiDuff){
+                const auto H=Sample(X,Y);if(!H.Biome.Active||H.Biome.HanamiFloor<.28||H.Biome.Grass>.65||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
+                const auto ClearLeg=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
+                    const FVector2D Start(A.X,A.Y),D(B.X-A.X,B.Y-A.Y),V=FVector2D(X,Y)-Start;
+                    const double T=FMath::Clamp(FVector2D::DotProduct(V,D)/FMath::Max(D.SizeSquared(),1.e-6),0.,1.);
+                    return (V-T*D).SizeSquared()>FMath::Square(.90+Radius);};
+                if(!Run.HanamiWalk.Found||!ClearLeg(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove)||!ClearLeg(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank))return false;
+            }
+            if(!ClearLitter(X,Y,Radius))return false;
+            const FVector2D D=FVector2D(X,Y)-Run.SpawnM;
+            const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);
+            const FVector2D Fwd(FMath::Cos(Yaw),FMath::Sin(Yaw));
+            if(D.SizeSquared()<FMath::Square(2.+Radius))return false;
+            if(FVector2D::DotProduct(D,Fwd)>-Radius&&FVector2D::DotProduct(D,Fwd)<12.+Radius&&FMath::Abs(Fwd.X*D.Y-Fwd.Y*D.X)<.80+Radius)return false;
+            using namespace WildwoodStudio::ForestArt;
+            Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
+            return true;
+        };
+    return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff);
+}
+
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
     auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
@@ -620,6 +673,10 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_TRANSITION tile=%d,%d canopy_arrival=%d exact_canonical_near=1 single_native_geometry_owner=1 no_near_duplicate=1"),Key.X,Key.Y,int32(Canopy));
         }
     }
+    if(Precomputed&&!Canopy&&WildwoodStudio::HanamiPreview02RichVisual()&&!Plan.Truncated){
+        if(!Prepared->GroundLitter.IsSet()||(FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness"))&&!Prepared->GroundFootprint.IsSet())){Failed.Add(Key);return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREPARED_GROUND tile=%d,%d litter_planned=%llu footprint=%d pure_worker=1 same_native_support=1 same_ground_contact_owner=1 release=0"),Key.X,Key.Y,uint64(Prepared->GroundLitter->Items.size()),int32(Prepared->GroundFootprint.IsSet()));
+    }
     const double PlanFinished=FPlatformTime::Seconds();
     if(Run.StreamWitness||Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
         GFrameCounter,Key.X,Key.Y,int32(Canopy),int32(Precomputed),Precomputed?Prepared->PlanMs:1000.*(PlanFinished-TileStarted),1000.*(PlanFinished-TileStarted));
@@ -632,7 +689,8 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // after the far/near instance split. Otherwise loose litter could be
     // hidden inside real rocks or create false footstep contact.
     std::vector<WildwoodStudio::GroundLife::DriftShelter> DriftShelters;
-    if(!Canopy&&Run.GroundLife.Drifts){
+    const bool NeedLocalLitterPlan=!Prepared||!Prepared->GroundLitter.IsSet();
+    if(NeedLocalLitterPlan&&!Canopy&&Run.GroundLife.Drifts){
         using namespace WildwoodStudio::ForestArt;
         for(const auto& P:Plan.Items){
             const unsigned Kind=Mature(P.Kind)||Young(P.Kind)||P.Kind==Role::Root||P.Kind==Role::ScanRoot||P.Kind==Role::Stump?1u:
@@ -644,9 +702,9 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         }
     }
     std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
-    if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
+    if(NeedLocalLitterPlan&&!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
-    if(!Canopy&&Run.GroundLife.Duff)for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
+    if(NeedLocalLitterPlan&&!Canopy&&Run.GroundLife.Duff)for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
     // Dedicated offscreen young-growth experiment only. Canonical source plans
     // remain unchanged, including mature trees and every original non-young ID.
     std::vector<WildwoodStudio::YoungGrowthPalette::Proposal> YoungRows;
@@ -680,7 +738,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // renderer/plant motion still requires matched visual review.
     if(!Canopy&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness")))
     {
-        const auto Coverage=WildwoodStudio::ForestArt::MeasureGroundCoverage(Key.X*16.,Key.Y*16.,16.,Plan.Items,Run.Crowns,Sample,1.);
+        const auto Coverage=Prepared&&Prepared->GroundFootprint.IsSet()?Prepared->GroundFootprint.GetValue():WildwoodStudio::ForestArt::MeasureGroundCoverage(Key.X*16.,Key.Y*16.,16.,Plan.Items,Run.Crowns,Sample,1.);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_FOOTPRINT tile=%d,%d dry=%u rooted=%u any=%u overlap=%u unknown=%u owned_only=1 step_m=1"),Key.X,Key.Y,Coverage.Dry,Coverage.Rooted,Coverage.Any,Coverage.Overlap,Coverage.Unknown);
     }
     auto Tile=MakeUnique<WildwoodStudio::ForestArt::FNativeTile>();FString Error;
@@ -780,7 +838,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
             return true;
         };
-        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent)){const double GroundStarted=FPlatformTime::Seconds();Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff);GroundLifeMs=1000.*(FPlatformTime::Seconds()-GroundStarted);}
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent)){const double GroundStarted=FPlatformTime::Seconds();Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff,Prepared&&Prepared->GroundLitter.IsSet()?&Prepared->GroundLitter.GetValue():nullptr);GroundLifeMs=1000.*(FPlatformTime::Seconds()-GroundStarted);}
         using namespace WildwoodStudio::ForestArt;
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
@@ -1817,9 +1875,20 @@ void AIsland::AdvanceStudio(float Delta)
                     if(!Candidate)break;
                     Job.Key=ToUE(*Candidate);const auto* State=&Run;const FIntPoint Key=Job.Key;
                     ++Run.AttendedIssued;
-                    Job.Result=Async(EAsyncExecution::ThreadPool,[State,Key,Canopy](){
+                    const bool PrepareNear=!Canopy&&WildwoodStudio::HanamiPreview02RichVisual();
+                    const bool PrepareFootprint=PrepareNear&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness"));
+                    Job.Result=Async(EAsyncExecution::ThreadPool,[State,Key,Canopy,PrepareNear,PrepareFootprint](){
                         const double Started=FPlatformTime::Seconds();auto Plan=MakeStudioArtPlan(*State,Key,Canopy);
-                        return FWildwoodStudioRun::FPreparedCanopy{Key,MoveTemp(Plan),1000.*(FPlatformTime::Seconds()-Started),Canopy};
+                        FWildwoodStudioRun::FPreparedCanopy Result{Key,MoveTemp(Plan),0.,Canopy};
+                        if(PrepareNear&&!Result.Plan.Truncated){
+                            Result.GroundLitter=PrepareStudioNearLitter(*State,Key,Result.Plan);
+                            if(PrepareFootprint){
+                                auto Items=Result.Plan.Items;std::erase_if(Items,[](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P);});
+                                const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
+                                Result.GroundFootprint=WildwoodStudio::ForestArt::MeasureGroundCoverage(Key.X*16.,Key.Y*16.,16.,Items,State->Crowns,Sample,1.);
+                            }
+                        }
+                        Result.PlanMs=1000.*(FPlatformTime::Seconds()-Started);return Result;
                     });
                 }
             };
