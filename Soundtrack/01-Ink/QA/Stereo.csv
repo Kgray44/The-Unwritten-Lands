@@ -1,0 +1,5 @@
+render,blocks,rms_left_r,rms_right_r,stereo_band_cosine
+Performance-5,1782,0.88017,0.86995,0.8986
+Performance-13,1782,0.92147,0.92305,0.92151
+Notation-5,1782,0.88124,0.866,0.89867
+Notation-13,1782,0.89772,0.90915,0.91875

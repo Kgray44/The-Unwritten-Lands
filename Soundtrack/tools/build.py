@@ -24,6 +24,14 @@ def stem(k):
     return f"{k:02}-{parts[k]['name'].replace(' ','-')}"
 perf=defaultdict(list)
 score=defaultdict(list)
+# Rehearsal-wide expression rides sampled at fixed seconds, encoded into each part.
+expression=[]
+if (D/'expression.csv').exists():
+    for mark in read('expression.csv'):
+        tick=round(unit(mark['second'])*240)
+        value=int(mark['cc11'])
+        assert 0<=value<=127 and (not expression or tick>expression[-1][0])
+        expression.append((tick,value))
 events=read('events.csv')
 for row in events:
     k,p,v=[int(row[x]) for x in ('part','midi','velocity')]
@@ -85,6 +93,8 @@ def smf(path,notes,ids):
         # A separate port for layers sharing a GM channel avoids voice stealing.
         port=sum(parts[z]['channel']==r['channel'] for z in parts if z<k)
         seq.insert(0,(0,-1,M('midi_port',port=port)))
+        for tick,value in expression:
+            seq.append((tick,1,mido.Message('control_change',channel=ch,control=11,value=value)))
         for a,b,p,v in notes[k]:
             seq.extend([(a,2,mido.Message('note_on',channel=ch,note=p,velocity=v)),
                         (b,1,mido.Message('note_off',channel=ch,note=p,velocity=0))])

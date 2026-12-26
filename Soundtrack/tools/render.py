@@ -32,6 +32,8 @@ def decode(tr):
     t=0; down={}
     for m in a:
         t+=m.time
+        if m.type=='control_change' and m.control==11:
+            controls.append((t,m.value))
         if m.type=='note_on' and m.velocity:
             assert m.note not in down
             down[m.note]=(t,m.velocity)
@@ -43,10 +45,13 @@ for tr in f.tracks[1:]:
     k=int(tr.name[:2]); part=parts[k]; pan=float(part['pan'])
     y=np.zeros(N,'f')
     sustain=k in (3,4,9,10,11,12,15,16,20,21,22,23,24)
+    controls=[]
     hits=defaultdict(int)
     for t,d,p,v in sorted(decode(tr)):
         s=part['sample']
         if k in (17,25) and p>36:s='tenor_lower' if p<=45 else 'tenor_higher'
+        # The vibrato C sample emphasizes its second harmonic. Keep the flute in one register.
+        if k==3 and 71<=p<=73:s='Flute/susNV'
         if k==19 and d>.52:s='roll2_cresc'
         vel=2 if k in (1,2,15,7,13,20) or (k not in (3,4) and v>69) else 1
         if k in (1,2) and v>70:vel=3
@@ -55,7 +60,10 @@ for tr in f.tracks[1:]:
         opts=[x for x in bank[s] if cost(x)==best]
         r,_,path=opts[hits[s,p]%len(opts)];hits[s,p]+=1
         shift=p-r if part['clef']!='P' else (p-43 if s=='tenor_lower' else p-47 if s=='tenor_higher' else 0)
-        if k==25:shift=-10 if p==36 else -5
+        if k==25:shift=-8 if p==36 else -6
+        if k==16 and v>78 and 104<t<130:
+            r,_,path=min(bank[s],key=lambda x:abs(x[0]-p)+.69*abs(x[1]-3))
+            shift=p-r
         a=sample(path,shift)
         if sustain:
             env=np.mean(a[:min(len(a)//160,80)*160].reshape(-1,160)**2,axis=1)
@@ -63,7 +71,10 @@ for tr in f.tracks[1:]:
         if s=='roll2_cresc':a=a[max(0,np.argmax(abs(a))-round(d*rate)):]
         tail=.18 if sustain else 3.9 if k==19 else 1.45 if k in (17,25) else .74 if k in (1,2,6,7,8) else .26
         if k==1 and t>220:tail=3.6
-        i=max(0,round((t-(.012 if sustain else .003))*rate))
+        if k==25:tail=2.1
+        # Attack compensation in seconds by part, preserving the exported beat map.
+        timing={1:.021,2:.012,3:.005,4:.018,5:.011,9:.011,16:-.018,20:-.023,21:-.023,22:-.039,23:-.046,24:-.04,25:-.027}
+        i=max(0,round((t+timing.get(k,0)-(.012 if sustain else .003))*rate))
         n=min(N-i,len(a),round(rate*(d+tail)))
         z=np.arange(n,dtype='f')/rate
         w=np.minimum(1,z/(.11 if s=='roll2_cresc' else .012 if sustain else .002))
@@ -73,9 +84,34 @@ for tr in f.tracks[1:]:
         sound=a[:n]
         if k==24 and t>142 and p<=45:
             # Reinforce the played pitch using only MIDI and the bowed envelope.
-            sound=.85*sound+(.79 if t<150 else .56)*np.sin(2*np.pi*440*2**((p-69)/12)*z)*np.minimum(1,z/.065)
+            sound=.85*sound+(1.29 if t<150 else .66)*np.sin(2*np.pi*440*2**((p-69)/12)*z)*np.minimum(1,z/.065)
+        if k==24 and 147<t<148:
+            w*=np.interp(z,[0,1,2,3.4],[1,.94,.58,.22])
+        if k==24 and 188.2<t<189:
+            w*=np.interp(z,[0,.23,.6,1.1],[1,1,1.32,1.15])
+        if k==21 and 82<t<83:
+            w*=np.interp(z,[0,.25,.7,1.3],[1,.87,.85,1.1])
+        if k==25:
+            # Layer a short, falling drum resonance under the acoustic hit.
+            base=58 if p==36 or 165<t<166.3 else 65
+            phase=2*np.pi*(base*z+1.55*(1-np.exp(-z/.053)))
+            sound=.64*sound+1.66*np.sin(phase)*np.exp(-z*2.9)
+        if k in (21,23) and (187<t<191 or 163<t<164.2):
+            sound=.61*sound+1.12*np.sin(2*np.pi*440*2**((p-69)/12)*z)*np.minimum(1,z/.064)
+        if k in (3,21) and (k==3 or t<86):
+            # Round the exposed flute and cello tone by reinforcing the fundamental.
+            phase=2*np.pi*440*2**((p-69)/12)*z+.14*np.sin(2*np.pi*5.1*z)
+            sound=.84*sound+.55*np.sin(phase)*np.minimum(1,z/.055)
+        if k==22 and p>=57 and (t>144 or 78<t<82):
+            # Preserve the fundamental through the tutti.
+            phase=2*np.pi*440*2**((p-69)/12)*z+.18*np.sin(2*np.pi*5.2*z)
+            sound=.79*sound+.83*np.sin(phase)*np.minimum(1,z/.056)
         y[i:i+n]+=sound*w*(v/75)**1.25
     y*=float(part['level'])
+    if controls:
+        # Interpolate CC11 on the shared 0-127 range, before hall returns.
+        pos,val=np.asarray(controls).T
+        y*=np.interp(np.arange(N),pos*rate,val/127)
     if '--cache' in sys.argv:np.save(out/f'{k}.npy',soxr.resample(y,rate,12000))
     mix+=y[:,None]*np.sqrt([1-pan,1+pan])
 for j,side in enumerate(('FL','FR')):

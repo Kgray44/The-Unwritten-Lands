@@ -7,6 +7,10 @@ D=Path(sys.argv[1])
 bars=list(csv.DictReader(open(D/'bars.csv')))
 t=np.array([float(b['start']) for b in bars])
 ticks=np.cumsum([0]+[int(b['eighths'])*480 for b in bars[:-1]])
+cc=[]
+if (D/'expression.csv').exists():
+    for r in csv.DictReader(open(D/'expression.csv')):
+        cc.append((round(np.interp(float(r['second']),t,ticks)),int(r['cc11'])))
 def midi(path):
     f=mido.MidiFile(path)
     assert f.ticks_per_beat==960 and f.type==1
@@ -19,9 +23,11 @@ def midi(path):
     assert np.array_equal([p for p,v in tempos],ticks[:-1])
     assert max(abs(np.cumsum(np.diff(ticks)*np.array([v for p,v in tempos])/960e6)-t[1:]))<.0002
     for tr in f.tracks[1:]:
-        k=int(tr.name[:2]);pos=0;playing={};a=[]
+        k=int(tr.name[:2]);pos=0;playing={};a=[];controls=[]
         for e in tr:
             pos+=e.time
+            if e.type=='control_change' and e.control==11:
+                controls.append((pos,e.value))
             if e.type=='note_on' and e.velocity:
                 assert e.note not in playing
                 playing[e.note]=(pos,e.velocity)
@@ -30,6 +36,7 @@ def midi(path):
                 assert start<pos
                 a.append((start,pos,e.note,v))
         assert pos==ticks[-1] and not playing and k not in result
+        assert controls==cc,(path,k,'expression')
         result[k]=sorted(a)
     return result
 def parse(path):
@@ -95,6 +102,7 @@ piano=0
 if keys:
     assert parse(D/'Parts/Piano.musicxml')=={k:xml[k] for k in keys}
     piano=check_pdf(D/'Parts/Piano.pdf')
+print(len(cc),'expression points checked on each MIDI part')
 print(f'PASS | {len(events)} attacks, {len(perf)} tracks, {len(bars)-1} bars, {t[-1]:.6f} seconds')
 print('No pitch, onset or release differences between tied MusicXML and notation MIDI.')
 print('Performance and notation have equal per-track pitch and velocity counts.')

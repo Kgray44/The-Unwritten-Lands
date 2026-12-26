@@ -2,6 +2,8 @@
 
 **The Unwritten Lands · Project Symphony · 01 of 47 · Concert Edition V.3**
 
+**Transcription revision 2** includes 2,189 attacks and an editable MIDI expression curve. The original V.3 recording is unchanged. To compare, listen to the duet at 1:11, the strings at 2:30 and the bridge at 2:39, then the quiet return at 3:10.
+
 The approved theme runs **3:46.756**. The score is a study edition of that specific cut. The master remains the listening reference. The playable orchestra below is a reconstruction for editing and rehearsal.
 
 | I want to… | Open |
@@ -20,7 +22,7 @@ On GitHub, open a file and use **Download raw file**. Unzip the parts before imp
 
 ## Editing in a DAW
 
-1. Open the performance MIDI as a new project with its tempo and meter map. Leave automatic quantization off. Check that bar 10 lands at 18.274 s and bar 85 at 164.500 s. If the project plays at one constant tempo, reimport the conductor track.
+1. Open the performance MIDI as a new project with its tempo and meter map. Leave automatic quantization off. Keep MIDI CC11 (expression) enabled. Both editions carry the same editable ensemble curve on every part, including individual files. Assign each track its own instrument to avoid shared controller messages. The test player interpolates linearly, while a plug-in may smooth or scale its controller data differently. Check that bar 10 lands at 18.274 s and bar 85 at 164.500 s. If the project plays at one constant tempo, reimport the conductor track.
 2. Route tracks by name to separate instrument strips. The file uses port metadata for shared General MIDI channels. If an importer merges channels, import the matching individual files from bar 1, preserving leading rests. Use a separate percussion patch for tracks 17, 18, 19 and 25. General MIDI is a starting point. The sample and level choices used for the test are in parts.csv.
 3. Keep a muted reference on its own audio track. Align the audio by a clear attack, allowing for MP3 encoder delay. Loop a few bars at a time and alternate the solo buttons. Avoid playing both mixes together during evaluation.
 4. For the printed version, edit MusicXML or the canonical event table and regenerate. Only one MIDI set should be audible at a time. Replacing a MIDI note does not remove its sound from the approved stereo file.
@@ -52,7 +54,7 @@ Rehearsal names are editorial handles for this score. Bar numbers start at one. 
 
 The 25 staves represent editable layers. Several can belong to one player or section. The two piano hands also have a combined part. Assign divisi or additional desks when overlapping string layers require it. The scene instruments describe plausible roles in a stereo recording. The high whistle can be covered by piccolo, sounding an octave above written pitch.
 
-The conductor score uses written pitches. Guitar and both bass staves sound an octave below the page, glockenspiel two octaves above, and horn in F a fifth below. MIDI uses sounding pitches. The score uses D major with accidentals, mostly 6/8, and 3/8 at measures 9 and 83. These short measures are editorial solutions to the pickup and bridge. Tempo marks give the dotted-quarter pulse at cues. Use the MIDI map for the continuous changes. Dynamics summarize MIDI velocity. They leave phrasing and bowing to the musicians.
+The conductor score uses written pitches. Guitar and both bass staves sound an octave below the page, glockenspiel two octaves above, and horn in F a fifth below. MIDI uses sounding pitches. The score uses D major with accidentals, mostly 6/8, and 3/8 at measures 9 and 83. These short measures are editorial solutions to the pickup and bridge. Tempo marks give the dotted-quarter pulse at cues. Use the MIDI map for the continuous changes. Printed dynamics summarize MIDI attack velocity. The [expression curve](01-Ink/expression.csv) shapes sustained playback between attacks. They leave phrasing and bowing to the musicians.
 
 Drum staff positions from low to high are F4, A4, B4, C5, D5 and E5 for MIDI keys 36, 43, 45, 47, 48 and 50. The separate shaker and cymbal staves use crossed heads on C5 and E5 for keys 70 and 49. These are unpitched sounds. The final rest allows the room to decay.
 
