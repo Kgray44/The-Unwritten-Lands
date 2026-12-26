@@ -29,6 +29,7 @@
 #endif
 
 #include "HanamiMappedBiome.h"
+#include "HanamiMappedWoodland.h"
 #include "StudioHanamiSpringFloorScope.h"
 #include "HanamiTerrainSubstrate.h"
 #include "Misc/FileHelper.h"
@@ -2696,7 +2697,7 @@ bool AIsland::StudioCanopyTransectWitness(const FVector2D& LocalM,int32 SampleIn
 bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const
 {
     if(!StudioWorld||!StudioRun||!Ready||!WildwoodStudio::Visiting(GetWorld())||Kind<0||Kind>4)return false;
-    const auto& Run=*StudioRun;struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
+    const auto& Run=*StudioRun;const bool MappedWoodland=Kind==0&&WildwoodStudio::HanamiPreview02MappedWoodlandScope();struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
     if(Kind==1&&WildwoodStudio::HanamiPreview02Scope()){
         if(!Run.HanamiWalk.Found)return false;
         const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
@@ -2750,7 +2751,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         const auto Q=ArtSite(Run,X,Y);
         if(!Q.Valid||Q.Wet||Q.Channel||Q.WaterDepthM>.025||Q.NormalZ<.83||Q.HeightM<1.5)continue;
         double Rank=0.,Wet=0.,LookYaw=Kind*37.;
-        if(Kind==0){if(Q.CanopyPotential<.5||Q.Moisture<.48||Q.FernPotential<.42)continue;Rank=Q.CanopyPotential+.45*Q.FernPotential+.20*Q.Moisture;}
+        if(Kind==0){if(MappedWoodland){const auto H=PopulationSite(Run,X,Y);if(!WildwoodStudio::HanamiMappedWoodland::Eligible(Q,H))continue;Rank=WildwoodStudio::HanamiMappedWoodland::Rank(Q,H);}else{if(Q.CanopyPotential<.5||Q.Moisture<.48||Q.FernPotential<.42)continue;Rank=Q.CanopyPotential+.45*Q.FernPotential+.20*Q.Moisture;}}
         if(Kind==1){
             if(ShrubAnchor){if(!ShrubHabitat(Q))continue;
                 // Balanced moisture and partial light, moderate slope, low
@@ -2798,6 +2799,9 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
         return ClearStudioArt(Run,P);
     };
+    // Same canonical mapped woodland camera in future rich and reference arms.
+    auto WoodlandMetrics=Run.Crowns;WoodlandMetrics.HanamiLushGuild=false;WoodlandMetrics.HorizonCaptureHalo=false;
+    TMap<FIntPoint,std::vector<WildwoodStudio::ForestArt::Placement>> WoodlandCanopies;
     for(int32 I=0;I<FMath::Min(48,Candidates.Num());++I){
         auto Candidate=Candidates[I].Point;
         if(ShrubAnchor&&Kind==1){
@@ -2809,17 +2813,26 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         if(Kind==0||Kind==2){
             using namespace WildwoodStudio::ForestArt;
             const FIntPoint Tile=TileAt(Candidate.LocalM);
-            const auto Plan=PlanTile(Run.PopulationSeed,Tile.X,Tile.Y,Sample,Clear,&Run.Crowns,true,true,false,Run.Biome.Active());
-            const Placement* Match=nullptr;double Best=FMath::Square(6.);
+            const auto Plan=PlanTile(Run.PopulationSeed,Tile.X,Tile.Y,Sample,Clear,MappedWoodland?&WoodlandMetrics:&Run.Crowns,true,true,false,Run.Biome.Active());
+            const Placement* Match=nullptr;double Best=FMath::Square(6.);std::vector<Placement> CrownRows;
+            if(MappedWoodland){
+                for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){const FIntPoint K=Tile+FIntPoint(X,Y);auto* Cached=WoodlandCanopies.Find(K);
+                    if(!Cached){auto Far=PlanTile(Run.PopulationSeed,K.X,K.Y,Sample,Clear,&WoodlandMetrics,false,true,true,Run.Biome.Active());if(Far.Truncated)return false;std::erase_if(Far.Items,[](const Placement& P){return !Mature(P.Kind);});Cached=&WoodlandCanopies.Add(K,MoveTemp(Far.Items));}
+                    for(const auto& P:*Cached)if(FVector2D::DistSquared(Candidate.LocalM,FVector2D(P.X,P.Y))<=FMath::Square(WildwoodStudio::HanamiMappedWoodland::RadiusM))CrownRows.push_back(P);
+                }
+                if(CrownRows.size()<WildwoodStudio::HanamiMappedWoodland::MinimumMature)continue;
+            }
             for(const auto& P:Plan.Items){
                 const bool RoleMatch=Kind==0?P.Kind==Role::Fern:(P.Kind==Role::Root||P.Kind==Role::Deadwood||P.Kind==Role::Stump);
                 if(!RoleMatch)continue;
                 const double D=FVector2D::DistSquared(Candidate.LocalM,FVector2D(P.X,P.Y));
-                if(D>=1.&&D<Best){Best=D;Match=&P;}
+                if(D>=1.&&D<Best){if(MappedWoodland){const FVector2D Direction=(FVector2D(P.X,P.Y)-Candidate.LocalM).GetSafeNormal();WildwoodStudio::HanamiMappedWoodland::Count Counts;for(const auto& C:CrownRows)Counts.Add(C.X-Candidate.LocalM.X,C.Y-Candidate.LocalM.Y,Direction.X,Direction.Y);if(!Counts.Suitable())continue;}Best=D;Match=&P;}
             }
             if(!Match)continue;
             Candidate.PlannedArtM=FVector2D(Match->X,Match->Y);Candidate.PlannedRole=int32(Match->Kind);Candidate.PlannedArtId=Match->Id;
             const FVector2D D=Candidate.PlannedArtM-Candidate.LocalM;Candidate.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
+            if(MappedWoodland){const auto Raw=ArtSite(Run,Candidate.LocalM.X,Candidate.LocalM.Y),Mapped=PopulationSite(Run,Candidate.LocalM.X,Candidate.LocalM.Y);const auto Direction=D.GetSafeNormal();WildwoodStudio::HanamiMappedWoodland::Count Counts;for(const auto& C:CrownRows){Counts.Add(C.X-Candidate.LocalM.X,C.Y-Candidate.LocalM.Y,Direction.X,Direction.Y);UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WOODLAND_PLANNED_ROOT id=%016llx role=%u variant=%u xy_m=%.6f,%.6f"),static_cast<unsigned long long>(C.Id),unsigned(C.Kind),C.Variant,C.X,C.Y);}UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WOODLAND_SOURCE xy_m=%.6f,%.6f raw_canopy=%.6f mapped_canopy=%.6f mapped_density=%.6f mapped_closure=%.6f mapped_grass=%.6f bound=%.6f planned_mature=%u planned_forward=%u actual_pending=1 diagnostic_only=1"),Candidate.LocalM.X,Candidate.LocalM.Y,Raw.CanopyPotential,Mapped.CanopyPotential,Mapped.Biome.Density,Mapped.Biome.Closure,Mapped.Biome.Grass,Mapped.Biome.Conifer+Mapped.Biome.Pioneer+Mapped.Biome.YoshinoShare,Counts.Mature,Counts.Forward);}
+
         }
         // The exact shelf comparison uses an unbiased deterministic
         // off-trail candidate order. A point may satisfy the mathematical
@@ -3080,6 +3093,18 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
             int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));}
+    }
+    if(WildwoodStudio::HanamiPreview02MappedWoodlandScope()&&(FCString::Strcmp(Scene,TEXT("Forest"))==0||FCString::Strcmp(Scene,TEXT("ForestReturn"))==0)){
+        using namespace WildwoodStudio::ForestArt;namespace Woodland=WildwoodStudio::HanamiMappedWoodland;
+        const auto H=PopulationSite(Run,Point.LocalM.X,Point.LocalM.Y);if(!Woodland::Eligible(ArtSite(Run,Point.LocalM.X,Point.LocalM.Y),H))return false;
+        const double Yaw=FMath::DegreesToRadians(Point.LookYaw);const FVector2D Direction(FMath::Cos(Yaw),FMath::Sin(Yaw));const FIntPoint Focus=TileAt(Point.LocalM);Woodland::Count Counts;TSet<uint64> Seen;
+        for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){const FIntPoint Key=Focus+FIntPoint(X,Y);const auto* T=Run.CanopyTiles.Find(Key);if(!T||!T->Get())return false;
+            for(const auto& Item:(**T).SeatedItems){if(!Mature(Item.Kind))continue;auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Item.Component.Get());FTransform Pose;if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Pose,true)||!Item.PhysicalCollider.IsValid()||!Item.PhysicalCollider->IsQueryCollisionEnabled())return false;
+                const FVector Local=GetActorTransform().InverseTransformPosition(Pose.TransformPosition(Item.SourceHeel))*.01;const double DX=Local.X-Point.LocalM.X,DY=Local.Y-Point.LocalM.Y;if(std::hypot(DX,DY)>Woodland::RadiusM)continue;
+                if(!Item.Id||Seen.Contains(Item.Id))return false;Seen.Add(Item.Id);Counts.Add(DX,DY,Direction.X,Direction.Y);if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WOODLAND_ACTUAL_ROOT scene=%s id=%016llx role=%u source=%s xy_m=%.6f,%.6f registered=1 actual_pose=1 query_collider=1"),Scene,static_cast<unsigned long long>(Item.Id),unsigned(Item.Kind),*Skin->GetSkinnedAsset()->GetPathName(),Local.X,Local.Y);}
+            }
+        }
+        if(!Counts.Suitable())return false;if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WOODLAND_ACTUAL scene=%s mapped_canopy=%.6f mapped_density=%.6f mapped_closure=%.6f actual_mature=%u actual_forward=%u optical_cover=0 terrain_changed=0 diagnostic_only=1"),Scene,H.CanopyPotential,H.Biome.Density,H.Biome.Closure,Counts.Mature,Counts.Forward);}
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&!StudioHydraulicWaterWitness(Point,Scene))return false;
     return true;

@@ -40,6 +40,7 @@ inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Landscape="),Value))return HanamiPreview02::LandscapeArm::Off;
         return Value==TEXT("reference")?HanamiPreview02::LandscapeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::LandscapeArm::Candidate:HanamiPreview02::LandscapeArm::Off;}();return Arm;
 }
+inline bool HanamiPreview02MappedWoodlandScope(){return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MappedWoodland"));}
 inline bool HanamiPreview02RichVisual(){
     return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&
         FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichVisual"));
