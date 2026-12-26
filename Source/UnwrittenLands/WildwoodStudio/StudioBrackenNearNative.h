@@ -37,7 +37,7 @@ inline bool SourceRead(USkeletalMesh* Mesh,const FSource& S){
 inline bool Admit(ForestArt::FStudioWindModeLease& Wind,FString& Error){
  if(!BrackenNearRequested())return true;
 #if STUDIO_BRACKEN_NEAR_PRIVATE
- FString Dir;const TCHAR* Args=FCommandLine::Get();if(!BrackenNearScope()||!FParse::Value(Args,TEXT("UserDir="),Dir)||!BrackenNearPrivate::Approved||!YoungGrowthNative::Match(Dir/TEXT("StudioBrackenNearReceipt.json"),BrackenNearPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(BrackenNearPrivate::ContentFiles)!=UE_ARRAY_COUNT(BrackenNearPrivate::ContentSHA1)){Error=TEXT("Exact Bracken source and actual progressive frond optical receipt required");return false;}
+ FString Dir;const TCHAR* Args=FCommandLine::Get();if(!BrackenNearScope()||!FParse::Value(Args,TEXT("UserDir="),Dir)||!BrackenNearPrivate::Approved||!YoungGrowthNative::Match(Dir/TEXT("StudioBrackenNearReceipt.json"),BrackenNearPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(BrackenNearPrivate::ContentFiles)!=UE_ARRAY_COUNT(BrackenNearPrivate::ContentSHA1)){Error=TEXT("Exact Bracken source and actual progressive frond optical or separate visible articulated pilot receipt required");return false;}
  TSet<FString> Paths;for(int32 I=0;I<int32(UE_ARRAY_COUNT(BrackenNearPrivate::ContentFiles));++I){const FString P=BrackenNearPrivate::ContentFiles[I];if(!P.StartsWith(TEXT("Content/"))||P.Contains(TEXT(".."))||Paths.Contains(P)||!YoungGrowthNative::Match(FPaths::Combine(FPaths::ProjectDir(),P),BrackenNearPrivate::ContentSHA1[I]))return false;Paths.Add(P);}
  TSet<unsigned> Variants;for(const auto& S:BrackenNearPrivate::Rows){const unsigned V=S.Form.Certificate.Variant;if(!BrackenNear::Eligible(S.Form)||V>=4||Variants.Contains(V)||!S.Mesh||!S.Material||!S.Supports||S.SupportCount<3||S.SupportCount>128||!S.Textures||S.TextureCount<2||S.TextureCount>16||S.Groups<1||S.Groups>3||S.Trunks<0||S.Trunks>S.Groups||!(S.MaxGapCm>0.&&S.MaxGapCm<=1.)||!(S.MaxBurialCm>0.&&S.MaxBurialCm<=1.5))return false;
   const TCHAR Letter=TCHAR('A'+V);const FString Exact=FString::Printf(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_%c.Plant_Bracken_Fern_01_%c"),Letter,Letter);
@@ -46,11 +46,11 @@ inline bool Admit(ForestArt::FStudioWindModeLease& Wind,FString& Error){
   if(Ext.Size()*.01>S.Form.EnvelopeRadiusM||!((S.MaxCm-S.MinCm).Equals(FVector(S.Form.Certificate.NativeWidth,S.Form.Certificate.NativeDepth,S.Form.Certificate.NativeHeight)*100.,.2)))return false;
   for(int32 I=0;I<S.SupportCount;++I)if(S.Supports[I].ContainsNaN()||FVector2D(S.Supports[I].X-S.AnchorCm.X,S.Supports[I].Y-S.AnchorCm.Y).Size()*.01>S.Form.Certificate.RootReserve)return false;
   Variants.Add(V);auto* Mesh=LoadObject<USkeletalMesh>(nullptr,S.Mesh);if(Mesh){FAssetCompilingManager::Get().FinishAllCompilation();if(auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());Meta&&Mesh->HasCachedNaniteAssemblyReferences()&&Meta->MeshBoneData.Num()!=int32(S.Form.Certificate.Bones)&&!Meta->IsCompiling()){Meta->RegenerateMeshBoneDataIfNeeded();FAssetCompilingManager::Get().FinishAllCompilation();}}
-  if(!SourceRead(Mesh,S)||!Wind.AdmitAsset(*Mesh,Error))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_SOURCE variant=%u source=%s approved_optical=1 root_samples=%d"),V,S.Mesh,S.SupportCount);
+  if(!SourceRead(Mesh,S)||!Wind.AdmitAsset(*Mesh,Error))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_SOURCE variant=%u source=%s approved_optical=1 visible_articulated_pilot=%d progressive_qualified=%d root_samples=%d"),V,S.Mesh,int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::VisibleArticulatedFrond),int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::ProgressiveFrond),S.SupportCount);
  }
  return Variants.Num()>=1;
 #else
- (void)Wind;Error=TEXT("Missing private progressive Bracken motion and source support approval");return false;
+ (void)Wind;Error=TEXT("Missing private progressive Bracken motion or separate visible articulated pilot and source support approval");return false;
 #endif
 }
 inline bool PoseAndSupport(UPrimitiveComponent& Terrain,const FTransform& Frame,const BrackenNear::Proposal& Q,const FSource& S,FTransform& Pose,double& Delta){
@@ -71,7 +71,7 @@ inline bool Register(AActor& Owner,USceneComponent& Root,UPrimitiveComponent& Te
   Owner.GetWorld()->SendAllEndOfFrameUpdates();FlushRenderingCommands();const auto* Proxy=Batch->GetSceneProxy();if(!Proxy)return false;bool NativeNanite=false;ENQUEUE_RENDER_COMMAND(BrackenNativeProxy)([Proxy,&NativeNanite](FRHICommandListImmediate&){NativeNanite=Proxy->IsNaniteMesh();});FlushRenderingCommands();if(!NativeNanite)return false;
   for(int32 I=0;I<Poses.Num();++I){FTransform Actual;if(!Batch->GetInstanceTransform(Ids[I],Actual,false)||!Actual.Equals(Poses[I],.001))return false;const auto& P=Accepted[I]->Original;
    ForestArt::FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];Item.SourceHeel=S->AnchorCm;Item.InitialHeelWorld=Frame.TransformPosition(Actual.TransformPosition(S->AnchorCm));Item.EmbedCm=0.;Tile.SeatedItems.Add(Item);Tile.IdDigest=ForestArt::Mix(Tile.IdDigest^P.Id);const FMatrix44f M(Actual.ToMatrixWithScale());Tile.PoseDigest=FCrc::MemCrc32(&M,sizeof(M),Tile.PoseDigest);++Tile.Instances;++Tile.RootedGroundInstances;Tile.MaxSeatDeltaCm=FMath::Max(Tile.MaxSeatDeltaCm,Deltas[I]);
-   UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_REGISTER id=%llu source=%s variant=%u original_fern_variant=%u xy_m=%.6f,%.6f native_scale=1 seat_cm=%.6f actual_native=1 shared_gpu_provider=1 collision=0 nav=0 actual_supports=%d release=0"),P.Id,S->Mesh,V,P.Variant,P.X,P.Y,Deltas[I],S->SupportCount);}
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_REGISTER id=%llu source=%s variant=%u original_fern_variant=%u xy_m=%.6f,%.6f native_scale=1 seat_cm=%.6f actual_native=1 shared_gpu_provider=1 collision=0 nav=0 actual_supports=%d visible_articulated_pilot=%d progressive_qualified=%d release=0"),P.Id,S->Mesh,V,P.Variant,P.X,P.Y,Deltas[I],S->SupportCount,int32(S->Form.Certificate.VisibleMotion==BotanicalFamily::Motion::VisibleArticulatedFrond),int32(S->Form.Certificate.VisibleMotion==BotanicalFamily::Motion::ProgressiveFrond));}
  }
  return true;
 }
