@@ -39,6 +39,7 @@ inline constexpr TCHAR HanamiFarSubstrateMaster[]=TEXT("/Game/Foundry/StudioTerr
 inline constexpr TCHAR HanamiGroundContinuityMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundContinuity/M_HanamiGroundContinuity.M_HanamiGroundContinuity");
 inline int32 HanamiGroundContinuityArm(const TCHAR* Args){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
+    if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Off)return 3;
     static const int32 Arm=[Args](){FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02GroundContinuity="),V))return -1;return V==TEXT("reference")?0:V==TEXT("coat")?1:V==TEXT("far")?2:V==TEXT("combined")?3:-1;}();return Arm;
 }
 inline int32 HanamiFarSubstrateArm(const TCHAR* Args){

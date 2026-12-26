@@ -35,8 +35,14 @@ inline int32 HanamiPreview02PhotometricArm(){
     static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Photometric="),V))return 0;return V==TEXT("reference")?1:V==TEXT("calibrated")?2:0;}();return Arm;
 }
 inline float HanamiPreview02ReferenceEV(){return HanamiPreview02PhotometricArm()==2?PhotometricNormalizedFixedEV:-4.614979f;}
+inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended())return HanamiPreview02::LandscapeArm::Off;
+    static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Landscape="),Value))return HanamiPreview02::LandscapeArm::Off;
+        return Value==TEXT("reference")?HanamiPreview02::LandscapeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::LandscapeArm::Candidate:HanamiPreview02::LandscapeArm::Off;}();return Arm;
+}
 inline HanamiPreview02::WorldCompositeArm HanamiPreview02CompositeArm(){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended())return HanamiPreview02::WorldCompositeArm::Off;
+    if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Off)return HanamiPreview02::WorldCompositeArm::Candidate;
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02WorldComposite="),Value))return HanamiPreview02::WorldCompositeArm::Off;
         return Value==TEXT("reference")?HanamiPreview02::WorldCompositeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::WorldCompositeArm::Candidate:HanamiPreview02::WorldCompositeArm::Off;}();return Arm;
 }

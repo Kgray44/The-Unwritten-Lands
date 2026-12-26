@@ -2028,7 +2028,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // The typed long-walk planner asks only for original physical owners.
     // All canonical/optional budget admissions above are identical. The
     // admitted scope excludes any late replacement/experimental source and
-    // later V8 fern/understory/meadow children are nonblocking Rooted/None.
+    // later V8 fern/understory/meadow, broad field and guild recovery
+    // children are nonblocking Rooted/None; every canonical physical owner
+    // has already passed the same original budgets.
     if(physicalRouteOnly&&metrics&&metrics->HanamiSpringHabitatV8&&!metrics->GroundArtTrial&&!metrics->GroundArtVariations&&
        !metrics->MossColonies&&!metrics->BeachRoseTrial&&!metrics->HanamiUnderstoryGuilds&&
        std::none_of(plan.Items.begin(),plan.Items.end(),[](const Placement& Item){return Item.Kind==Role::Fern&&(Item.Interaction==Contact::Trunk||Item.Interaction==Contact::Obstacle);})){

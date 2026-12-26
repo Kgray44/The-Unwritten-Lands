@@ -7,7 +7,10 @@ class AsyncRoute(unittest.TestCase):
  def test_fixture_only(self):
   s=read(W/"StudioHanamiPreview02Native.cpp")
   self.assertIn("async_route_fixture_only",s)
-  self.assertIn("Requested!=Transformation&&Requested!=TransformationControl",s)
+  self.assertIn('Requested==Transformation&&GroupMode==TEXT("transformation")',s)
+  self.assertIn('Requested==TransformationControl&&GroupMode==TEXT("transformation-control")',s)
+  self.assertIn('HasLandscape&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")',s)
+  self.assertIn("||HasTriage||",s)
   self.assertIn("-AsyncRoute-",s)
  def test_worker_lifetime(self):
   s=read(W/"StudioWorld.cpp")

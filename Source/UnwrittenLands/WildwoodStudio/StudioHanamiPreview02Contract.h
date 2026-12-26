@@ -24,6 +24,14 @@ constexpr bool AdmitWorldComposite(WorldCompositeArm arm,Mask mask,bool fixture,
  return fixture&&unattended&&exactManifest&&separateDiagnostics&&
   ((arm==WorldCompositeArm::Reference&&mask==Transformation)||(arm==WorldCompositeArm::Candidate&&mask==GroundGuildCandidate));
 }
+// Full-route landscape experiment. Both arms have identical requested
+// ground-role and material features; the dry terrain recipe alone differs.
+// New geometry and route may differ, never a same-camera claim.
+enum class LandscapeArm:unsigned {Off,Reference,Candidate};
+constexpr bool AdmitLandscape(LandscapeArm arm,Mask mask,bool fixture,bool unattended,bool exactManifest,bool fullGroup,bool valleyWitness,bool valleyCandidate,bool asyncRoute){
+ return arm!=LandscapeArm::Off&&mask==GroundGuildCandidate&&fixture&&unattended&&exactManifest&&fullGroup&&valleyWitness&&asyncRoute&&
+   (valleyCandidate==(arm==LandscapeArm::Candidate));
+}
 constexpr bool Has(Mask m,Feature f){return (m&f)!=0;}
 constexpr bool UsesMeso(Mask m){return Has(m,PhysicalRelief)&&!Has(m,ForestHummocks);}
 // One floor construction owner per due update. Unscheduled tile ticks

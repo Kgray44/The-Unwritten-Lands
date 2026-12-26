@@ -42,8 +42,9 @@ static A::CrownMetrics Metrics()
 static bool DEqual(const MW::Diagnostics& a,const MW::Diagnostics& b){
  return a.DryNodes==b.DryNodes&&a.OakStarts==b.OakStarts&&a.Components==b.Components&&a.LargestComponent==b.LargestComponent&&a.Attempts==b.Attempts&&a.NoPath==b.NoPath&&a.Found==b.Found&&a.EdgeTests==b.EdgeTests&&a.EdgeRejected==b.EdgeRejected&&a.LongestGeodesicM==b.LongestGeodesicM&&a.GridStepM==b.GridStepM;
 }
-static void Test(std::uint64_t Seed,bool Broad){
+static void Test(std::uint64_t Seed,bool CandidateValley){
         W::TerrainRecipe T;T.Seed=Seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
+        W::TerrainField HistoricalTopology;assert(HistoricalTopology.Build(T));T.ContinuousDryValley=CandidateValley;
         W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
         const auto Source=[&](double X,double Y){return Field.SampleMesh(X,Y,1.);};
         const auto Walk=W::Rosewater::FindWalk(Layout,Source);assert(Walk.Found&&Walk.MeadowFound);
@@ -54,14 +55,21 @@ static void Test(std::uint64_t Seed,bool Broad){
         for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Pnt=Layout.World(Outlet.X+Offset,Outlet.Y);const auto Q=Source(Pnt.X,Pnt.Y);if(H::Dry(Q)){R.OutletBank={Pnt.X,Pnt.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
         const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
-        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;W::PhysicalGroundRelief::Stats Macro;W::ForestHummocks::Stats SignedGround;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,&Macro,nullptr,nullptr,&SignedGround));
+        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;W::PhysicalGroundRelief::Stats Macro;W::ForestHummocks::Stats SignedGround;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,&Macro,nullptr,nullptr,&SignedGround,CandidateValley?&HistoricalTopology:nullptr));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
             P.Valid=true;P.HeightM=Q.HeightM;P.WaterSurfaceM=Q.WaterM;P.WaterDepthM=Q.DepthM;P.Wet=Q.Wet;P.Channel=Q.Channel;P.NormalX=Q.NX;P.NormalY=Q.NY;P.NormalZ=Q.NZ;P.Slope=std::sqrt(Q.NX*Q.NX+Q.NY*Q.NY)/Q.NZ;
             P.Moisture=Q.Moisture;P.Exposure=Q.Exposure;P.CanopyPotential=Q.Canopy;P.FernPotential=Q.Fern;P.RockPotential=Q.Rock;P.DrainageDistanceM=Q.DrainageM;return P;};
         const auto New=[&](double X,double Y){return Spring.Sample(Field,X,Y,Physical(X,Y),true);};
         const auto PopulationSeed=Spring.Seed(T.Seed);auto M=Metrics();M.YoshinoRootedMicrocells=true;M.YoshinoConnectedGroves=true;M.YoshinoInteriorCohorts=true;M.YoshinoLandmark=true;M.YoshinoLandmarkX=Layout.IslandCrown.X;M.YoshinoLandmarkY=Layout.IslandCrown.Y;
         M.HanamiSpringHabitatV8=true;M.GrassSwardTier=3;M.HanamiMeadowV9=true;M.HanamiMeadowIrregular=true;M.HanamiMeadowEcotone=true;
-        auto Trial=M;Trial.HanamiBroadField=Broad;Trial.HanamiBroadFieldX=Walk.Meadow.X;Trial.HanamiBroadFieldY=Walk.Meadow.Y;
+        auto Trial=M;Trial.HanamiBroadField=true;Trial.HanamiBroadFieldX=Walk.Meadow.X;Trial.HanamiBroadFieldY=Walk.Meadow.Y;
+        // Same measured historical source dimensions/triangle counts as
+        // the actual b5c0 portable guild fixture. No unknown fern cost.
+        for(const auto& SourceMesh:W::HanamiBroadField::Sources)Trial.HabitatRecoveryLod0[unsigned(A::Role::Grass)][SourceMesh.Variant]=SourceMesh.Triangles;
+        const A::ScanDimensions Shrubs[]={{1.066114,1.333455,1.372436},{.902158,1.040040,1.224005},{1.435656,1.856804,1.068358},{.877784,.892220,.998859}};
+        constexpr unsigned ShrubCosts[]={7590,5242,9234,5188};
+        for(unsigned I=0;I<4;++I){Trial.Scans[unsigned(A::Role::ShrubMiddle)][I]=Shrubs[I];Trial.HabitatRecoveryLod0[unsigned(A::Role::ShrubMiddle)][I]=ShrubCosts[I];}
+        Trial.HanamiGroundGuildRecovery=true;
         const double Yaw=std::atan2(Walk.Grove.Y-Walk.Approach.Y,Walk.Grove.X-Walk.Approach.X),FX=std::cos(Yaw),FY=std::sin(Yaw);
         const auto Clear=[&](const A::Placement& P0){
             const double DX=P0.X-Walk.Approach.X,DY=P0.Y-Walk.Approach.Y,Radius=2.+P0.HeelRadiusM;
@@ -75,14 +83,14 @@ static void Test(std::uint64_t Seed,bool Broad){
         };
 
         using Key=std::tuple<int,int,bool>;std::map<Key,A::TilePlan> Projected;
-        std::uint64_t FullQueries=0,PhysicalQueries=0,Blocking=0,Omitted=0,V9=0;
+        std::uint64_t FullQueries=0,PhysicalQueries=0,Blocking=0,Omitted=0,V9=0,GuildRoots=0;
         const auto Filter=[](A::TilePlan& p){std::erase_if(p.Items,[](const A::Placement& v){return v.Interaction!=A::Contact::Trunk&&v.Interaction!=A::Contact::Obstacle;});};
         const auto Full=[&](int x,int y,bool far){
             const auto OldQuery=[&](double a,double b){++FullQueries;return New(a,b);};
             const auto NewQuery=[&](double a,double b){++PhysicalQueries;return New(a,b);};
             auto old=A::PlanTile(PopulationSeed,x,y,OldQuery,Clear,&Trial,!far,true,far,true);
             auto fast=A::PlanTile(PopulationSeed,x,y,NewQuery,Clear,&Trial,!far,true,far,true,true);
-            const auto Before=old.Items.size();V9+=old.HanamiV9BaselineRoots+old.HanamiV9AdditiveRoots;
+            const auto Before=old.Items.size();V9+=old.HanamiV9BaselineRoots+old.HanamiV9AdditiveRoots;GuildRoots+=old.HabitatRecoveryRoots;
             Filter(old);Filter(fast);Blocking+=old.Items.size();Omitted+=Before-old.Items.size();
             assert(old.Truncated==fast.Truncated&&old.Items==fast.Items);
             assert(Projected.emplace(Key{x,y,far},std::move(fast)).second);return old;
@@ -94,8 +102,8 @@ static void Test(std::uint64_t Seed,bool Broad){
         assert(Old.CanopyTiles==Actual.CanopyTiles&&Old.NearTiles==Actual.NearTiles&&Projected.size()==Old.CanopyTiles+Old.NearTiles&&Old.CanopyTiles&&Old.NearTiles);
         assert(Old.DryReject==Actual.DryReject&&Old.HeightReject==Actual.HeightReject&&Old.SideReject==Actual.SideReject&&Old.ObstacleReject==Actual.ObstacleReject&&DEqual(Old.Coarse,Actual.Coarse)&&DEqual(Old.Fine,Actual.Fine));
         for(std::size_t i=0;i<Old.Routes.size();++i){const auto& a=Old.Routes[i];const auto& b=Actual.Routes[i];assert(a.Valid()&&b.Valid()&&a.Points==b.Points&&a.Length==b.Length&&a.OakStations==b.OakStations);}
-        assert(FullQueries>PhysicalQueries&&V9>0&&Blocking>0&&Omitted>0);
+        assert(FullQueries>PhysicalQueries&&V9>0&&GuildRoots>0&&Blocking>0&&Omitted>0);
         unsigned Samples=0;const auto Canceled=MR::Build(New,Fast,[&](){return ++Samples>8;},A::Role::Yoshino);assert(Canceled.Canceled&&Canceled.Routes.empty()&&Canceled.CanopyTiles==0&&Canceled.NearTiles==0);
-        std::printf("HANAMI_ASYNC_ROUTE_PARITY seed=%llx broad=%d routes=%zu first_points=%zu first_length=%.9f canopy_tiles=%u near_tiles=%u budget_truncated_tiles=%u obstacles=%llu omitted_nonblocking=%llu v9_roots=%llu full_queries=%llu physical_queries=%llu exact_vectors=1 cancellation=1 native=0\n",static_cast<unsigned long long>(Seed),int(Broad),Old.Routes.size(),Old.Routes[0].Points.size(),Old.Routes[0].Length,Old.CanopyTiles,Old.NearTiles,Old.BudgetTruncatedTiles,static_cast<unsigned long long>(Blocking),static_cast<unsigned long long>(Omitted),static_cast<unsigned long long>(V9),static_cast<unsigned long long>(FullQueries),static_cast<unsigned long long>(PhysicalQueries));
+        std::printf("HANAMI_ASYNC_ROUTE_PARITY seed=%llx valley=%d guild=1 routes=%zu first_points=%zu first_length=%.9f canopy_tiles=%u near_tiles=%u budget_truncated_tiles=%u obstacles=%llu omitted_nonblocking=%llu v9_roots=%llu guild_roots=%llu full_queries=%llu physical_queries=%llu exact_vectors=1 cancellation=1 native=0\n",static_cast<unsigned long long>(Seed),int(CandidateValley),Old.Routes.size(),Old.Routes[0].Points.size(),Old.Routes[0].Length,Old.CanopyTiles,Old.NearTiles,Old.BudgetTruncatedTiles,static_cast<unsigned long long>(Blocking),static_cast<unsigned long long>(Omitted),static_cast<unsigned long long>(V9),static_cast<unsigned long long>(GuildRoots),static_cast<unsigned long long>(FullQueries),static_cast<unsigned long long>(PhysicalQueries));
 }
-int main(){Test(UINT64_C(0x48414e414d493031),true);Test(UINT64_C(0x48414e414d493032),false);}
+int main(){Test(UINT64_C(0x48414e414d493031),false);Test(UINT64_C(0x48414e414d493031),true);}
