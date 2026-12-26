@@ -143,7 +143,7 @@ inline bool YoungGrowthCommandScope()
     if(!YoungGrowthRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioYoungGrowthTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
-    for(const TCHAR* F:{TEXT("StudioOakCohort"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioPveGapSurvey"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioHanamiStableStreamPacing"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterGustSeries"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioOakCohort"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioPveGapSurvey"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioHanamiStableStreamPacing"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterGustSeries"),TEXT("StudioWaveActionPreview"),TEXT("StudioRiverRockDryTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioAtmosphereAerosol"),TEXT("StudioHanamiFrameAttribution")})if(FParse::Param(Args,F))return false;
     FPaths::NormalizeDirectoryName(Dir);
     return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-YoungGrowth-"));
 #else
@@ -231,6 +231,9 @@ inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
+    const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
+    for(const TCHAR* Flag:{TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution")})
+        if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
