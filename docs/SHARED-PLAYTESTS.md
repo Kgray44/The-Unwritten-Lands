@@ -41,7 +41,7 @@ Open a private album, show one permitted page, then withdraw contact while turni
 
 ## Play beside the fire
 
-Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks.
+Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks. Follow the [Soundtrack route](Soundtrack/Listening-Tests.md#from-the-forest-to-the-fire) from woodland exploration to the fire. Swap instruments, mute only one listener’s background score and verify the music can also leave the room quiet.
 
 ## Change one rule and return home
 

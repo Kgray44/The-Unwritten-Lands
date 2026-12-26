@@ -6,7 +6,7 @@
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
 
-[Where the Ink Begins](Soundtrack/README.md) · Main theme, orchestral score, editable MIDI and production workflow.
+[Project Soundtrack](docs/Soundtrack/README.md) · [Five volumes and 47 compositions](docs/Soundtrack/Catalogue.md) · [Where the Ink Begins](Soundtrack/README.md) · Approved main theme, orchestral score and editable MIDI.
 
 ## Windward build notes
 

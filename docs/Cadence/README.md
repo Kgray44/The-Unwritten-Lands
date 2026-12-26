@@ -55,6 +55,6 @@ Each row names an observable exit. Sequencing expresses scope and dependency, ne
 
 ## Ownership
 
-Cadence owns instruments as musical voices, repertoire, performance, arranging and composition. Ingenuity owns the physical machines and a separate Audio Engineering subproject. Resonance owns environmental propagation. [Soundtrack](../SYSTEMS.md#soundtrack-and-music) owns the original themes, adaptive score and musical direction. These are design boundaries for parallel work. Use the [integration map](Integration.md) for current references and handoffs.
+Cadence owns instruments as musical voices, repertoire, performance, arranging and composition. Ingenuity owns the physical machines and a separate Audio Engineering subproject. Resonance owns environmental propagation. [Soundtrack](../Soundtrack/README.md) owns the original themes, adaptive score and musical direction. These are design boundaries for parallel work. Use the [integration map](Integration.md) for current references and handoffs.
 
 All compositions, UI, animations and audio must be original or cleared for their intended use. The cooperative convention is a familiar mechanic. Build a distinct world, repertoire, manuscript and performance identity. No commercial game recordings, arrangements or interface reproductions. This package contains design and verification plans only.
