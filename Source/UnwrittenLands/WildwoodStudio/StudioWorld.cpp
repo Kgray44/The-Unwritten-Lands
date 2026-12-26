@@ -986,8 +986,9 @@ bool AIsland::BuildStudio()
     // This is authored habitat potential, never measured visible canopy.
     constexpr int32 PigmentGrid=129;
     TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    const int32 FarSubstrateArm=WildwoodStudio::HanamiFarSubstrateArm(FCommandLine::Get());
     const int32 LitterCoatArm=WildwoodStudio::HanamiLitterCoatArm(FCommandLine::Get());
-    if(LitterCoatArm>=0){if(MappedPigmentArm!=1)return false;LitterSamples.SetNum(PigmentGrid*PigmentGrid);MapLitterUV.Reserve(Count);}
+    if(FarSubstrateArm>=0||LitterCoatArm>=0){if(MappedPigmentArm!=1)return false;LitterSamples.SetNum(PigmentGrid*PigmentGrid);MapLitterUV.Reserve(Count);}
     if(MappedPigmentArm>=0){
         if(!Run.Biome.Active()||Spec.HalfExtentM!=256.||!Run.HanamiWalk.Found)return false;
         PigmentSamples.SetNum(PigmentGrid*PigmentGrid);MapPigmentUV.Reserve(Count);
@@ -999,9 +1000,20 @@ bool AIsland::BuildStudio()
                 Data=FVector2D(FMath::Clamp(Site.Biome.HanamiFloor,0.,1.),FMath::Clamp(Site.Biome.Grass,0.,1.));
                 if(LitterCoatArm>=0){if(!FMath::IsFinite(Site.Biome.Litter)||!FMath::IsFinite(Site.CanopyPotential))return false;
                     LitterData=FVector2D(FMath::Clamp(Site.Biome.Litter,0.,1.),FMath::Clamp(Site.CanopyPotential,0.,1.));}
+                if(FarSubstrateArm>=0){
+                    // Material-only actual habitat proposal, independent of streaming radius and camera.
+                    // Restrict even on the mapped open field: no grass on channel, bank cliff, or dry rock.
+                    const auto S=[](double A,double B,double X){const double T=FMath::Clamp((X-A)/(B-A),0.,1.);return T*T*(3.-2.*T);};
+                    const double G=Site.Biome.Grass,C=Site.CanopyPotential,M=Site.Moisture,R=Site.RockPotential,L=Site.Biome.Litter,N=Site.NormalZ,Q=Site.Slope,D=Site.DrainageDistanceM;
+                    if(!FMath::IsFinite(G)||!FMath::IsFinite(C)||!FMath::IsFinite(M)||!FMath::IsFinite(R)||!FMath::IsFinite(L)||!FMath::IsFinite(N)||!FMath::IsFinite(Q)||!FMath::IsFinite(D))return false;
+                    const double DrySlope=S(1.9,6.4,D)*(1.-S(.28,.52,Q))*S(.85,.97,N)*(1.-S(.28,.66,R));
+                    const double Meadow=DrySlope*S(.20,.64,G)*(1.-S(.28,.68,C))*S(.16,.46,M);
+                    const double Forest=DrySlope*S(.22,.65,L)*S(.22,.62,C)*(1.-S(.48,.86,G))*(.55+.45*S(.18,.60,M));
+                    LitterData=FVector2D(Meadow,Forest);
+                }
                 ++PigmentDryNodes;
             }
-            PigmentSamples[Y*PigmentGrid+X]=Data;if(LitterCoatArm>=0)LitterSamples[Y*PigmentGrid+X]=LitterData;
+            PigmentSamples[Y*PigmentGrid+X]=Data;if(FarSubstrateArm>=0||LitterCoatArm>=0)LitterSamples[Y*PigmentGrid+X]=LitterData;
         }
     }
     for(const auto& V:MeshVertices)
@@ -1016,8 +1028,8 @@ bool AIsland::BuildStudio()
             const FVector2D Pigment=V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(LerpAt(IY),LerpAt(IY+1),GY-IY);
             if(Pigment.X>.01)++PigmentPositiveVertices;
             MapPigmentUV.Add(Pigment);
-            if(LitterCoatArm>=0){const auto At=[&](int32 Y){return FMath::Lerp(LitterSamples[Y*PigmentGrid+IX],LitterSamples[Y*PigmentGrid+IX+1],GX-IX);};
-                MapLitterUV.Add(V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(At(IY),At(IY+1),GY-IY));}
+            if(FarSubstrateArm>=0||LitterCoatArm>=0){const auto At=[&](int32 Y){return FMath::Lerp(LitterSamples[Y*PigmentGrid+IX],LitterSamples[Y*PigmentGrid+IX+1],GX-IX);};
+                MapLitterUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||(FarSubstrateArm>=0&&(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(At(IY),At(IY+1),GY-IY));}
         }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
         Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
@@ -1098,6 +1110,19 @@ bool AIsland::BuildStudio()
         if(Exact!=Count||WetZero<=0||DryPositive<=0)return false;
         FSHA1 CoatHash;CoatHash.Update(reinterpret_cast<const uint8*>(MapLitterUV.GetData()),MapLitterUV.Num()*sizeof(FVector2D));CoatHash.Final();uint8 CoatBytes[20];CoatHash.GetHash(CoatBytes);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LITTER_COAT arm=%d actual_scalar=%.0f uv3_exact=%d vertices=%d wet_zero=%d dry_positive=%d uv3_sha1=%s geometry_digest=%08x source=authored_litter_and_canopy_proposal same_pbr=1 geometry_unchanged=1 optical_cover=0 release=0"),LitterCoatArm,Actual,Exact,Count,WetZero,DryPositive,*BytesToHex(CoatBytes,20),Digest);
+    }
+    if(FarSubstrateArm>=0){
+        if(!Soil||MapLitterUV.Num()!=Count)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioFarSubstrateActive"),float(FarSubstrateArm));
+        float Read=-1.f;const auto* Sec=Surface->GetProcMeshSection(0);
+        if(!Sec||Sec->ProcVertexBuffer.Num()!=Count||!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioFarSubstrateActive")),Read)||Read!=float(FarSubstrateArm))return false;
+        int32 Exact=0,WetZero=0,MeadowPositive=0,ForestPositive=0;
+        for(int32 i=0;i<Count;++i){const auto& V=MeshVertices[i];if(Sec->ProcVertexBuffer[i].UV3.Equals(MapLitterUV[i],.00001))++Exact;
+            if(V.Channel||V.WaterM>V.HeightM+.001f){if(!MapLitterUV[i].IsNearlyZero(.00001))return false;++WetZero;}
+            else{if(MapLitterUV[i].X>.01)++MeadowPositive;if(MapLitterUV[i].Y>.01)++ForestPositive;}}
+        if(Exact!=Count||WetZero<=0||MeadowPositive<=0||ForestPositive<=0)return false;
+        FSHA1 Hash;Hash.Update(reinterpret_cast<const uint8*>(MapLitterUV.GetData()),MapLitterUV.Num()*sizeof(FVector2D));Hash.Final();uint8 Bytes[20];Hash.GetHash(Bytes);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FAR_SUBSTRATE arm=%d scalar=%.0f vertices=%d uv3_exact=%d wet_zero=%d meadow_positive=%d forest_positive=%d uv3_sha1=%s geometry_digest=%08x camera_independent=1 authored_habitat=1 physical_roots_claim=0 release=0"),FarSubstrateArm,Read,Count,Exact,WetZero,MeadowPositive,ForestPositive,*BytesToHex(Bytes,20),Digest);
     }
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
