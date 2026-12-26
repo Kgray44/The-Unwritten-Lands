@@ -17,7 +17,7 @@ namespace{
 using FPetalGroup=UInstancedStaticMeshComponent;
 P::V Pure(FVector V){return {V.X,V.Y,V.Z};}
 FVector Native(P::V V){return {V.X,V.Y,V.Z};}
-FIntVector Cell(P::V V){return {FMath::FloorToInt(V.X/8.),FMath::FloorToInt(V.Y/8.),FMath::FloorToInt(V.Z/4.)};}
+FIntVector Cell(P::V V){return {FMath::FloorToInt32(V.X/8.),FMath::FloorToInt32(V.Y/8.),FMath::FloorToInt32(V.Z/4.)};}
 P::V Centre(FIntVector K){return {(K.X+.5)*8.,(K.Y+.5)*8.,(K.Z+.5)*4.};}
 struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Range=0.;};
 struct FCached{P::Air Air;double Updated=0.;bool Canopy=false;};

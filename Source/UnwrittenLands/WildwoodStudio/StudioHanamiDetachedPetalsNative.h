@@ -4,6 +4,7 @@
 class AIsland;
 namespace Verdant::Zephyr::HanamiGround {struct FInitialGroundOwner;}
 namespace WildwoodStudio {
+struct TerrainSample;
 class FStudioDetachedPetals{
  struct FState;TUniquePtr<FState> State;
 public:
