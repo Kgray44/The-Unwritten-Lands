@@ -5,7 +5,7 @@ class AIsland;
 namespace WildwoodStudio {
 inline bool SharedCanopyAirRequested(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedCanopyAir"));
+ return HanamiPreview02ArtOverhaul()&&(HanamiPreview05Owner()||HanamiPreview02GroupedScope())&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02SharedCanopyAir"));
 #else
  return false;
 #endif

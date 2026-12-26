@@ -7,10 +7,52 @@
 namespace WildwoodStudio {
 inline constexpr TCHAR HanamiPreview02Option[]=TEXT("HanamiPrivatePreview02");
 inline constexpr TCHAR HanamiPreview04Option[]=TEXT("HanamiPrivatePreview04");
+inline constexpr TCHAR HanamiPreview05Option[]=TEXT("HanamiPrivatePreview05");
+inline bool HanamiPreview05Requested(){FString Value;return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview05"))||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview05="),Value);}
+bool HanamiPreview05Owner();
+uint32 HanamiPreview05ExpectedGeometry();
+bool HanamiPreview05BrackenD();
+inline bool HanamiPreview05Smoke(){return HanamiPreview05Owner()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview05Smoke"));}
 inline bool HanamiPreview04Requested(){FString Value;return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview04"))||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview04="),Value);}
 bool HanamiPreview04Owner();
 inline bool HanamiPreview04Smoke(){return HanamiPreview04Owner()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview04Smoke"));}
-inline bool HanamiPreview02Requested(){FString Value;return HanamiPreview04Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02"))||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02="),Value);}
+inline bool HanamiReviewedOwner(){return HanamiPreview04Owner()||HanamiPreview05Owner();}
+inline bool HanamiReviewedOwnerSmoke(){return HanamiPreview04Smoke()||HanamiPreview05Smoke();}
+inline bool HanamiPreview02Requested(){FString Value;return HanamiPreview05Requested()||HanamiPreview04Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02"))||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02="),Value);}
+// Owner recipe is fixed at compile time. This is not a general flag override.
+// At explicit production callsites only, old fixtures keep exact raw behavior.
+inline bool HanamiOwnerProductionFlag(const TCHAR* Exact){
+    if(!HanamiPreview05Requested())return FParse::Param(FCommandLine::Get(),Exact);
+    if(!HanamiPreview05Owner())return false;
+    const FString Name(Exact);
+    return Name==TEXT("StudioHanamiPreview02DetachedPetalsFuller")||
+        Name==TEXT("StudioHanamiPreview02DielectricWater")||
+        Name==TEXT("StudioHanamiPNConnectedInfill")||
+        Name==TEXT("StudioHanamiWildGrassHighArea")||
+        Name==TEXT("StudioHanamiWildGrassFar")||
+        Name==TEXT("StudioHanamiWildGrassSettledPrefix")||
+        Name==TEXT("StudioHanamiWildGrassLowSward")||
+        Name==TEXT("StudioHanamiWildGrassTallOpenStock")||
+        Name==TEXT("StudioHanamiPreview02FreshwaterScattering")||
+        Name==TEXT("StudioHanamiPreview02LeafColorTransfer")||
+        Name==TEXT("StudioHanamiPreview02CrownAirLOD")||
+        Name==TEXT("StudioHanamiPreview02CrownAirCurtain")||
+        Name==TEXT("StudioHanamiPreview02CrownAirFresh")||
+        Name==TEXT("StudioHanamiPreview02SharedCanopyAir")||
+        Name==TEXT("StudioHanamiPreview02ArtOpenSubstrate")||
+        Name==TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate")||
+        Name==TEXT("StudioHanamiShoreDepositBands")||
+        Name==TEXT("StudioHanamiOuterCanopyStock")||
+        Name==TEXT("StudioHanamiPreview02ArtLocalWater")||
+        Name==TEXT("StudioHanamiPreview02LivingSurfaceRoles")||
+        Name==TEXT("StudioHanamiPreview02LivingMeadowContinuity")||
+        Name==TEXT("StudioHanamiPreview02SedimentContour")||
+        Name==TEXT("StudioHanamiPreview02CrownAirPlume")||
+        Name==TEXT("StudioHanamiPreview02VertexLivingMeadow")||
+        Name==TEXT("StudioHanamiPNBroadRosettes")||
+        Name==TEXT("StudioHanamiPNFineEcotone")||
+        Name==TEXT("StudioHanamiRiparianNomination");
+}
 HanamiPreview02::Mask HanamiPreview02Mask();
 // Exact centrally admitted compact HST-soil fixture alias only, no owner.
 bool HanamiPreview02ArtSurfaceRiparianScope();
@@ -42,35 +84,35 @@ inline int32 HanamiPreview02PhotometricArm(){
 }
 inline float HanamiPreview02ReferenceEV(){return HanamiPreview02PhotometricArm()==2?PhotometricNormalizedFixedEV:-4.614979f;}
 inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
-    if(HanamiPreview04Owner())return HanamiPreview02::LandscapeArm::Candidate;
+    if(HanamiReviewedOwner())return HanamiPreview02::LandscapeArm::Candidate;
     if(!HanamiPreview02Scope()||!FApp::IsUnattended())return HanamiPreview02::LandscapeArm::Off;
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Landscape="),Value))return HanamiPreview02::LandscapeArm::Off;
         return Value==TEXT("reference")?HanamiPreview02::LandscapeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::LandscapeArm::Candidate:HanamiPreview02::LandscapeArm::Off;}();return Arm;
 }
-inline bool HanamiPreview02MappedWoodlandScope(){return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MappedWoodland"));}
+inline bool HanamiPreview02MappedWoodlandScope(){return HanamiPreview05Owner()||(HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MappedWoodland")));}
 inline bool HanamiPreview02RichVisual(){
-    if(HanamiPreview04Owner())return true;
+    if(HanamiReviewedOwner())return true;
     return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&
         FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichVisual"));
 }
-inline bool HanamiPreview02RichMapComposite(){return HanamiPreview02RichVisual()&&HanamiPreview02MappedWoodlandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichMapComposite"));}
+inline bool HanamiPreview02RichMapComposite(){return HanamiPreview05Owner()||(HanamiPreview02RichVisual()&&HanamiPreview02MappedWoodlandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichMapComposite")));}
 // One explicitly disposable art candidate; no owner/default activation. Native
 // component owners retain their own exact source and physical admission.
-inline bool HanamiPreview02ArtOverhaul(){return FApp::IsUnattended()&&HanamiPreview02RichMapComposite()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOverhaul"));}
-inline bool HanamiPreview02SedimentContour(){FString Dir;return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAS-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))));}
-inline bool HanamiPreview02NaturalDryLandforms(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"));}
-inline bool HanamiPreview02PetalDepositUndercoat(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalDepositUndercoat"));}
-inline bool HanamiPreview02CanopyPassage(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CanopyPassage"));}
-inline bool HanamiPreview02StockCanopyCamera(){return HanamiPreview02CanopyPassage()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02StockCanopyCamera"));}
-inline bool HanamiPreview02PhysicalMicroClasts(){return HanamiPreview02CanopyPassage()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PhysicalMicroClasts"));}
-inline bool HanamiPreview02TerrainGeomorphology(){return HanamiPreview02PhysicalMicroClasts()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainGeomorphology"));}
-inline bool HanamiPreview02HumanLandforms(){return HanamiPreview02TerrainGeomorphology()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02HumanLandforms"));}
-inline bool HanamiPreview02ForestSoilMicrorelief(){return HanamiPreview02HumanLandforms()&&HanamiPreview02SedimentContour()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief"));}
-inline bool HanamiPreview02BankCutbanks(){return HanamiPreview02TerrainGeomorphology()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02BankCutbanks"));}
-inline bool HanamiPreview02CrownFallUndercoat(){return HanamiPreview02PetalDepositUndercoat()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownFallUndercoat"));}
-inline bool HanamiPreview02SoilMantle(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SoilMantle"));}
+inline bool HanamiPreview02ArtOverhaul(){return HanamiPreview05Owner()||(FApp::IsUnattended()&&HanamiPreview02RichMapComposite()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOverhaul")));}
+inline bool HanamiPreview02SedimentContour(){FString Dir;return HanamiPreview05Owner()||(HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HAS-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-ShoreBands-LowSward-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief"))))));}
+inline bool HanamiPreview02NaturalDryLandforms(){return HanamiPreview05Owner()||(HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms")));}
+inline bool HanamiPreview02PetalDepositUndercoat(){return HanamiPreview05Owner()||(HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalDepositUndercoat")));}
+inline bool HanamiPreview02CanopyPassage(){return HanamiPreview05Owner()||(HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CanopyPassage")));}
+inline bool HanamiPreview02StockCanopyCamera(){return HanamiPreview05Owner()||(HanamiPreview02CanopyPassage()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02StockCanopyCamera")));}
+inline bool HanamiPreview02PhysicalMicroClasts(){return HanamiPreview05Owner()||(HanamiPreview02CanopyPassage()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PhysicalMicroClasts")));}
+inline bool HanamiPreview02TerrainGeomorphology(){return HanamiPreview05Owner()||(HanamiPreview02PhysicalMicroClasts()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainGeomorphology")));}
+inline bool HanamiPreview02HumanLandforms(){return HanamiPreview05Owner()||(HanamiPreview02TerrainGeomorphology()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02HumanLandforms")));}
+inline bool HanamiPreview02ForestSoilMicrorelief(){return HanamiPreview05Owner()||(HanamiPreview02HumanLandforms()&&HanamiPreview02SedimentContour()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")));}
+inline bool HanamiPreview02BankCutbanks(){return HanamiPreview05Owner()||(HanamiPreview02TerrainGeomorphology()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02BankCutbanks")));}
+inline bool HanamiPreview02CrownFallUndercoat(){return HanamiPreview05Owner()||(HanamiPreview02PetalDepositUndercoat()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownFallUndercoat")));}
+inline bool HanamiPreview02SoilMantle(){return HanamiPreview05Owner()||(HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SoilMantle")));}
 inline bool HanamiPreview02ShoreMorphology(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ShoreMorphology"));}
-inline bool HanamiPreview02FloorAssemblies(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FloorAssemblies"));}
+inline bool HanamiPreview02FloorAssemblies(){return HanamiPreview05Owner()||(HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FloorAssemblies")));}
 // Only separately typed disposable rich composite; original owner/normal
 // and legacy raw passage controls remain unchanged.
 inline int32 HanamiPreview02PassageArm(){
@@ -84,12 +126,12 @@ inline int32 HanamiPreview02CompositeSpectrumArm(){
     static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02CompositeSpectrum="),V))return 0;return V==TEXT("reference")?1:V==TEXT("solar")?2:0;}();return Arm;
 }
 inline int32 HanamiPreview02WoodlandMapArm(){
-    if(HanamiPreview04Owner())return 2;
+    if(HanamiReviewedOwner())return 2;
     if(!HanamiPreview02RichVisual()||!HanamiPreview02MappedWoodlandScope()||!FApp::IsUnattended())return 0;
     static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02WoodlandMap="),V))return 0;return V==TEXT("reference")?1:V==TEXT("candidate")?2:0;}();return Arm;
 }
 inline bool HanamiPreview02LushGuildCandidate(){
-    if(HanamiPreview04Owner())return true;
+    if(HanamiReviewedOwner())return true;
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
     if(HanamiPreview02RichVisual())return true;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02LushGuild="),Value)&&Value==TEXT("candidate");}();return Active;
@@ -100,13 +142,13 @@ inline int32 HanamiPreview02MappedWaveArm(){
         return V==TEXT("gust")?1:V==TEXT("steady")?2:0;}();return Arm;
 }
 inline bool HanamiPreview02HorizonCandidate(){
-    if(HanamiPreview04Owner())return true;
+    if(HanamiReviewedOwner())return true;
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
     if(HanamiPreview02RichVisual())return true;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Horizon="),Value)&&Value==TEXT("candidate");}();return Active;
 }
 inline HanamiPreview02::WorldCompositeArm HanamiPreview02CompositeArm(){
-    if(HanamiPreview04Owner())return HanamiPreview02::WorldCompositeArm::Candidate;
+    if(HanamiReviewedOwner())return HanamiPreview02::WorldCompositeArm::Candidate;
     if(!HanamiPreview02Scope()||!FApp::IsUnattended())return HanamiPreview02::WorldCompositeArm::Off;
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Off)return HanamiPreview02::WorldCompositeArm::Candidate;
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02WorldComposite="),Value))return HanamiPreview02::WorldCompositeArm::Off;

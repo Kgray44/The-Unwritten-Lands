@@ -18,9 +18,11 @@ namespace WildwoodStudio::SurfaceWind {
 // intentionally has no material writes until real texture/MSAA qualification.
 // Explicit Art-only lake patch: no diagnostic gust/front override and no
 // second weather/phase owner. Central typed manifest must separately admit.
-inline bool ArtLocalRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtLocalWater"));}
+inline bool ArtLocalRequested(){return HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02ArtLocalWater"));}
 inline bool ArtLocalScope(const UWorld* World,bool Authority){
-    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||IsRunningCommandlet())return false;
+    if(HanamiPreview05Owner())return Visiting(World)&&ArtLocalRequested()&&HanamiPreview02ArtOverhaul()&&!MappedWaveNative::Requested();
+    if(!FApp::IsUnattended())return false;
     const auto* Args=FCommandLine::Get();
     return ArtLocalRequested()&&HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&
         FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("StudioHanamiPreview02DielectricWater"))&&
@@ -28,7 +30,9 @@ inline bool ArtLocalScope(const UWorld* World,bool Authority){
         !FParse::Param(Args,TEXT("StudioWaveActionGpuTrial"))&&!FParse::Param(Args,TEXT("StudioControlledGustDetail"));
 }
 inline bool WitnessScope(const UWorld* World,bool Authority){
-    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||IsRunningCommandlet())return false;
+    if(HanamiPreview05Owner())return ArtLocalScope(World,Authority);
+    if(!FApp::IsUnattended())return false;
     if(ArtLocalRequested())return ArtLocalScope(World,Authority);
     if(MappedWaveNative::Scope(World,Authority))return true;
     FString Profile;const auto* Args=FCommandLine::Get();

@@ -29,11 +29,11 @@ struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Ran
 struct FCached{P::Air Air;double Updated=0.;bool Canopy=false;};
 const FTransform Hidden(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector);
 bool Requested(){return HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals"));}
-bool FullerRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetalsFuller"));}
-bool LocalLODRequested(){return HanamiPreview02ArtOverhaul()&&FullerRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"));}
-bool CurtainRequested(){return LocalLODRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirCurtain"));}
-bool FreshRequested(){return CurtainRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirFresh"));}
-bool PlumeRequested(){return FreshRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirPlume"));}
+bool FullerRequested(){return HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02DetachedPetalsFuller"));}
+bool LocalLODRequested(){return HanamiPreview02ArtOverhaul()&&FullerRequested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirLOD"));}
+bool CurtainRequested(){return LocalLODRequested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirCurtain"));}
+bool FreshRequested(){return CurtainRequested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirFresh"));}
+bool PlumeRequested(){return FreshRequested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirPlume"));}
 bool RasterRequested(){return LocalLODRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"));}
 }
 bool HanamiCrownAirRasterExclusive(UWorld& World)
@@ -73,16 +73,16 @@ void FStudioDetachedPetals::End(AIsland& Owner){
 }
 bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Tiles,
  const Verdant::Zephyr::HanamiGround::FInitialGroundOwner& Approved,const FVector& Walker,double Dt,double Now,TFunctionRef<TerrainSample(double,double)> Sample,TFunctionRef<bool(double,double,double&)> SurfaceCeiling){
- if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirPlume"))&&!PlumeRequested())return false;
- if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirFresh"))&&!FreshRequested())return false;
- if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirCurtain"))&&!CurtainRequested())return false;
+ if(HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirPlume"))&&!PlumeRequested())return false;
+ if(HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirFresh"))&&!FreshRequested())return false;
+ if(HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirCurtain"))&&!CurtainRequested())return false;
  if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"))&&!RasterRequested())return false;
- if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"))&&!LocalLODRequested())return false;
+ if(HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02CrownAirLOD"))&&!LocalLODRequested())return false;
  if(!Requested())return !FullerRequested();
  if(FullerRequested()&&!HanamiPreview02ArtOverhaul()&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals")))return false;
  if(!std::isfinite(Dt)||Dt<=0.)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- if(!HanamiPreview02Scope()||!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))||
+ if(!HanamiPreview02Scope()||!Owner.HasAuthority()||(!HanamiPreview05Owner()&&(!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))))||
     !Approved.Active||Approved.Failed||!Surface.IsRegistered()||Surface.GetOwner()!=&Owner||Walker.ContainsNaN())return false;
  const double Started=FPlatformTime::Seconds();
  const auto Frame=Surface.GetComponentTransform();const FVector Eye=Frame.InverseTransformPosition(Walker)*.01;

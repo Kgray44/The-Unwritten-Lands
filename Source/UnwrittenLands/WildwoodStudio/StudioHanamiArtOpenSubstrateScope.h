@@ -20,6 +20,7 @@ inline constexpr TCHAR ArtMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtOp
 inline constexpr TCHAR PetalMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtOpenSubstrate/M_HanamiPetalOpenSubstrate.M_HanamiPetalOpenSubstrate");
 inline bool Requested(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(HanamiPreview05Owner())return HanamiLeafColor::Requested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02ArtOpenSubstrate"));
     FString Dir;
     if(!HanamiLeafColor::Requested()||!HanamiPreview02GroupedScope()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOpenSubstrate"))||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
@@ -39,7 +40,7 @@ inline bool Requested(){
 }
 inline bool LivingRequested(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    return Requested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LivingSurfaceRoles"));
+    return Requested()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02LivingSurfaceRoles"));
 #else
     return false;
 #endif

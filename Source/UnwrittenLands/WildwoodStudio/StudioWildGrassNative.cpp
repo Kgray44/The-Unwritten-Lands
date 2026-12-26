@@ -57,24 +57,24 @@ FStudioWildGrass::FStudioWildGrass()=default;FStudioWildGrass::~FStudioWildGrass
 bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  if(!ExplicitArt)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- if(!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))return false;
- FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-"))))return false;
+ if(!Owner.HasAuthority()||(!HanamiPreview05Owner()&&(!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))))return false;
+ FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-"))))return false;
  using namespace VendorGrassTallApproved;
  if(SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassTallTrialReceipt.json"),ReceiptSHA1))return false;
  for(unsigned I=0;I<SealCount;++I)if(!Seals[I].File||!FString(Seals[I].File).StartsWith(TEXT("Content/NaniteFoliageGrass/"))||!Exact(FPaths::ProjectDir()/Seals[I].File,Seals[I].SHA1))return false;
- auto Data=Sources();if(Data.size()!=6)return false;auto Next=MakeUnique<FState>();Next->SettledPrefix=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassSettledPrefix"));UMaterialInterface* Original=nullptr;
+ auto Data=Sources();if(Data.size()!=6)return false;auto Next=MakeUnique<FState>();Next->SettledPrefix=HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassSettledPrefix"));UMaterialInterface* Original=nullptr;
  for(const auto& S:Data){auto* Art=LoadObject<UStaticMesh>(nullptr,S.Native.Mesh);W::Source Src{S.Native.Data,S.Emergence,S.Native.FallbackTriangles};
   if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Work={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Work);}
   if(!W::Valid(Src)||!Art||Art->GetPathName()!=S.Native.Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||Art->bAllowCPUAccess||!Art->IsNaniteEnabled()||unsigned(Art->GetNumTriangles(0))!=Src.Fallback||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=S.Native.Material||!Art->GetBoundingBox().GetSize().Equals(FVector(Src.Data.NativeWidthM*100.,Src.Data.NativeDepthM*100.,Src.Data.NativeHeightM*100.),.1))return false;
   if(Original&&Original!=Art->GetMaterial(0))return false;Original=Art->GetMaterial(0);Next->Meshes.Emplace(Art);Next->Sources.push_back(MoveTemp(Src));
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_SOURCE mesh=%s height_m=%.6f roots=%u source_tri=%u actual_fallback_tri=%u original_material=%s native_scale=1 source_readback=1"),S.Native.Mesh,S.Native.Data.NativeHeightM,unsigned(S.Native.Data.Roots.size()),S.Native.Data.NativeTriangles,S.Native.FallbackTriangles,*Original->GetPathName());
  }
- Next->LowSward=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward"));
- Next->TallOpenStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock"));
- if(Next->TallOpenStock&&(!Next->LowSward||!(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))))))return false;
+ Next->LowSward=HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassLowSward"));
+ Next->TallOpenStock=HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassTallOpenStock"));
+ if(Next->TallOpenStock&&(!Next->LowSward||!(HanamiPreview05Owner()||HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))))))return false;
 
  if(Next->LowSward){
-  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-")))||!Next->SettledPrefix||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill")))return false;
+  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-")))||!Next->SettledPrefix||!HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassHighArea"))||!HanamiOwnerProductionFlag(TEXT("StudioHanamiPNConnectedInfill")))return false;
   if(VendorGrassDenseApproved::SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassDenseTrialReceipt.json"),VendorGrassDenseApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<VendorGrassDenseApproved::SealCount;++J){const auto& Seal=VendorGrassDenseApproved::Seals[J];if(!Seal.File||!Exact(FPaths::ProjectDir()/Seal.File,Seal.SHA1))return false;}
   const auto Lower=VendorGrassDenseApproved::Sources();if(Lower.size()!=6)return false;
@@ -87,13 +87,13 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
    UE_LOG(LogTemp,Display,TEXT("STUDIO_LOW_SWARD_SOURCE mesh=%s height_m=%.6f roots=%u projection_m2=%.6f source_tri=%u fallback_tri=%u exact_connected_emergence=1 native_scale=1 optical=0"),S.Mesh,S.Data.NativeHeightM,unsigned(S.Data.Roots.size()),S.Data.ProjectedUnionM2,S.Data.NativeTriangles,S.FallbackTriangles);
   }
  }
- Next->TallSources=Next->Sources;Next->HighOpenArea=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"));Next->FarGrass=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassFar"));Next->ConnectedInfill=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill"));
- Next->FineEcotone=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNFineEcotone"));
- if(Next->FineEcotone&&(!Next->ConnectedInfill||!Next->SettledPrefix||!Next->LowSward||!Next->HighOpenArea||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FineEcotone-"),ESearchCase::CaseSensitive))))return false;
- if(Next->FarGrass&&(!Next->HighOpenArea||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarGrass-")))))return false;
- if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-")))))return false;
+ Next->TallSources=Next->Sources;Next->HighOpenArea=HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassHighArea"));Next->FarGrass=HanamiOwnerProductionFlag(TEXT("StudioHanamiWildGrassFar"));Next->ConnectedInfill=HanamiOwnerProductionFlag(TEXT("StudioHanamiPNConnectedInfill"));
+ Next->FineEcotone=HanamiOwnerProductionFlag(TEXT("StudioHanamiPNFineEcotone"));
+ if(Next->FineEcotone&&(!Next->ConnectedInfill||!Next->SettledPrefix||!Next->LowSward||!Next->HighOpenArea||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FineEcotone-"),ESearchCase::CaseSensitive))))return false;
+ if(Next->FarGrass&&(!Next->HighOpenArea||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarGrass-")))))return false;
+ if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-")))))return false;
  if(Next->ConnectedInfill){
-  if(!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-"))))return false;
+  if(!Next->SettledPrefix||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-"))))return false;
   using namespace PNConnectedBladeApproved;
   if(PNConnectedBladeApproved::SealCount!=36||!Exact(Dir/TEXT("StudioPNConnectedBladeTrialReceipt.json"),PNConnectedBladeApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<PNConnectedBladeApproved::SealCount;++J){const auto& Z=PNConnectedBladeApproved::Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
@@ -107,9 +107,9 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
   }
   if(!Owner.GetWorld()||!Next->PNWind.Begin(*Owner.GetWorld()))return false;
  }
- Next->BroadRosettes=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes"));
+ Next->BroadRosettes=HanamiOwnerProductionFlag(TEXT("StudioHanamiPNBroadRosettes"));
  if(Next->BroadRosettes){
-  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive)))return false;
+  FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview05Owner()&&!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive)))return false;
   namespace RB=PNBroadRosetteApproved;
   const unsigned ApprovedMask=RB::QualifiedVariantMask;if(ApprovedMask!=1&&ApprovedMask!=3)return false;
   const unsigned ExactSourceCount=ApprovedMask==1?1u:2u;const unsigned ExactClosureCount=ApprovedMask==1?14u:18u;

@@ -484,7 +484,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
 {
     if(Active||VolumeActive||DirectKeyActive||!IsInGameThread())return false;
     Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World)||HanamiAttendedPreviewEnabled(&World);
-    const bool Owner04Live=HanamiPreview04Owner()&&HanamiAttendedPreviewEnabled(&World);
+    const bool Owner04Live=HanamiReviewedOwner()&&HanamiAttendedPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(HanamiPreview02PhotometricArm()&&(!Diagnostic||!LocalPlayable))return false;
     if(!Diagnostic&&!LocalPlayable)return true;
@@ -494,11 +494,14 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     // it is idempotent and reads this reviewed profile, not a second CVar
     // writer. Ordinary/default/attended owner routes retain their startup.
     if(HanamiPreview02ArtOverhaul()){
-        if(!HanamiPreview02Scope()||!Diagnostic||!LocalPlayable||Owner04Live||!HanamiPreview02GroupedScope()||HanamiPreview02PhotometricArm()!=2)return false;
+        const bool Reviewed05=HanamiPreview05Owner()&&HanamiAttendedPreviewEnabled(&World);
+        if(Reviewed05){
+            if(!LocalPlayable||Diagnostic||!Owner04Live||FApp::IsUnattended()||HanamiPreview02GroupedScope())return false;
+        }else if(!HanamiPreview02Scope()||!Diagnostic||!LocalPlayable||Owner04Live||!HanamiPreview02GroupedScope()||HanamiPreview02PhotometricArm()!=2)return false;
         const float BeforeMaster=CVar(TEXT("r.RayTracing.Enable")),BeforeGI=CVar(TEXT("r.Lumen.HardwareRayTracing"));
         FieldVideo::Start();
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_RENDERER_STARTUP typed_scope=1 owner04=0 before_master=%.0f before_hwgi=%.0f actual_master=%.0f actual_hwgi=%.0f actual_rt=%.0f actual_mode=%.0f shadow_supported=%.0f actual_capable=%d actual_running=%d saved_hardware=%d saved_lumen=%d existing_video_owner=1 release=0"),
-            BeforeMaster,BeforeGI,CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.RayTracing")),
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_RENDERER_STARTUP typed_scope=1 owner04=0 owner05=%d before_master=%.0f before_hwgi=%.0f actual_master=%.0f actual_hwgi=%.0f actual_rt=%.0f actual_mode=%.0f shadow_supported=%.0f actual_capable=%d actual_running=%d saved_hardware=%d saved_lumen=%d existing_video_owner=1 release=0"),
+            int32(Reviewed05),BeforeMaster,BeforeGI,CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.RayTracing")),
             CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),CVar(TEXT("r.RayTracing.Shadows.Supported")),int32(FieldVideo::Capable()),int32(FieldVideo::Running()),int32(FieldVideo::Quality().Hardware),int32(FieldVideo::Quality().Lumen));
         if(!FieldVideo::Capable()||!FieldVideo::Running()||!FieldVideo::Quality().Hardware||!FieldVideo::Quality().Lumen||
             CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
@@ -556,7 +559,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             if(!FMath::IsNearlyEqual(Cache->GetFloat(),PhotometricCachedLightingEV,.0001f)){End(B);return false;}
             // Complete the one-time RT CVar propagation before the calibrated
             // light writes enqueue the new sky/Lumen captures. No per-frame flush.
-            FlushRenderingCommands();PhotometricCacheActive.Store(!Owner04Live||HanamiPreview04Smoke());
+            FlushRenderingCommands();PhotometricCacheActive.Store(!Owner04Live||HanamiReviewedOwnerSmoke());
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_LEASE stage=admitted arm=2 prior_ev=%.6f actual_ev=%.6f safe_min=-4 safe_max=16 physical_cache_scale_only=1 eye_policy_unchanged=1 release=0"),PhotometricLease.OriginalCacheEV,Cache->GetFloat());
             B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}
         }
@@ -566,7 +569,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
                 int32(Owner04Live),PhotometricArm,int32(Atm!=nullptr),int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),
                 CVar(TEXT("r.RayTracing.Shadows.Supported")),CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),
                 Atm?Atm->MieScatteringScale:-1.f,Atm?Atm->MieAbsorptionScale:-1.f,int32(Inject!=nullptr),Inject?Inject->GetInt():-1);
-            if(Owner04Live||PhotometricArm!=2||!Atm||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
+            if((Owner04Live&&!HanamiPreview05Owner())||PhotometricArm!=2||!Atm||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
                CVar(TEXT("r.RayTracing.Shadows.Supported"))!=1.f||CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
                !FMath::IsFinite(Atm->MieScatteringScale)||Atm->MieScatteringScale<=0.f||!FMath::IsFinite(Atm->MieAbsorptionScale)||Atm->MieAbsorptionScale<0.f){End(B);return false;}
             if(!Inject||(Inject->GetInt()!=0&&Inject->GetInt()!=1)){End(B);return false;}
@@ -585,7 +588,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
         if(Owner04Live?!Owner04SourceValid(PhotometricSolarSourceLux):!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
-        if(Owner04Live){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}
+        if(Owner04Live){if(HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}
         if(HanamiPreview02CompositeSpectrumArm())
         {
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_SPECTRUM arm=%d actual_source_lux=%.6f actual_source_kelvin=%.2f cache_ev=%.6f same_source_lux=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0"),HanamiPreview02CompositeSpectrumArm(),Sun->Intensity,Sun->Temperature,CVar(PhotometricCacheCVar));
@@ -859,7 +862,7 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
             const float After=Cache?Cache->GetFloat():0.f;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RELEASE arm=2 owned=%d prior_ev=%.6f actual_ev=%.6f original_restored=%d release=0"),int32(CacheOwned),PhotometricLease.OriginalCacheEV,After,int32(Cache&&FMath::IsNearlyEqual(After,PhotometricLease.OriginalCacheEV,.0001f)));
         }
-        if(PhotometricLease.Owner04Live){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));}
+        if(PhotometricLease.Owner04Live){if(HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));}
         PhotometricLease=FPhotometricLease{};
     }
     if(AerosolStudy.Lease==this&&IsInGameThread())

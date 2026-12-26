@@ -187,10 +187,10 @@ bool SamePlan(const DryPlan& A,const DryPlan& B){
 }
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
  ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
- ShoreBands=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands"));
- if(ShoreBands){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive)))return false;}
+ ShoreBands=HanamiOwnerProductionFlag(TEXT("StudioHanamiShoreDepositBands"));
+ if(ShoreBands&&!HanamiPreview05Owner()){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive)))return false;}
  if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))&&!ShoreArt)return true;
- if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))){
+ if(HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02SedimentContour"))){
   FString Profile;if(!NativeCC0||!HanamiPreview02SedimentContour()||!ShoreBands||FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))||!ProfileScope(Owner,Profile)||!BeginSediment(Owner,Profile))return false;
   Active=SedimentActive=true;return true; // contour exclusively replaces this owner, not canonical terrain/vegetation
  }
@@ -425,7 +425,7 @@ bool FStudioRiverDryOwner::BeginSediment(AActor& Owner,const FString& Dir)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  const auto Refuse=[](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("STUDIO_SEDIMENT_ADMIT_HOLD reason=%s release=0"),Why);return false;};
- if(!Owner.HasAuthority()||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!SedimentApproval::Approved||!MatchFile(Dir/TEXT("StudioRiverSedimentApproval.tsv"),SedimentApproval::ReceiptSHA1))return Refuse(TEXT("private_receipt"));
+ if(!Owner.HasAuthority()||(!HanamiPreview05Owner()&&!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests")))||!SedimentApproval::Approved||!MatchFile(Dir/TEXT("StudioRiverSedimentApproval.tsv"),SedimentApproval::ReceiptSHA1))return Refuse(TEXT("private_receipt"));
  const FString TerrainManifest=Dir/TEXT("StudioRiverSedimentTerrain.tsv");FString TerrainText;
  if(!MatchFile(TerrainManifest,SedimentApproval::TerrainManifestSHA1)||!FFileHelper::LoadFileToString(TerrainText,*TerrainManifest))return Refuse(TEXT("private_terrain_receipt"));
  TArray<FString> TerrainRows;TerrainText.ParseIntoArrayLines(TerrainRows,true);if(TerrainRows.Num()!=1)return Refuse(TEXT("terrain_receipt_rows"));

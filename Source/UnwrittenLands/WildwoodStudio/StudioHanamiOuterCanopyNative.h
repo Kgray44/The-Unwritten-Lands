@@ -9,6 +9,7 @@
 namespace WildwoodStudio::HanamiOuterCanopyNative {
 inline bool Requested(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ if(HanamiPreview05Owner())return HanamiPreview02ArtOverhaul()&&HanamiOwnerProductionFlag(TEXT("StudioHanamiOuterCanopyStock"));
  FString Dir;return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiOuterCanopyStock"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&(HanamiPreview02ArtSurfaceRiparianScope()||FPaths::GetCleanFilename(Dir).Contains(TEXT("-Outer-"),ESearchCase::CaseSensitive));
 #else
  return false;

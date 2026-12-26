@@ -62,7 +62,7 @@ struct FOwner {
         LowLeafStock=HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LowLeafStock"));
         if(LowLeafStock){
             const auto* Force=IConsoleManager::Get().FindConsoleVariable(TEXT("foliage.ForceLOD"));
-            if(!Oriented||!HanamiPreview02RichMapComposite()||!FApp::IsUnattended()||!Force||Force->GetInt()>=0)return false;
+            if(!Oriented||!HanamiPreview02RichMapComposite()||(!FApp::IsUnattended()&&!HanamiPreview05Owner())||!Force||Force->GetInt()>=0)return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_STOCK admitted=1 old_prefix=1 source_shapes=5 low_lod_min=2 spare_tile_slots=1 low_cap=%u low_tri_cap=%u resident_cap=%u original_tile_cap=%u finite_visual_extra=1 biological_stock_added=0 optical=0 release=0"),LowLeafCap,LowLeafTriangleCap,ResidentCap,TileCap);
         }
         for(const auto& source:Sources){
