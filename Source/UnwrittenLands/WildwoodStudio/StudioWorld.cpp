@@ -1178,6 +1178,9 @@ bool AIsland::BuildStudio()
     const bool ForestHummockCandidate=PreviewHummocks||(ForestHummockWitness&&ForestHummockValue==TEXT("candidate"));
     if(PreviewHummocks&&(!PreviewRelief||PhysicalMesoTrial||ForestHummockWitness))return false;
     WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
+    const bool MeadowReliefTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MeadowRelief"));
+    if(MeadowReliefTrial&&(!PreviewHummocks||!PreviewRelief||PhysicalMesoTrial||!Spec.ContinuousDryValley||
+       !WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()||!FApp::IsUnattended()))return false;
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
     WildwoodStudio::TerrainField HistoricalTopology;
     if(Spec.ContinuousDryValley){
@@ -1185,7 +1188,7 @@ bool AIsland::BuildStudio()
         if(!HistoricalTopology.Build(OldSpec)||ForestHummockWitness)return false;
     }
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
-       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr,Spec.ContinuousDryValley?&HistoricalTopology:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr,Spec.ContinuousDryValley?&HistoricalTopology:nullptr,MeadowReliefTrial)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
     WildwoodStudio::AdaptiveMesh AlternateHummockMesh;
@@ -1348,6 +1351,21 @@ bool AIsland::BuildStudio()
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
     if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
         uint64(MesoStats.Raised),uint64(MesoStats.OneCm),uint64(MesoStats.TwoCm),MesoStats.Maximum,MesoStats.Rms,MesoStats.AddedGrade,Digest);
+    if(MeadowReliefTrial){
+        if(!Run.HanamiWalk.MeadowFound||!ForestHummockStats.MeadowFeatures)return false;
+        const auto& MeadowAnchor=Run.HanamiWalk.Meadow;const FTransform MeadowFrame=Surface->GetComponentTransform();
+        unsigned MeadowContacts=0;double MeadowMaxContact=0.;
+        for(int DY=-1;DY<=1;++DY)for(int DX=-1;DX<=1;++DX){
+            const FVector2D XY(MeadowAnchor.X+DX,MeadowAnchor.Y+DY);const auto Sample=Run.Mesh.Query(XY.X,XY.Y);
+            if(!Sample.Valid||Sample.Wet||Sample.Channel||Sample.DepthM>.001||Sample.NZ<=0.)return false;
+            const FVector Floor(XY.X*100.,XY.Y*100.,Sample.HeightM*100.);FHitResult Hit;
+            if(!Surface->LineTraceComponent(Hit,MeadowFrame.TransformPosition(Floor+FVector(0,0,200.)),MeadowFrame.TransformPosition(Floor-FVector(0,0,200.)),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=Surface)return false;
+            const double ContactError=FMath::Abs(MeadowFrame.InverseTransformPosition(Hit.ImpactPoint).Z-Floor.Z);
+            if(ContactError>1.5)return false;++MeadowContacts;MeadowMaxContact=FMath::Max(MeadowMaxContact,ContactError);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MEADOW_RELIEF_SEAT dx=%d dy=%d xy_m=%.6f,%.6f height_m=%.6f grade=%.6f contact_error_cm=%.6f dry=1 actual_collision=1 release=0"),DX,DY,XY.X,XY.Y,Sample.HeightM,std::hypot(Sample.NX,Sample.NY)/Sample.NZ,ContactError);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MEADOW_RELIEF features=%llu same_signed_owner=1 source_open_soil=1 native_contacts=%u max_contact_error_cm=%.6f geometry_digest=%08x fixed_world_mesh=1 water_source_unchanged=1 release=0"),uint64(ForestHummockStats.MeadowFeatures),MeadowContacts,MeadowMaxContact,Digest);
+    }
     if(ForestHummockWitness||PreviewHummocks)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOREST_HUMMOCKS candidate=%d features=%llu raised=%llu lowered=%llu above_ten_cm=%llu below_five_cm=%llu protected_faces=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f max_added_face_grade=%.6f max_changed_face_grade=%.6f signed_volume_m3=%.6f fine_vertices=%llu mid_vertices=%llu coarse_vertices=%llu geometry_digest=%08x physical_shared_collision=1 fixed_world_mesh=1 topology_unchanged=1 actual_terrain_erosion_history=0 actual_root_cause=0 release=0"),
         int32(ForestHummockCandidate),uint64(ForestHummockStats.Features),uint64(ForestHummockStats.Raised),uint64(ForestHummockStats.Lowered),uint64(ForestHummockStats.AboveTenCm),uint64(ForestHummockStats.BelowFiveCm),uint64(ForestHummockStats.ProtectedFaces),ForestHummockStats.MaxRiseM,ForestHummockStats.MaxCutM,ForestHummockStats.RmsM,ForestHummockStats.MaxAddedGrade,ForestHummockStats.MaxChangedFaceGrade,ForestHummockStats.SignedVolumeM3,uint64(ForestHummockStats.ChangedByLargestEdge[0]),uint64(ForestHummockStats.ChangedByLargestEdge[1]),uint64(ForestHummockStats.ChangedByLargestEdge[2]),Digest);
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);

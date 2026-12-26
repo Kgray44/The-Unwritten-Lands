@@ -33,8 +33,9 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
 
 inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
                                 std::size_t Budget=StudioAdaptiveTriangleBudget,
-                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr,const TerrainField* TopologyReference=nullptr)
+                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr,const TerrainField* TopologyReference=nullptr,bool MeadowRelief=false)
 {
+    if(MeadowRelief&&(!Hummocks||Meso))return false;
     const double Size=2.*Field.GetRecipe().HalfExtentM;
     if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
     const int Width=int(std::lround(Size));
@@ -79,7 +80,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     std::vector<double> MesoHeight;
     if(Meso&&(!DryGround||!MesoStats||Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalMeso::Prepare(New,*Meso,Classify,MesoHeight,*MesoStats)))return false;
     if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround,Meso?&MesoHeight:nullptr,MesoStats)))return false;
-    if(Hummocks&&(!DryGround||Meso||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks)))return false;
+    if(Hummocks&&(!DryGround||Meso||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks,MeadowRelief)))return false;
     if(!New.ClassifyHabitat(Classify))return false;
     Mesh=std::move(New);Plan=std::move(Chosen);return true;
 }
