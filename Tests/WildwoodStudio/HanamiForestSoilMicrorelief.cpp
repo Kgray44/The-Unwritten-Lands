@@ -121,11 +121,11 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
  Check(Soil::Apply(M,Seed,SoilDesign,SoilStats),"actual forest soil source application");
  Check(M.Indices()==PriorSoil.Indices()&&M.Vertices().size()==PriorSoil.Vertices().size()&&ShoreBankMorphology::SameWet(BuildWaterMesh(PriorSoil,true),BuildWaterMesh(M,true)),"actual same original topology and exact wet source");
  std::size_t Protected=0,RouteProtected=0,Above5cm=0,Changed=0;double DeltaSquared=0.;
- for(std::size_t k=0;k<M.Vertices().size();++k){const auto& a=PriorSoil.Vertices()[k];const auto& b=M.Vertices()[k];const double delta=double(b.HeightM)-a.HeightM;
+ for(std::size_t k=0;k<M.Vertices().size();++k){const auto& a=PriorSoil.Vertices()[k];const auto& candidateVertex=M.Vertices()[k];const double delta=double(candidateVertex.HeightM)-a.HeightM;
    bool InRoute=false;for(const auto& strip:route.Strips)if(G::Distance({M.X(a),M.Y(a)},strip.A,strip.B)<=strip.Radius){InRoute=true;break;}
    const bool Frozen=Seed==HanamiHumanLandforms::FrozenFieldSeed&&G::Distance({M.X(a),M.Y(a)},HanamiHumanLandforms::FrozenFieldStart,HanamiHumanLandforms::FrozenFieldOpen)<=4.;
    if(a.DrainageM<Soil::ProtectedDrainage||InRoute||Frozen){
-      Check(a.HeightM==b.HeightM&&a.WaterM==b.WaterM&&a.NX==b.NX&&a.NY==b.NY&&a.NZ==b.NZ,"exact old drainage/route geometry and normal");
+      Check(a.HeightM==candidateVertex.HeightM&&a.WaterM==candidateVertex.WaterM&&a.NX==candidateVertex.NX&&a.NY==candidateVertex.NY&&a.NZ==candidateVertex.NZ,"exact old drainage/route geometry and normal");
       Protected+=a.DrainageM<Soil::ProtectedDrainage;RouteProtected+=InRoute||Frozen;
    }
    Check(delta<=Soil::MaxRise+.00002&&delta>=-Soil::MaxCut-.00002,"exact local soil signed amplitude");
@@ -147,7 +147,7 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
  Check(ShoreBankMorphology::SameWet(BuildWaterMesh(PriorSoil,true),BuildWaterMesh(M,true)),"exact previous final hydraulic source");
  unsigned LocalProtected=0;
  for(int y=-252;y<=252;y+=2)for(int x=-252;x<=252;x+=2){const auto a=PriorSoil.Query(x+.31,y+.47);if(!a.Valid||a.DrainageM>=Soil::ProtectedDrainage)continue;
-   const auto b=M.Query(x+.31,y+.47);Check(b.Valid&&a.HeightM==b.HeightM&&a.WaterM==b.WaterM&&a.NX==b.NX&&a.NY==b.NY&&a.NZ==b.NZ&&a.Wet==b.Wet,"actual previous final near-drainage physical height and face normal");++LocalProtected;
+   const auto candidateQuery=M.Query(x+.31,y+.47);Check(candidateQuery.Valid&&a.HeightM==candidateQuery.HeightM&&a.WaterM==candidateQuery.WaterM&&a.NX==candidateQuery.NX&&a.NY==candidateQuery.NY&&a.NZ==candidateQuery.NZ&&a.Wet==candidateQuery.Wet,"actual previous final near-drainage physical height and face normal");++LocalProtected;
  }
  std::printf("ACTUAL_FOREST_SOIL_FINAL_DRAINAGE seed=%llx protected_queries=%u same_local_geometry=1 same_wet=1 sediment_replay_pending=1 native=0\n",(unsigned long long)Seed,LocalProtected);std::fflush(stdout);
  Check(LocalProtected>500,"substantial actual final drainage source sample coverage");
