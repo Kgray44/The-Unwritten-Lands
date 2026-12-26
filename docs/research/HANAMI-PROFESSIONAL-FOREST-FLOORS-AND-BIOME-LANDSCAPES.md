@@ -1,0 +1,243 @@
+# Building a believable wilderness floor: professional biome and landscape research
+
+**The Unwritten Lands · Verdant / Verdant II · Hanami / Rosewater Hollow**
+**Research date:** 2026-12-26 · **Revision:** 1
+**Status:** Research and engineering direction. Not a declaration that the new forest is finished, or a change to normal Wildwood.
+
+## Executive conclusion
+
+Our problem is not that we need another noise algorithm or more saturated material. The previous forest floor reads as a painted surface with individual objects on it. At a normal play camera, pale earth, repeated dark ledges, and isolated large ferns dominate. A detailed photograph of a blade, leaf or flower does not establish that the landscape itself is successful.
+
+The strongest common lesson from professional environments is to establish a hierarchy of **landform → habitat → material → parent assembly → small detail**, with shared spatial information driving the related stages. Tree roots, rocks, fallen branches, moisture, grass, litter and flower colonies should be related to one another. Distinct ground variation emerges from landform, water, soil, exposure, light and real authored source forms, not a second independent random scatter mask.
+
+Hanami must not become Wildwood with pink tree meshes. It should be a spring valley in which dark mixed woodland opens into connected cherry groves, petals collect against roots and rock, water has clear geographic meaning, and a lush sunlit meadow reveals the island and falls. A player looking down should encounter increasing layers of real three-dimensional detail: irregular soil, curled litter, root shoulders, twigs, individual petals and small botanical colonies.
+
+Keep the existing deterministic adaptive terrain and ecological owners. Borrow professional workflows and tests, not proprietary code or assets. Make material and vegetation decisions agree; retain genuine physical support and actual authored geometry. Manage performance through distance, residency, and measured frame work.
+
+## 1. What professional projects do
+
+### 1.1 Unity's Book of the Dead: hierarchy of physical detail
+
+Unity's environment artist documented how a relatively conventional terrain could support a convincing scanned forest through material layering, terrain placement and large volumes of authored detail. The team's terrain shader used height information for material blending. For tiny twig and cone details, a tool settled objects against terrain and larger props using physics, then baked the results into cheaper render groups. Heavy placement colliders were distinct from the lighter runtime player collision representation. [Unity, Book of the Dead: Quixel, wind, scene building, and content optimization](https://unity.com/blog/industry/book-of-the-dead-quixel-wind-scene-building-and-content-optimization-tricks).
+
+For The Unwritten Lands: accurate physical seating is more useful than giving every twig a persistent physics body. Generate coherent objects beside actual structural parents. Test their full footprint against real terrain before admission. Batch the result while using the existing lightweight player-contact system only where there is an interaction opportunity.
+
+The Unity scene also benefitted from visual corridors, occluders, and carefully controlled distant detail and shadow cost. Natural compression and reveal should therefore matter as much as scatter density. The project used baked indirect illumination; we cannot simply adopt that approach as proof of dynamic weather or a day/night cycle. The transferable lesson is scene organization and detail placement.
+
+### 1.2 Epic Electric Dreams: artist-authored assemblies, not just points
+
+Epic explains how its PCG sample converts a hand-built collection of meshes, instance transforms, materials, tags and relationships into hierarchical point data. Related children can follow parent transforms and disappear if the parent is rejected. The sample also probes several points around a footprint and rejects unsuitable height or normal variation, including clover patches and large stone assemblies. [Epic, Procedural Content Generation in Electric Dreams, UE5.9](https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-content-generation-in-electric-dreams).
+
+Our existing deterministic planner already provides point generation, signed ownership, and stable identity. It does not need replacement just to adopt this method. Add richer authored assembly records:
+
+- Actual source package, parent identity, source heel and source-relative dimensions.
+- Individual authentic child assets with local transforms, permissible variation and role.
+- Habitat rules, a footprint support test and collision clearance.
+- A real accepted/rejected ledger; rejected or removed parents cannot leave attached children.
+- Artist-defined, reusable assembly presets, then procedural distribution at appropriate habitat locations.
+
+### 1.3 Avatar: Frontiers of Pandora: ecological parent-child relationships
+
+Massive describes Snowdrop's node-based scattering tool linking objects spatially: trees can influence companion vegetation, river rocks can affect nearby flowers, and placement can span aquatic and cliff layers. Artists can refine important areas after the procedural first pass. [Massive Entertainment, Crafting Pandora's Breathtaking Landscape with Snowdrop](https://www.massive.se/article/crafting-pandoras-breathtaking-landscape-with-snowdrop/).
+
+This is especially relevant because our world must ultimately be editable and interactive. Planted trees, removed branches, cleared passages and changed rocks should affect the actual nearby ecosystem rather than secretly respawning scenery for an image. An accepted real tree can contribute its crown-light estimate, solid footprint, shelter and stable identity for retained debris. The river provides genuine wet/dry support bands. An actual stone provides a distinct sheltered seam. These relationships should be reevaluated only when the owning state changes, not for each camera movement.
+
+### 1.4 Frostbite: one classification for terrain and undergrowth
+
+Johan Andersson's Frostbite chapter describes a procedural terrain shader pipeline and the problems with manually maintaining independent material and undergrowth index maps. Their approach reuses terrain material information to drive undergrowth generation and streams the resulting cells with controlled work. [Andersson, Terrain Rendering in Frostbite Using Procedural Shader Splatting, pp. 19–21](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/chapter5-andersson-terrain-rendering-in-frostbite.pdf).
+
+A grass texture does not become living grass by virtue of this technique. The important principle is that surface appearance and opportunities for real plant assemblies should come from the same world-space classification. Retain separate species, root, clearance, and actual native support gates. A continuous surface role may extend farther than individual roots; it must never be misreported as measured rooted occupancy.
+
+### 1.5 Horizon Zero Dawn: density and motion at appropriate detail tiers
+
+Guerrilla's [2017 procedural-placement presentation](https://www.guerrilla-games.com/read/gpu-based-procedural-placement-in-horizon-zero-dawn) describes the pipeline from artist-defined placement rules to runtime world population. Its [2018 vegetation presentation](https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf) discusses separate trunk, branch and leaf motion, vegetation color informed by world/ecotope information, geometry and shader detail tiers, and separately engineered shadow representations.
+
+The transferable principle is not to copy its older-device triangle counts. Instead keep stable authored populations and representations suited to their distance. Near plants retain source shape, contact and motion; coherent farther vegetation and materially consistent terrain preserve the sense of a continuous ecosystem. Independently examine costs of shadow passes, layered foliage and animation. Root movement, whole-tree wobble and leaf flutter are distinct visual phenomena, and should not be confused in validation.
+
+### 1.6 Robert Berg: refine source content, placement and cost together
+
+Environment artist Robert Berg's own [Procedural Forest](https://pixelgoat.artstation.com/projects/4bBad4), [Wind's Howling](https://pixelgoat.artstation.com/projects/L2nmaA) and [Procedural Forest Revisited](https://pixelgoat.artstation.com/projects/d8Z90w) show iterative forest construction. Structural items use procedural foliage volumes, smaller non-colliding items use grass-style placement, and subsequent versions improve scatter rules, motion, source assets, shader costs and distant representations. These works demonstrate that detail and spatial organization matter more than a single global density slider.
+
+Berg explicitly describes Wind's Howling as a visual environment experiment, not a finished playable world. Our acceptance must additionally demonstrate walking, collision, persistent residents, responsive input and safe return.
+
+## 2. Real ground geometry from near to far
+
+The viewer should experience physical depth as the camera changes, including when looking diagonally across the floor. This does not mean modeling every individual microscopic soil grain.
+
+| Scale | Visible feature | Representation | Physical truth |
+|---|---|---|---|
+| 10–200 m | Valley, terrace, shore, escarpment, meadow | Shared adaptive terrain, supported coherent rock formations | Actual registered terrain and water, not painted hills |
+| 1–20 m | Hummocks, openings, root shelves, wet hollows | Signed relief on physical mesh, distinct plant and rock assemblies | Same collision terrain and protected drainage/passages |
+| 5–100 cm | Logs, roots, rocks, low plants, compact debris beds | Genuine source meshes arranged around real structural parents | Actual placement support; appropriate light collision |
+| 1–8 cm | Individual petals, curled leaf, twig, moss detail | Small authored meshes, batched, selectively contact-responsive | Physical initial seating and existing contact owner |
+| Below useful silhouette resolution | Soil grains, pores, tiny material detail | Authentic normal, roughness, albedo and material-height data | Shader detail is not counted as collision geometry |
+
+### Terrain topology and relief
+
+Studio already uses a real adaptive mesh. Nanite is useful but does not simply increase a source heightfield's resolution. Epic distinguishes the virtualized rendering representation from original Landscape data and documents rebuild/streaming considerations. [Epic, Nanite-enabled Landscapes](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-nanite-with-landscapes-in-unreal-engine) and [Hybrid Nanite workflows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hybrid-nonnanite-and-nanite-content-workflows).
+
+Continue the adaptive mesh as our physical authority. In approved dry areas, compose broad relief, irregular centimetre-scale undulations and measured source material height fields before registration, rather than using camera-dependent offsets. Keep actual protected water faces, drainage and verified routes unchanged. Distinguish an intended hydraulic gorge from an unintended terrain split; do not blindly fill a real channel to improve a screenshot.
+
+Earlier physical source work demonstrated the value of this process. A first continuous-terrace experiment addressed the severe meadow step but failed to improve the bank sufficiently. Later two-seed source qualification reduced meadow discontinuity from approximately 3.31/4.12 m to 0.00379/0.00336 m. A broader dry-valley source candidate reduced bank discontinuity from approximately 0.86/0.95 m to 0.027 m while retaining exact wet-face payload. These are portable topology results, not native optical acceptance.
+
+A further meadow soil-relief source trial achieved real signed variation in two seeds: 137 and 12 features, 946 and 138 changed source points, and local maximum relief around 0.079 and 0.059 m. Original wet and physical limits remained intact. Such centimetre-scale variation has a meaningful role without making travel unnaturally bumpy.
+
+### Terrain materials: make layers and plants agree
+
+The ground material needs a nonzero underlying layer when overlays are absent, consistent normals, and genuine height-informed transition behavior. Epic documents dark seams from zero-weight height-blend combinations and recommends an underlying layer that prevents this failure. [Epic, Landscape Materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-materials-in-unreal-engine).
+
+Our Studio terrain has real CC0 grass, photographed leaf, soil and moss PBR sources. It evaluates a 129×129 world lattice at 4 m intervals and interpolates its material role weights onto terrain UV attributes. The meadow PBR uses Grass001 at about 1.4 m physical tiling. The rooted grass planner, however, separately evaluates canopy ecology and each original foliage material. This mismatch can leave grass sitting above a locally different-looking substrate even when both workflows use valid source textures.
+
+Source candidate 1be4cb61c39c302655cd5783d0e5fc996d0d20d0 exposes a **single shared immutable lattice** for terrain role evaluation and an optional supplemental root opportunity. Exact existing terrain transfer equations remain unchanged; root eligibility and source seating are still mandatory. This is source-only pending physical and native optical proof, not an already deployed improvement.
+
+Unity's [HDRP/URP terrain demo](https://unity.com/blog/games/experience-the-new-unity-terrain-demo-scenes-for-hdrp-and-urp) describes position-dependent foliage colors blended with the terrain underneath, and separately discusses physically calibrated daylight. For us, an optional modest root pigment correction could use the **actual unlit ground BaseColor** at the root while preserving the source's upper foliage, opacity, translucency, normals, roughness and wind. The source contract caps experimental influence at 20% and returns the original color if the ground sample or actual source root mask is unverified. Never blend in a lit screenshot or globally tint the plant family.
+
+UE's [Runtime Virtual Texturing documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/runtime-virtual-texturing-in-unreal-engine) describes a supported shading-cache path. Our current project has no verified matching RVT owner, so a future RVT or equivalent exact shared shader needs its own transparent source-graph, cache, native and timing qualification. It must not become a disconnected alternative grass mask.
+
+## 3. The forest floor is an authored ecosystem
+
+### Parent-child grammar
+
+| Existing parent or habitat | Coherent primary group | Smaller detail | Avoid |
+|---|---|---|---|
+| Mature rooted trunk | Root-shoulder soil, curled leaf beds, exposed earth | Twigs, bark, pale petals and low clover | The same circular decal around every trunk |
+| Fallen branch/log | Elongated litter apron on lower or sheltered edge | Rotting wood, tiny leaves, selected shade plants | Duplicate structural wood or permanent collision per twig |
+| Stable embedded stone | Moss pockets where damp, retained debris, small rocks | Petals in protected seams; low flowers on dry support | Identical shelf-bar rocks on every slope |
+| Dry cherry core | Coherent pale/pink petal blankets with irregular margins, dark leaf ground beneath | Individual petals and low flowering stock | Fern dominance or turning every dirt texture pink |
+| Canopy gap and meadow edge | True lush layered grass and clover colonies | Low flowering patches, occasional petals | Same density in deep canopy shade and open sun |
+| Wet protected bank | Moss, selective ferns and riparian growth | Wet sheen, deposited debris near real support | Calling submerged dry litter a floating raft |
+| Exposed ridge/rock | Real exposed mineral ground and sparse vegetation | Sheltered short growth | Painting vertical rock green to hide its structure |
+
+### Implementing coherent physical assemblies
+
+1. Plan actual structural parents from the existing rock, root and wood owner. Use authentic packages and dimensions, not a placeholder.
+2. Select a partial apron, arc or strip from real parent orientation, local moisture, slope, shelter and concavity.
+3. Build a mixed source cohort of appropriate genuine source assets. Preserve their authored size and pivots.
+4. Check centre and multiple footprint points against the shared terrain; reject unsupported edges and real obstructions.
+5. Match each planned parent ID to exactly one actual registered native source and original heel. A proposed tree or rejected stone cannot generate visible attached children.
+6. Register batches only after physical admission. A group should remain a meaningful mixed cluster after child failures.
+7. Retire through the existing terrain/ground-contact owner, preserving stable identity and the lifetime relationship with its parent.
+
+The isolated native source apron candidate a4818994e61474876b9b4278beb320e732d0d317 implements this initial grammar in GroundLife. It uses actual broadleaf curls, lace leaves, torn leaves, forked twigs, bark and wood forms; it does not invent pinecones or relabel ordinary litter as cherry petals. The planner preserves existing litter stock, proposes at most 120 additional children and eight clusters per 16 m tile. The native path waits for actual near and canopy owners, matches real parent/source/heel identity, checks eight child footprint points and physical obstructions, and stages four child validations or one hidden instance group per allocated construction slice. Existing loose-debris ground contact and retirement are reused. Active additional residency is limited to nine tiles.
+
+**Status:** authored source and static checks. Actual two-seed source tests, native compiler/registration, mixed occupancy, raster and frame timing still require verification. Nothing here claims the owner preview already includes these acres of detailed geometry.
+
+## 4. Make Hanami's spring character distinctive
+
+### Botanical scale is a requirement
+
+Flora of North America's Yoshino description notes flowering before leaf emergence, with pink or white petals about 13–15 mm long. [Flora of North America, Prunus yedoensis](https://www.efloras.org/florataxon.aspx?flora_id=1&taxon_id=242341757). The US National Park Service describes genuine variation among cherry tree types, including pale and white blossom appearances and distinct weeping forms. [NPS cherry tree types](https://www.nps.gov/subjects/cherryblossom/types-of-trees.htm) and [Tidal Basin interpretation](https://www.nps.gov/featurecontent/cherryblossom/tidal-basin-loop-trail.html).
+
+These are botanical references, not permission to label a game asset with a cultivar or age that it does not represent. Real extracted Yoshino petal geometry is approximately 3 cm in source size and roughly 14–15 mm at the verified 0.48 runtime scale. It should look delicate and individual at close range. At ordinary third-person distance, many petals accumulated into a coherent group should instead read as an irregular pale/pink drift.
+
+A finite visual stock of 4,096 individual petals sounds large but cannot form a large homogeneous carpet by itself. Even approximating each petal as a generously sized 15 mm circle without overlap, their total projected area is only 0.72 m². Real extracted geometry covers less; overlap, vegetation occlusion and viewing angle reduce visibility further. This explains why prior sparse individual petals cannot color a 256 m² tile merely by being present.
+
+The current art-overhaul source includes real vendor-derived fallen-petal assemblies to create multi-metre drifts in addition to the authentic individual Yoshino petals. Distinct source geometry, multiple physical support samples, bounded stock and original pigment matter. The previous isolated vendor tests did not prove enough pink optical occupancy at our real camera; the new grouped world must demonstrate it. Any added visual spring cohort is not a claim of biologically measured seasonal petal production.
+
+### Real canopy variety
+
+Earlier Owner04 native observations found 107 unique visited Yoshino A roots, mostly much closer than the broad reference crown width. Its native assembled reference envelope is approximately 13.68 × 13.85 × 8.46 m. A repeated overlapping broad silhouette is therefore unsurprising.
+
+| Actual source | Approximate native assembled reference envelope | Appropriate status |
+|---|---|---|
+| Yoshino A | 13.68 × 13.85 × 8.46 m | Mature broad source; actual earlier world residency |
+| Yoshino B | 9.69 × 9.00 × 7.32 m | Secondary crown; actual isolated source/proxy tests passed; mapped population still separately gated |
+| Yoshino C | 3.93 × 4.20 × 3.83 m | True juvenile source; deterministic gap-stock result positive; native mapped registration and optics pending |
+| Yoshino D | Distinct genuine young source | Source availability does not qualify every physical and world condition |
+| Indy A | 9.90 × 8.98 × 8.32 m | Actual standalone source geometry and color; strict motion/world fit and alternative color admission pending |
+
+A and B alone could give genuine variation without changing species. Use B in physically appropriate age gaps and transitions; retain mature A crowns. Establish C through genuinely compatible younger gaps rather than replacing unrelated native Aspen stock. The earlier independent C gap source test found 17 viable juvenile candidates across 14 tiles without manufacturing locations; native world qualification remains separate.
+
+New scenic source candidate de9214f99364b1218f3cef61bfb894943fcb0dc1 chooses B secondary forms after canonical root reservation, conflict reduction and landmark admission. Its source opportunity preserves original root IDs, positions, yaw and reserve, protects the mixed approach, island and high meadow, and still passes the original exact B/C support and proxy checks before admitting a changed representation. Actual two-seed tests include full composed terrain and measured source geometry. Static checks alone do not establish positive mapped B occupancy.
+
+The intended broad white island landmark is important. Our existing real A crown is a valid source form, not proof of a distinct white cultivar or ancient tree. The acquired Indy source family also contains genuine authored alternative flower-color instances, but those materials have only isolated source audit status; they are not silently substituted into the current world. No invented pink-to-white material tint, age designation, unowned weeping tree or snow-colored sapling.
+
+### Seven scenic relationships
+
+The [Rosewater Hollow design](../Hanami/Rosewater-Hollow.md) describes a reversible sequence. These are relationships in physical space, not a scripted camera sequence:
+
+1. **Dark approach:** mixed woodland, mossy structural ground, dark leaf litter and the first few pale petals.
+2. **Grove:** a distinctive overlapping but varied cherry canopy, legitimate younger growth, irregular sky openings and visibly coherent blossom ground.
+3. **Shoulder reveal:** actual terrain and coherent rock form a revealing sightline; water and island become spatially meaningful.
+4. **Water edge:** real inlet/basin/outlet relationships, wet substrate versus dry passage, genuine supported shoreline debris.
+5. **Island:** one recognizable dominant crown and real terrain support. If landing or passage is unverified, present a truthful visible landmark instead.
+6. **High meadow:** genuine lush grass mass, contrast from dark forest, irregular transition and a view toward falls.
+7. **Ridge and return:** another higher perspective with a coherent return to the darker approach.
+
+Each relationship needs real third-person and eye-level views plus off-route inspection. The contrast between a dark litter floor, pink drifts, green open meadow and damp shore makes the biome memorable. It is not necessary or desirable for every square metre to have pink petals.
+
+## 5. What the actual observations and engineering results show
+
+Earlier snapshots have different source revisions and scopes. They must not be flattened into a claim of a final qualified world.
+
+| Actual observation or experiment | Honest implication |
+|---|---|
+| Owner-visible forest floor had pale bare earth, prominent ferns and little legible blossom carpet | User-facing art was rejected. Asset presence is not ecosystem composition. |
+| Earlier rooted dry-ground sampling indicated only about 10% positive cells | Insufficient occupancy for lush areas. It is not an instruction to paint every cell green. |
+| Compact grass optical test originally showed sparse/dark geometry | Actual visible mismatch; raw triangle counts or footprint sums do not measure rendered coverage. |
+| Fixing stale native character interaction state visibly restored compact grass density | Verified isolated causal improvement, not yet a whole-landscape pass. |
+| Standalone later 575-group turf measured 34.83% eroded interior visible coverage | Real improvement, but dense single-blade breeze evidence remained held; no blanket optical admission. |
+| Actual petals passed isolated native both-side/scale tests | Authentic source proof, not proof of wide deposition or branching release. |
+| Actual C-gap source preparation proposed 17 juvenile candidates across 14 tiles | Real deterministic ecological opportunity; mapped native seating/motion still separate. |
+| Earlier 253.67 m composed walk reached its long-route terminal | Genuine native movement result, but separate geography/optical fixes and later performance holds followed. |
+| Historical candidate field 1% low 28.568 fps, p95 25.547 ms; one worst near commit took 73.302 ms and its setup accounted for 68.083 ms | Walking stutter has a measurable game-thread cause distinct from GPU utilization. |
+
+The art-overhaul run underway on this research date has not been declared visually accepted. No local absolute paths, licensed binaries, artwork, private screenshots or personal records are included in this document.
+
+## 6. UE5.9 implementation and performance
+
+### Appropriate native representation
+
+Nanite matters, but complex layered vegetation is not automatically cheap. Epic shows aggregate-geometry overdraw in its [Working with Nanite-Enabled Content](https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-naniteenabled-content) guidance. The [UE5.9 Nanite Foliage guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-foliage) describes the contemporary assembly/voxel and animation approach; maturity and source compatibility remain important. We should qualify the actual supported engine path rather than assume every licensed material or source mesh automatically works.
+
+- Retain exact native skeletal tree assemblies where supported, with genuine DynamicWind source, stable root geometry and appropriate collision.
+- Batch real grass, petal and leaf models. Use a simplified original representation at greater distance only after comparing silhouettes and material continuity.
+- Inspect masked foliage overdraw and shadow stages, not just original source triangles. Preserve visible foliage area across useful distances.
+- Keep small/contact-responsive detail close to the player. Distant material continuity must not be misreported as rooted plant or interactive detail.
+- Drive tree, branch, leaf and grass motion from the existing shared atmospheric owner. Do not create separate wind clocks or accept root drift as natural movement.
+
+### Planning, registration and lifetime
+
+Keep deterministic pure candidate computation on asynchronous workers. Actual UObjects, material creation, component registration and collision calls remain in the appropriate game-thread phase. Use measured world-scope resource retention for specific costly sources rather than silently reloading them while walking. Avoid introducing an unbounded cache to solve a local setup spike.
+
+Registration should use bounded construction slices. A batch may need to prepare and verify several child support points and source transforms before being committed to visibility and contact ownership. The existing floor and stream owners should allocate those slices so multiple independent systems do not perform expensive work in the same frame.
+
+Near detail needs explicit bounded residency and teardown. Reentry should preserve stable deterministic source arrangement; where the player legitimately disturbs a piece, the owning ground-contact system controls settled state. A second scenery actor must not recreate the original piece behind the player's back.
+
+Actual measurements indicate that asynchronous preparation alone is not sufficient: the previous worst game-thread near commit was dominated by source and material setup rather than seating or instance registration. Thus cold admission, measured source retention, and limited native work all require separate tests. Startup loading-curtain cost and repeated walking cost are different problems.
+
+### What actually qualifies a new ground system?
+
+For major changes, use a grouped actual native test containing multiple relevant forest/field/water sites under one exact DLL, with matched controls where attribution is needed. Collect the following, rather than launching a game for every microscopic parameter change:
+
+| Evidence | Required distinction |
+|---|---|
+| Matched wide and close gameplay views | Actual pose, time, lighting and exposure; camera-visible artwork, not only selected hero image |
+| Lit and BaseColor/material readback | Actual color source versus illumination, shadow, AO and exposure |
+| Physical mesh and water support | Dry/wet collision truth, no fake floating roots or new drainage defect |
+| Ecological occupancy | Actual native rooted stock, loose source instances, source projected footprint and masked visible pixels separately |
+| Parent/child registration | Exact verified source and parent IDs, support failures, native pose and stable re-entry identity |
+| Canopy and opening distribution | Distinct age/role composition, clear meadow and approach, real off-route sightlines |
+| CPU/GPU timing | Average, 1% low, p95, p99, worst walking hitch, actual setup/seat/register phases; startup distinguished from live movement |
+| Life cycle | Contact and disturbance continuity, safe retirement, re-entry and return to menu; original gameplay remains untouched |
+
+A scene with higher average FPS can still fail if it repeatedly falls from 60–70 fps to 5–15 fps. A scene with enormous source triangle or plant counts can still fail if its normal gameplay view is visually empty. We need both actual measurable support and compelling art.
+
+## 7. Prioritized implementation sequence
+
+| Priority | Work | Continue condition |
+|---|---|---|
+| A | Complete cohesive art-overhaul actual run: dark real PBR, authentic carpet, fewer ferns in inappropriate places, tall lush grass and actual shore/water | Actual grouped physical/raster result; visually compelling scene and smooth walking |
+| B | Qualify coherent near-floor assemblies against real registered roots, wood and rock using existing GroundLife | Two-seed source pass, native actual support and meaningful mixed occupancy, controlled timing and close/wide image improvement |
+| C | Unify terrain and supplemental grass classification; then prove material continuity | Shared lattice and physical exclusions, original source identity, exact unlit ground sample, actual source-mask and renderer evidence |
+| D | Integrate genuine B secondary and C juvenile cherry forms with protected mature landmarks and passages | Positive current actual terrain opportunity, true source collision and wind plus real native mixed images |
+| E | Qualify authentic white/deep-pink material alternatives and additional low flowering species | Exact owned donor graph, real source material and terrain fit, no invented cultivar or tint |
+| F | Extend the entire distinct biome to continuous travel, not only the starting grove | Actual seven scenic relationships, multiple viewpoints/walks, coherent undergrowth, physical world and native pacing verified |
+
+These systems should reinforce each other. Make the ground physically expressive, place plants that genuinely belong to it, give water and slopes physical meaning, and retain foliage source identity and material fidelity. Then use lighting to reveal all that work rather than compensate for its absence.
+
+## Research and project references
+
+The external sources throughout are originating developer articles, their published conference talks, the artist's own project pages or botanical/park authorities. Our implementation recommendations are original proposals. The cited older engine projects provide relevant principles, not measured performance targets for our device or UE5.9.
+
+Relevant project source classes/files: ForestArt.h; StudioWorld.cpp; StudioGroundLife.h; StudioGroundLifeNative.h; HanamiTerrainSubstrate.h; HanamiSpringFloor.h; HanamiMappedBiome.h; HanamiSpringCarpetPlan.h; and the isolated candidate source files above. Consult the governing [Hanami overview](../Hanami/README.md), [field tests](../Hanami/Field-Tests.md) and [Rosewater Hollow](../Hanami/Rosewater-Hollow.md). No external project source code or source artwork is reproduced here.
