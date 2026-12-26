@@ -10,6 +10,7 @@ struct FView
 {
     ClearFilmSightline::View Source;
     FVector Seat=FVector::ZeroVector,Eye=FVector::ZeroVector,Surface=FVector::ZeroVector,Bed=FVector::ZeroVector;
+    bool Submerged=false;
 };
 bool Scope(const AIsland& Owner);
 bool Plan(const AIsland& Owner,TArray<FView>& Out);

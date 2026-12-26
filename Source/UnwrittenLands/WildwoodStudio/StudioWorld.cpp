@@ -3875,11 +3875,22 @@ bool Plan(const AIsland& Owner,TArray<FView>& Out)
     for(const auto& V:{Set.ShallowNormal,Set.ShallowGrazing,Set.DeepGrazing}){
         FView& C=Out.AddDefaulted_GetRef();C.Source=V;C.Seat=World(V.Seat);C.Eye=World(V.Eye);C.Surface=World(V.Surface);C.Bed=World(V.Bed);
     }
+    if(FreshwaterSpectral::Valid(WaterClearFilm::FreshwaterArm())){
+        // Separate actual submerged camera trial. The pawn retains the same dry seat.
+        const auto& Deep=Set.DeepGrazing;const auto Q=At(Deep.Surface.X,Deep.Surface.Y);
+        if(!Q.Valid||Q.Water-Q.Ground<2.||FMath::Abs(Q.Water-Deep.Surface.Z)>.006)return false;
+        FView C;C.Source=Deep;C.Submerged=true;C.Seat=World(Deep.Seat);C.Surface=World(Deep.Surface);
+        C.Eye=C.Surface-FVector(0.,0.,60.);C.Bed=World({Deep.Surface.X,Deep.Surface.Y,Q.Ground});
+        C.Source.SurfaceDepth=Q.Water-Q.Ground;C.Source.BedDepth=C.Source.SurfaceDepth;C.Source.ApproxWaterPath=C.Source.BedDepth-.6;
+        C.Source.Eye={Deep.Surface.X,Deep.Surface.Y,Q.Water-.6};C.Source.Bed={Deep.Surface.X,Deep.Surface.Y,Q.Ground};
+        Out.Add(C);
+    }
     return true;
 }
 bool Validate(const AIsland& Owner,const AActor& Walker,const FView& C,int32 ViewIndex)
 {
-    if(!Scope(Owner)||!Owner.StudioRun||!Owner.Ready||ViewIndex<0||ViewIndex>2||!C.Source.Found)return false;
+    const bool Freshwater=FreshwaterSpectral::Valid(WaterClearFilm::FreshwaterArm());
+    if(!Scope(Owner)||!Owner.StudioRun||!Owner.Ready||ViewIndex<0||ViewIndex>(Freshwater?3:2)||C.Submerged!=(ViewIndex==3)||!C.Source.Found)return false;
     // Locate the exact registered production components by their unique class/name,
     // not by a generic decorative water surface. No private AIsland header change.
     TInlineComponentArray<UGenesisTerrain*> Grounds(&Owner);
@@ -3920,6 +3931,18 @@ bool Validate(const AIsland& Owner,const AActor& Walker,const FView& C,int32 Vie
         Triangle=K/3;break;
     }
     if(Triangle==INDEX_NONE)return false;
+    if(C.Submerged){
+        FCoastalWater EyeWet{};double EyeGround=0.;
+        if(!Owner.StudioGround(C.Eye,EyeGround,&EyeWet,nullptr)||!EyeWet.Valid||!EyeWet.IsCreek||EyeWet.HasSwell||
+           FMath::Abs(EyeWet.SurfaceZ-C.Surface.Z)>1.5||FMath::Abs(C.Surface.Z-C.Eye.Z-60.)>.1||C.Eye.Z-EyeGround<120.)return false;
+        FHitResult BedHit;const FVector Direction=(C.Bed-C.Eye).GetSafeNormal();
+        if(!Ground->LineTraceComponent(BedHit,C.Eye,C.Bed+Direction*3.,Params)||BedHit.GetComponent()!=Ground||FVector::Dist(BedHit.ImpactPoint,C.Bed)>1.5)return false;
+        FHitResult FirstHit;if(!Owner.GetWorld()->LineTraceSingleByChannel(FirstHit,C.Eye,C.Bed+Direction*3.,ECC_Visibility,Params)||
+           FirstHit.GetComponent()!=Ground||FVector::Dist(FirstHit.ImpactPoint,BedHit.ImpactPoint)>1.5)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_FRESHWATER_SUBMERGED_GEOMETRY index=3 triangle=%d eye_cm=%.6f,%.6f,%.6f surface_cm=%.6f,%.6f,%.6f bed_cm=%.6f,%.6f,%.6f eye_depth_m=%.6f path_m=%.6f actual_water=1 actual_ground=1 dry_pawn=1 actual_underwater_transport_claim=0 release=0"),
+            Triangle,C.Eye.X,C.Eye.Y,C.Eye.Z,C.Surface.X,C.Surface.Y,C.Surface.Z,BedHit.ImpactPoint.X,BedHit.ImpactPoint.Y,BedHit.ImpactPoint.Z,
+            (EyeWet.SurfaceZ-C.Eye.Z)*.01,FVector::Dist(C.Eye,BedHit.ImpactPoint)*.01);return true;
+    }
     // Actual refracted geometric ray against live terrain collision. With air
     // n=1 and water n=1.333, tangential component is scaled by 1/1.333.
     // This is a geometric opportunity, never a claim UE SLW renders exact Snell.

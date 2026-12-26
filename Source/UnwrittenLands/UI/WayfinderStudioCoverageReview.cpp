@@ -27,6 +27,7 @@
 #include "../WildwoodStudio/StudioHanamiAutoEyeWindow.h"
 #include "../Radiance/Raster.h"
 #include "../WildwoodStudio/StudioWaterClearFilmNativeSightline.h"
+#include "../WildwoodStudio/StudioWaterClearFilmWitness.h"
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
 #include "../Radiance/HanamiPrimaryDepth.h"
@@ -1586,21 +1587,23 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         };
         const auto HoldSight=[&](const TCHAR* Why){CleanSight();UE_LOG(LogTemp,Error,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_HOLD index=%d stage=%d reason=%s"),SightIndex,SightStage,Why);return Fail(Why);};
         if(!Scope(*Site)||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||DirectKeyStudy)return HoldSight(TEXT("invalid private Rosewater optical scope"));
+        const int32 RequiredSightViews=WildwoodStudio::FreshwaterSpectral::Valid(WildwoodStudio::WaterClearFilm::FreshwaterArm())?4:3;
         if(!SightDeadline){
-            SightDeadline=Now+360.;if(!Plan(*Site,Sightlines)||Sightlines.Num()!=3)return HoldSight(TEXT("incomplete real shallow/deep sightline geometry"));
+            SightDeadline=Now+360.;if(!Plan(*Site,Sightlines)||Sightlines.Num()!=RequiredSightViews)return HoldSight(TEXT("incomplete real shallow/deep sightline geometry"));
             PC->SetIgnoreMoveInput(true);SightInput=true;
         }
         if(Now>SightDeadline)return HoldSight(TEXT("bounded actual Rosewater optical deadline"));
         const auto& V=Sightlines[SightIndex];const auto Label=FString::Printf(TEXT("CoverageClearFilmSightline%d"),SightIndex);
+        const FVector SightTarget=V.Submerged?V.Bed:V.Surface;
         const auto SightView=[&](){const auto* C=SightCamera.Get();FVector Eye;FRotator Aim;PC->GetPlayerViewPoint(Eye,Aim);
-            return C&&PC->GetViewTarget()==C&&Eye.Equals(V.Eye,.1)&&Aim.Equals((V.Surface-V.Eye).Rotation(),.02)&&FMath::IsNearlyEqual(C->GetCameraComponent()->FieldOfView,60.f);};
+            return C&&PC->GetViewTarget()==C&&Eye.Equals(V.Eye,.1)&&Aim.Equals((SightTarget-V.Eye).Rotation(),.02)&&FMath::IsNearlyEqual(C->GetCameraComponent()->FieldOfView,60.f);};
         if(!SightPending.IsEmpty()){
             const int64 Bytes=IFileManager::Get().FileSize(*SightPending);
             if(Bytes<=8192||Bytes!=SightBytes||GFrameCounter<=SightRequest){SightBytes=Bytes;return true;}
             if(!SightView())return HoldSight(TEXT("actual fixed optical view changed while screenshot completed"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld"),SightIndex,SightRequest,uint64(GFrameCounter),Bytes);
             SightPending.Empty();SightBytes=-1;PC->SetViewTarget(Walker);if(auto* C=SightCamera.Get())C->Destroy();SightCamera.Reset();
-            if(++SightIndex==3){CleanSight();UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_END frames=3 actual_geometry=1 raster_review_pending=1 release=0"));FPlatformMisc::RequestExit(false);return false;}
+            if(++SightIndex==RequiredSightViews){CleanSight();UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_END frames=%d actual_geometry=1 raster_review_pending=1 release=0"),RequiredSightViews);FPlatformMisc::RequestExit(false);return false;}
             SightStage=0;ReviewAt=Now+.3;return true;
         }
         if(SightStage==0){
@@ -1613,15 +1616,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             int32 Near=0,Far=0;if(!Site->StudioCoverageResident(FVector2D(V.Source.Seat.X,V.Source.Seat.Y),Near,Far,false))return true;
             // Actual view target is at measured eye, not the player rig's 30cm lead.
             auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return HoldSight(TEXT("actual main viewport camera unavailable"));
-            SightCamera=C;C->SetActorLocationAndRotation(V.Eye,(V.Surface-V.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);
+            SightCamera=C;C->SetActorLocationAndRotation(V.Eye,(SightTarget-V.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);
             PC->SetViewTarget(C);SightStage=2;ReviewAt=Now+1.;return true;
         }
         if(SightStage!=2||!SightCamera.IsValid())return HoldSight(TEXT("invalid optical camera state"));
         if(!SightView()||!Site->StudioGroundTextureReadback(Label,false)||!CaptureReady.Poll(Label))return true;
         if(!Validate(*Site,*Walker,V,SightIndex)||!Site->StudioGroundTextureReadback(Label,true))return HoldSight(TEXT("actual terrain, wet triangle, refracted collision or optical readiness refused"));
         FVector Eye;FRotator Aim;PC->GetPlayerViewPoint(Eye,Aim);FVector2D Pixel;
-        if(!PC->ProjectWorldLocationToScreen(V.Surface,Pixel))return HoldSight(TEXT("actual water intersection projection unavailable"));
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_FRAME index=%d frame=%llu eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 surface_pixel=%.4f,%.4f"),SightIndex,uint64(GFrameCounter),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Pixel.X,Pixel.Y);
+        if(!PC->ProjectWorldLocationToScreen(SightTarget,Pixel))return HoldSight(TEXT("actual water or submerged bed projection unavailable"));
+        if(!V.Submerged)UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_FRAME index=%d frame=%llu eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 surface_pixel=%.4f,%.4f"),SightIndex,uint64(GFrameCounter),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Pixel.X,Pixel.Y);
+        if(V.Submerged)UE_LOG(LogTemp,Display,TEXT("STUDIO_FRESHWATER_SUBMERGED_FRAME index=%d frame=%llu eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 bed_pixel=%.4f,%.4f actual_camera_submerged=1 actual_transport_claim=0 release=0"),SightIndex,uint64(GFrameCounter),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Pixel.X,Pixel.Y);
         SightPending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioClearFilmSightline%d.png"),SightIndex);
         if(IFileManager::Get().FileExists(*SightPending))return HoldSight(TEXT("fresh actual optical raster required"));
         SightRequest=GFrameCounter;SightBytes=-1;FScreenshotRequest::RequestScreenshot(SightPending,false,false);
