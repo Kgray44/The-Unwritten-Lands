@@ -11,6 +11,18 @@ FLOOR=30*GIB
 # on C: and monitor the actual debit before continuing heavy work.
 C_ESTIMATE=16*GIB
 D_ESTIMATE=120*GIB
+# Named disposable operations, not caller-provided byte estimates. Actual
+# cached retries have retained their ordinary build trees; even an earlier
+# cold private editor cache was about 2.73 GB. A 32 GiB cached compile
+# reservation covers substantial unexpected cache/PCH growth. The 131-image
+# grouped game produced ~24 MB raw log plus screenshots; 16 GiB permits
+# unexpectedly large local shader/cache writes. Portable source exports and
+# compiler products are small; reserve a separate 4 GiB, never a package.
+PACKAGE="package"
+STUDIO_CACHED_COMPILE="studio_cached_compile"
+STUDIO_RENDER="studio_render"
+STUDIO_PORTABLE="studio_portable"
+STAGE_D={STUDIO_CACHED_COMPILE:32*GIB,STUDIO_RENDER:16*GIB,STUDIO_PORTABLE:4*GIB}
 ROOT=Path(r"D:\UnwrittenLands\BuildRuntime")
 
 def environment(root=ROOT):
@@ -24,8 +36,51 @@ def environment(root=ROOT):
         if path.resolve()!=path or path.is_symlink():raise ValueError("Redirected build runtime path")
     return {**{k:str(v) for k,v in paths.items()},"UE-SharedDataCachePath":"None"}
 
-def estimates(enabled):
-    return (C_ESTIMATE,D_ESTIMATE) if enabled else (100*GIB,120*GIB)
+def estimates(enabled,operation=PACKAGE):
+    if operation==PACKAGE:return (C_ESTIMATE,D_ESTIMATE) if enabled else (100*GIB,120*GIB)
+    if not enabled or operation not in STAGE_D:raise ValueError("Exact D-only named Studio operation required")
+    return C_ESTIMATE,STAGE_D[operation]
+
+def studio_command_operation(args):
+    """Infer only from an actually recognized isolated D: editor command.
+
+    The caller still holds worker/registry lock and the storage guard checks
+    all reserves. No arbitrary external command or RunUAT can inherit this.
+    Build command must already carry a previous DLL and Intermediate/Build;
+    otherwise it is not a cache advance and follows conservative package
+    preflight. Reviewed native launches must be unattended and offscreen.
+    """
+    if not args:return PACKAGE
+    name=Path(str(args[0])).name.lower()
+    switches=[str(x).lower() for x in args[1:]]
+    if any(x in switches for x in ("-cook","-stage","-package","-pak","-archive")):return PACKAGE
+    if name=="build.bat":
+        projects=[str(x).split("=",1)[1] for x in args[1:] if str(x).lower().startswith("-project=")]
+        if len(projects)!=1 or "-nohotreloadfromide" not in switches:return PACKAGE
+        op=STUDIO_CACHED_COMPILE
+    elif name=="unrealeditor.exe":
+        projects=[str(x) for x in args[1:] if str(x).lower().endswith(".uproject")]
+        if len(projects)!=1 or not {"-game","-unattended","-renderoffscreen"}<=set(switches):return PACKAGE
+        op=STUDIO_RENDER
+    else:return PACKAGE
+    project=Path(projects[0].strip('"'))
+    base=Path(r"D:\UnwrittenLands")
+    if not project.is_absolute() or not project.is_file() or project.resolve()!=project or not project.is_relative_to(base) or project.suffix.lower()!=".uproject":
+        return PACKAGE
+    # Only exact private Studio runtime family, never an arbitrary user
+    # repository or a packaging slot. Do not permit owner executable scope.
+    relative=project.relative_to(base)
+    if len(relative.parts)!=4 or relative.parts[0] not in ("WildwoodStudioV2Runtime","WildwoodStudioRuntime") or relative.parts[2]!="Project":return PACKAGE
+    old_dll=project.parent/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll"
+    if not old_dll.is_file():return PACKAGE
+    if op==STUDIO_CACHED_COMPILE and not (project.parent/"Intermediate/Build").is_dir():return PACKAGE
+    return op
+
+def verified_stage(args,operation=PACKAGE):
+    if operation==PACKAGE:return operation
+    if operation not in (STUDIO_CACHED_COMPILE,STUDIO_RENDER) or studio_command_operation(args)!=operation:
+        raise ValueError("Exact native command does not match reviewed storage operation")
+    return operation
 
 def runtime_allowed(c_free,d_free,c_start):
     return c_free>FLOOR+8*GIB and d_free>FLOOR+8*GIB and max(0,c_start-c_free)<=C_ESTIMATE

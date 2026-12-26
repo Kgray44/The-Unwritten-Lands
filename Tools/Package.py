@@ -67,9 +67,9 @@ def lock(name):
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def preflight():
+def preflight(operation=DStorageProfile.PACKAGE):
     global D_START_C
-    c_est,d_est=DStorageProfile.estimates(D_ONLY)
+    c_est,d_est=DStorageProfile.estimates(D_ONLY,operation)
     if D_ONLY and D_START_C is None:
         D_START_C=DStorageProfile.shutil.disk_usage("C:/").free
     if D_ONLY and not DStorageProfile.runtime_allowed(DStorageProfile.shutil.disk_usage("C:/").free,DStorageProfile.shutil.disk_usage("D:/").free,D_START_C):
@@ -165,7 +165,8 @@ def editor_yield_env(args,env):
         raise RuntimeError("Unexpected private editor yield location")
     return {**env,"UNWRITTEN_REVIEW_YIELD":str(path)}
 
-def start_phase(args, out, *, env=None):
+def start_phase(args, out, *, env=None, storage_operation=DStorageProfile.PACKAGE):
+    DStorageProfile.verified_stage(args,storage_operation)
     # Hashing the stage and checking storage can take seconds. The launcher
     # may have acquired a lease in that gap. Check again under its lock,
     # then release immediately so the player never waits for the phase.
@@ -175,7 +176,7 @@ def start_phase(args, out, *, env=None):
     env=editor_yield_env(args,env)
     while True:
         player_window()
-        preflight()
+        preflight(storage_operation)
         with contextlib.ExitStack() as stack:
             try:
                 stack.enter_context(lock("registry"))

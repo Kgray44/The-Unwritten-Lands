@@ -273,9 +273,12 @@ def stop_owned(child,owner):
         except psutil.NoSuchProcess:pass
     child.wait(timeout=10)
 
-def monitored(P,args,log,timeout):
+def monitored(P,args,log,timeout,*,storage_operation=None):
+    Storage=P.DStorageProfile
+    explicit=Storage.studio_command_operation(args) if storage_operation is None else Storage.verified_stage(args,storage_operation)
+    if not P.D_ONLY:explicit=Storage.PACKAGE
     with log.open("xb") as out:
-        child=P.start_phase(args,out)
+        child=P.start_phase(args,out,storage_operation=explicit)
         owner=psutil.Process(child.pid);start=time.monotonic();last=start
         try:
             while child.poll() is None:
@@ -283,7 +286,7 @@ def monitored(P,args,log,timeout):
                     raise RuntimeError("Owner play or other native process appeared; yielding own exact phase")
                 now=time.monotonic()
                 if now-start>timeout:raise RuntimeError("Bounded native phase deadline exceeded")
-                if now-last>10:P.preflight();last=now
+                if now-last>10:P.preflight(explicit);last=now
                 try:child.wait(timeout=1)
                 except sp.TimeoutExpired:pass
         except BaseException:
