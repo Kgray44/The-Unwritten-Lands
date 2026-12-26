@@ -720,14 +720,14 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
     for(int J=0;J<N;++J)for(int I=0;I<N;++I){
         const double X=MinX+I*M::PatchM,Y=MinY+J*M::PatchM,CX=X+1.,CY=Y+1.;
         const Site H=sample(CX,CY);const auto Id=Key(Plan.X*N+I,Plan.Y*N+J,Seed,0x48414e395041ull);
-        if(Parent(CX,CY)&&Eligible(CX,CY,H))Patches.push_back({I,J,X,Y,.72*Patch(CX,CY)+.20*Light(CX,CY,H)+.08*Unit(Id),Id});
+        if(Parent(CX,CY)){const double L=Light(CX,CY,H),R=Patch(CX,CY);if(M::Eligible(H,L,R))Patches.push_back({I,J,X,Y,.72*R+.20*L+.08*Unit(Id),Id});}
     }
     std::sort(Patches.begin(),Patches.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Id<B.Id;});
     std::vector<std::uint64_t> UsedParents;
     for(const auto& Cell:Patches){
         if(Plan.HanamiV9Patches>=M::PatchCap||Plan.GrassSwardAccepted>=M::RootCap)break;
         double Area=0.;constexpr double AreaStep=.25;
-        for(double DY=.125;DY<M::PatchM;DY+=AreaStep)for(double DX=.125;DX<M::PatchM;DX+=AreaStep){const double X=Cell.X+DX,Y=Cell.Y+DY;const Site H=sample(X,Y);if(Parent(X,Y)&&Eligible(X,Y,H))Area+=AreaStep*AreaStep;}
+        for(double DY=.125;DY<M::PatchM;DY+=AreaStep)for(double DX=.125;DX<M::PatchM;DX+=AreaStep){const double X=Cell.X+DX,Y=Cell.Y+DY;if(!Parent(X,Y))continue;const Site H=sample(X,Y);if(Eligible(X,Y,H))Area+=AreaStep*AreaStep;}
         const unsigned Target=M::Requested(Area,Mean);if(!Target)continue;
         struct FCandidate{Placement Item;double Rank,Envelope;};std::vector<FCandidate> Candidates;
         // Patch-local staggered lattice: signed patch identity is independent
@@ -742,7 +742,7 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
             const double X=Irregular?Cell.X+Q0.X:Cell.X+.12+I*M::CandidatePitchM+.025*(Unit(K^1ull)-.5),Y=Irregular?Cell.Y+Q0.Y:Cell.Y+.12+J*M::CandidatePitchM+.025*(Unit(K^2ull)-.5);
             if(X<Cell.X+.10||X>Cell.X+M::PatchM-.10||Y<Cell.Y+.10||Y>Cell.Y+M::PatchM-.10)continue;
             const auto* P0=Parent(X,Y);if(!P0)continue;
-            const Site H=sample(X,Y);const double L=Light(X,Y,H);if(!Eligible(X,Y,H)||!Safe(H,.40,1.4))continue;
+            const Site H=sample(X,Y);const double L=Light(X,Y,H);if(!M::Eligible(H,L,Patch(X,Y))||!Safe(H,.40,1.4))continue;
             const unsigned V=unsigned(K%3);const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;
             const double Scale=HanamiSpringHabitat::GrassScale(Unit(K^3ull)),Radius=M::RootRadiusM;
             Placement P{Mix(K^0x48414e395345ull),P0->Id,Assembly::GrassSward,Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),Scale,0.,Radius,.01,Contact::Rooted};
@@ -1124,8 +1124,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             constexpr std::array<std::array<double,2>,5> Offsets{{{0.,0.},{-Sub*.5,-Sub*.5},{Sub*.5,-Sub*.5},{-Sub*.5,Sub*.5},{Sub*.5,Sub*.5}}};
             for(unsigned Ordinal=0;Ordinal<Offsets.size();++Ordinal){
                 const double X=X0+Offsets[Ordinal][0],Y=Y0+Offsets[Ordinal][1];const auto H=sample(X,Y);const auto& B=H.Biome;
-                if(!B.Active||B.YoshinoShare<=0.||!CherrySeat(X,Y,H))continue;
+                if(!B.Active||B.YoshinoShare<=0.)continue;
                 if(metrics->YoshinoConnectedGroves?B.SignatureGroveIntent<=.35:B.SignatureCore<=.18)continue;
+                if(!CherrySeat(X,Y,H))continue;
                 // Habitat probability combines actual admitted signature and
                 // the locally prioritized existing hardwood allocation. No
                 // role remaps outside this supported core.
@@ -1138,10 +1139,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                     unsigned Neighbors=0;
                     for(unsigned N=0;N<8;++N){
                         const double Ang=N*Pi/4.,DX=Cell*std::cos(Ang),DY=Cell*std::sin(Ang);
-                        bool Linked=true;
-                        for(unsigned T=1;T<=3;++T){const double U=double(T)/3.;const auto Q=sample(X+U*DX,Y+U*DY);if(!Safe(Q,.60,1.9)||Q.Wet||Q.WaterDepthM>.001){Linked=false;break;}}
-                        if(!Linked)continue;
-                        const auto Q=sample(X+DX,Y+DY);
+                        bool Linked=true;Site Q;
+                        for(unsigned T=1;T<=3;++T){const double U=double(T)/3.;Q=sample(X+U*DX,Y+U*DY);if(!Safe(Q,.60,1.9)||Q.Wet||Q.WaterDepthM>.001){Linked=false;break;}}
+                        if(!Linked)continue; // T=3 samples the exact endpoint; same immutable Site.
                         if(Q.Biome.SignatureGroveIntent>.35&&Q.Biome.YoshinoShare>0.&&CherrySeat(X+DX,Y+DY,Q))++Neighbors;
                     }
                     if(Neighbors>=2){
