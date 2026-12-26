@@ -1520,7 +1520,27 @@ bool AIsland::BuildStudio()
     if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
         uint64(MesoStats.Raised),uint64(MesoStats.OneCm),uint64(MesoStats.TwoCm),MesoStats.Maximum,MesoStats.Rms,MesoStats.AddedGrade,Digest);
     if(ShoreMorphology){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_MORPHOLOGY segments=%u protected_faces=%u raised=%u lowered=%u max_rise_m=%.6f max_cut_m=%.6f max_added_grade=%.6f max_changed_grade=%.6f physical_reclassified=1 exact_wet_source=1 shared_collision=1 geometry_digest=%08x release=0"),ShoreMorphologyStats.ShoreSegments,ShoreMorphologyStats.ProtectedFaces,ShoreMorphologyStats.Raised,ShoreMorphologyStats.Lowered,ShoreMorphologyStats.MaxRise,ShoreMorphologyStats.MaxCut,ShoreMorphologyStats.MaxAdded,ShoreMorphologyStats.MaxGrade,Digest);}
-    if(Spec.NaturalDryLandforms){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_LANDFORMS_ACTUAL revision=9 geometry_digest=%08x shared_physical_mesh=1 native_collision_pending=1 new_population_identity=1 release=0"),Digest);}
+    if(Spec.NaturalDryLandforms){
+        const auto& HeadLayout=Run.Field.GetRosewaterLayout();const FTransform HeadFrame=Surface->GetComponentTransform();
+        unsigned HeadContacts=0,HeadWet=0;double HeadSourceMax=0.,HeadNativeMax=0.,HeadErrorMax=0.;
+        for(int Along=-4;Along<=4;++Along)for(int Across=-6;Across<=6;++Across){
+            const double HeadY=.82*HeadLayout.E+Along;
+            const auto HeadPoint=HeadLayout.World(WildwoodStudio::Rosewater::CenterX(HeadLayout,HeadY)+Across,HeadY);
+            const auto HeadSample=Run.Mesh.Query(HeadPoint.X,HeadPoint.Y);
+            if(!HeadSample.Valid||HeadSample.NZ<=0.)return false;
+            if(HeadSample.Wet){++HeadWet;continue;}
+            const FVector HeadFloor(HeadPoint.X*100.,HeadPoint.Y*100.,HeadSample.HeightM*100.);FHitResult HeadHit;
+            if(!Surface->LineTraceComponent(HeadHit,HeadFrame.TransformPosition(HeadFloor+FVector(0,0,200.)),HeadFrame.TransformPosition(HeadFloor-FVector(0,0,200.)),FCollisionQueryParams::DefaultQueryParam)||HeadHit.GetComponent()!=Surface.Get())return false;
+            const FVector HeadNormal=HeadFrame.InverseTransformVectorNoScale(HeadHit.ImpactNormal);
+            if(HeadNormal.Z<=0.)return false;
+            const double HeadError=FMath::Abs(HeadFrame.InverseTransformPosition(HeadHit.ImpactPoint).Z-HeadFloor.Z);
+            const double HeadSourceGrade=std::hypot(HeadSample.NX,HeadSample.NY)/HeadSample.NZ,HeadNativeGrade=std::hypot(HeadNormal.X,HeadNormal.Y)/HeadNormal.Z;
+            if(HeadError>1.5||HeadSourceGrade>1.5||HeadNativeGrade>1.5){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_NATURAL_LANDFORMS_HOLD terminal_head along=%d across=%d source_grade=%.6f native_grade=%.6f contact_cm=%.6f"),Along,Across,HeadSourceGrade,HeadNativeGrade,HeadError);return false;}
+            ++HeadContacts;HeadSourceMax=FMath::Max(HeadSourceMax,HeadSourceGrade);HeadNativeMax=FMath::Max(HeadNativeMax,HeadNativeGrade);HeadErrorMax=FMath::Max(HeadErrorMax,HeadError);
+        }
+        if(HeadContacts<90||HeadContacts+HeadWet!=117)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_LANDFORMS_ACTUAL revision=9 geometry_digest=%08x shared_physical_mesh=1 native_collision=1 actual_head_contacts=%u wet_skips=%u max_source_grade=%.6f max_native_grade=%.6f max_contact_cm=%.6f new_population_identity=1 release=0"),Digest,HeadContacts,HeadWet,HeadSourceMax,HeadNativeMax,HeadErrorMax);
+    }
     if(SoilMantle){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOIL_MANTLE actual_features=%llu meadow_features=%llu raised=%llu lowered=%llu above10cm=%llu below5cm=%llu max_rise_m=%.6f max_cut_m=%.6f protected_faces=%llu actual_added_grade=%.6f actual_final_grade=%.6f same_signed_topology=1 same_shared_collision=1 water_stage_unchanged=1 soil_morphology_prior=1 actual_tree_root_mesh=0 actual_micro_flow=0 geometry_digest=%08x release=0"),uint64(ForestHummockStats.MantleFeatures),uint64(ForestHummockStats.MeadowFeatures),uint64(ForestHummockStats.Raised),uint64(ForestHummockStats.Lowered),uint64(ForestHummockStats.AboveTenCm),uint64(ForestHummockStats.BelowFiveCm),ForestHummockStats.MaxRiseM,ForestHummockStats.MaxCutM,uint64(ForestHummockStats.ProtectedFaces),ForestHummockStats.MaxAddedGrade,ArtMesoStats.MaxFinalGrade,Digest);}
     if(ArtMeso){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_MESO raised=%llu one_cm=%llu max_m=%.6f rms_m=%.6f protected_faces=%llu changed_faces=%llu limited_faces=%llu extra_face_grade=%.6f total_added_face_grade=%.6f final_face_grade=%.6f actual_shared_collision=1 inherited_hummocks=1 source_relative=1 geometry_digest=%08x release=0"),uint64(MesoStats.Raised),uint64(MesoStats.OneCm),MesoStats.Maximum,MesoStats.Rms,uint64(ArtMesoStats.ProtectedFaces),uint64(ArtMesoStats.ChangedFaces),uint64(ArtMesoStats.GradeLimitedFaces),MesoStats.AddedGrade,ArtMesoStats.MaxTotalAddedGrade,ArtMesoStats.MaxFinalGrade,Digest);
