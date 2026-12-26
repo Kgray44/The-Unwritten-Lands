@@ -1,0 +1,25 @@
+The Unwritten Lands | Where the Ink Begins | Concert Edition V.3
+Project Symphony
+
+Orchestral samples, pianos and percussion from Versilian Studios.
+VSCO 2 Community Edition and VCSL. CC0.
+https://github.com/sgossner/VSCO-2-CE
+https://github.com/sgossner/VCSL
+
+Classical guitar multisampled by quartertone (Freesound pack 11573)
+and Real Cello Notes by flcellogrl (Freesound pack 12408), via
+N. Brosowsky, tonejs-instruments. CC BY 3.0.
+https://github.com/nbrosowsky/tonejs-instruments
+https://creativecommons.org/licenses/by/3.0/
+Recordings trimmed, transposed, enveloped and mixed.
+
+MAIR by Hyunkook Lee and Connor Millns, Applied Psychoacoustics Lab,
+University of Huddersfield. CC BY 4.0.
+https://github.com/APL-Huddersfield/MAIR-Library-and-Renderer
+https://creativecommons.org/licenses/by/4.0/
+ORTF impulse responses from St. Paul's Concert Hall, resampled,
+filtered and used for convolution. No endorsement implied.
+
+Additional whistle, cello and orchestral scenes generated with Sound and edited for this arrangement.
+
+The MIDI audition uses the credited multisamples and room responses with new envelopes, balancing, drum tuning and low-frequency reinforcement. It contains no clips from the approved mix.
