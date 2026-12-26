@@ -7,6 +7,7 @@
 #include "StudioMixedForestWalk.h"
 #include "StudioMixedRoutePhysicalPlan.h"
 #include "StudioMixedWalkDiagnostics.h"
+#include "StudioRouteSampleMemo.h"
 #include <atomic>
 #include "StudioYoungGrowthNative.h"
 #include "StudioHanamiCloverPocketNative.h"
@@ -466,11 +467,10 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     }
     return true;
 }
-WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false,bool PhysicalRouteOnly=false)
+template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWithSample(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea,bool PhysicalRouteOnly,const Sampler& Sample)
 {
     // Read-only immutable adaptive mesh and admitted crown dimensions; no
     // UObject, component registration, physics trace, RNG or residency access.
-    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(Run,P);};
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
@@ -498,6 +498,11 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
         }
     }
     return Plan;
+}
+WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false,bool PhysicalRouteOnly=false)
+{
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    return MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
 }
 FIntPoint TileAt(const FVector2D& P);
 bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
@@ -2179,21 +2184,28 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         if(!RouteOwner.LongRouteStarted){
             RouteOwner.LongRouteStarted=true;
             const auto* State=&RouteOwner;
-            RouteOwner.PendingLongRoute=Async(EAsyncExecution::ThreadPool,[State](){
+            const bool LandscapeMemo=WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Off;
+            RouteOwner.PendingLongRoute=Async(EAsyncExecution::ThreadPool,[State,LandscapeMemo](){
                 FWildwoodStudioRun::FPreparedLongRoute Prepared;
                 const double Started=FPlatformTime::Seconds();
-                const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
+                const auto SourceSample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
+                std::optional<WildwoodStudio::RouteSampleMemo::Cache<WildwoodStudio::ForestArt::Site>> RouteMemo;
+                if(LandscapeMemo)RouteMemo.emplace();
+                const auto Sample=[&](double X,double Y){return RouteMemo?RouteMemo->Read(X,Y,SourceSample):SourceSample(X,Y);};
                 const auto Cancel=[&](){return State->LongRouteCancel.load(std::memory_order_relaxed);};
                 uint32 CompletedRouteTiles=0;
                 const auto Tile=[&](int X,int Y,bool Canopy){const double At=FPlatformTime::Seconds();
-                    auto Plan=MakeStudioArtPlan(*State,FIntPoint(X,Y),Canopy,false,true);Prepared.TileMs+=(FPlatformTime::Seconds()-At)*1000.;
+                    auto Plan=MakeStudioArtPlanWithSample(*State,FIntPoint(X,Y),Canopy,false,true,Sample);Prepared.TileMs+=(FPlatformTime::Seconds()-At)*1000.;
                     ++CompletedRouteTiles;
                     if(CompletedRouteTiles%64u==0u)
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_PROGRESS tiles=%u elapsed_ms=%.3f tile_plan_ms=%.3f canceled=%d immutable_source=1 fallback=0"),
                             CompletedRouteTiles,(FPlatformTime::Seconds()-Started)*1000.,Prepared.TileMs,int32(Cancel()));
                     return Plan;};
                 Prepared.Plan=WildwoodStudio::MixedRoutePhysical::Build(Sample,Tile,Cancel,WildwoodStudio::ForestArt::Role::Yoshino);
-                Prepared.PlanMs=(FPlatformTime::Seconds()-Started)*1000.;return Prepared;
+                Prepared.PlanMs=(FPlatformTime::Seconds()-Started)*1000.;
+                if(RouteMemo)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_MEMO requests=%llu misses=%llu hits=%llu bytes=%llu exact_xy_bits=1 worker_local=1 canceled=%d fallback=0"),
+                    uint64(RouteMemo->Requests()),uint64(RouteMemo->Misses()),uint64(RouteMemo->Hits()),uint64(RouteMemo->Bytes()),int32(Cancel()));
+                return Prepared;
             });
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_PLAN_BEGIN jobs=1 immutable_source=1 fallback=0"));
             return false;
