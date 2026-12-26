@@ -538,7 +538,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     const bool WaveCPUStudy=WildwoodStudio::GustFrontWitness::CPUStudyRequested();
+    const bool WaveGPUStudy=WildwoodStudio::GustFrontWitness::GPUStudyRequested();
     if(WildwoodStudio::GustFrontWitness::SteadyControlRequested()&&!WaveCPUStudy)return false;
+    FString InvalidGpuAction;if(FParse::Value(Args,TEXT("StudioWaveActionGpuTrial="),InvalidGpuAction)||FParse::Value(Args,TEXT("StudioWaveActionGpuSteady="),InvalidGpuAction))return false;
+    if(WildwoodStudio::GustFrontWitness::GPUSteadyRequested()&&!WaveGPUStudy)return false;
+    if(WaveGPUStudy&&(WaveCPUStudy||!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))&&(!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionPreview"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FParse::Param(Args,TEXT("StudioControlledGustDetail"))||!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)))return false;
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
@@ -2382,6 +2386,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         APlayerCameraManager* View=PC->PlayerCameraManager.Get();
         if(!View||!Grounded())return Fail(TEXT("gust series actual stationary camera or pawn absent"));
         if(WaveCPUStudy&&!WildwoodStudio::GustFrontWitness::CPUStudyScope(GetWorld(),Site->HasAuthority()))return Fail(TEXT("actual CPU wave comparison scope refused"));
+        if(WaveGPUStudy&&!WildwoodStudio::GustFrontWitness::GPUStudyScope(GetWorld(),Site->HasAuthority()))return Fail(TEXT("actual GPU wave comparison scope refused"));
         if(Start<0.){
             // The third-person camera's moving cape covered station 2 in
             // actual 8399 frames. Use the ordinary first-person input,
@@ -2505,6 +2510,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 // theoretical fetch/state spin-up. No solver reset or re-seed.
                 // Existing quiet gate then witnesses actual samples.
                 if(WaveCPUStudy&&Clock<60.)return true;
+                if(WaveGPUStudy&&Clock<60.)return true;
                 bool AllQuiet=true;double Values[3]={0.,0.,0.};
                 for(int32 I=0;I<3;++I){const FVector2D Station=WildwoodStudio::GustStreamline::Station(I);const auto Water=Site->WaterAt(FVector(Station.X*100.,Station.Y*100.,0.),Clock);
                     if(!Water.Valid)return Fail(TEXT("gust quiet actual wet station lost"));

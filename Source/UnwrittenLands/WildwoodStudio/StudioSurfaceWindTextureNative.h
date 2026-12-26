@@ -61,14 +61,15 @@ public:
            !MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),Found)||
            !MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),Found))return false;
         for(auto& Slot:Slots){Slot.Texture.Reset(Create());if(!Slot.Texture.IsValid())return false;}
-        MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),0.f);return true;
+        MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),0.f);return WaveActionStudy.BeginGpu(MID);
     }
     void Tick(const AIsland& Isle,const FVector& Center,UMaterialInstanceDynamic& MID){
-        if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority())){Disable(MID);return;}
-        const bool Detail=DetailRequested();if(Detail&&!DetailScope(Isle)){Disable(MID);return;}
+        if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority())){Disable(MID);WaveActionStudy.StopGpu(MID);return;}
+        const bool Detail=DetailRequested();if(Detail&&!DetailScope(Isle)){Disable(MID);WaveActionStudy.StopGpu(MID);return;}
         const auto* Clock=Isle.GetWorld()->GetGameState();
         const double Now=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
         PublishPending();
+        WaveActionStudy.TickGpu(MID,Now);
         double Blend=0.;
         if(Before==INDEX_NONE||After==INDEX_NONE||!TextureReady(Slots[Before].Texture.Get())||!TextureReady(Slots[After].Texture.Get())||
            !BlendAt(Slots[Before].Owner,Slots[After].Owner,Now,Blend)){Disable(MID);}
@@ -131,6 +132,7 @@ public:
     // Fixed actual wet stations. This reads the existing uploaded pair and
     // actual AIsland owner separately, never reapplies gust or predicts.
     bool StationSeries(const AIsland& Isle,const UMaterialInstanceDynamic& MID,double Now) const{
+        if(!WaveActionStudy.ReadbackGpu(MID,Now,TEXT("GustStationSeries")))return false;
         const auto Mean=Isle.WindAt(Now);
         if(!GustStreamline::HasCorridor()||!GustStreamline::MeanMatches(Mean))return false;
         if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
@@ -194,7 +196,7 @@ public:
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_PAIR_NODE stage=%s xy_m=%.3f,%.3f t0=%.6f t1=%.6f wind0=%.6f,%.6f wind1=%.6f,%.6f gust0=%.6f gust1=%.6f fetch0_m=%.3f fetch1_m=%.3f"),*Stage,X.X,X.Y,A.Owner.Seconds,Grid.Seconds,X.WindX,X.WindY,Y.WindX,Y.WindY,X.Gust,Y.Gust,X.FetchM,Y.FetchM);
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_TEXTURE stage=%s bound=%d uploads=%u before_crc=%08x after_crc=%08x blend=%.6f wet_pairs=%u changed_pairs=%u max_wind_ms=%.6f max_delta_ms=%.6f max_gust_delta=%.6f cpu_render_enqueue=1 gpu_pixels_verified=0 flow_solved=0"),*Stage,int32(Bound),Uploads,A.CRC,B.CRC,Blend,Wet,Changed,MaxWind,MaxDelta,MaxGust);
-        return Bound&&Wet>=2&&Uploads>=2;
+        return Bound&&Wet>=2&&Uploads>=2&&WaveActionStudy.ReadbackGpu(MID,Now,Stage);
     }
 };
 }
