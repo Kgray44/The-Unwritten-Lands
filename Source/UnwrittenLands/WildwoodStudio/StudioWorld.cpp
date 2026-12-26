@@ -11,6 +11,8 @@
 #include <atomic>
 #include "StudioYoungGrowthNative.h"
 #include "StudioHanamiDetachedPetalsNative.h"
+#include "StudioWildGrassNative.h"
+#include "HanamiWildGrassPlan.h"
 #include "StudioBrackenNearNative.h"
 #include "StudioHanamiCloverPocketNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
@@ -135,6 +137,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::FStudioDetachedPetals DetachedPetals;
+    WildwoodStudio::FStudioWildGrass WildGrass;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
     WildwoodStudio::WholeFloorGeometry::FOwner WholeFloor;
     uint64 WholeFloorAnchorId=0;
@@ -538,6 +541,7 @@ template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWit
     const bool CaptureHorizon=Canopy&&!PhysicalRouteOnly&&!ShadeArea&&Run.HorizonBudgets.Contains(Key);
     auto Plan=[&](){if(CaptureHorizon){auto LocalCrowns=Run.Crowns;LocalCrowns.HorizonCaptureHalo=true;return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&LocalCrowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
         return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}();
+    if(Run.WildGrass.Active()&&!PhysicalRouteOnly&&!ShadeArea){HanamiWildGrass::ReplaceLegacy(Plan);return Plan;}
     if(!PhysicalRouteOnly&&!ShadeArea)if(const auto* Budget=Run.HorizonBudgets.Find(Key)){
         namespace H=HanamiHorizonEcology;
         if(!Canopy){Plan.HorizonCanonicalNear=Plan.Items;Plan.HorizonCanonicalCaptured=true;}
@@ -628,7 +632,7 @@ bool PrepareHorizonBudget(FWildwoodStudioRun& Run)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
     namespace H=HanamiHorizonEcology;
-    if(Run.TravelGrass.Enabled||!HanamiPreview02HorizonCandidate())return true;
+    if(Run.TravelGrass.Enabled||Run.WildGrass.Active()||!HanamiPreview02HorizonCandidate())return true;
     if(!Run.Crowns.HanamiBroadField||Run.OpenMeadowRoute.Num()!=5||!Run.HorizonBudgets.IsEmpty())return false;
     const double Started=FPlatformTime::Seconds();const auto Anchor=Run.OpenMeadowRoute[2];const auto Base=TileAt(Anchor);
     unsigned BroadRoots=0,BroadTall=0;
@@ -1099,6 +1103,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
     Run.SharedSward.Remember(Key,Canopy,Plan);
+    Run.WildGrass.Remember(Key,Canopy,Plan);
     Run.RiverDry.Remember(Key,Canopy,Plan);
     if(!Canopy&&Run.Crowns.HanamiSpringHabitatV8){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V8_GROUND_TILE tile=%d,%d fern_reduced=%u open_sward=%u shade_children=%u shade_requested=%u canopy_owner=1 existing_native_sources=1 actual_registered=1 optical_cover=0"),Key.X,Key.Y,Plan.HanamiV8FernAdjusted,Plan.GrassSwardAccepted,Plan.ShadeUnderstoryAccepted,Plan.ShadeUnderstoryRequested);
@@ -1236,7 +1241,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowV9Scope();
         Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
-        Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
+        Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled()&&!WildwoodStudio::HanamiPreview02ArtOverhaul();
         Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
         Run.Crowns.HanamiWoodlandExpansion=WildwoodStudio::HanamiPreview02WoodlandMapArm()==2;
         Run.Crowns.HanamiCoherentGeology=WildwoodStudio::HanamiPreview02RichVisual()||(WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CoherentGeology")));
@@ -1257,6 +1262,7 @@ bool AIsland::BuildStudio()
     Run.TravelGrass.Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelGrassStock"));
     if(Run.TravelGrass.Enabled&&(!WildwoodStudio::HanamiPreview02GroupedScope()||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02HorizonCandidate()||!Run.Crowns.HanamiBroadField||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow")))){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incompatible scope or existing atlas owner"));return false;}
     if(Run.TravelGrass.Enabled)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_GRASS_SCOPE walker_relative=1 existing_actor=1 static_anchor_bypassed=1 atlas=0 source_unchanged=1 release=0"));
+    if(!Run.WildGrass.Begin(*this,WildwoodStudio::HanamiPreview02ArtOverhaul())){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WILD_GRASS_HOLD exact original tall source admission"));return false;}
     if(!Run.SharedSward.Begin(*this,Run.Crowns.HanamiBroadField)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED private graph/source admission"));return false;}
     if(Run.TravelGrass.Enabled&&Run.SharedSward.Active()){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD actual atlas owner active"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
@@ -1837,6 +1843,7 @@ bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
     if(Run.ColdPlanning)return false; // full halo AND drained cold work before reveal/route
     const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
+    if(!Run.WildGrass.ReadyAt(K))return false;
     const int32 ReadyRadius=Run.StableStreamPacing?WildwoodStudio::StableStreaming::CanopyFull:8;
     for(int32 Y=-ReadyRadius;Y<=ReadyRadius;++Y)for(int32 X=-ReadyRadius;X<=ReadyRadius;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
@@ -1865,6 +1872,10 @@ void AIsland::AdvanceStudio(float Delta)
     if(!Run.BermudaTrial.AdvanceVendorInteraction(*this))return;
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();
+    if(Run.WildGrass.Active()&&Surface){const auto Frame=Surface->GetComponentTransform();const auto Local=Frame.InverseTransformPosition(Walker->GetActorLocation())*.01,WildVelocity=Frame.InverseTransformVectorNoScale(Walker->GetVelocity())*.01;
+        const TFunction<WildwoodStudio::ForestArt::Site(double,double)> Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
+        if(!Run.WildGrass.Tick(*this,*Surface,FVector2D(Local.X,Local.Y),FVector2D(WildVelocity.X,WildVelocity.Y),WindAt(Now),Now,Run.PopulationSeed,Run.Crowns,Run.SpawnM,Run.SpawnYaw,Sample)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WILD_GRASS_HOLD actual native geometry or owner"));Run.WildGrass.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}}
     if(Run.Microclimate.Enabled){
         const auto Sample=[&](double X,double Y){const auto P=PhysicalSite(Run,X,Y);return Radiance::Microclimate::Ground{P.Valid,P.Wet,P.HeightM,P.WaterSurfaceM,P.WaterDepthM,P.Moisture,P.CanopyPotential};};
         if(!Run.Microclimate.Tick(*this,Sample)){UE_LOG(LogTemp,Error,TEXT("STUDIO_MICROCLIMATE_FAIL actual local owner/surface readback"));Run.Microclimate.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}
@@ -2051,6 +2062,7 @@ void AIsland::AdvanceStudio(float Delta)
             else Run.GroundLife.ReleaseArt(*It.Value());
             Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
+            Run.WildGrass.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.SharedSward.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.RiverDry.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             if(Run.TravelGrass.Enabled&&It.Value()->TravelGrassSupplement){
@@ -2383,6 +2395,7 @@ void AIsland::EndStudio()
     StudioRun->ShrubPopulation.End(*this);
     StudioRun->RiverDry.End(*this);
     StudioRun->BermudaTrial.End(*this);
+    StudioRun->WildGrass.End(*this);
     StudioRun->SharedSward.End(*this);
     StudioRun->PhotoRelief.End(*this);
     StudioRun->WholeFloor.End(*this);
@@ -2845,7 +2858,9 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         if(!Run.SharedSward.Witness(GetWorld(),WindAt(GetWorld()->GetTimeSeconds()),LocalM,SampleIndex,FieldSurvey))return false;
         if(FieldSurvey&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MeadowStripReadback"))&&(!Candidate||!Surface||!ReadMeadowStrip(*this,Run,*Surface,LocalM,SampleIndex)))return false;
         if(!Candidate&&(FieldRoots||DenseActual))return false;
-        if(Candidate&&FieldSurvey&&SampleIndex==2&&!FieldRoots)return false;
+        unsigned WildRoots=0;const bool WildArt=Run.WildGrass.Active();
+        if(WildArt&&!Run.WildGrass.Witness(LocalM,SampleIndex,FieldSurvey,WildRoots))return false;
+        if(Candidate&&FieldSurvey&&SampleIndex==2&&(WildArt?!WildRoots:!FieldRoots))return false;
         if(Candidate&&!FieldSurvey&&SampleIndex==0&&!DenseActual)return false;
     }
     if(Hanami&&SampleIndex==2){
@@ -3183,6 +3198,7 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
     if(Run.ColdPlanning)return false; // full halo AND drained cold work before reveal/route
     const FIntPoint K=TileAt(LocalM);
+    if(!Run.WildGrass.ReadyAt(K,true))return false;
     constexpr int32 Bound=int32(StudioExtent/16.);
     int32 Missing=0;
     // A meaningful wide capture must not be the first sparse streaming frame.
