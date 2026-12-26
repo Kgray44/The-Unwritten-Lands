@@ -51,6 +51,7 @@
 #include "StudioHanamiArtOpenSubstrateScope.h"
 #include "StudioHanamiOuterCanopyNative.h"
 #include "StudioHanamiBankOpticalNative.h"
+#include "StudioRiverShoreContactQuery.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -2105,6 +2106,14 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         FSeatProof Native;
         if(!ReadNearestSeat(Tile,*Surface,WorldProbe,Role::Aspen,Native,20.)||Native.Id!=TargetId||!Native.Seated||!Native.SurfaceReadback||Native.MeshQueryCollision||
            FVector::Dist2D(Native.TerrainWorld,WorldProbe)>2.)return Hold(TEXT("actual_target_heel_readback"));
+        auto* Trunk=Selected->PhysicalCollider.Get();
+        if(!Trunk||!Trunk->IsRegistered()||Trunk->GetOwner()!=this||!Trunk->IsQueryCollisionEnabled()||Trunk->CanEverAffectNavigation())return Hold(TEXT("actual_target_trunk_identity"));
+        FCollisionQueryParams ContactParams(SCENE_QUERY_STAT(StudioBankOpticalRoot),true);
+        ContactParams.AddIgnoredComponent(Trunk); // ignore ONLY this already qualified native trunk, never terrain owner
+        RiverSuccession::ShoreContactReadback RootContact;FHitResult RootHit;
+        if(!RiverSuccession::ExactShoreTerrainContact(*Surface,Native.ActualHeelWorld+FVector(0,0,100.),Native.ActualHeelWorld-FVector(0,0,100.),ContactParams,RootHit,RootContact)||
+           FMath::Abs(Native.ActualHeelWorld.Z-RootHit.ImpactPoint.Z+Native.BurialCm)>1.||
+           FVector::Dist(RootHit.ImpactPoint,Native.TerrainWorld)>1.5)return Hold(TEXT("actual_target_dual_root_contact"));
         FTransform Current;
         if(!Batch->GetInstanceTransform(Selected->SkinId,Current,true)||!Current.GetScale3D().Equals(FVector(1.),.0001))return Hold(TEXT("native_scale_actual_pose"));
         // Show-only is component-level; conservatively exclude each other
