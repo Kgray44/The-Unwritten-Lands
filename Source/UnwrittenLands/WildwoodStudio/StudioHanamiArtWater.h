@@ -38,8 +38,13 @@ inline bool ExactDielectric(){
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
     const FString Leaf=FPaths::GetCleanFilename(Dir);
-    if(!Leaf.Contains(TEXT("-DielectricWater-"),ESearchCase::CaseSensitive)||
-       Leaf.Contains(TEXT("-FreshwaterScattering-"),ESearchCase::CaseSensitive)!=FreshwaterScatteringRequested())return false;
+    // Explicit short disposable composite name only; central manifest still
+    // binds every raw arm and complete executable revision.
+    const bool Compact=Leaf.Contains(TEXT("-DWater-PNInfill-OpenArea-CrownFall-Fresh-"),ESearchCase::CaseSensitive)&&
+       FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownFallUndercoat"))&&FreshwaterScatteringRequested();
+    if((!Compact&&!Leaf.Contains(TEXT("-DielectricWater-"),ESearchCase::CaseSensitive))||
+       (Compact||Leaf.Contains(TEXT("-FreshwaterScattering-"),ESearchCase::CaseSensitive))!=FreshwaterScatteringRequested())return false;
     return ExactFile(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterDielectric.uasset"),AssetSha1,78164)&&
            ExactFile(Dir/TEXT("StudioHanamiWaterDielectricAuthorFresh.json"),AuthorSha1)&&
            ExactFile(Dir/TEXT("StudioHanamiWaterDielectricAdditiveTransfer.json"),TransferSha1);
