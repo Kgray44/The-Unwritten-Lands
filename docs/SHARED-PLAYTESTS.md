@@ -29,6 +29,12 @@ Survey a crossing, divert a small channel, transport the spoil, lay a culvert an
 
 At steady operation, record accepted flow, head, torque, shaft speed, useful output and losses over one interval. Jam the saw. Expect changed load and a consistent energy balance. Copy the design in [Daedalus](Daedalus/README.md). The new drawing contains neither the original stock nor a second running mill. Leave, let time advance under the selected policy and return. Check the original saw and one stream of work exactly once.
 
+## Visit the Forgotten Mill
+
+Follow the [EC01 route](Echoes/Forgotten-Mill.md) from a broken bridge to a mill and cottage. Leave both alone on one copy of the fixture. On another, fit one marked coupling and run a measured batch. Interrupt after acceptance and replay the request. Expect one part installed and one debit. A second player with different assistance must see the same physical result.
+
+Leave both sites, advance one permitted season and restart cold. Compare the working drive and untouched cottage with the unrepaired visit. Require no forced objective, duplicate goods, lost personal notes or private photo disclosure. [Echoes](Echoes/Integration.md) covers a blocked exit, stale support, knowledge and alternate crossings.
+
 ## Walk up and fly home
 
 Run [LA01–05 and LA07–10](Weatherglass/Living-Air/Qualification.md) as a second pass. Reverse wind at the same crest, then compare a fading thermal with a pull-up. Keep an ordinary no-lift route. Rejoin during flight and confirm that a delayed weather sample neither duplicates work nor folds a valid wing.
