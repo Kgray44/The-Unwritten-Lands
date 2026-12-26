@@ -40,7 +40,8 @@ inline bool ExactDielectric(){
     const FString Leaf=FPaths::GetCleanFilename(Dir);
     // Explicit short disposable composite name only; central manifest still
     // binds every raw arm and complete executable revision.
-    const bool Compact=Leaf.Contains(TEXT("-DWater-PNInfill-OpenArea-CrownFall-Fresh-"),ESearchCase::CaseSensitive)&&
+    const bool Compact=(Leaf.Contains(TEXT("-DWater-PNInfill-OpenArea-CrownFall-Fresh-"),ESearchCase::CaseSensitive)||
+       (Leaf.Contains(TEXT("-DWater-PNInfill-OpenArea-FarGrass-DeepArt-"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PhysicalMicroClasts"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LeafColorTransfer"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassFar"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"))))&&
        FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"))&&
        FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownFallUndercoat"))&&FreshwaterScatteringRequested();
     if((!Compact&&!Leaf.Contains(TEXT("-DielectricWater-"),ESearchCase::CaseSensitive))||
