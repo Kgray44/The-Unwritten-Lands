@@ -10,6 +10,7 @@
 #include "StudioRouteSampleMemo.h"
 #include <atomic>
 #include "StudioYoungGrowthNative.h"
+#include "StudioBrackenNearNative.h"
 #include "StudioHanamiCloverPocketNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioBiomePopulation.h"
@@ -740,6 +741,20 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         for(const auto& Q:YoungRows)if(Q.ReplacesAnchor){const auto Before=Plan.Items.size();std::erase_if(Plan.Items,[&](const auto& P){return P.Id==Q.Seat.Id&&YoungGrowthPalette::IsAnchor(P)&&P.Group==ForestArt::Assembly::Midstory;});if(Plan.Items.size()+1!=Before){Failed.Add(Key);return false;}}
         if(Plan.Items.size()+YoungRows.size()>ForestArt::TileBudget){Failed.Add(Key);return false;}
     }
+    // Private native-scale fern morphologies use original approved ROOTED anchors only.
+    // Never modify canonical trees, soil, gameplay collision, far stock or total rooted density.
+    std::vector<WildwoodStudio::BrackenNear::Proposal> BrackenRows;
+    if(!Canopy&&WildwoodStudio::BrackenNearScope()){
+        using namespace WildwoodStudio;using namespace ForestArt;
+        auto* Terrain=Cast<UPrimitiveComponent>(&Parent);if(!Terrain){Failed.Add(Key);return false;}
+        std::vector<Placement> Crowns,Midstory;
+        for(const auto& P:Plan.Items){if(Mature(P.Kind))Crowns.push_back(P);else if(P.Group==Assembly::Midstory)Midstory.push_back(P);}
+        const auto Light=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
+        const auto Clear=[&](const Placement& P,const BrackenNear::Form&){return ClearStudioArt(Run,P);};
+        const auto Support=[&](const BrackenNear::Proposal& Q,const BrackenNear::Form&){const auto* S=BrackenNearNative::Find(Q.SourceVariant);FTransform Pose;double Delta=0.;return S&&BrackenNearNative::PoseAndSupport(*Terrain,Parent.GetComponentTransform(),Q,*S,Pose,Delta);};
+        BrackenRows=BrackenNear::Plan(Plan,BrackenNearNative::Forms(),Sample,Light,Clear,Support);
+        for(const auto& Q:BrackenRows){const auto N=Plan.Items.size();std::erase_if(Plan.Items,[&](const auto& P){return P.Id==Q.Original.Id&&P.Kind==Role::Fern&&P.Interaction==Contact::Rooted;});if(Plan.Items.size()+1!=N){Failed.Add(Key);return false;}}
+    }
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
     // Optional bounded private observation: source-bound projected geometric
     // coverage of owned items, not an opaque-pixel or shadow claim. Native
@@ -781,6 +796,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_YOUNG_TILE tile=%d,%d proposals=%d registered=1 canonical_mature_unchanged=1 release=0"),Key.X,Key.Y,int32(YoungRows.size()));
+    }
+    if(!Canopy&&WildwoodStudio::BrackenNearScope()){
+        auto* Terrain=Cast<UPrimitiveComponent>(&Parent);
+        if(!Terrain||!WildwoodStudio::BrackenNearNative::Register(Owner,Parent,*Terrain,BrackenRows,*Tile,Run.WindMode)){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_TILE tile=%d,%d exact_original_anchor_replacements=%d original_density_preserved=1 local_planned_light_only=1 release=0"),Key.X,Key.Y,int32(BrackenRows.size()));
     }
     if(Tile->MaxSeatDeltaCm>1.5){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);
@@ -1097,6 +1117,7 @@ bool AIsland::BuildStudio()
     FString CrownError;
     if(!WildwoodStudio::CloverPocket::Admit()){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL private exact static source approval"));return false;}
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
+    if(!WildwoodStudio::BrackenNearNative::Admit(Run.WindMode,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BRACKEN_ADMISSION_FAIL %s"),*CrownError);Run.WindMode.End();return false;}
     if(Run.HanamiWalk.Found&&!Run.Crowns.Yoshino)return false;
     if(WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiSpringHabitatV8Scope()){
         if(!Run.HanamiWalk.Found||!Run.Crowns.Yoshino||!Run.Crowns.CC0Production||!Run.Crowns.Valid())return false;
