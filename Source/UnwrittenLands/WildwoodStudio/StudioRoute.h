@@ -135,9 +135,25 @@ inline bool RiverRockDryCommandScope(){
  return false;
 #endif
 }
+inline bool YoungGrowthRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioYoungGrowthTrial"));}
+inline bool YoungGrowthCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!YoungGrowthRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioYoungGrowthTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioOakCohort"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioPveGapSurvey"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioHanamiStableStreamPacing"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterGustSeries"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-YoungGrowth-"));
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString YoungValue;if(FParse::Value(Args,TEXT("StudioYoungGrowthTrial="),YoungValue)||(YoungGrowthRequested()&&!YoungGrowthCommandScope()))return false;
     FString RiverValue;if((RiverRockDryRequested()||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),RiverValue))&&!RiverRockDryCommandScope())return false;
     FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
