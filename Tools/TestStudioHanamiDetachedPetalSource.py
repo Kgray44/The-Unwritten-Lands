@@ -22,7 +22,7 @@ class DetachedPetalSource(unittest.TestCase):
   self.assertNotIn("GetCamera",C)
   self.assertIn("StudioRun->DetachedPetals.End(*this)",W)
  def test_fuller_scope_conservative_surface_and_projection(self):
-  self.assertIn("DetachedFuller!=DetachedFullerNamed",S)
+  self.assertIn("DetachedFuller!=(DetachedFullerNamed||CompleteNamed)",S)
   self.assertIn("P::FullerOpportunity",C)
   self.assertIn("ExactThisTurn>=P::FullExactSurfaceQueriesPerTurn",C)
   self.assertIn("SurfaceCeiling(V.X,V.Y,Top)",C)
