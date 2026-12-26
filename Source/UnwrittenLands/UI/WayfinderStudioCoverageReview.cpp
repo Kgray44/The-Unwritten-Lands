@@ -364,8 +364,11 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
     TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
 {
     static const FVector2D Proposals[]={{-82,198},{158,58},{-162,202},{-58,202},{190,58},{-102,194},{-142,190}};
+    const bool Known=WildwoodStudio::HanamiCloverKnownSiteRequested();
     static int32 Stage=0,Rank=0,SeatTry=0,Relocations=0,Stable=0;static uint64 StableFrame=0,RequestFrame=0;static double Deadline=0.,TotalDeadline=0.,ToggleAt=0.,Planned=0.;
     static bool Suppressed=false,Held=false,InitialFirst=false,Changed=false;static FVector2D Start,Direction,SeatM;static FVector ActualEye;static FRotator ActualAim;static double Fov=0.;static int64 PriorBytes=-1;
+    static FVector PreviousCameraEye;static FRotator PreviousCameraAim;static double PreviousCameraFov=0.;static uint64 CameraFrame=0;static int32 CameraStable=0;static FVector2D CapturePixel;
+
     static AIsland::FStudioCloverTarget Target;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
     static WildwoodStudio::FStudioCaptureReadiness Ready;
     const auto Lease=[&](bool b){if(Suppressed!=b){PC->SetIgnoreMoveInput(b);Suppressed=b;}};
@@ -378,9 +381,21 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
         if(Walker->GetVelocity().Size2D()>5.||HUD.GetWorld()->GetDeltaSeconds()>.08){Stable=0;return false;}Stable=Seq?Stable+1:1;return Stable>=3;};
     const auto Reject=[&](const TCHAR* Reason){
         if(Motion.IsValid()||Held)return Abort(TEXT("precommit reselection attempted after real walk"));
+        if(Known)return Abort(Reason); // targeted retry never searches another site or silently substitutes the source instance.
+
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_REJECT rank=%d seat=%d reason=%s native=1"),Rank,SeatTry,Reason);
         if(++SeatTry>=3){SeatTry=0;++Rank;}SetStage(0,90.);return true;};
-    if(!TotalDeadline){if(!Site->StudioCloverSurveySeed())return Abort(TEXT("actual seed31 V7 identity refused"));InitialFirst=PC->ProvinceFirstPerson();TotalDeadline=Now+600.;Release();}
+    if(!TotalDeadline){
+        if(!Site->StudioCloverSurveySeed()||(Known&&!WildwoodStudio::HanamiCloverKnownSiteScope()))return Abort(TEXT("actual seed31 V7 identity or exact known-site scope refused"));
+        if(Known){
+            // Actual terminal 1013 prior site evidence (raw SHA256 d1fdbaecc73457d7fcc81312828312bd36c985779235cad52e41eb9462117b02).
+            // Only capture completion held; the original physical admission and
+            // registered source must be measured again, not synthesized.
+            Rank=4;SeatTry=1;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_KNOWN rank=4 seat=1 prior_native_physical=1 prior_optical_hold=1"));
+        }
+        InitialFirst=PC->ProvinceFirstPerson();TotalDeadline=Now+(Known?300.:600.);Release();
+    }
     if(Now>TotalDeadline)return Abort(TEXT("bounded actual site survey exhausted"));
     if(Deadline&&Now>Deadline){if(Stage==1)return Reject(TEXT("actual halo or ground readiness timed out"));return Abort(TEXT("committed site route timed out"));}
     if(Stage==0){
@@ -401,6 +416,9 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
         int32 Near=0,Far=0;if(!Grounded()||!PC->FirstPersonWalk()||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
         if(FVector2D::Distance(M,SeatM)>.35)return Reject(TEXT("actual seat drift"));
         if(!Site->StudioCloverSurveyTarget(M,Target))return Reject(TEXT("no locally registered sixteen-plus clover pocket with a short observer approach"));
+        if(Known&&(Target.Tile!=FIntPoint(12,3)||Target.Index!=7||Target.Digest!=0xcb83c0f1cc866f88ull||
+            FVector::Dist(Target.Heel,FVector(19643.859060,5581.032352,8259.300733))>.05))return Reject(TEXT("actual known registered source target differs"));
+
         const FVector T=Site->GetActorTransform().InverseTransformPosition(Target.Heel)*.01;const FVector2D Delta=FVector2D(T.X,T.Y)-M;
         Planned=Delta.Size()-1.65;Direction=Delta.GetSafeNormal();Start=M;
         const auto D=Site->GetActorTransform().TransformVectorNoScale(FVector(Direction.X,Direction.Y,0.));const auto* Move=Walker->GetCharacterMovement();double Required=0.;int32 Samples=0;FString Why;
@@ -419,22 +437,46 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
         if(!Settled())return true;int32 Near=0,Far=0;if(!Site->StudioCoverageResident(M,Near,Far))return true;
         const FVector T=Site->GetActorTransform().InverseTransformPosition(Heel)*.01;const double Distance=FVector2D::Distance(M,FVector2D(T.X,T.Y));
         if(!PC->FirstPersonWalk()||!PC->PlayerCameraManager||FMath::Abs(Along-Planned)>.75||Distance<.85||Distance>2.45||Motion->TravelM()<1.15||Motion->Events()<5)return Abort(TEXT("actual short walk endpoint or first-person authority refused"));
-        PC->SetControlRotation((Heel+FVector(0,0,2.)-PC->PlayerCameraManager->GetCameraLocation()).Rotation());Motion->LockCapture();SetStage(4,60.);return true;
+        PC->SetControlRotation((Heel+FVector(0,0,2.)-PC->PlayerCameraManager->GetCameraLocation()).Rotation());
+        Motion->LockCapture();CameraStable=0;CameraFrame=0;SetStage(4,60.);return true;
     }
     const FString Label=TEXT("HanamiCloverPositiveSite");const FString File=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));
     if(Stage==4){
         if(!Settled()||!PC->FirstPersonWalk()||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager||!Site->StudioGroundTextureReadback(Label,false)||!Ready.Poll(Label))return true;
         ActualEye=PC->PlayerCameraManager->GetCameraLocation();ActualAim=PC->PlayerCameraManager->GetCameraRotation();Fov=PC->PlayerCameraManager->GetFOVAngle();
+        if(CameraFrame==GFrameCounter)return true;
+        const bool Same=CameraFrame&&CameraFrame+1==GFrameCounter&&FVector::Dist(PreviousCameraEye,ActualEye)<=.1&&
+            FMath::Abs(PreviousCameraFov-Fov)<=.03&&FMath::RadiansToDegrees(PreviousCameraAim.Quaternion().AngularDistance(ActualAim.Quaternion()))<=.1;
+        CameraStable=Same?CameraStable+1:1;CameraFrame=GFrameCounter;PreviousCameraEye=ActualEye;PreviousCameraAim=ActualAim;PreviousCameraFov=Fov;
+        // Actual first-person camera can settle later than the pawn. Do not
+        // request until the real eye/aim/FOV are stable for three frames.
+        if(CameraStable<3)return true;
         const auto Contact=Site->SampleEnvironment(ActualEye);FVector2D Pixel,Size;HUD.GetWorld()->GetGameViewport()->GetViewportSize(Size);
         if(!Contact.bValid||Contact.Water.Valid||ActualEye.Z-Contact.FloorZ<115.||ActualEye.Z-Contact.FloorZ>215.||!PC->ProjectWorldLocationToScreen(Heel,Pixel)||Pixel.X<40||Pixel.Y<40||Pixel.X>Size.X-40||Pixel.Y>Size.Y-40||
            FPaths::FileExists(File)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("actual first-person ground sightline or fresh capture refused"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_FRAME rank=%d walked_m=%.6f events=%llu eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=%.6f heel_pixel=%.6f,%.6f first_person=1 actual_ground=1 optical_pending=1"),Rank,Motion->TravelM(),Motion->Events(),ActualEye.X,ActualEye.Y,ActualEye.Z,ActualAim.Pitch,ActualAim.Yaw,ActualAim.Roll,Fov,Pixel.X,Pixel.Y);
-        RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(File,false,false);SetStage(5,60.);return true;
+        CapturePixel=Pixel;RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(File,false,false);SetStage(5,60.);return true;
     }
     if(Stage==5){
-        if(!Settled()||!PC->FirstPersonWalk()||!PC->PlayerCameraManager||Motion->CaptureDriftM()>.08||FVector::Dist(ActualEye,PC->PlayerCameraManager->GetCameraLocation())>.1||FMath::Abs(Fov-PC->PlayerCameraManager->GetFOVAngle())>.03||FMath::RadiansToDegrees(ActualAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1)return Abort(TEXT("actual first-person capture identity changed"));
+        // SetStage resets the three-frame settling counter. Its initial
+        // false result means "wait", never that the requested camera changed.
+        // Independently verify the original camera and true target each tick.
+        if(!PC->FirstPersonWalk()||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager)return Abort(TEXT("actual first-person capture authority changed"));
+        const double EyeDrift=FVector::Dist(ActualEye,PC->PlayerCameraManager->GetCameraLocation());
+        const double FovDrift=FMath::Abs(Fov-PC->PlayerCameraManager->GetFOVAngle());
+        const double AimDrift=FMath::RadiansToDegrees(ActualAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()));
+        FVector2D Projected;const bool Projection=PC->ProjectWorldLocationToScreen(Heel,Projected);
+        const double PixelDrift=Projection?FVector2D::Distance(CapturePixel,Projected):999.;
+        const double PawnDrift=Motion->CaptureDriftM();
+        if(PawnDrift>.08||EyeDrift>.1||FovDrift>.03||AimDrift>.1||!Projection||PixelDrift>.5){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_SITE_CAPTURE_HOLD frame=%llu pawn_drift_m=%.9f eye_drift_cm=%.9f fov_drift=%.9f aim_drift_deg=%.9f target_pixel_drift=%.9f projection=%d"),uint64(GFrameCounter),PawnDrift,EyeDrift,FovDrift,AimDrift,PixelDrift,int32(Projection));
+            return Abort(TEXT("actual first-person capture identity changed"));
+        }
+        if(!Settled())return true;
         const int64 Bytes=IFileManager::Get().FileSize(*File);
+
         if(FScreenshotRequest::IsScreenshotRequested()||Bytes<=8192||Bytes!=PriorBytes||GFrameCounter<=RequestFrame){PriorBytes=Bytes;return true;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_CAPTURE_COMMIT frame=%llu request_frame=%llu stable=%d pawn_drift_m=%.9f eye_drift_cm=%.9f fov_drift=%.9f aim_drift_deg=%.9f target_pixel_drift=%.9f projection=1"),uint64(GFrameCounter),RequestFrame,Stable,PawnDrift,EyeDrift,FovDrift,AimDrift,PixelDrift);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_END code=0 rank=%d tile=%d,%d index=%d digest=%016llx walked_m=%.6f bytes=%lld frame=%llu postcommit_relocations=0 static_only=1 optical_pending=1 release=0"),Rank,Target.Tile.X,Target.Tile.Y,Target.Index,Target.Digest,Motion->TravelM(),Bytes,uint64(GFrameCounter));
         Motion->UnlockCapture();Clean();FPlatformMisc::RequestExit(false);return false;
     }

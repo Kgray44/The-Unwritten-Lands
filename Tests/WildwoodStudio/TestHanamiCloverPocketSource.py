@@ -77,4 +77,18 @@ class CloverPocketSource(unittest.TestCase):
             self.assertIn(x,study)
         self.assertEqual(study.count("TeleportTo("),1)
         self.assertLess(study.index("TeleportTo("),study.index("Motion->Begin(*Walker)"))
+    def test_known_site_camera_capture_wait_is_not_identity_failure(self):
+        route=read("StudioRoute.h")
+        scope=route[route.index("inline bool HanamiCloverKnownSiteScope"):route.index("inline bool ProjectEnabled")]
+        self.assertIn("HanamiCloverSiteSurveyScope()",scope)
+        self.assertIn("-KnownSite-",scope)
+        ui=(ROOT.parent/"UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+        study=ui[ui.index("static FORCENOINLINE bool StudioCloverPositiveSiteStep"):ui.index("// Geography diagnostics use explicit")]
+        for x in ("Rank=4;SeatTry=1","if(Known)return Abort(Reason)","Target.Tile!=FIntPoint(12,3)","Target.Index!=7","0xcb83c0f1cc866f88ull","CameraStable<3","CapturePixel=Pixel","STUDIO_CLOVER_SITE_CAPTURE_COMMIT","if(!Settled())return true;"):
+            self.assertIn(x,study)
+        hold=study[study.index("    if(Stage==5){"):]
+        self.assertNotIn("if(!Settled()||",hold)
+        self.assertIn("PawnDrift>.08||EyeDrift>.1||FovDrift>.03||AimDrift>.1",hold)
+        self.assertIn("!Projection||PixelDrift>.5",hold)
+        self.assertLess(hold.index("if(!Settled())return true;"),hold.index("STUDIO_CLOVER_SITE_CAPTURE_COMMIT"))
 if __name__=="__main__": unittest.main()
