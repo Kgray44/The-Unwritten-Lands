@@ -1,5 +1,6 @@
 #include "StudioHanamiBankCutbanksNative.h"
 #include "HanamiBankCutbanks.h"
+#include "StudioRiverShoreContactQuery.h"
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/EngineTypes.h"
@@ -60,13 +61,15 @@ bool Validate(const AdaptiveMesh& Mesh,UPrimitiveComponent& Surface,const Witnes
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_CUTBANK_LOCAL width_m=%.0f off_route=%llu raised30=%u lowered20=%u steep=%u near_stage=%u prior_detrended_rms_m=%.6f actual_detrended_rms_m=%.6f p90_abs_delta_m=%.6f max_delta_m=%.6f signed_span_m=%.6f source_shape_pass=%d optical=0 release=0"),2.*Radius,uint64(Deltas.size()),Raised,Lowered,Steep,NearWet,OldRms,NewRms,P90,MaxDelta,High-Low,int32(Passed));
  }
  if(!Shape)return false;
- const FTransform Frame=Surface.GetComponentTransform();unsigned Wet=0,Dry=0;double MaxContact=0.;
+ const FTransform Frame=Surface.GetComponentTransform();unsigned Wet=0,Dry=0,DryWorldBlocking=0;double MaxContact=0.;
  for(const auto& T:W.Transects){const auto& P=T.P;const auto Q=Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet!=P.Wet||Q.WaterM!=P.Water||(P.Wet&&Q.HeightM!=P.Old))return false;
   const FVector Seat(P.X*100.,P.Y*100.,Q.HeightM*100.);FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioDryCutbank),true);FHitResult Hit;
-  if(!Surface.LineTraceComponent(Hit,Frame.TransformPosition(Seat+FVector(0,0,100.)),Frame.TransformPosition(Seat-FVector(0,0,100.)),Params)||Hit.GetComponent()!=&Surface)return false;
+  const FVector Start=Frame.TransformPosition(Seat+FVector(0,0,100.)),Stop=Frame.TransformPosition(Seat-FVector(0,0,100.));
+  if(P.Wet){if(!Surface.LineTraceComponent(Hit,Start,Stop,Params)||Hit.GetComponent()!=&Surface)return false;}
+  else{RiverSuccession::ShoreContactReadback Proof;if(!RiverSuccession::ExactShoreTerrainContact(Surface,Start,Stop,Params,Hit,Proof))return false;++DryWorldBlocking;}
   const double Error=std::abs(Frame.InverseTransformPosition(Hit.ImpactPoint).Z-Seat.Z);if(Error>1.5)return false;MaxContact=std::max(MaxContact,Error);if(P.Wet)++Wet;else ++Dry;
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_CUTBANK_CONTACT lateral_m=%d along_m=%.1f x_m=%.6f y_m=%.6f old_m=%.6f new_m=%.6f wet=%d native_contact_cm=%.6f actual_shared_collision=1 release=0"),T.Lateral,.5*T.Along,P.X,P.Y,P.Old,Q.HeightM,int32(P.Wet),Error);
  }
- UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_CUTBANK_NATIVE actual_contacts=%u dry=%u wet=%u max_contact_cm=%.6f actual_local_shape=1 exact_wet=1 same_shared_collision=1 optical=0 release=0"),Dry+Wet,Dry,Wet,MaxContact);return Dry+Wet==99;
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_CUTBANK_NATIVE actual_contacts=%u dry=%u wet=%u dry_world_blocking=%u max_contact_cm=%.6f actual_local_shape=1 exact_wet=1 same_shared_collision=1 optical=0 release=0"),Dry+Wet,Dry,Wet,DryWorldBlocking,MaxContact);return Dry+Wet==99&&DryWorldBlocking==Dry;
 }
 }
