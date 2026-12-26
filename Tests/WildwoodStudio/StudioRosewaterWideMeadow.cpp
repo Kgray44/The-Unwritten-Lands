@@ -98,7 +98,10 @@ void Validate(std::uint64_t Seed,bool Full){
     {AdaptiveMesh BaselineMesh;AdaptivePlan BaselinePlan;Check(BuildStudioAdaptive(Before,BaselineMesh,BaselinePlan),"actual baseline adaptive terrain");
      const auto BaselineWater=BuildWaterMesh(BaselineMesh,true);const auto BaselineRapids=SeparateRapids(Before,BaselineMesh,BaselineWater);
      std::printf("WIDE_MEADOW_WATER_PARITY baseline_faces=%u new_faces=%u baseline_area=%.9f new_area=%.9f baseline_rapids=%u new_rapids=%u\n",BaselineWater.Faces,Water.Faces,BaselineWater.AreaM2,Water.AreaM2,BaselineRapids.RapidFaceCount,Rapids.RapidFaceCount);
-     Check(BaselineWater.Faces==Water.Faces&&std::abs(BaselineWater.AreaM2-Water.AreaM2)<1.e-6&&BaselineRapids.RapidFaceCount==Rapids.RapidFaceCount,"baseline actual adaptive hydraulic geometry unchanged");}
+     Check(BaselinePlan.Cell==Plan.Cell&&BaselineMesh.Indices()==Mesh.Indices(),"exact shared terrain triangle topology from baseline, new sampled heights");
+     Check(BaselineWater.Faces==Water.Faces&&BaselineWater.AreaM2==Water.AreaM2&&BaselineWater.Indices==Water.Indices&&BaselineWater.SourceFaces==Water.SourceFaces&&BaselineWater.Vertices.size()==Water.Vertices.size()&&BaselineRapids.RapidFaceCount==Rapids.RapidFaceCount,"baseline actual adaptive hydraulic geometry unchanged");
+     for(std::size_t I=0;I<Water.Vertices.size();++I){const auto& U=BaselineWater.Vertices[I];const auto& V=Water.Vertices[I];
+         Check(U.X==V.X&&U.Y==V.Y&&U.Z==V.Z&&U.Depth==V.Depth&&U.NX==V.NX&&U.NY==V.NY&&U.NZ==V.NZ,"exact water vertex stage, depth, geometry and normal");}}
     double Contact=0.;for(const auto& P:Water.Vertices){const auto Q=Mesh.Query(P.X,P.Y);Check(Q.Valid,"actual native-source water support");Contact=std::max(Contact,std::abs((P.Z-Q.HeightM)-P.Depth));}
     Check(Water.Faces>1000&&Water.AreaM2>7000.&&Contact<.002&&Rapids.Faces.size()==Water.Faces&&Rapids.RapidFaceCount>0&&Rapids.UnsupportedSteepAreaM2<=.01,"actual adaptive water geometry and supported rapid contact");
     const auto MeshSample=[&](double X,double Y){const auto Q=Mesh.Query(X,Y);auto V=After.SurfaceSample(X,Y);V.Valid=Q.Valid;V.HeightM=Q.HeightM;V.WaterSurfaceM=Q.WaterM;V.WaterDepthM=Q.DepthM;V.Wet=Q.Wet;V.Channel=V.Channel&&Q.Wet;V.Pond=V.Pond&&Q.Wet;V.NormalZ=Q.NZ;V.Slope=std::hypot(Q.NX,Q.NY)/Q.NZ;return V;};

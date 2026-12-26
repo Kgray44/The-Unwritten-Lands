@@ -38,7 +38,17 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     const double Size=2.*Field.GetRecipe().HalfExtentM;
     if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
     const int Width=int(std::lround(Size));
-    const auto Intent=StudioAdaptiveIntents(Field,Width);
+    // A changed biome/habitat priority must never retessellate hydraulic
+    // support in the new dry-only meadow macro. Reuse the exact legacy
+    // terrain triangle layout, then sample every vertex from the NEW
+    // physical terrain below. One collider/render/water topology remains;
+    // neither an old collider nor an independently floating water mesh.
+    std::vector<AdaptiveIntent> Intent;
+    if(Field.GetRecipe().Version==RosewaterWideMeadowTerrainVersion){
+        auto BaselineRecipe=Field.GetRecipe();BaselineRecipe.Version=RosewaterTerrainVersion;
+        TerrainField BaselineField;if(!BaselineField.Build(BaselineRecipe))return false;
+        Intent=StudioAdaptiveIntents(BaselineField,Width);
+    }else Intent=StudioAdaptiveIntents(Field,Width);
     auto Chosen=MakeAdaptivePlan(Width,Intent,Budget);
     if(!Chosen.Valid())return false;
     AdaptiveMesh New;
