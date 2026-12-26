@@ -1372,6 +1372,14 @@ bool AIsland::BuildStudio()
                 const auto SubstrateRole=WildwoodStudio::HanamiTerrainSubstrate::Evaluate({Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.});
                 if(!SubstrateRole.Valid)return false;
                 if(SubstrateArm==1)FarData=FVector2D(SubstrateRole.Meadow,SubstrateRole.Woodland);
+                if(WildwoodStudio::HanamiPreview02ArtOverhaul()&&Dry&&Mapped){
+                    // Material-only broadleaf mantle in physically dry rooted
+                    // woodland. Actual terrain slope/normal and rock gate,
+                    // including dry bank land; no wet mesh or bare cliff paint.
+                    const auto S=[](double A,double B,double X){const double T=FMath::Clamp((X-A)/(B-A),0.,1.);return T*T*(3.-2.*T);};
+                    const double Wood=(1.-S(.40,.66,Contact.Slope))*S(.83,.94,Contact.NormalZ)*(1.-S(.35,.70,Contact.RockPotential))*S(.20,.50,Site.CanopyPotential)*(1.-S(.60,.88,Site.Biome.Grass))*(.70+.30*S(.15,.50,Contact.Moisture));
+                    FarData.Y=FMath::Max(FarData.Y,FMath::Clamp(Wood,0.,1.));
+                }
                 if(Dry){++PhysDryNodes;SubstrateUnmappedDry+=!Mapped;MeadowSum+=FarData.X;ForestSum+=FarData.Y;MeadowQuarter+=FarData.X>=.25;MeadowHalf+=FarData.X>=.5;ForestQuarter+=FarData.Y>=.25;ForestHalf+=FarData.Y>=.5;}
                 if(X==56&&Y==82)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_GRID_SITE x_m=-32 y_m=72 arm=%d dry=%d mapped=%d slope=%.6f nz=%.6f rock=%.6f moisture=%.6f drainage_m=%.6f canopy=%.6f mapped_grass=%.6f meadow=%.6f woodland=%.6f source_grid=1 actual_optical_cover=0 release=0"),SubstrateArm,int32(Dry),int32(Mapped),Contact.Slope,Contact.NormalZ,Contact.RockPotential,Contact.Moisture,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,FarData.X,FarData.Y);
             }
@@ -1549,6 +1557,12 @@ bool AIsland::BuildStudio()
     if(Repeat3mArm>=0){if(!Soil||AntiRepeatArm!=1)return false;Soil->SetScalarParameterValue(TEXT("StudioAntiRepeat3mActive"),float(Repeat3mArm));float Repeat3mRead=-1.f;if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioAntiRepeat3mActive")),Repeat3mRead)||Repeat3mRead!=float(Repeat3mArm))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_ANTIREPEAT3M arm=%d actual_scalar=%.0f moss_litter_tile_m=3.001 rock_tile_m=3.0 texture_bindings=24 prior_antirepeat=1 shared_pbr_phase=1 geometry_unchanged=1 release=0"),Repeat3mArm,Repeat3mRead);}
     const int32 RockMossFinishArm=WildwoodStudio::HanamiRockMossFinishArm(FCommandLine::Get());
     if(RockMossFinishArm>=0){if(!Soil||Repeat3mArm!=1)return false;Soil->SetScalarParameterValue(TEXT("StudioRockMossFinishActive"),float(RockMossFinishArm));float MossFinishRead=-1.f;if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),MossFinishRead)||MossFinishRead!=float(RockMossFinishArm))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ROCK_MOSS_FINISH arm=%d actual_scalar=%.0f moss001_tile_m=.45 rock_tile_m=3.0 texture_bindings=24 prior_antirepeat3m=1 wet_gate=1 actual_habitat_prior=1 geometry_unchanged=1 optical_cover_claim=0 release=0"),RockMossFinishArm,MossFinishRead);}
+    if(WildwoodStudio::HanamiPreview02ArtOverhaul()){
+        if(!Soil||ContinuityArm!=3||RockMossFinishArm!=1||FarSubstrateArm!=1)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioArtForestFloorActive"),1.f);float Read=-1.f;
+        if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtForestFloorActive")),Read)||Read!=1.f)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_FOREST_FLOOR scalar=%.0f authentic_leaf_role=leaves_forest_ground source_tile_m=1.26 actual_height_blend=1 authentic_normal_roughness_ao=1 texture_bindings=24 physical_dry_habitat=1 no_global_tint=1 no_fake_geometry=1 release=0"),Read);
+    }
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
