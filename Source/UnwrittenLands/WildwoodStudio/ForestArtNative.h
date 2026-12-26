@@ -42,7 +42,8 @@ struct FNativeTile
     TArray<TWeakObjectPtr<USceneComponent>> Components;
     TArray<FSeatedItem> SeatedItems; // populated only under explicit private StudioSeatWitness
     // Supplemental travel batches are owned by this same existing native tile.
-    TUniquePtr<FNativeTile> TravelGrassSupplement;uint64 TravelGrassGeneration=0,TravelGrassPlanDigest=0;
+    TUniquePtr<FNativeTile> TravelGrassSupplement;uint64 TravelGrassGeneration=0,TravelGrassPlanDigest=0,TravelBaseGeneration=0;
+    TSet<uint64> TravelExpectedNearIds;
     unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear;
     unsigned Instances=0,TreeColliders=0,PhysicalScanInstances=0,FallbackScanColliders=0,RootedGroundInstances=0;
     uint32 PoseDigest=0;uint64 IdDigest=0;double MaxSeatDeltaCm=0.;

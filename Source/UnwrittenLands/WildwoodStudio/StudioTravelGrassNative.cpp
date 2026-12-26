@@ -88,7 +88,7 @@ bool FTravelGrassNative::Retire(AActor& Owner,FNativeTile& Base,const Ready& Lea
     auto& Child=*Base.TravelGrassSupplement;TArray<TWeakObjectPtr<USceneComponent>> Previous=Child.Components;
     RetireTile(Owner,Child);
     for(const auto& Weak:Previous)if(auto* Component=Weak.Get();Component&&Component->IsRegistered())return false;
-    Base.TravelGrassSupplement.Reset();Base.TravelGrassGeneration=0;Base.TravelGrassPlanDigest=0;
+    Base.TravelGrassSupplement.Reset();Base.TravelGrassGeneration=0;Base.TravelGrassPlanDigest=0;Base.TravelExpectedNearIds.Reset();
     return true;
 }
 }

@@ -103,6 +103,10 @@ public:
   if(!Live.emplace(Actual.Tile,Actual).second)return false;
   Pending={};return true;
  }
+ bool CompleteOwnerTrim(const ReadyPlan& P,bool ActualComponentRetired){
+  if(!ActualComponentRetired||Pending.Kind!=Operation::None)return false;
+  const auto It=Live.find(P.Tile);if(It==Live.end()||!Same(It->second,P))return false;Live.erase(It);return true;
+ }
  bool AbandonBuild(const ReadyPlan& P,bool ActualNoComponentRemains){if(Pending.Kind!=Operation::Build||!Same(Pending.Plan,P)||!ActualNoComponentRemains)return false;Pending={};return true;}
 };
 }

@@ -62,6 +62,8 @@
 #include "StudioRoute.h"
 #include "StudioStableStreamPacing.h"
 #include "StudioAttendedAsyncStream.h"
+#include "StudioTravelGrassWorldState.h"
+#include "StudioTravelGrassNative.h"
 #include <array>
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
@@ -154,6 +156,7 @@ struct FWildwoodStudioRun
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
     // Frozen only before any native art or worker launch. Same existing canopy owner.
     TMap<FIntPoint,WildwoodStudio::HanamiHorizonEcology::Budget> HorizonBudgets;
+    WildwoodStudio::FStudioTravelGrassState TravelGrass;
     TMap<FIntPoint,uint64> ShadeAreaFrozenIds,CloverPocketFrozenIds;
     mutable TOptional<FIntPoint> CloverLastResidentFocus;mutable unsigned CloverLastResidentCount=0;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -195,6 +198,7 @@ struct FWildwoodStudioRun
     TArray<AIsland::FStudioMixedWalkRoute> LongRouteCache;
     void FinishCanopyPlanning(){
         LongRouteCancel.store(true,std::memory_order_relaxed);
+        TravelGrass.Wait();
         if(PendingLongRoute.IsValid()){PendingLongRoute.Wait();PendingLongRoute.Reset();}
         if(PendingCanopy.IsValid()){PendingCanopy.Wait();PendingCanopy.Reset();}
         const auto Finish=[](auto& Jobs){for(auto& Job:Jobs)if(Job.Result.IsValid()){Job.Result.Wait();Job.Result.Reset();}};
@@ -519,6 +523,7 @@ template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWit
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
     using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    if(Run.TravelGrass.Enabled){auto Local=Run.Crowns;Local.HanamiBroadField=false;return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
     const bool CaptureHorizon=Canopy&&!PhysicalRouteOnly&&!ShadeArea&&Run.HorizonBudgets.Contains(Key);
     auto Plan=[&](){if(CaptureHorizon){auto LocalCrowns=Run.Crowns;LocalCrowns.HorizonCaptureHalo=true;return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&LocalCrowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
         return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}();
@@ -612,7 +617,7 @@ bool PrepareHorizonBudget(FWildwoodStudioRun& Run)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
     namespace H=HanamiHorizonEcology;
-    if(!HanamiPreview02HorizonCandidate())return true;
+    if(Run.TravelGrass.Enabled||!HanamiPreview02HorizonCandidate())return true;
     if(!Run.Crowns.HanamiBroadField||Run.OpenMeadowRoute.Num()!=5||!Run.HorizonBudgets.IsEmpty())return false;
     const double Started=FPlatformTime::Seconds();const auto Anchor=Run.OpenMeadowRoute[2];const auto Base=TileAt(Anchor);
     unsigned BroadRoots=0,BroadTall=0;
@@ -1061,6 +1066,23 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         if(Actual!=Plan.HanamiFieldRoots||NearTriangleUpper!=Plan.HanamiFieldNearTriangles||TallTriangleUpper!=Plan.HanamiFieldTallTriangles||!FMath::IsNearlyEqual(SourceProjection,Plan.HanamiFieldSourceProjectionM2,1.e-6)||Actual>HanamiBroadField::RootCap||NearTriangleUpper>HanamiBroadField::NearTriangleCap||TallTriangleUpper>HanamiBroadField::TallTriangleCap||Plan.HanamiFieldPatches>HanamiBroadField::PatchCap){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_TILE tile=%d,%d patches=%u actual_roots=%u baseline_total=%d actual_tile_total=%d source_triangles_near=%u source_triangles_tall=%u eligible_m2=%.6f source_projection_sum_m2=%.6f source_projection_overlap_unresolved=1 actual_tile_registered=1 optical_cover=0 release=0"),Key.X,Key.Y,Plan.HanamiFieldPatches,Actual,int32(Plan.Items.size()+BrackenRows.size()-Actual),int32(Plan.Items.size()+BrackenRows.size()),NearTriangleUpper,TallTriangleUpper,Plan.HanamiFieldEligibleM2,SourceProjection);
     }
+    if(Run.TravelGrass.Enabled){
+        Tile->TravelBaseGeneration=++Run.TravelGrass.Generation;
+        // If a previously far-only native supplement now has a true near
+        // owner, certify the exact same planned near IDs before coexistence.
+        if(!Canopy)if(auto* Existing=Run.CanopyTiles.Find(Key);Existing&&Existing->IsValid()&&(*Existing)->TravelGrassSupplement){
+            TSet<uint64> Actual;for(const auto& Item:Tile->SeatedItems)Actual.Add(Item.Id);
+            const auto& Expected=(*Existing)->TravelExpectedNearIds;
+            bool Exact=Actual.Num()==Expected.Num()&&unsigned(Tile->SeatedItems.Num())==Tile->Instances;
+            for(auto Id:Expected)if(!Actual.Contains(Id))Exact=false;
+            if(!Exact){
+                const WildwoodStudio::HanamiTravelGrassStock::Key TravelKey{Key.X,Key.Y,WildwoodStudio::HanamiTravelGrassStock::Role::Horizon};
+                const auto It=Run.TravelGrass.Book.Resident().find(TravelKey);
+                if(It!=Run.TravelGrass.Book.Resident().end()&&WildwoodStudio::ForestArt::FTravelGrassNative::Retire(Owner,**Existing,It->second,true))Run.TravelGrass.Book.CompleteOwnerTrim(It->second,true);
+                Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incoming native near ids differ tile=%d,%d"),Key.X,Key.Y);
+            }
+        }
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
@@ -1092,6 +1114,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(Run.StreamWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_REGISTER frame=%llu tile=%d,%d canopy=%d ms=%.3f total_game_ms=%.3f"),GFrameCounter,Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-PlanFinished),1000.*(FPlatformTime::Seconds()-TileStarted));
     return true;
 }
+#include "StudioTravelGrassWorld.inl"
 FIntPoint TileAt(const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.),FMath::FloorToInt(P.Y/16.));}
 }
 bool AIsland::BuildStudio()
@@ -1219,7 +1242,11 @@ bool AIsland::BuildStudio()
     if(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested()||WildwoodStudio::HanamiMappedV7Requested()){Run.Crowns.YoshinoInteriorCohorts=WildwoodStudio::HanamiMappedV7Requested();Run.Crowns.YoshinoConnectedGroves=WildwoodStudio::HanamiMappedV6Requested()||Run.Crowns.YoshinoInteriorCohorts;Run.Crowns.YoshinoRootedMicrocells=WildwoodStudio::HanamiMappedV5Requested()||Run.Crowns.YoshinoConnectedGroves;const auto& Crown=Run.Field.GetRosewaterLayout().IslandCrown;Run.Crowns.YoshinoLandmark=true;Run.Crowns.YoshinoLandmarkX=Crown.X;Run.Crowns.YoshinoLandmarkY=Crown.Y;}
     if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
     if(!Run.RiverDry.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_LIVE_FAIL exact private gravel approval unavailable"));return false;}
+    Run.TravelGrass.Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelGrassStock"));
+    if(Run.TravelGrass.Enabled&&(!WildwoodStudio::HanamiPreview02GroupedScope()||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02HorizonCandidate()||!Run.Crowns.HanamiBroadField||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow")))){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incompatible scope or existing atlas owner"));return false;}
+    if(Run.TravelGrass.Enabled)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_GRASS_SCOPE walker_relative=1 existing_actor=1 static_anchor_bypassed=1 atlas=0 source_unchanged=1 release=0"));
     if(!Run.SharedSward.Begin(*this,Run.Crowns.HanamiBroadField)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED private graph/source admission"));return false;}
+    if(Run.TravelGrass.Enabled&&Run.SharedSward.Active()){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD actual atlas owner active"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
@@ -2012,6 +2039,13 @@ void AIsland::AdvanceStudio(float Delta)
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.SharedSward.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.RiverDry.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
+            if(Run.TravelGrass.Enabled&&It.Value()->TravelGrassSupplement){
+                const WildwoodStudio::HanamiTravelGrassStock::Key TravelKey{It.Key().X,It.Key().Y,&Tiles==&Run.CanopyTiles?WildwoodStudio::HanamiTravelGrassStock::Role::Horizon:WildwoodStudio::HanamiTravelGrassStock::Role::Broad};
+                const auto Lease=Run.TravelGrass.Book.Resident().find(TravelKey);
+                if(Lease==Run.TravelGrass.Book.Resident().end()||!WildwoodStudio::ForestArt::FTravelGrassNative::Retire(*this,*It.Value(),Lease->second,true)||!Run.TravelGrass.Book.CompleteOwnerTrim(Lease->second,true)){
+                    Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD owner trim ledger mismatch tile=%d,%d"),It.Key().X,It.Key().Y);
+                }
+            }
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -2146,6 +2180,9 @@ void AIsland::AdvanceStudio(float Delta)
             // bounded and allow only one register OR retirement in a slice.
             if(Consume(true,2)||Consume(false,2)||Consume(false,AsyncPace::NearSafe)||Consume(true,AsyncPace::CanopySafe)||Consume(false,NearRadius))return;
             if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
+            // Same stream slice; at most one original native tile OR one
+            // supplemental child operation, never both. No live sync plan.
+            if(!Run.ColdPlanning&&Run.TravelGrass.Enabled&&Surface&&Missing(false,2)==0&&Missing(true,2)==0&&AdvanceTravelGrass(*this,*Surface,Run,FVector2D(Local.X*.01,Local.Y*.01),Focus,Now))return;
             Consume(true,CanopyRadius);
             return;
         }

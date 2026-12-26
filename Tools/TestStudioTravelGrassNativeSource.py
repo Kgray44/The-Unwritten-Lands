@@ -10,7 +10,11 @@ class TravelGrassSource(unittest.TestCase):
   for token in ('ExactScope()','StudioHanamiPreview02TravelGrassStock','!ActualNearIds.Contains(Id)','ActualNearIds.Contains(P.Id)','Lease.PlanDigest!=Digest(Supplement)','BuildTile(Owner,Root,Supplement','Base.TravelGrassSupplement=MoveTemp(NewTile)','RetireTile(Owner,Child)','GetInstanceTransform','Terrain.LineTraceComponent','Residual>1.5','canonical_unchanged=1'):
    self.assertIn(token,C)
   self.assertIn('RetireTile(Owner,*Tile.TravelGrassSupplement)',N)
-  self.assertNotIn('StudioTravelGrassNative.h',(R/'StudioWorld.cpp').read_text())
+  W=(R/'StudioWorld.cpp').read_text();I=(R/'StudioTravelGrassWorld.inl').read_text()
+  for token in ('TravelGrass.Wait()','Run.TravelGrass.Enabled||!HanamiPreview02HorizonCandidate','Local.HanamiBroadField=false','actual atlas owner active','CompleteOwnerTrim','AdvanceTravelGrass(*this,*Surface'):
+   self.assertIn(token,W)
+  for token in ('S.Book.Next(Wanted)','ActualOwner!=Prepared.CanonicalOwnerIds','S.Book.CompleteRetirement','S.Book.CompleteBuild','Async(EAsyncExecution::ThreadPool','S.Pending.IsValid()','S.Book.AbandonBuild'):
+   self.assertIn(token,I)
  def test_no_other_asset_owner(self):
   self.assertNotIn('NewObject<',C)
   self.assertNotIn('LoadObject<',C)
