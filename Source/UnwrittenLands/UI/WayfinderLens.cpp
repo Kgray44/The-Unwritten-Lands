@@ -424,8 +424,9 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
     if (WalkingLens && PC->GetWorld() && PC->GetWorld()->GetGameViewport())
     {
         const auto* Surface=PC->GetWorld()->GetGameViewport()->Viewport;
-        FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport());
+        FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport(),PC,View.PostProcessBlendWeight);
     }
+    else FieldVideo::NonWalkingCamera(PC);
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)
     {

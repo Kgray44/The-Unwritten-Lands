@@ -162,7 +162,12 @@ void AWaymarkHUD::DrawHUD()
         const FString Cue=Ground?FString::Printf(TEXT("%s / LMB  Arm next jump  |  %s  Stow"),*Key(EKeys::F4),*Key(EKeys::F3)):GroundArmed?TEXT("Jump into clear air  |  Press again to cancel"):Ready?FString::Printf(TEXT("%s / LMB  Deploy"),*Key(EKeys::F4)):
             Folding?TEXT("Returning to packed position") : Flight.FlareReady?(Mouse?FString(TEXT("Look up to flare before touchdown")):FString::Printf(TEXT("Hold %s to flare before touchdown"),*Key(EKeys::S))):
             Mouse?FString::Printf(TEXT("%s / LMB  Fold  |  Mouse  Steer and flap"),*Key(EKeys::F4)):FString::Printf(TEXT("%s / LMB  Fold    |    %s/%s  Flaps    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
-        const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
+        // Convert presentation only. FlightReadout and stall/physics remain canonical SI.
+        const auto Measures=User?User->Measurements():CompassNative::Measurement::Profile{};
+        const auto Quantity=[](const std::string& V){return FString(UTF8_TO_TCHAR(V.c_str()));};
+        const FString Values=Flying?FString::Printf(TEXT("%s airspeed    |    %s vertical    |    %s lift"),
+            *Quantity(Measures.FlightSpeedText(Flight.AirspeedMs)),*Quantity(Measures.VerticalText(Flight.VerticalMs)),
+            *Quantity(Measures.LiftText(Flight.LiftN))):
             Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
         const float DX=FMath::Max(300.f,FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12))+54.f);
         const float DY=Values.IsEmpty()?70.f:95.f;

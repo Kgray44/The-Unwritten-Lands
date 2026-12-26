@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "../Camera/GazeOptions.h"
+#include "../CompassNative/Measurements.h"
 #include "WayfinderPreferences.generated.h"
 
 enum class EWayfinderMode : uint8 { Immersive, Explorer, Expedition };
@@ -57,9 +58,20 @@ public:
     bool SetGliderHandling(bool AutoCenter,int32 Smoothing);
     bool SetGliderMouseSteering(bool Enabled);
     bool ToggleFPS();
+    // Read-only owner protection status for alternate native settings routes.
+    bool CanStoreGliderSteering() const { return CanWriteGlider; }
+    bool CanStoreGliderHandling() const { return CanWriteGliderHandling; }
+    bool CanStoreFPS() const { return CanWriteFPS; }
+    const CompassNative::Measurement::Profile& Measurements() const { return MeasurementOptions; }
+    bool CanStoreMeasurements() const { return CanWriteMeasurements; }
+    bool SetMeasurements(const CompassNative::Measurement::Profile& Draft);
 private:
     bool CanWriteFPS = false;
     bool CanWriteGlider = false;
     bool CanWriteGliderHandling = false;
     FString Path;
+    // A versioned, isolated presentation profile: no waymark or physics fields.
+    CompassNative::Measurement::Profile MeasurementOptions;
+    bool CanWriteMeasurements=false;
+    FString MeasurementPath,MeasurementOriginal;
 };
