@@ -107,22 +107,11 @@ struct FStudioGroundLife
         return true;
     }
 
-    struct FPreparedLitter
-    {
-        std::vector<GroundLife::Litter> Items;
-        GroundLife::DriftPlan Drift;
-        std::size_t OrdinaryPlanned=0;
-        unsigned DuffPlanned=0;
-    };
+    using FPreparedLitter=GroundLife::PreparedLitter;
     template<class Sample,class Clear,class DuffClear>
     static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff)
     {
-        FPreparedLitter Result;
-        Result.Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
-        Result.Drift=InDrifts?GroundLife::AppendDrifts(Seed,Key.X,Key.Y,Query,ClearFootprint,Shelters,Result.Items):GroundLife::DriftPlan{};
-        Result.OrdinaryPlanned=Result.Items.size();
-        Result.DuffPlanned=InDuff?GroundLife::AppendDuffBeds(Seed,Key.X,Key.Y,Query,ClearDuff,Result.Items,InHanamiDuff):0;
-        return Result;
+        return GroundLife::PrepareLitter(Seed,Key.X,Key.Y,InDrifts,InDuff,InHanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
     }
     template<class Sample,class Clear,class DuffClear>
     void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,FPreparedLitter* Prepared=nullptr)
