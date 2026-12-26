@@ -77,12 +77,12 @@ Survey Propose(std::uint64_t seed,const Sample& sample,const Clear& clear,const 
 // Full immutable signed stock, prepared once for the private diagnostic;
 // never rerun on streaming-frame or choose coordinates from prior receipts.
 struct FrozenStock {
-    Evidence Counts;bool Valid=false;unsigned BudgetRejected=0;
+    Evidence Counts;bool Valid=false;unsigned BudgetRejected=0,CanonicalA=0,CanonicalB=0,CanonicalC=0;
     std::map<std::pair<int,int>,std::vector<Candidate>> ByTile;
 };
 template<class Sample,class Clear>
 FrozenStock PrepareStock(std::uint64_t seed,const Sample& sample,const Clear& clear,const A::CrownMetrics& metrics){
-    FrozenStock out;
+    FrozenStock out;if(!metrics.YoshinoCGapStock)return out;
     struct Coord{std::uint64_t X,Y;bool operator==(const Coord&)const=default;};
     struct Hash{std::size_t operator()(Coord K)const{return std::size_t(A::Mix(K.X^A::Mix(K.Y)));}};
     std::unordered_map<Coord,A::Site,Hash> cache;
@@ -94,12 +94,14 @@ FrozenStock PrepareStock(std::uint64_t seed,const Sample& sample,const Clear& cl
         if(plan.Truncated)return out;
         for(const auto& P:plan.Items){
             if(!canonical.insert(P.Id).second)return out;
+            if(P.Kind==A::Role::Yoshino){if(P.Variant==0)++out.CanonicalA;else if(P.Variant==YoshinoBC::B)++out.CanonicalB;else if(P.Variant==YoshinoBC::C)++out.CanonicalC;}
             if(P.Group==A::Assembly::Canopy)crowns.push_back(P);
             else if(P.Group==A::Assembly::Midstory)midstory.push_back(P);
             else if(P.Interaction==A::Contact::Obstacle||P.Interaction==A::Contact::Trunk)obstacles.push_back(P);
         }
         cache.clear();
     }
+    if(out.CanonicalC!=0||out.CanonicalB==0||out.CanonicalA<=out.CanonicalB)return out;
     std::map<std::pair<int,int>,std::vector<A::Placement>> near;
     bool malformed=false;
     const auto NearClear=[&](const A::Placement& P){

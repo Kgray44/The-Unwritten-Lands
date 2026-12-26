@@ -120,6 +120,7 @@ struct CrownMetrics
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     bool YoshinoBC=false; // explicit opt-in younger cohort, source actual B/C only
+    bool YoshinoCGapStock=false; // independent juvenile stock; never replace canonical Aspen
     bool IndyAdult=false;double IndyAdultRadiusM=0.,IndyAdultHalfM=0.,IndyAdultEmbedM=0.,IndyAdultSeatM=0.;
     bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
@@ -1531,7 +1532,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             p.HabitatPriority=weight;apply(p,h);if(!Accept(p))continue;
             // C is real 3.8m juvenile canopy. Reuse only a canonical woody
             // midstory anchor; never convert shrub/fern/litter/grass or add a root.
-            if(metrics->YoshinoBC&&role==Role::AspenYoung&&h.Biome.Active&&h.Biome.Age<=.72&&
+            if(metrics->YoshinoBC&&!metrics->YoshinoCGapStock&&role==Role::AspenYoung&&h.Biome.Active&&h.Biome.Age<=.72&&
                c.Light()>=.23&&Unit(k^UINT64_C(0x594f5348494e4f43))<.46){
                 Placement Q;if(BCSeat(p,h,YoshinoBC::C,Q)){
                     bool Fits=true;for(const auto& T:crowns)if(PhysicalConflict(Q,T)||std::hypot(Q.X-T.X,Q.Y-T.Y)<2.4){Fits=false;break;}

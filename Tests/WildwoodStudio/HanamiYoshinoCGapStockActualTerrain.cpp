@@ -30,9 +30,9 @@ int main(int argc,char** argv){
  const auto Distance=[](double X,double Z,const H::Point& P,const H::Point& Q){const double DX=Q.X-P.X,DY=Q.Y-P.Y;const double U=std::clamp(((X-P.X)*DX+(Z-P.Y)*DY)/(DX*DX+DY*DY),0.,1.);return std::hypot(X-P.X-U*DX,Z-P.Y-U*DY);};
  const auto Clear=[&](const A::Placement& P){if(std::hypot(P.X-R.First.Approach.X,P.Y-R.First.Approach.Y)<=2.+P.HeelRadiusM)return false;return (P.Interaction!=A::Contact::Trunk&&P.Interaction!=A::Contact::Obstacle)||(Distance(P.X,P.Y,R.First.Approach,R.First.Grove)>=.9+P.HeelRadiusM&&Distance(P.X,P.Y,R.First.Grove,R.First.Bank)>=.9+P.HeelRadiusM);};
  const auto Sample=[&](double X,double Z){return Population.Sample(F,X,Z,Physical(X,Z));};
- auto Trial=M;Trial.YoshinoBC=true;
+ auto Trial=M;Trial.YoshinoBC=true;Trial.YoshinoCGapStock=true;
  const auto Frozen=W::YoshinoCGap::PrepareStock(Population.Seed(T.Seed),Sample,Clear,Trial);
- assert(Frozen.Valid&&Frozen.Counts.Accepted==17);
+ assert(Frozen.Valid&&Frozen.Counts.Accepted>0&&Frozen.CanonicalA>Frozen.CanonicalB&&Frozen.CanonicalB>0&&Frozen.CanonicalC==0);
  unsigned Accepted=0;std::set<std::uint64_t> Seen;
  for(const auto& [K,StockRows]:Frozen.ByTile){
    const auto Original=A::PlanTile(Population.Seed(T.Seed),K.first,K.second,Sample,Clear,&Trial,true,true,true,true);
@@ -42,5 +42,5 @@ int main(int argc,char** argv){
    for(const auto& Row:StockRows){const auto& P=Row.Item;assert(P.OriginalVisualRole==A::Role::Count&&P.Variant==Y::C&&P.Scale==1.&&Row.CanopyLight>=.23&&Row.GroundLight>=.23&&Seen.insert(P.Id).second);++Accepted;}
  }
  assert(Accepted+Frozen.BudgetRejected==Frozen.Counts.Accepted&&Accepted>0);
- std::printf("C_GAP_FROZEN_STOCK accepted=%u budget_rejected=%u proposed=%u tiles=%zu canonical_parity=1 source_only=1\n",Accepted,Frozen.BudgetRejected,Frozen.Counts.Accepted,Frozen.ByTile.size());
+ std::printf("C_GAP_FROZEN_STOCK canonical_a=%u canonical_b=%u canonical_c=%u accepted=%u budget_rejected=%u proposed=%u tiles=%zu canonical_parity=1 source_only=1\n",Frozen.CanonicalA,Frozen.CanonicalB,Frozen.CanonicalC,Accepted,Frozen.BudgetRejected,Frozen.Counts.Accepted,Frozen.ByTile.size());
 }

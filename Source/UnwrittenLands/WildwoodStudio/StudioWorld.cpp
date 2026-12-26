@@ -1549,6 +1549,7 @@ bool AIsland::BuildStudio()
     // No attendee/ordinary path pays this cost and no tile re-plans the survey.
     if(WildwoodStudio::HanamiCGapRequested()){
         if(!WildwoodStudio::HanamiBCScope()||!Run.Crowns.YoshinoBC||!Run.Biome.Active())return false;
+        Run.Crowns.YoshinoCGapStock=true;
         const double StartC=FPlatformTime::Seconds();
         auto Future=Async(EAsyncExecution::ThreadPool,[State=&Run](){
             const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
@@ -1558,7 +1559,7 @@ bool AIsland::BuildStudio()
         Run.CGapStock=Future.Get();unsigned Accepted=0;
         for(const auto& Pair:Run.CGapStock.ByTile)Accepted+=unsigned(Pair.second.size());
         const auto& G=Run.CGapStock.Counts;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_STOCK valid=%d sampled=%u habitat=%u seat=%u canopy=%u ground=%u farclear=%u nearclear=%u candidate=%u budget_rejected=%u accepted=%u preparation_ms=%.3f new_stock=1 canonical_replaced=0 world_pending=1"),int32(Run.CGapStock.Valid),G.Sampled,G.Habitat,G.Seat,G.CanopyLight,G.GroundLight,G.FarClear,G.NearClear,G.Accepted,Run.CGapStock.BudgetRejected,Accepted,1000.*(FPlatformTime::Seconds()-StartC));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_STOCK valid=%d canonical_a=%u canonical_b=%u canonical_c=%u sampled=%u habitat=%u seat=%u canopy=%u ground=%u farclear=%u nearclear=%u candidate=%u budget_rejected=%u accepted=%u preparation_ms=%.3f new_stock=1 canonical_replaced=0 world_pending=1"),int32(Run.CGapStock.Valid),Run.CGapStock.CanonicalA,Run.CGapStock.CanonicalB,Run.CGapStock.CanonicalC,G.Sampled,G.Habitat,G.Seat,G.CanopyLight,G.GroundLight,G.FarClear,G.NearClear,G.Accepted,Run.CGapStock.BudgetRejected,Accepted,1000.*(FPlatformTime::Seconds()-StartC));
         if(!Run.CGapStock.Valid||Accepted==0)return false;
         Run.CGapActive=true;
     }
