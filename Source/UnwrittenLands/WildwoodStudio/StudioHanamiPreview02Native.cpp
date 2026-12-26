@@ -124,7 +124,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const bool AssemblyRequested=Seen.Contains(TEXT("studiohanamipreview02floorassemblies"));
  const bool AssemblyControlNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Aprons-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool AssemblyCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Aprons-c01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
- const auto NaturalArtName=[&](const TCHAR* Suffix){return FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-CompleteLandforms-%s"),*Revision.Left(4),Suffix),ESearchCase::CaseSensitive);};
+ const auto NaturalArtName=[&](const TCHAR* Suffix){return FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-EyePair-ArtOverhaul-Landforms-%s"),*Revision.Left(4),Suffix),ESearchCase::CaseSensitive);};
  const bool NaturalArtCombined=NaturalArtName(TEXT("DielectricWater-Undercoat-Eye-r01"));
  const bool NaturalArtWaterControl=NaturalArtName(TEXT("Undercoat-Eye-r01"));
  const bool NaturalArtUndercoatControl=NaturalArtName(TEXT("DielectricWater-Eye-r01"));
