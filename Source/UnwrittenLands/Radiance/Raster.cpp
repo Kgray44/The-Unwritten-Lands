@@ -22,6 +22,7 @@
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
 #include "HanamiPrimaryDepthRender.h"
+#include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
 
 namespace Radiance
 {
@@ -94,7 +95,7 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     // Render-thread only, submitted by value before corresponding family.
     HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
-    uint32 TransportEpoch=0;bool TransportReset=false;
+    uint32 TransportEpoch=0;bool TransportReset=false;bool CanonicalTransportFrame=false;
     const FSceneInterface* TransportScene=nullptr;
     const FRenderTarget* TransportTarget=nullptr;
     bool MatchesTransport(const FSceneViewFamily& Family)const
@@ -124,10 +125,12 @@ public:
         auto* Client=LocalViewport();
         WildwoodStudio::FStudioTransportIdentity Identity;
         if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
+        const auto* PC=Client->GetWorld()->GetFirstPlayerController();
+        const bool Canonical=PC&&PC->GetViewTarget()!=PC->GetPawn()&&WildwoodStudio::CanonicalTransport::Matches(*PC,Family);
         // The main family retains this extension through its render commands.
-        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity](FRHICommandListImmediate&)
+        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity,Canonical](FRHICommandListImmediate&)
         {if(TransportEpoch!=Identity.Epoch||TransportScene!=Scene||TransportTarget!=Target){TransportReset=true;TransportLastSample=0;}
-            TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
+            CanonicalTransportFrame=Canonical;TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
 #endif
     }
 
@@ -146,6 +149,9 @@ public:
         bool StudioTransport=false;
 #if WITH_EDITOR
         StudioTransport=MatchesTransport(*V.Family);
+        if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
+           FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,-4.614979f,.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
+            WildwoodStudio::CanonicalTransport::Publish(V);
         if(StudioTransport&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth")))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif

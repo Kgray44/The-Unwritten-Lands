@@ -21,6 +21,7 @@
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
+#include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
 #include "../WildwoodStudio/StudioWaterClearFilmNativeSightline.h"
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
@@ -86,7 +87,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
-        const auto RestoreCanonical=[&](){if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
+        const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
         const auto Stop=[&](){if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
         const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
@@ -192,7 +193,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     if(!FMath::IsNearlyEqual(CanonicalLead,30.,.0001)||!FMath::IsNearlyEqual(CanonicalFov,90.,.03)||Half<=0.||BaseEye<=0.)return Abort(TEXT("canonical eye actual neutral standing rig changed"));
                     CanonicalPivot=FVector(Seat.X,Seat.Y,Floor.FloorZ+Half+BaseEye);
                     auto* Camera=HUD.GetWorld()->SpawnActor<ACameraActor>();if(!Camera)return Abort(TEXT("canonical eye native camera unavailable"));
-                    CanonicalCamera=Camera;auto* Component=Camera->GetCameraComponent();const auto OriginalView=PC->PlayerCameraManager->GetCameraCacheView();
+                    CanonicalCamera=Camera;WildwoodStudio::CanonicalTransport::Bind(*PC,*Camera);auto* Component=Camera->GetCameraComponent();const auto OriginalView=PC->PlayerCameraManager->GetCameraCacheView();
                     if(!Component||OriginalView.ProjectionMode!=ECameraProjectionMode::Perspective)return Abort(TEXT("canonical eye original perspective unavailable"));
                     Component->SetFieldOfView(float(CanonicalFov));Component->SetProjectionMode(OriginalView.ProjectionMode);Component->AspectRatio=OriginalView.AspectRatio;Component->bConstrainAspectRatio=OriginalView.bConstrainAspectRatio;
                     Component->PostProcessSettings=OriginalView.PostProcessSettings;Component->PostProcessBlendWeight=OriginalView.PostProcessBlendWeight;
@@ -271,6 +272,11 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
             const bool Depth=View>=4&&!(Hanami&&View==7);if(Depth&&!PrimaryDepth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
             const FString Label=(Hanami?FString::Printf(TEXT("HanamiWalk%02dView%d"),Station,View):FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View));if(!Ready.Poll(Label))return true;
+            if(CanonicalEye){
+                WildwoodStudio::CanonicalTransport::FObserved Observed;
+                if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed))return true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=1 ev=%.6f main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.EV,Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov);
+            }
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=%d diagnostic_eye=%d eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,int32(PC->FirstPersonWalk()),int32(CanonicalEye),Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;

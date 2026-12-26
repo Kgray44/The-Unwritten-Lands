@@ -1,6 +1,7 @@
 #include "StudioLightingStudy.h"
 #include "StudioSSSTrial.h"
 #include "StudioRoute.h"
+#include "StudioHanamiCanonicalTransport.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
@@ -272,7 +273,11 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
         !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
     if(Mode!=TEXT("baseline")&&Mode!=TEXT("no-direct")&&Mode!=TEXT("no-diffuse")&&Mode!=TEXT("no-sky")&&Mode!=TEXT("no-fog"))return false;
     const auto* PC=World.GetFirstPlayerController();
-    if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return false;
+    if(!PC||!PC->IsLocalController()||!PC->GetPawn())return false;
+    const bool Canonical=PC->GetViewTarget()!=PC->GetPawn();
+    if(Canonical&&(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye"))||
+        !ProjectEnabled(&World)||!PrivateReadback(World)||Sequential||Mode!=TEXT("baseline")||
+        !CanonicalTransport::Matches(*PC,Family)))return false;
     float FixedEV=0.f;
     FString FixedText;
     const bool CommandFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
@@ -282,6 +287,7 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
     if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
+    if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
     // BaseColor visualization intentionally suppresses lighting. Only the
