@@ -43,7 +43,7 @@ HanamiPreview02::Mask ReadPreview02(){
  // Only base owner infrastructure and fixture-only observations, never a raw feature/arm.
  const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview02"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
  const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("NoSound")};
- const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02ColdPlanning"),TEXT("StudioHanamiPreview02ColdStartWitness"),TEXT("StudioHanamiPreview02AsyncRoute"),TEXT("StudioHanamiPreview02DryValleyWitness"),TEXT("StudioHanamiPreview02ContinuousDryValley"),TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage"),TEXT("StudioHanamiPreview02LandscapeGeoTriage"),TEXT("StudioHanamiPreview02CoherentGeology"),TEXT("StudioHanamiPreview02RichVisual"),TEXT("StudioHanamiPreview02MappedWoodland"),TEXT("StudioHanamiPreview02SolarSpectrum"),TEXT("StudioHanamiPreview02TerrainRaw"),TEXT("StudioHanamiPreview02SharedSward"),TEXT("StudioHanamiPreview02SharedSwardFollow"),TEXT("StudioHanamiPreview02MeadowStripReadback"),TEXT("StudioHanamiPreview02RichMapComposite"),TEXT("StudioHanamiPreview02BrackenD"),TEXT("StudioHanamiPreview02MappedRichPhoto"),TEXT("StudioHanamiPreview02MeadowRelief"),TEXT("StudioHanamiPreview02NaturalInletBanks"),TEXT("StudioHanamiPreview02CompositeCalibrated")};
+ const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02ColdPlanning"),TEXT("StudioHanamiPreview02ColdStartWitness"),TEXT("StudioHanamiPreview02AsyncRoute"),TEXT("StudioHanamiPreview02DryValleyWitness"),TEXT("StudioHanamiPreview02ContinuousDryValley"),TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage"),TEXT("StudioHanamiPreview02LandscapeGeoTriage"),TEXT("StudioHanamiPreview02CoherentGeology"),TEXT("StudioHanamiPreview02RichVisual"),TEXT("StudioHanamiPreview02MappedWoodland"),TEXT("StudioHanamiPreview02SolarSpectrum"),TEXT("StudioHanamiPreview02TerrainRaw"),TEXT("StudioHanamiPreview02SharedSward"),TEXT("StudioHanamiPreview02SharedSwardFollow"),TEXT("StudioHanamiPreview02MeadowStripReadback"),TEXT("StudioHanamiPreview02RichMapComposite"),TEXT("StudioHanamiPreview02BrackenD"),TEXT("StudioHanamiPreview02MappedRichPhoto"),TEXT("StudioHanamiPreview02MeadowRelief"),TEXT("StudioHanamiPreview02NaturalInletBanks"),TEXT("StudioHanamiPreview02CompositeCalibrated"),TEXT("StudioHanamiPreview02TravelGrassStock")};
  const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview02ManifestSHA1"),TEXT("StudioHanamiPreview02AntiRepeat"),TEXT("StudioHanamiPreview02AntiRepeat3m"),TEXT("StudioHanamiPreview02RockMossFinish")};
  TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
@@ -74,7 +74,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const bool CompactCalibratedNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-SwardFollow-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool CompactInletNamed=CompactCalibratedNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-EyePair-SwardFollow-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const auto ExactCompactValue=[&](const TCHAR* Key,const TCHAR* ExpectedValue){FString V;return FParse::Value(Args,Key,V)&&V.Equals(ExpectedValue,ESearchCase::CaseSensitive);};
- const bool CompactInletProfile=CompactInletNamed&&DisposableFailFast&&
+ const bool LegacyCompactInletProfile=CompactInletNamed&&DisposableFailFast&&
     Seen.Contains(TEXT("wildwoodstudiocoverage"))&&Seen.Contains(TEXT("studiohanamipreview02richmapcomposite"))&&
     Seen.Contains(TEXT("studiohanamipreview02richvisual"))&&Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"))&&
     Seen.Contains(TEXT("studiohanamipreview02terrainraw"))&&Seen.Contains(TEXT("studiohanamipreview02landscapegeotriage"))&&
@@ -89,8 +89,29 @@ HanamiPreview02::Mask ReadPreview02(){
     ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat="),TEXT("candidate"))&&
     ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat3m="),TEXT("candidate"))&&
     ExactCompactValue(TEXT("StudioHanamiPreview02RockMossFinish="),TEXT("candidate"));
- if(CompactInletNamed&&!CompactInletProfile)return Reject(TEXT("compact_inlet_exact_scope"));
- if(CompositeCalibrated!=CompactCalibratedNamed||(CompositeCalibrated&&(!CompactInletProfile||!Seen.Contains(TEXT("studiolightingreadback"))||Seen.Contains(TEXT("studiohanamipreview02photometric"))||Seen.Contains(TEXT("studiohanamipreview02solarspectrum"))||Seen.Contains(TEXT("studiohanamipreview02opticaltriage"))||Seen.Contains(TEXT("studiohanamipreview02mappedwave")))))return Reject(TEXT("composite_calibrated_exact_scope"));
+ const bool TravelGrass=Seen.Contains(TEXT("studiohanamipreview02travelgrassstock"));
+ const bool TravelControlNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-control-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-candidate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelNamed=TravelControlNamed||TravelCandidateNamed;
+ const bool CompactTravelProfile=TravelNamed&&TravelGrass==TravelCandidateNamed&&DisposableFailFast&&CompositeCalibrated&&
+    Seen.Contains(TEXT("wildwoodstudiocoverage"))&&Seen.Contains(TEXT("studiohanamipreview02richmapcomposite"))&&
+    Seen.Contains(TEXT("studiohanamipreview02richvisual"))&&Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"))&&
+    Seen.Contains(TEXT("studiohanamipreview02terrainraw"))&&Seen.Contains(TEXT("studiohanamipreview02landscapegeotriage"))&&
+    Seen.Contains(TEXT("studiohanamipreview02dryvalleywitness"))&&Seen.Contains(TEXT("studiohanamipreview02continuousdryvalley"))&&
+    Seen.Contains(TEXT("studiohanamipreview02naturalinletbanks"))&&Seen.Contains(TEXT("studiohanamipreview02meadowrelief"))&&
+    !Seen.Contains(TEXT("studiohanamipreview02sharedsward"))&&!Seen.Contains(TEXT("studiohanamipreview02sharedswardfollow"))&&
+    Seen.Contains(TEXT("studiohanamipreview02brackend"))&&!Seen.Contains(TEXT("studiohanamipreview02meadowstripreadback"))&&
+    Seen.Contains(TEXT("studiohanamipreview02eyepair"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02Grouped="),TEXT("ground-guild"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02Landscape="),TEXT("candidate"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02WoodlandMap="),TEXT("candidate"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat="),TEXT("candidate"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat3m="),TEXT("candidate"))&&
+    ExactCompactValue(TEXT("StudioHanamiPreview02RockMossFinish="),TEXT("candidate"));
+ const bool CompactInletProfile=LegacyCompactInletProfile||CompactTravelProfile;
+ if(CompactInletNamed&&!LegacyCompactInletProfile)return Reject(TEXT("compact_inlet_exact_scope"));
+ if((TravelGrass||TravelNamed)&&!CompactTravelProfile)return Reject(TEXT("travel_grass_exact_disposable_scope"));
+ if(CompositeCalibrated!=(CompactCalibratedNamed||TravelNamed)||(CompositeCalibrated&&(!CompactInletProfile||!Seen.Contains(TEXT("studiolightingreadback"))||Seen.Contains(TEXT("studiohanamipreview02photometric"))||Seen.Contains(TEXT("studiohanamipreview02solarspectrum"))||Seen.Contains(TEXT("studiohanamipreview02opticaltriage"))||Seen.Contains(TEXT("studiohanamipreview02mappedwave")))))return Reject(TEXT("composite_calibrated_exact_scope"));
  if(bFixtureProfile){
   const bool Coverage=FParse::Param(Args,TEXT("WildwoodStudioCoverage")),Menu=FParse::Param(Args,TEXT("WildwoodStudioReview"));
   FString Survey,Group;
@@ -169,7 +190,7 @@ HanamiPreview02::Mask ReadPreview02(){
      !(RichPhoto?FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-"),ESearchCase::CaseSensitive):FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapePhotometric-"),ESearchCase::CaseSensitive))))return Reject(TEXT("landscape_photometric_scope"));
  if(HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile||
     Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
-    (!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)&&!SharedSwardFollow)))return Reject(TEXT("landscape_geo_triage_scope"));
+    (!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)&&!SharedSwardFollow&&!CompactTravelProfile)))return Reject(TEXT("landscape_geo_triage_scope"));
 
  const bool HasLush=Seen.Contains(TEXT("studiohanamipreview02lushguild"));
  const bool HasMappedWoodland=Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"));
@@ -322,6 +343,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const Mask Admitted=Admit({bOwnerProfile?HanamiPreview02::Owner:HanamiPreview02::Fixture,Requested,true,true,true,true,FApp::IsUnattended(),false,SameDLL,Reviewed});
  if(!Admitted)return Reject(SameDLL?TEXT("typed_policy"):TEXT("loaded_module_identity"));
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
+ if(CompactTravelProfile&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TRAVEL_GRASS_ADMISSION candidate=%d atlas=0 same_physical_recipe=1 same_renderer=1 release=0"),int32(TravelGrass));
  if(CompositeCalibrated&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_CALIBRATED mask=%u composite_calibrated=1 actual_lease_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted);}
  if(MappedRichPhoto){FString Arm;FParse::Value(Args,TEXT("StudioHanamiPreview02Photometric="),Arm);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_RICH_PHOTOMETRIC map_arm=candidate candidate_geometry=1 mask=%u photo_arm=%s spectrum=%d optical_only=1 raw_material=0 new_grass=0 new_bracken=0 new_geography_claim=0 full_group=0 owner=0 release=0"),Admitted,*Arm,int32(SolarSpectrum));}
