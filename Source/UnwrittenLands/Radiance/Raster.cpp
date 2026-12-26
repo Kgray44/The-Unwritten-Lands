@@ -151,7 +151,7 @@ public:
 #if WITH_EDITOR
         StudioTransport=MatchesTransport(*V.Family);
         if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
-           FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,-4.614979f,.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
+           FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,WildwoodStudio::HanamiPreview02ReferenceEV(),.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
             WildwoodStudio::CanonicalTransport::Publish(V);
         else if(StudioTransport&&CanonicalTransportFrame&&!V.Family->EngineShowFlags.VisualizeBuffer&&
             (FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))||WildwoodStudio::HanamiPreview02EyePair())&&!V.Family->ExposureSettings.bFixed)
