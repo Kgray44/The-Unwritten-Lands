@@ -99,6 +99,11 @@ struct FWildwoodStudioRun
     WildwoodStudio::TerrainField Field;
     WildwoodStudio::BiomePopulation::Frozen Biome;
     Unwritten::Hanami::Walk HanamiWalk;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool PreplanningOpenMeadow=false;
+    TArray<FVector2D> OpenMeadowRoute;
+    double OpenMeadowLength=0.;
+#endif
     bool HanamiPassage=false; // private source-known obstruction avoidance; no full visual clearance claim
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
@@ -820,10 +825,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldScope();
-        if(Run.Crowns.HanamiBroadField){if(!Run.HanamiWalk.MeadowFound)return false;
-            Run.Crowns.HanamiBroadFieldX=Run.HanamiWalk.Meadow.X;Run.Crowns.HanamiBroadFieldY=Run.HanamiWalk.Meadow.Y;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_SCOPE anchor_m=%.6f,%.6f signed_tile_radius=1 max_tiles=9 per_tile_roots=640 near_source_tri_cap=1600000 tall_source_tri_cap=90000 native_scale=1 optical_cover=0 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
-        }
+        if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
         if(Run.Crowns.HanamiMeadowV9)Run.Crowns.GrassSwardTier=3u;
@@ -1000,6 +1002,20 @@ bool AIsland::BuildStudio()
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(WildwoodStudio::HanamiOpenMeadowWalkScope()){
+        // Freeze the same exact physical cherry-margin route before any
+        // additive field tiles are admitted, and cache it for the HUD.
+        Run.PreplanningOpenMeadow=true;TArray<FStudioMixedWalkRoute> Preplanned;
+        const bool Found=StudioMixedWalkPlans(Preplanned);Run.PreplanningOpenMeadow=false;
+        if(!Found||Preplanned.Num()!=1||Preplanned[0].Points.Num()!=5)return false;
+        Run.OpenMeadowRoute=Preplanned[0].Points;Run.OpenMeadowLength=Preplanned[0].Length;
+        if(Run.Crowns.HanamiBroadField){
+            Run.Crowns.HanamiBroadFieldX=Run.OpenMeadowRoute[2].X;Run.Crowns.HanamiBroadFieldY=Run.OpenMeadowRoute[2].Y;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_SCOPE anchor_m=%.6f,%.6f signed_tile_radius=1 max_tiles=9 per_tile_roots=640 near_source_tri_cap=1600000 tall_source_tri_cap=90000 native_scale=1 optical_cover=0 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
+        }
+    }
+#endif
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
@@ -1745,7 +1761,10 @@ bool AIsland::StudioCloverSurveyTarget(const FVector2D& LocalM,FStudioCloverTarg
 }
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
-    Out.Reset();if(!StudioRun||!Ready)return false;
+    Out.Reset();if(!StudioRun||(!Ready&&!StudioRun->PreplanningOpenMeadow))return false;
+    if(WildwoodStudio::HanamiOpenMeadowWalkScope()&&!StudioRun->OpenMeadowRoute.IsEmpty()){
+        FStudioMixedWalkRoute Cached;Cached.Points=StudioRun->OpenMeadowRoute;Cached.Length=StudioRun->OpenMeadowLength;Out.Add(MoveTemp(Cached));return true;
+    }
     const bool LongHanami=WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"));
     const bool OpenMeadow=WildwoodStudio::HanamiOpenMeadowWalkScope();
     FString TraceHash;
@@ -1842,33 +1861,47 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             }
             return GroundLightAt(P.X,P.Y,Sample(P.X,P.Y),Run.Crowns,Canopies,Midstories);
         };
-        MW::Point BestStart{},BestMiddle{},BestOpen{};double BestScore=-1.;int32 Tried=0;
-        // Fixed signed angles and physical path lengths, ranked before optical
-        // rendering; root/plant population flags cannot choose a nicer camera.
-        for(int32 Radius:{0,4,8})for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
-            if(Radius==0&&AngleIndex>0)continue;
-            const double Angle=2.*PI*AngleIndex/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
-            const MW::Point Open{Walk.Meadow.X+Radius*DX,Walk.Meadow.Y+Radius*DY};
-            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)continue;
+        MW::Point BestStart{},BestMiddle{},BestOpen{};double BestScore=-1.;int32 Tried=0,MarginRejected=0;
+        // Search actual planned Yoshino roots around the authored Meadow.
+        // Real source placement, not a generic canopy-opacity surrogate.
+        struct FMarginRoot{uint64 Id;MW::Point Point;double Distance;};
+        TArray<FMarginRoot> Roots;TSet<uint64> RootIds;
+        const auto MeadowCell=TileAt(FVector2D(Walk.Meadow.X,Walk.Meadow.Y));
+        for(int32 TY=-5;TY<=5;++TY)for(int32 TX=-5;TX<=5;++TX)
+            for(const auto& Art:At(MeadowCell+FIntPoint(TX,TY),true))if(Art.Kind==Role::Yoshino&&!RootIds.Contains(Art.Id)){
+                RootIds.Add(Art.Id);Roots.Add({Art.Id,{Art.X,Art.Y},MW::Distance({Walk.Meadow.X,Walk.Meadow.Y},{Art.X,Art.Y})});
+            }
+        Roots.Sort([](const FMarginRoot&A,const FMarginRoot&B){return A.Distance==B.Distance?A.Id<B.Id:A.Distance<B.Distance;});
+        const auto MixedMargin=[&](MW::Point P){
+            const auto Cell=TileAt(FVector2D(P.X,P.Y));bool Cherry=false,Other=false;
+            for(int32 CY=-2;CY<=2;++CY)for(int32 CX=-2;CX<=2;++CX)for(const auto& Art:At(Cell+FIntPoint(CX,CY),true)){
+                if(MW::Distance(P,{Art.X,Art.Y})>14.25)continue; // retain actual 15m gate with walk error reserve
+                Cherry|=Art.Kind==Role::Yoshino;Other|=Art.Kind==Role::Spruce||Art.Kind==Role::Aspen;
+            }
+            return Cherry&&Other;
+        };
+        const int32 Limit=FMath::Min(32,Roots.Num());
+        for(int32 R=0;R<Limit;++R)for(int32 Direction=0;Direction<16;++Direction){
+            const double Theta=2.*PI*Direction/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
+            const auto& Root=Roots[R].Point;
+            const MW::Point Start{Root.X+7.*VX,Root.Y+7.*VY},Middle{Root.X+15.*VX,Root.Y+15.*VY},Open{Root.X+23.*VX,Root.Y+23.*VY};
+            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48||!Habitat(Start).Dry||!Habitat(Middle).Dry)continue;
             const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))continue;
+            const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
+            if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)continue;
+            if(!MixedMargin(Start)&&!MixedMargin(Middle)){++MarginRejected;continue;}
             int32 OpenSamples=0;
             for(double OY:{-1.,0.,1.})for(double OX:{-1.,0.,1.}){
                 const MW::Point Probe{Open.X+OX,Open.Y+OY};const auto ProbeSite=Sample(Probe.X,Probe.Y);
                 if(WildwoodStudio::HanamiMeadowEcotone::OpenOpportunity(ProbeSite,LightAt(Probe),.5)>=WildwoodStudio::HanamiMeadowEcotone::OpenMinimumOpportunity)++OpenSamples;
             }
             if(OpenSamples<5)continue;
-            for(int32 Direction=0;Direction<16;++Direction){
-                const double Theta=2.*PI*Direction/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
-                const MW::Point Start{Open.X-16.*VX,Open.Y-16.*VY},Middle{Open.X-8.*VX,Open.Y-8.*VY};
-                if(!Habitat(Start).Dry||!Habitat(Middle).Dry)continue;
-                const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
-                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)continue;
-                ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))continue;
-                const double Score=EndLight-BeginLight-.01*Radius;
-                if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
-            }
+            ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))continue;
+            const double Score=EndLight-BeginLight-.001*Roots[R].Distance;
+            if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
         }
-        if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
+        if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD actual_source_roots=%d tested_roots=%d mixed_margin_reject=%d candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Roots.Num(),Limit,MarginRejected,Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_MARGIN_PLAN actual_source_roots=%d tested_roots=%d verified_candidate_corridors=%d mixed_source_near=1 source_distance_limit_m=14.25 open_anchor_m=%.6f,%.6f native_residency_pending=1 release=0"),Roots.Num(),Limit,Tried,BestOpen.X,BestOpen.Y);
         FStudioMixedWalkRoute Route;for(const auto& P:{BestStart,BestMiddle,BestOpen,BestMiddle,BestStart}){
             const auto H=Sample(P.X,P.Y);const double L=LightAt(P);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_PLAN index=%d local_m=%.6f,%.6f planned_crown_light=%.6f exposure=%.6f moisture=%.6f height_m=%.6f dry=1 actual_optical_lux=0"),Route.Points.Num(),P.X,P.Y,L,H.Exposure,H.Moisture,H.HeightM);
