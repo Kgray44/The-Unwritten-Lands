@@ -12,6 +12,8 @@
 #include "PrimitiveSceneProxy.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -139,7 +141,7 @@ void ARiverRockOpticalMode::BeginPlay(){Super::BeginPlay();Started=FPlatformTime
   if(!VP||!Target||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer){End(2,TEXT("Exact independent Lit baseline unavailable"));return;}
   PriorBuffer=Target->GetString();
  }
- Folder=FPaths::ProjectSavedDir()/TEXT("RiverRockOptical");if(IFileManager::Get().DirectoryExists(*Folder)){End(3,TEXT("Fresh evidence required"));return;}IFileManager::Get().MakeDirectory(*Folder,true);
+ Folder=FPaths::ProjectSavedDir()/(bOpenGravel?TEXT("RiverRockOpenFloatDepth03"):TEXT("RiverRockOptical"));if(IFileManager::Get().DirectoryExists(*Folder)){End(3,TEXT("Fresh evidence required"));return;}IFileManager::Get().MakeDirectory(*Folder,true);
  auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-32,130,0));auto* Sky=GetWorld()->SpawnActor<ASkyLight>();auto* Air=GetWorld()->SpawnActor<ASkyAtmosphere>();
  if(!Sun||!Sky||!Air){End(4,TEXT("Fixture lighting unavailable"));return;}
  auto* Key=Cast<UDirectionalLightComponent>(Sun->GetLightComponent());Key->SetMobility(EComponentMobility::Movable);Key->SetIntensity(8.f);Key->SetAtmosphereSunLight(true);Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);Sky->GetLightComponent()->SetIntensity(1.f);Sky->GetLightComponent()->SetRealTimeCaptureEnabled(true);
@@ -257,8 +259,7 @@ bool ARiverRockOpticalMode::ConfigureView(){
  const auto Bounds=Specimen->GetStaticMeshComponent()->Bounds;const double D=FMath::Max(300.,Bounds.SphereRadius*3.4);
  if(bOpenGravel){
   auto* VP=GetWorld()->GetGameViewport();auto* Buffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));if(!VP||!Buffer)return false;
-  if(View>=2){Buffer->Set(TEXT("SceneDepthWorldUnits"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);}
-  else{Buffer->Set(*PriorBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);}
+  Buffer->Set(*PriorBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);
  }
  const FVector Target=Bounds.Origin;const FVector Direction=View%2==0?FVector(1.,-1.,.72).GetSafeNormal():FVector(1.,-1.,.12).GetSafeNormal();
  Eye=Target+Direction*D;Aim=(Target-Eye).Rotation();Camera->SetActorLocationAndRotation(Eye,Aim);Camera->GetCameraComponent()->SetFieldOfView(54.f);PC->SetViewTarget(Camera);
@@ -270,12 +271,47 @@ bool ARiverRockOpticalMode::Capture(){
  if(!ActualEye.Equals(Eye,.1)||!ActualAim.Equals(Aim,.01)||Size.X!=Width||Size.Y!=Height||FScreenshotRequest::IsScreenshotRequested())return false;
  if(bOpenGravel){
   auto* VP=GetWorld()->GetGameViewport();const auto* Flags=VP->GetEngineShowFlags();
-  if(!Flags||Flags->VisualizeBuffer!=(View>=2)||(View>=2&&VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("SceneDepthWorldUnits"))))return false;
-  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_BUFFER index=%d view=%d actual=%s"),Index,View,View>=2?TEXT("SceneDepthWorldUnits"):TEXT("Lit"));
+  if(!Flags||Flags->VisualizeBuffer)return false;
+  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_BUFFER index=%d view=%d actual=%s"),Index,View,View>=2?TEXT("SceneCaptureDepthFloat32Cm"):TEXT("Lit"));
  }
  Pending=Folder/FString::Printf(TEXT("%02d-view%d.png"),Index,View);if(IFileManager::Get().FileExists(*Pending))return false;
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_FRAME index=%d view=%d eye=%.8f,%.8f,%.8f aim=%.8f,%.8f,%.8f fov=54"),Index,View,ActualEye.X,ActualEye.Y,ActualEye.Z,ActualAim.Pitch,ActualAim.Yaw,ActualAim.Roll);
- CaptureFrame=GFrameCounter;FScreenshotRequest::RequestScreenshot(Pending,false,false,false,FIntRect(),true);bPending=true;return true;
+ CaptureFrame=GFrameCounter;
+ if(bOpenGravel&&View>=2){
+  // SceneDepthWorldUnits visualized through an SDR PNG clipped the entire
+  // actual prior view to white. Read actual native camera-forward depth in
+  // centimeters before tonemapping; fixed-scale PNG is only a visualization.
+  auto* DepthTarget=NewObject<UTextureRenderTarget2D>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+  auto* DepthCapture=NewObject<USceneCaptureComponent2D>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+  if(!DepthTarget||!DepthCapture)return false;
+  DepthTarget->InitCustomFormat(Width,Height,PF_A32B32G32R32F,true);
+  DepthTarget->UpdateResourceImmediate(true);
+  DepthCapture->TextureTarget=DepthTarget;DepthCapture->CaptureSource=SCS_SceneDepth;DepthCapture->FOVAngle=54.f;
+  DepthCapture->bCaptureEveryFrame=false;DepthCapture->bCaptureOnMovement=false;DepthCapture->bAlwaysPersistRenderingState=true;
+  DepthCapture->RegisterComponentWithWorld(GetWorld());
+  const auto FailDepth=[&](){DepthCapture->DestroyComponent();return false;};
+  if(!DepthCapture->IsRegistered())return FailDepth();
+  DepthCapture->SetWorldLocationAndRotation(ActualEye,ActualAim);
+  if(!DepthCapture->GetComponentLocation().Equals(ActualEye,.001)||!DepthCapture->GetComponentRotation().Equals(ActualAim,.001)||DepthCapture->FOVAngle!=54.f)return FailDepth();
+  DepthCapture->CaptureScene();DepthCapture->CaptureScene();
+  auto* Resource=DepthTarget->GameThread_GetRenderTargetResource();
+  FReadSurfaceDataFlags DepthFlags(RCM_MinMax);DepthFlags.SetLinearToGamma(false);
+  TArray<FLinearColor> Pixels;
+  if(!Resource||!Resource->ReadLinearColorPixels(Pixels,DepthFlags)||Pixels.Num()!=Width*Height)return FailDepth();
+  FImage Visual(Width,Height,ERawImageFormat::BGRA8,EGammaSpace::sRGB);auto Colors=Visual.AsBGRA8();TArray<float> DepthCm;DepthCm.SetNumUninitialized(Pixels.Num());
+  constexpr float DisplayFarCm=1000.f;float NearMin=DisplayFarCm,NearMax=0.f;int32 Foreground=0,Far=0;
+  for(int32 I=0;I<Pixels.Num();++I){
+   const float D=Pixels[I].R;if(FMath::IsNaN(D)||D<=0.f)return FailDepth();DepthCm[I]=D;
+   if(D<DisplayFarCm){++Foreground;NearMin=FMath::Min(NearMin,D);NearMax=FMath::Max(NearMax,D);}else ++Far;
+   const uint8 Level=uint8(FMath::RoundToInt(FMath::Min(D,DisplayFarCm)*(255.f/DisplayFarCm)));Colors[I]=FColor(Level,Level,Level,255);
+  }
+  if(Foreground<100||NearMax-NearMin<10.f)return FailDepth();
+  const FString FloatPath=Folder/FString::Printf(TEXT("%02d-view%d-depthcm.f32"),Index,View);
+  if(IFileManager::Get().FileExists(*FloatPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(reinterpret_cast<const uint8*>(DepthCm.GetData()),int64(DepthCm.Num())*sizeof(float)),*FloatPath)||!FImageUtils::SaveImageByExtension(*Pending,Visual))return FailDepth();
+  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_NATIVE_DEPTH index=%d view=%d samples=%d foreground=%d far=%d nearest_cm=%.6f farthest_foreground_cm=%.6f display_far_cm=%.0f format=float32_cm_camera_forward actual_scene=1 actual_pose=1"),Index,View,Pixels.Num(),Foreground,Far,NearMin,NearMax,DisplayFarCm);
+  DepthCapture->DestroyComponent();bPending=true;return true;
+ }
+ FScreenshotRequest::RequestScreenshot(Pending,false,false,false,FIntRect(),true);bPending=true;return true;
 }
 void ARiverRockOpticalMode::Tick(float Dt){
  Super::Tick(Dt);if(bStopped)return;if(FPlatformTime::Seconds()-Started>900.){End(6,TEXT("Bounded fixture timeout"));return;}
