@@ -10,6 +10,7 @@
 #include "StudioRouteSampleMemo.h"
 #include <atomic>
 #include "StudioYoungGrowthNative.h"
+#include "StudioHanamiDetachedPetalsNative.h"
 #include "StudioBrackenNearNative.h"
 #include "StudioHanamiCloverPocketNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
@@ -132,6 +133,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::YoshinoCGap::FrozenStock CGapStock;bool CGapActive=false;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
+    WildwoodStudio::FStudioDetachedPetals DetachedPetals;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
     WildwoodStudio::WholeFloorGeometry::FOwner WholeFloor;
     uint64 WholeFloorAnchorId=0;
@@ -1866,6 +1868,8 @@ void AIsland::AdvanceStudio(float Delta)
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles,FloorTurn.Petals);
+        if(!Run.DetachedPetals.Tick(*this,*Surface,Run.CanopyTiles,Run.GroundLife.HanamiPetals,Walker->GetActorLocation(),Delta,Now,[&Run](double X,double Y){return PhysicalSite(Run,X,Y);})){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_DETACHED_AIR_HOLD native study admission or registration"));Run.DetachedPetals.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}
         if(SharedFloorTrial&&!Run.GroundLife.VerifySharedFloorBudget()){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SHARED_FLOOR_FAIL actual registered budget"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
     }
     const bool StableMoving=Run.StableStreamPacing&&Run.StableMotion.Update(Now,Walker->GetVelocity().Size2D());
@@ -2375,6 +2379,7 @@ void AIsland::EndStudio()
     StudioRun->WholeFloor.End(*this);
     StudioRun->Microclimate.End(*this);
     StudioRun->GroundLife.Dense.End(*this,StudioRun->GroundLife.Contact);
+    StudioRun->DetachedPetals.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();

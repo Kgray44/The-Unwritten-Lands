@@ -1,0 +1,43 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+namespace WildwoodStudio::HanamiDetachedPetals {
+// A bounded, explicitly non-authoritative fixed spring study. Detached
+// particles are visual prior stock, NOT a measured branch release or inventory.
+inline constexpr unsigned Variants=3,SlotsPerVariant=384,MaxAlive=Variants*SlotsPerVariant;
+inline constexpr unsigned MaxCrowns=24,MaxAirQueriesPerTurn=4;
+inline constexpr double AirTurnS=.2,EmitTurnS=.5,MaxAirAgeS=1.5,MaxAgeS=14.,MaxStepS=.05;
+struct V{double X=0.,Y=0.,Z=0.; V operator+(V R)const{return {X+R.X,Y+R.Y,Z+R.Z};}V operator-(V R)const{return {X-R.X,Y-R.Y,Z-R.Z};}V operator*(double S)const{return {X*S,Y*S,Z*S};}};
+inline bool Finite(V P){return std::isfinite(P.X+P.Y+P.Z);}
+inline std::uint64_t Mix(std::uint64_t X){X+=0x9e3779b97f4a7c15ull;X=(X^(X>>30))*0xbf58476d1ce4e5b9ull;X=(X^(X>>27))*0x94d049bb133111ebull;return X^(X>>31);}
+inline double Unit(std::uint64_t X){return double(Mix(X)>>11)*0x1p-53;}
+struct Air{V Wind;double Seconds=0.,Gust=0.,Wet=0.,Rain=0.;bool Valid=false;};
+inline bool Current(const Air& A,double Now){return A.Valid&&Finite(A.Wind)&&std::isfinite(A.Seconds+Now+A.Gust+A.Wet+A.Rain)&&Now>=A.Seconds&&Now-A.Seconds<=MaxAirAgeS&&A.Gust>=0.&&A.Gust<=1.&&A.Wet>=0.&&A.Wet<=1.&&A.Rain>=0.&&A.Rain<=1.;}
+inline unsigned Opportunity(const Air& A,double Now){if(!Current(A,Now)||A.Rain>.85||A.Wet>.90)return 0;const double Gust=std::clamp(A.Gust,0.,1.);return unsigned(std::floor((1.+5.*Gust)*(1.-.75*A.Wet)*(1.-.8*A.Rain)+.5));}
+struct P{std::uint64_t Id=0,Parent=0;V Position,Velocity;double Age=0.,Spin=0.,Angle=0.,FlutterPhase=0.,Sink=.5,Stale=0.;};
+inline P Start(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal,V Position,const Air& A,double Now){
+ if(!Parent||!Finite(Position)||!Current(A,Now))return {};
+ const auto Id=Mix(Parent^Mix(Epoch)^Mix(Ordinal+0x92d8ull));if(!Id)return {};
+ P Out;Out.Id=Id;Out.Parent=Parent;Out.Position=Position;Out.Velocity=A.Wind*.35;
+ Out.Sink=.30+.55*Unit(Id^1ull);Out.Spin=(Unit(Id^2ull)*2.-1.)*2.5;Out.Angle=Unit(Id^3ull)*6.283185307179586;Out.FlutterPhase=Unit(Id^4ull)*6.283185307179586;return Out;
+}
+// Actual sampled Living Air is the only transport velocity. Flutter changes
+// orientation, not a fabricated gust or horizontal force. Relaxation is a
+// bounded decorative drag/settling model, never a solved rigid-body claim.
+inline bool Step(P& X,const Air& A,double Now,double Dt,double SurfaceM,bool ValidSurface){
+ if(!X.Id||!Finite(X.Position)||!Finite(X.Velocity)||!std::isfinite(Dt)||Dt<=0.||!ValidSurface||!std::isfinite(SurfaceM))return false;
+ Dt=std::min(Dt,MaxStepS);X.Age+=Dt;if(X.Age>=MaxAgeS||X.Position.Z<=SurfaceM+.008)return false;
+ if(!Current(A,Now)){X.Stale+=Dt;return X.Stale<.4;}X.Stale=0.;
+ V Target=A.Wind;Target.Z-=X.Sink*(1.+.35*A.Wet);
+ const double Drag=1.-std::exp(-Dt/(.28+.32*Unit(X.Id^5ull)));
+ X.Velocity=X.Velocity+(Target-X.Velocity)*Drag;X.Position=X.Position+X.Velocity*Dt;X.Angle+=X.Spin*Dt;
+ return Finite(X.Position)&&X.Position.Z>SurfaceM+.008;
+}
+struct Pool{
+ std::array<std::array<P,SlotsPerVariant>,Variants> Slots{};
+ bool Add(unsigned Variant,P Item){if(Variant>=Variants||!Item.Id)return false;for(const auto& Group:Slots)for(const auto& S:Group)if(S.Id==Item.Id)return false;for(auto& S:Slots[Variant])if(!S.Id){S=Item;return true;}return false;}
+ unsigned Count()const{unsigned N=0;for(const auto& Group:Slots)for(const auto& S:Group)N+=unsigned(S.Id!=0);return N;}
+};
+}
