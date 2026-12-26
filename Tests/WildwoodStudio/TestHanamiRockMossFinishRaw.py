@@ -1,0 +1,8 @@
+import unittest
+from pathlib import Path
+class MossFinishRaw(unittest.TestCase):
+ def test_debug_is_separate_same_pose_and_restored(self):
+  s=(Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp').read_text()
+  a=s[s.index('    case 271:'):s.index('    case 272:')]; b=s[s.index('    case 272:'):s.index('    case 260:',s.index('    case 272:'))]
+  self.assertIn('debug_mode=5 restored=1',a);self.assertIn('StudioHanamiPreview02RockMossFinish=',a);self.assertIn('StudioRockMossFinishActive',a);self.assertIn('ReviewIndex=272',a);self.assertIn('Mode!=6.f',b);self.assertIn('StudioRockMossFinishActive',b);self.assertIn('GFrameCounter<TerrainRoleSetFrame+4',b);self.assertIn('0x48545203u',b);self.assertIn('OfftrailMossFinishC.bin',b);self.assertIn('OfftrailMossFinishDepthR32.bin',b);self.assertIn('r_rock=1 g_rock_times_finish=1 b_finish=1 debug_mode=6 restored=1',b);self.assertIn('SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f)',b);self.assertIn('FVector::Dist(Readback.Eye,TerrainRawEye)>.25',b)
+if __name__=='__main__':unittest.main()
