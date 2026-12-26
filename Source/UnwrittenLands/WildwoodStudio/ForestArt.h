@@ -95,6 +95,7 @@ struct CrownMetrics
     bool ShadeCoverage=false; // independent bounded near presentation plan only
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
+    bool HanamiUnderstoryGuilds=false; // isolated role-specific understory; never ordinary
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -862,6 +863,7 @@ inline bool ShadeEnvelopeOccupied(double x,double y,const Placement& old,const C
 template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
     const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
     const bool V8=metrics.HanamiSpringHabitatV8;
+    const bool Guilds=V8&&metrics.HanamiUnderstoryGuilds;
     if((!metrics.ShadeUnderstory&&!V8)||!metrics.CC0Production)return;
     struct Candidate{Placement Item;double Priority,Area;};std::vector<Candidate> proposed;
     const double x0=double(plan.X)*TileM,y0=double(plan.Y)*TileM;
@@ -876,14 +878,15 @@ template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,st
             const double x=cx+distance*std::cos(angle),y=cy+distance*std::sin(angle);
             if(x<x0+.6||x>x0+TileM-.6||y<y0+.6||y>y0+TileM-.6)continue;
             const auto h=sample(x,y);const double light=GroundLightAt(x,y,h,metrics,crowns,midstory);const auto weight=ShadeUnderstoryWeights(h,light,patch);
-            if(V8&&!HanamiSpringHabitat::Shade(h,light))continue;
+            if(V8&&!Guilds&&!HanamiSpringHabitat::Shade(h,light))continue;
             const double total=weight[0]+weight[1]+weight[2]+weight[3];double roll=Unit(k^5ull);
             if(roll>=total)continue;
             unsigned ri=0;for(;ri<3&&roll>=weight[ri];++ri)roll-=weight[ri];
             constexpr Role roles[]={Role::Fern,Role::ShrubMiddle,Role::ShrubFringe,Role::Nettle};const Role role=roles[ri];
+            if(Guilds&&!HanamiSpringHabitat::ShadeGuild(h,light,ri))continue;
             const unsigned v=ShadeNativeVariant(role,Mix(k^7ull));const auto* d=metrics.Scan(role,v);if(!d)continue;
             const double scale=V8?HanamiSpringHabitat::ShadeScale(Unit(k^11ull)):.86+.18*Unit(k^11ull),ellipse=.25*Pi*d->WidthM*d->DepthM*scale*scale;
-            if(V8&&d->HeightM*scale>.85)continue; // low native understory, never tall route obstruction
+            if(V8&&!HanamiSpringHabitat::ShadeHeightAllowed(Guilds,ri,d->HeightM,scale))continue; // same scale; medium guild has separate measured route exclusion
             const double heel=std::max(.04,.20*std::hypot(d->WidthM,d->DepthM)*scale);
             const double radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
             if(x-radius<x0||x+radius>x0+TileM||y-radius<y0||y+radius>y0+TileM)continue;
