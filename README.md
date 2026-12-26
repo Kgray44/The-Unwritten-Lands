@@ -6,6 +6,8 @@
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
 
+[Where the Ink Begins](Soundtrack/README.md) · Main theme, orchestral score, editable MIDI and production workflow.
+
 ## Windward build notes
 
 These entries describe particular builds. Check the running version before following a route. The tracker separates the main game from private practice builds.

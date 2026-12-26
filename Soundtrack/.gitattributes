@@ -1,0 +1,8 @@
+*.mid binary
+*.mp3 binary
+*.pdf binary
+*.zip binary
+*.musicxml -text
+*.csv -text
+*.txt -text
+*.py text eol=lf
