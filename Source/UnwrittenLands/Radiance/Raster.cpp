@@ -213,6 +213,23 @@ public:
                 Reference(Graph,*Family.RenderTarget,Values);
             // Reuse the eye-adaptation history. No synchronous GPU readback.
             if (View->State) Next.Luminance=View->GetLastAverageSceneLuminance();
+#if WITH_EDITOR
+            // Same main Lit renderer state used by UE5.9 cached-lighting warning.
+            // Log cumulative actual range each 24 frames and every violation;
+            // no scene/lens adjustment or suppression. Cold and settled distinct.
+            static bool CacheWasActive=false;static uint64 CacheFrames=0,CacheUnsafe=0;static float CacheMin=0.f,CacheMax=0.f;
+            if(WildwoodStudio::HanamiCalibratedCacheExposureActive()&&View->State&&Family.EngineShowFlags.Lighting&&Family.EngineShowFlags.LumenGlobalIllumination){
+                const auto* Data=IConsoleManager::Get().FindTConsoleVariableDataFloat(TEXT("r.EyeAdaptation.CachedLightingPreExposure"));
+                const float CacheEV=Data?FMath::Clamp(Data->GetValueOnRenderThread(),-16.f,16.f):0.f;
+                const float Pre=View->State->GetPreExposure();const bool Finite=FMath::IsFinite(Pre)&&Pre>0.f;
+                const float ExposureEV=Finite?FMath::Log2(1.f/Pre):0.f;const float Low=CacheEV-12.f,High=CacheEV+8.f;
+                const bool Safe=Data&&Finite&&FMath::IsNearlyEqual(CacheEV,8.f,.0001f)&&ExposureEV>=Low&&ExposureEV<=High;
+                if(!CacheWasActive){CacheFrames=CacheUnsafe=0;CacheMin=CacheMax=ExposureEV;CacheWasActive=true;}
+                ++CacheFrames;if(!Safe)++CacheUnsafe;CacheMin=FMath::Min(CacheMin,ExposureEV);CacheMax=FMath::Max(CacheMax,ExposureEV);
+                if(CacheFrames==1||Family.FrameCounter%24==1||!Safe)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RENDER frame=%llu cvar_render_ev=%.6f pre=%.9g exposure_ev=%.6f safe_min=%.6f safe_max=%.6f safe=%d count=%llu unsafe_count=%llu observed_min=%.6f observed_max=%.6f actual_main_view=1 physical_cache_scale_only=1 release=0"),Family.FrameCounter,CacheEV,Pre,ExposureEV,Low,High,int32(Safe),CacheFrames,CacheUnsafe,CacheMin,CacheMax);
+            }else CacheWasActive=false;
+#endif
+
             Next.Forest=Meter.Get(*View);
 #if WITH_EDITOR
             if(MatchesTransport(Family)&&View->State)
