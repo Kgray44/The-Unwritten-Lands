@@ -982,6 +982,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     // are never silently substituted for missing owned source assets.
     struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field,Horizon;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
+    unsigned ActualMatureInfill=0;std::array<unsigned,2> ActualMatureGuilds{};
     unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};unsigned ActualRecoveryRoots=0,ActualRecoveryTriangles=0;std::array<unsigned,3> ActualRecoveryGuilds{};
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
@@ -1050,7 +1051,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 // capsule; never collide with the entire crown. Measured scale
                 // is explicit, art must still be visually qualified for fit.
                 const auto& P=Group.Items[I];
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.MatureInfill||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
                     Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
@@ -1081,6 +1082,16 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Trunk->SetRelativeLocation(ExpectedCollider);
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
+                if(P.MatureInfill){
+                    namespace F=WildwoodStudio::HanamiMatureInfill;
+                    if(!WildwoodStudio::HanamiPreview02MatureInfillCandidate()||!SeatWitness||!TerrainSurface||(P.Kind!=Role::Spruce&&P.Kind!=Role::Aspen)||P.Variant>=3||P.Scale!=1.||!Actual.GetScale3D().Equals(FVector::OneVector,.0001)||P.Group!=Assembly::Canopy||P.HeelRadiusM!=F::SeatRadiusM||!Trunk->IsQueryCollisionEnabled()||Batch->IsQueryCollisionEnabled()||Trunk->CanEverAffectNavigation()||!Trunk->GetComponentLocation().Equals(Frame.TransformPosition(ExpectedCollider),.01))return Fail(TEXT("Actual mature infill native source or trunk owner invalid"));
+                    const FVector Heel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(FVector(0,0,Bounds.Min.Z)));FHitResult Ground;
+                    if(!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,200.),Heel-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||Ground.GetComponent()!=TerrainSurface||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.)return Fail(TEXT("Actual mature infill root seat differs"));
+                    for(unsigned N=0;N<8;++N){const double A=N*PI*.25,DX=F::SeatRadiusM*FMath::Cos(A),DY=F::SeatRadiusM*FMath::Sin(A);const double Z=P.Z+P.EmbedM-(P.NX*DX+P.NY*DY)/P.NZ;const FVector W=Frame.TransformPosition(FVector((P.X+DX)*100.,(P.Y+DY)*100.,Z*100.));FHitResult Ring;
+                        if(!TerrainSurface->LineTraceComponent(Ring,W+FVector(0,0,30.),W-FVector(0,0,30.),FCollisionQueryParams::DefaultQueryParam)||Ring.GetComponent()!=TerrainSurface||Ring.ImpactNormal.Z<.93||FMath::Abs(Ring.ImpactPoint.Z-W.Z)>F::MaxSeatResidualM*100.)return Fail(TEXT("Actual mature infill root ring differs"));}
+                    const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);FHitResult ContactHit;if(!Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam)||ContactHit.GetComponent()!=Trunk||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleRadius(),RadiusCm,.02f)||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleHalfHeight(),HalfHeight,.02f))return Fail(TEXT("Actual mature infill canonical trunk proxy query differs"));
+                    ++ActualMatureInfill;++ActualMatureGuilds[P.Kind==Role::Spruce?0:1];UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MATURE_INFILL_INSTANCE tile=%d,%d id=%016llx role=%u variant=%u source=%s xy_m=%.6f,%.6f native_scale=1 actual_pose=1 root_ring=8 canonical_proxy_query=1 shared_gpu_provider=1 release=0"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,*Art->GetPathName(),P.X,P.Y);
+                }
                 if(Oak||Cherry){
                     const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);
                     FHitResult ContactHit;const bool Physical=Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam);
@@ -1114,7 +1125,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FHitResult Ground;if(!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,200.),Heel-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.)return Fail(TEXT("Actual Indy mature source root seat differs"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_INDY_ADULT_INSTANCE tile=%d,%d id=%016llx source=%s x_m=%.6f y_m=%.6f native_scale=1 actual_pose=1 actual_registered=1 actual_root_seat=1 root_ring=8 actual_trunk_query=1 mesh_query=0 research_only=1"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),*Art->GetPathName(),P.X,P.Y);
                 }
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.MatureInfill||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
         }
         else
@@ -1403,6 +1414,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(ActualShadeUnderstory!=Plan.ShadeUnderstoryAccepted||ActualShadeUnderstory>(AreaCount?ShadeCoverageCap:ShadeUnderstoryCap)||ActualShadeRoles!=Plan.ShadeUnderstoryRoles)return Fail(TEXT("Shade understory actual registered role totals differ"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_UNDERSTORY_TILE tile=%d,%d requested=%u actual=%u fern=%u shrub=%u fringe=%u nettle=%u canopy_envelope_sum_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.ShadeUnderstoryRequested,ActualShadeUnderstory,ActualShadeRoles[0],ActualShadeRoles[1],ActualShadeRoles[2],ActualShadeRoles[3],Plan.ShadeUnderstoryEnvelopeM2,AreaCount?ShadeCoverageCap:ShadeUnderstoryCap);
     }
+    if(ActualMatureInfill!=Plan.MatureInfillAccepted||ActualMatureInfill>WildwoodStudio::HanamiMatureInfill::TileCap||ActualMatureInfill!=ActualMatureGuilds[0]+ActualMatureGuilds[1])return Fail(TEXT("Actual mature infill roster/budget differs"));
+    if(Plan.MatureInfillSampled){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MATURE_INFILL_TILE tile=%d,%d sampled=%u habitat=%u proposed=%u physical_halo_reject=%u actual=%u spruce=%u aspen=%u canonical_stock_retained=1 release=0"),Plan.X,Plan.Y,Plan.MatureInfillSampled,Plan.MatureInfillHabitat,Plan.MatureInfillProposed,Plan.MatureInfillPhysicalRejected,ActualMatureInfill,ActualMatureGuilds[0],ActualMatureGuilds[1]);}
     if(!AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);}
     return true;
 }

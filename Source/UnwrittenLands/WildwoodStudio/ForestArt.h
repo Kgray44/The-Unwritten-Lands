@@ -17,6 +17,7 @@
 #include "HanamiBeachRosePopulation.h"
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiGroundGuildRecovery.h"
+#include "HanamiMatureInfill.h"
 #include "HanamiMeadowV9.h"
 #include "HanamiMeadowIrregular.h"
 #include "HanamiMeadowEcotone.h"
@@ -75,6 +76,7 @@ struct Placement
     double BeachRoseSeatRadiusM=0.;
     double YoshinoBCOffsetX=0.,YoshinoBCOffsetY=0.;
     unsigned HabitatRecoveryTriangles=0; // positive only explicit append-only real source guild trial
+    bool MatureInfill=false; // private append-only native structural owner
     bool HorizonRoot=false; // optional supplemental canonical canopy owner, never a second near root
     bool operator==(const Placement&)const=default;
 };
@@ -108,6 +110,7 @@ struct CrownMetrics
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
+    bool HanamiMatureInfill=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -166,6 +169,7 @@ struct TilePlan
     std::vector<std::vector<unsigned>> ShadeCoverageFootprints;
     unsigned ShadeEligibleCells=0,ShadeTargetCells=0,ShadeBeforeCells=0,ShadeAfterCells=0;
     std::array<unsigned,4> ShadePresentationRoles{};
+    unsigned MatureInfillSampled=0,MatureInfillHabitat=0,MatureInfillProposed=0,MatureInfillPhysicalRejected=0,MatureInfillAccepted=0;
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned HanamiV8FernAdjusted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
@@ -1257,6 +1261,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // competitors and canopy context; the inexpensive old far plan is intact.
     const bool layered=metrics&&metrics->SpatialLayers;
     const bool geological=layered&&metrics->GeologicalLayers;
+    const bool Infill=farOnly&&geological&&mapped&&metrics->HanamiMatureInfill;
+    if(Infill)denseGround=true; // only the opt-in far owner can query the original near physical candidate halo
     const double canopyStep=layered?5.30:CanopyStepM;
     const double canopyHalo=geological?40.:layered?26.:((denseGround&&ecology)?19.:6.);
     const double patchHalo=denseGround&&ecology?10.:5.5;
@@ -1617,7 +1623,27 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             crowns.insert(crowns.end(),Extra.begin(),Extra.end());
         }
     }
-    if(layered&&farOnly){if(metrics&&metrics->HorizonCaptureHalo){plan.HorizonCrownHalo=crowns;plan.HorizonMidstoryHalo=midstory;}std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
+    // Four independent signed 8m cells. Every existing mature, midstory and
+    // geological root retains its original ID and pose. A proposed extra also
+    // has to survive the original near physical candidate halo below.
+    std::vector<Placement> InfillProposals;
+    if(Infill){namespace F=HanamiMatureInfill;
+        for(int J=ty*2;J<ty*2+2;++J)for(int I=tx*2;I<tx*2+2;++I){const auto K=Key(I,J,seed,0x4d43494e46494c4cull);Placement Best;double BestScore=-1.;
+            const double CX=(I+.5)*F::CellM,CY=(J+.5)*F::CellM;
+            for(unsigned Ordinal=0;Ordinal<5;++Ordinal){const double Angle=double(Ordinal)*Pi*.5+2.*Pi*Unit(K^0x13ull);const double R=Ordinal?F::MaximumOffsetM:0.;const double X=CX+R*std::cos(Angle),Y=CY+R*std::sin(Angle);++plan.MatureInfillSampled;
+                const auto H=sample(X,Y);if(!Safe(H,.35,1.9))continue;const auto Guild=F::Respond(H,Region(X,Y,22.,seed,0x4d43494e46494c50ull));if(Guild.Chance<=0.||Unit(K^0x14ull)>Guild.Chance)continue;
+                const Role Kind=Unit(K^0x15ull)*(Guild.Conifer+Guild.Pioneer)<Guild.Conifer?Role::Spruce:Role::Aspen;
+                const auto V=CrownVariant(Kind,K,H,1.,metrics);if(!metrics->Scan(Kind,V))continue;
+                double Nearest=1.e9;for(const auto& C:crowns)Nearest=std::min(Nearest,std::hypot(C.X-X,C.Y-Y));
+                if(Nearest<F::MinSpacingM||(Nearest>15.&&!(H.Biome.Density>=.45&&H.Biome.Closure>=.60&&H.CanopyPotential>=.48&&Guild.Conifer+Guild.Pioneer>=.35)))continue;
+                Placement P{Mix(K),K,Assembly::Canopy,Kind,V,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K^0x16ull),1.,0.,F::SeatRadiusM,.035,Contact::Trunk};P.MatureInfill=true;apply(P,H);++plan.MatureInfillHabitat;
+                bool Fit=Accept(P);for(const auto& C:crowns)if(P.Id==C.Id||PhysicalConflict(P,C)){Fit=false;break;}if(Fit)for(const auto& M:midstory)if(PhysicalConflict(P,M)){Fit=false;break;}if(Fit)for(const auto& B:bedrock)if(PhysicalConflict(P,B)){Fit=false;break;}
+                for(unsigned N=0;N<8&&Fit;++N){const double A=N*Pi*.25,DX=F::SeatRadiusM*std::cos(A),DY=F::SeatRadiusM*std::sin(A);const auto Q=sample(X+DX,Y+DY);const double Z=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;Fit=Safe(Q,.35,1.9)&&!Q.Wet&&Q.WaterDepthM<=.001&&Q.NormalZ>=.93&&std::abs(Q.HeightM-Z)<=F::MaxSeatResidualM;}
+                if(!Fit)continue;const double Score=Guild.Chance+.05*(1.-H.Slope/.35)+.005*Unit(K^Mix(Ordinal));if(Score>BestScore){Best=P;BestScore=Score;}
+            }if(Best.Id&&Owns(Best,tx,ty))InfillProposals.push_back(Best);
+        }plan.MatureInfillProposed=unsigned(InfillProposals.size());
+    }
+    if(layered&&farOnly&&InfillProposals.empty()){if(metrics&&metrics->HorizonCaptureHalo){plan.HorizonCrownHalo=crowns;plan.HorizonMidstoryHalo=midstory;}std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)
@@ -1980,6 +2006,14 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 if(!blocked)candidates.push_back(q);
             }
         }
+    }
+    if(Infill&&farOnly){
+        for(const auto& P:InfillProposals){bool Blocked=false;for(const auto& Q:candidates)if((Q.Interaction==Contact::Obstacle||Q.Interaction==Contact::Trunk)&&(Q.Id==P.Id||PhysicalConflict(P,Q))){Blocked=true;break;}
+            if(!Blocked)for(const auto& Q:plan.Items)if(P.Id==Q.Id||PhysicalConflict(P,Q)){Blocked=true;break;}
+            if(Blocked){++plan.MatureInfillPhysicalRejected;continue;}if(plan.MatureInfillAccepted>=HanamiMatureInfill::TileCap||plan.Items.size()>=TileBudget)break;
+            plan.Items.push_back(P);++plan.MatureInfillAccepted;
+        }
+        if(metrics&&metrics->HorizonCaptureHalo){plan.HorizonCrownHalo=crowns;plan.HorizonMidstoryHalo=midstory;}std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&A,const Placement&B){return A.Id<B.Id;});return plan;
     }
     // Pairwise priority suppression over a stable halo, not accepted-order
     // dependent. A neighbour with a higher immutable key reserves its heel.

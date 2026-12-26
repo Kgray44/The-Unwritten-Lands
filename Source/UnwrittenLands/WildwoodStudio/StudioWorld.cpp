@@ -460,7 +460,7 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
         };
         if(NearSegment(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove)||NearSegment(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank))return false;
     }
-    if((Ecological(P.Group)||P.Kind==Role::OakCohort)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
+    if((Ecological(P.Group)||P.Kind==Role::OakCohort||P.MatureInfill)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
         const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);const FVector2D Forward(FMath::Cos(Yaw),FMath::Sin(Yaw));
         const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);
         if(Along>-P.HeelRadiusM&&Along<12.+P.HeelRadiusM&&Across<.80+P.HeelRadiusM)return false;
@@ -1029,6 +1029,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
         Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
+        Run.Crowns.HanamiMatureInfill=WildwoodStudio::HanamiPreview02MatureInfillCandidate();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
