@@ -906,6 +906,12 @@ bool AIsland::BuildStudio()
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
         Soil->SetScalarParameterValue(TEXT("StudioMappedPigmentActive"),float(MappedPigmentArm));
+        const int32 MeadowSurfaceArm=WildwoodStudio::HanamiMeadowSurfaceArm(FCommandLine::Get());
+        if(MeadowSurfaceArm>=0){
+            Soil->SetScalarParameterValue(TEXT("StudioMeadowSurfaceActive"),float(MeadowSurfaceArm));float MeadowRead=-1.f;
+            if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioMeadowSurfaceActive")),MeadowRead)||MeadowRead!=float(MeadowSurfaceArm))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MEADOW_SURFACE arm=%d actual_scalar=%.0f source=Grass001 tile_cm=140 geometry_unchanged=1 rooted_grass_claim=0 release=0"),MeadowSurfaceArm,MeadowRead);
+        }
         float Read=-1.f;const auto* Section=Surface->GetProcMeshSection(0);
         if(!Section||Section->ProcVertexBuffer.Num()!=Count||!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioMappedPigmentActive")),Read)||Read!=float(MappedPigmentArm))return false;
         int32 ExactUV=0;
