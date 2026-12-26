@@ -126,6 +126,7 @@ struct FWildwoodStudioRun
     double OpenMeadowLength=0.;
 #endif
     bool HanamiPassage=false; // private source-known obstruction avoidance; no full visual clearance claim
+    int32 HanamiPassageArm=0; // typed reference observes, candidate rejects known intersections
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
@@ -313,7 +314,8 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
         if(WildwoodStudio::HanamiPreview02WoodlandMapArm())UE_LOG(LogTemp,Display,TEXT("STUDIO_WOODLAND_MAP source_arm=%d expanded=%d map_fingerprint=%016llx population_seed=%016llx independent_population_identity=1 physical_terrain_unmodified=1 protected_field_cherry_ecology=1 release=0"),WildwoodStudio::HanamiPreview02WoodlandMapArm(),int32(Run.Biome.ExpandedWoodland()),static_cast<unsigned long long>(Run.Biome.Fingerprint()),static_cast<unsigned long long>(Run.PopulationSeed));
         if(HanamiNative){
-            const bool PassageRequested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"));
+            Run.HanamiPassageArm=WildwoodStudio::HanamiPreview02PassageArm();
+            const bool PassageRequested=Run.HanamiPassageArm!=0||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"));
             if(PassageRequested){
 #if STUDIO_HANAMI_PASSAGE_PIN
                 if(!WildwoodStudio::HanamiPassage::Private::AProfile.Valid())return false;
@@ -334,6 +336,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
                 }
 
                 Run.HanamiPassage=true;
+                if(Run.HanamiPassageArm)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TYPED_PASSAGE arm=%d source_form=A known_wood_only=1 route_plan_only=1 native_full_clearance=0 release=0"),Run.HanamiPassageArm);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_PASSAGE admitted=1 source_form=A native_scale=1 lower_wood_slab_m=1.8 cells=%d known_wood_only=1 leaf_clearance=0 full_body_clearance=0"),int32(WildwoodStudio::HanamiPassage::Private::AProfile.Cells.size()));
 #else
                 return false;
@@ -495,7 +498,13 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
             return Passage::KnownWoodPassage(*SourceProfile,Tree,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},
                 [&](double X,double Y){return PopulationSite(Run,X,Y);});};
         const auto First=Check(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove),Second=Check(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank);
-        if(!First.Valid||!Second.Valid||First.KnownWoodIntersects||Second.KnownWoodIntersects)return false;
+        const bool KnownIntersection=First.KnownWoodIntersects||Second.KnownWoodIntersects;
+        const bool Valid=First.Valid&&Second.Valid;
+        if(Run.HanamiPassageArm&&(!Valid||KnownIntersection))
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TYPED_PASSAGE_PLAN arm=%d id=%016llx variant=%u x_m=%.6f y_m=%.6f valid=%d known_intersection=%d rejected=%d plan_only=1 native_full_clearance=0 release=0"),Run.HanamiPassageArm,static_cast<unsigned long long>(P.Id),unsigned(P.Variant),P.X,P.Y,int32(Valid),int32(KnownIntersection),int32(Run.HanamiPassageArm==2&&(!Valid||KnownIntersection)));
+        // Preserve ordinary reference selection exactly. Invalid source or
+        // unknown geometry is not a clearance claim; parser must HOLD on invalid.
+        if(Run.HanamiPassageArm!=1&&(!Valid||KnownIntersection))return false;
 #else
         return false;
 #endif

@@ -52,6 +52,12 @@ inline bool HanamiPreview02RichVisual(){
         FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichVisual"));
 }
 inline bool HanamiPreview02RichMapComposite(){return HanamiPreview02RichVisual()&&HanamiPreview02MappedWoodlandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichMapComposite"));}
+// Only separately typed disposable rich composite; original owner/normal
+// and legacy raw passage controls remain unchanged.
+inline int32 HanamiPreview02PassageArm(){
+    if(!HanamiPreview02RichMapComposite()||!FApp::IsUnattended())return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Passage="),V))return 0;return V==TEXT("reference")?1:V==TEXT("candidate")?2:0;}();return Arm;
+}
 inline int32 HanamiPreview02WoodlandMapArm(){
     if(HanamiPreview04Owner())return 2;
     if(!HanamiPreview02RichVisual()||!HanamiPreview02MappedWoodlandScope()||!FApp::IsUnattended())return 0;
