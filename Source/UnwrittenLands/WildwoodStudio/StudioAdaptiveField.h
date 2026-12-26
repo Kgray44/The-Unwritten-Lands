@@ -63,6 +63,17 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     }))return false;
     if(TopologyReference&&!New.ApplyContinuousDryValley([&](const AdaptiveVertex& V){
         return Field.SurfaceSample(New.X(V),New.Y(V)).HeightM;
+    },[&](const AdaptiveVertex& V){
+        if(!Recipe.NaturalDryLandforms)return 0.;
+        const auto& L=Field.GetRosewaterLayout();const auto P=L.Local(New.X(V),New.Y(V));
+        const auto Source=TopologyReference->SurfaceSample(New.X(V),New.Y(V));
+        if(!Source.Valid||Source.Wet||Source.Channel||Source.Pond||Source.HeightM<=Source.MeshWaterSurfaceM+.025)return 0.;
+        const double D=std::abs(P.X-Rosewater::CenterX(L,P.Y));
+        // This is a verified dry head, not a relaxation of the independent
+        // actual wet triangle lock. Farther upstream retain the old fade.
+        return Rosewater::Smooth(.78*L.E,.795*L.E,P.Y)*
+            (1.-Rosewater::Smooth(.89*L.E,.96*L.E,P.Y))*
+            (1.-Rosewater::Smooth(9.,24.,D));
     }))return false;
     // Preserve identical baseline adaptive topology. The optional new physical
     // revision modifies only safely dry actual vertices after authority sampling;

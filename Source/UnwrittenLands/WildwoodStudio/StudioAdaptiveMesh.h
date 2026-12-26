@@ -163,6 +163,10 @@ public:
     // Water stage, index topology and wet source vertices cannot change.
     template<class Fn> bool ApplyContinuousDryValley(Fn Height)
     {
+        return ApplyContinuousDryValley(Height,[](const AdaptiveVertex&){return 0.;});
+    }
+    template<class Fn,class DryTerminalFade> bool ApplyContinuousDryValley(Fn Height,DryTerminalFade TerminalFade)
+    {
         if(V.empty()||I.empty()||I.size()%3!=0)return false;
         std::vector<unsigned char> Protected(V.size(),0);
         for(std::size_t K=0;K<I.size();K+=3){
@@ -175,7 +179,12 @@ public:
             if(!std::isfinite(Target))return false;
             // Preserve near-shore slope support rather than creating isolated
             // tall spikes immediately adjacent to an unchanged clipped face.
-            const double T=std::clamp(double(A.DrainageM)/3.,0.,1.);
+            // A caller may identify an authored terminal dry reach where
+            // distance-to-former-channel alone is not a wet protection.
+            // The independent immutable clipped-face mask above still wins.
+            const double Terminal=TerminalFade(A);
+            if(!std::isfinite(Terminal)||Terminal<0.||Terminal>1.)return false;
+            const double T=std::max(std::clamp(double(A.DrainageM)/3.,0.,1.),Terminal);
             const double New=double(A.HeightM)+(Target-A.HeightM)*T*T*(3.-2.*T);
             Heights[K]=Protected[K]?A.HeightM:float(std::max(New,double(A.WaterM)+.025));
             if(!Protected[K]&&(std::abs(double(Heights[K])-A.HeightM)>96.||double(Heights[K])<=A.WaterM))return false;
