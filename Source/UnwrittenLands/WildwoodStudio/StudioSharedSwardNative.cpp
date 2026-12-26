@@ -250,6 +250,24 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         return;
     }
 }
+bool FStudioSharedSward::Witness(const FVector2D& LocalM,int32 Station,bool Field)const{
+    if(!State)return true;const auto& S=*State;if(S.Failed||S.Dirty)return false;
+    unsigned Units=0,Roots=0,Triangles=0,NearUnits=0,NearRoots=0;
+    for(unsigned V=0;V<2;++V){
+        const auto* Group=S.Groups[V].Get();int32 Index=0;
+        for(const auto& Cell:S.Cells)if(Cell.Valid&&Cell.Place.Variant==V){
+            if(!Group||!Group->IsRegistered()||!Group->IsVisible()||Group->GetMaterial(0)!=S.MID.Get()||Group->GetStaticMesh()!=S.Meshes[V].Get())return false;
+            FTransform Actual;const auto& CD=Group->PerInstanceSMCustomData;
+            if(!Group->GetInstanceTransform(Index,Actual,false)||!Actual.Equals(Pose(Cell.Place),.001)||!CD.IsValidIndex(2*Index+1)||CD[2*Index]!=float(Cell.Row)||CD[2*Index+1]!=float(Cell.Generation))return false;
+            ++Index;++Units;Roots+=unsigned(Cell.Accepted.size());Triangles+=Cell.SubmittedTriangles;
+            const double D=std::hypot(Cell.Place.X-LocalM.X,Cell.Place.Y-LocalM.Y);if(D<6.){++NearUnits;NearRoots+=unsigned(Cell.Accepted.size());}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_STATION_CELL field=%d station=%d frame=%llu id=%016llx generation=%u row=%u variant=%u distance_m=%.9f actual_pose=1 actual_custom_data=1"),int32(Field),Station,GFrameCounter,Cell.Place.Id,Cell.Generation,Cell.Row,V,D);
+        }
+        if((Group&&Index!=Group->GetInstanceCount())||(!Group&&Index))return false;
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_STATION field=%d station=%d frame=%llu x_m=%.9f y_m=%.9f actual_units=%u actual_roots=%u source_triangles=%u near_units_6m=%u near_roots_6m=%u staged=%d optical=0"),int32(Field),Station,GFrameCounter,LocalM.X,LocalM.Y,Units,Roots,Triangles,NearUnits,NearRoots,int32(S.Pending.Valid));
+    return true;
+}
 void FStudioSharedSward::End(AActor& Owner){
     if(!State)return;State->ClearGroups(Owner);if(State->CopyQueued||State->RetiredTexture.Get())FlushRenderingCommands();State.Reset();
 }
