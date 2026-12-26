@@ -20,4 +20,15 @@ class Scope(unittest.TestCase):
   w=(R/'StudioWorld.cpp').read_text()
   self.assertIn('if(WildwoodStudio::WaveActionMaterialScope::SeamRequested()&&!MappedWaveTrial)return false',w)
   self.assertEqual(w.count('WildwoodStudio::WaveActionMaterialScope::MaterialPath()'),2)
+ def test_pre_wind_boundary_roster(self):
+  q=(R.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text()
+  a=q.index('for(int32 Face=0;Face<4;++Face)for(int32 Along=0;Along<5;++Along)')
+  b=q.index('STUDIO_MAPPED_WAVE_ENABLE',a)
+  s=q[a:b]
+  self.assertIn('for(double OffM:{-4.5,-2.,-.5,0.,.5,2.,4.5})',s)
+  self.assertIn('ActualWet=Site->StudioGround',s)
+  self.assertIn('ProjectWorldLocationToScreen',s)
+  self.assertIn('STUDIO_MAPPED_WAVE_SEAM_SAMPLE',s)
+  self.assertIn('actual_camera=1 material_seam=%d release=0',s)
+  self.assertLess(s.index('STUDIO_MAPPED_WAVE_SEAM_SAMPLE'),s.index('WMapped::State.Enabled=true'))
 if __name__=='__main__':unittest.main()

@@ -8,6 +8,7 @@
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioMappedWaveCapture.h"
 #include "../WildwoodStudio/StudioMappedWaveMaskPreflight.h"
+#include "../WildwoodStudio/StudioWaveActionMaterialScope.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioBermudaAlphaEdge.h"
@@ -1721,6 +1722,23 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     Poly[K].X<8.||Poly[K].Y<8.||Poly[K].X>1272.||Poly[K].Y>712.)return WaveHold(TEXT("mapped wave actual wet polygon outside viewport"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET_POLYGON station=%d pixels=%.6f,%.6f;%.6f,%.6f;%.6f,%.6f;%.6f,%.6f actual_camera=1 actual_water_patch=1 release=0"),
                     I,Poly[0].X,Poly[0].Y,Poly[1].X,Poly[1].Y,Poly[2].X,Poly[2].Y,Poly[3].X,Poly[3].Y);
+            }
+            // Fixed world-domain optical witness, before wind and independent of raster colors.
+            // Report every candidate including physically dry/blocked/offscreen rows. The later
+            // parser must keep this exact roster and actual dual-mask water interiors.
+            for(int32 Face=0;Face<4;++Face)for(int32 Along=0;Along<5;++Along)for(double OffM:{-4.5,-2.,-.5,0.,.5,2.,4.5}){
+                const double AlongCm=300.+400.*Along,OffCm=100.*OffM;
+                const FVector XY=Plan.Origin+FVector(Face==0?OffCm:Face==1?2200.-OffCm:AlongCm,Face==2?OffCm:Face==3?2200.-OffCm:AlongCm,0.);
+                FCoastalWater Wet{};double NativeBed=0.;
+                const bool ActualWet=Site->StudioGround(XY,NativeBed,&Wet,nullptr)&&Wet.Valid&&Wet.IsCreek&&!Wet.HasSwell&&Wet.MeanDepth>=25.&&FMath::Abs(Wet.SurfaceZ-Plan.Center.Z)<=1.5;
+                FVector Target=XY;Target.Z=ActualWet?Wet.SurfaceZ:Plan.Center.Z;
+                FHitResult Block;FCollisionQueryParams Params(SCENE_QUERY_STAT(MappedWaveSeamSight),true,Walker);
+                const bool Clear=ActualWet&&(!GetWorld()->LineTraceSingleByChannel(Block,Plan.Eye,Target+FVector(0.,0.,7.),ECC_Visibility,Params)||FVector::Dist(Block.ImpactPoint,Target+FVector(0.,0.,7.))<=5.);
+                FVector2D Pixel=FVector2D::ZeroVector;
+                const bool Projected=PC->ProjectWorldLocationToScreen(Target+FVector(0.,0.,7.),Pixel);
+                const bool Inside=Projected&&Pixel.X>=8.&&Pixel.Y>=8.&&Pixel.X<=1272.&&Pixel.Y<=712.;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_SEAM_SAMPLE face=%d along=%d offset_m=%.3f world_cm=%.6f,%.6f,%.6f pixel=%.6f,%.6f wet=%d clear=%d inside=%d actual_camera=1 material_seam=%d release=0"),
+                    Face,Along,OffM,Target.X,Target.Y,Target.Z,Pixel.X,Pixel.Y,int32(ActualWet),int32(Clear),int32(Inside),int32(WildwoodStudio::WaveActionMaterialScope::SeamRequested()));
             }
             WaveBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);WaveStage=5;return true;
         }
