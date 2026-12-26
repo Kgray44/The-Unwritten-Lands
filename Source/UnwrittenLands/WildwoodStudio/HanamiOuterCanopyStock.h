@@ -19,12 +19,12 @@ inline bool Valid(Key K){return K.X>=-Bound&&K.X<Bound&&K.Y>=-Bound&&K.Y<Bound;}
 inline int Radius(Key K,Key Focus){return std::max(std::abs(K.X-Focus.X),std::abs(K.Y-Focus.Y));}
 inline bool Primary(Key K,Key Focus){return Valid(K)&&Radius(K,Focus)<=PrimaryRadius;}
 inline bool Outer(Key K,Key Focus){return Valid(K)&&Radius(K,Focus)>PrimaryRadius&&Radius(K,Focus)<=OuterRadius&&16.*std::hypot(double(K.X-Focus.X),double(K.Y-Focus.Y))<=OuterEndCullM-16.;}
-struct Cost{unsigned Tiles=0,Instances=0,Mature=0;std::uint64_t FallbackTriangles=0;};
+struct Cost{unsigned Tiles=0,Instances=0,Mature=0;std::uint64_t FallbackTriangles=0,SourceTriangles=0;};
 inline bool Fits(Cost C,Cost Used,Cost Limit){
- return Used.Tiles<=Limit.Tiles&&Used.Instances<=Limit.Instances&&Used.Mature<=Limit.Mature&&Used.FallbackTriangles<=Limit.FallbackTriangles&&
- C.Tiles<=Limit.Tiles-Used.Tiles&&C.Instances<=Limit.Instances-Used.Instances&&C.Mature<=Limit.Mature-Used.Mature&&C.FallbackTriangles<=Limit.FallbackTriangles-Used.FallbackTriangles;
+ return Used.Tiles<=Limit.Tiles&&Used.Instances<=Limit.Instances&&Used.Mature<=Limit.Mature&&Used.FallbackTriangles<=Limit.FallbackTriangles&&Used.SourceTriangles<=Limit.SourceTriangles&&
+ C.Tiles<=Limit.Tiles-Used.Tiles&&C.Instances<=Limit.Instances-Used.Instances&&C.Mature<=Limit.Mature-Used.Mature&&C.FallbackTriangles<=Limit.FallbackTriangles-Used.FallbackTriangles&&C.SourceTriangles<=Limit.SourceTriangles-Used.SourceTriangles;
 }
-inline Cost Add(Cost A,Cost B){return {A.Tiles+B.Tiles,A.Instances+B.Instances,A.Mature+B.Mature,A.FallbackTriangles+B.FallbackTriangles};}
+inline Cost Add(Cost A,Cost B){return {A.Tiles+B.Tiles,A.Instances+B.Instances,A.Mature+B.Mature,A.FallbackTriangles+B.FallbackTriangles,A.SourceTriangles+B.SourceTriangles};}
 struct Candidate{
  Key Tile{};std::uint64_t CanonicalDigest=0;Cost Stock{};
  double MappedWoodland=0.;bool CompletePlan=false,ExactNativeSources=false,MeasuredFallback=false;
@@ -35,7 +35,7 @@ inline unsigned Sector(Key K,Key F){
  return Q*2u+unsigned(std::abs(X)<std::abs(Y));
 }
 inline Selection Choose(Key Focus,const std::vector<Candidate>& Rows,Cost Remaining,const std::set<Key>& Existing){
- Selection O;if(!Valid(Focus)||!Remaining.FallbackTriangles)return O;
+ Selection O;if(!Valid(Focus)||(!Remaining.FallbackTriangles||!Remaining.SourceTriangles))return O;
  Remaining.Tiles=std::min(Remaining.Tiles,MaxOuterTiles);Remaining.Instances=std::min(Remaining.Instances,MaxOuterInstances);Remaining.Mature=std::min(Remaining.Mature,MaxOuterMature);
  std::set<Key> Seen;std::array<std::vector<Candidate>,8> B;
  for(const auto& C:Rows){
@@ -44,7 +44,7 @@ inline Selection Choose(Key Focus,const std::vector<Candidate>& Rows,Cost Remain
   if(!std::isfinite(C.MappedWoodland)||C.MappedWoodland<0.||C.MappedWoodland>1.)return {};
   // No empty/unverified native source roster, no arbitrary light/soil
   // override: existing mapped woodland selects genuine mature stock only.
-  if(!C.CompletePlan||!C.ExactNativeSources||!C.MeasuredFallback||!C.CanonicalDigest||C.MappedWoodland<=.05||C.Stock.Tiles!=1||!C.Stock.Mature||C.Stock.Instances<C.Stock.Mature||!C.Stock.FallbackTriangles)continue;
+  if(!C.CompletePlan||!C.ExactNativeSources||!C.MeasuredFallback||!C.CanonicalDigest||C.MappedWoodland<=.05||C.Stock.Tiles!=1||!C.Stock.Mature||C.Stock.Instances<C.Stock.Mature||(!C.Stock.FallbackTriangles||!C.Stock.SourceTriangles))continue;
   B[Sector(C.Tile,Focus)].push_back(C);
  }
  const auto Rank=[&](const Candidate& C){return double(Radius(C.Tile,Focus))-.80*C.MappedWoodland-(Existing.contains(C.Tile)?.60:0.);};

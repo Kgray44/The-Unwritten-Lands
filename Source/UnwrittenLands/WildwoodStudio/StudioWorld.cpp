@@ -48,6 +48,7 @@
 #include "HanamiTerrainSubstrate.h"
 #include "HanamiArtOpenSubstrate.h"
 #include "StudioHanamiArtOpenSubstrateScope.h"
+#include "StudioHanamiOuterCanopyNative.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -172,6 +173,12 @@ struct FWildwoodStudioRun
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
+    // Extra outer keys remain in CanopyTiles, not a second render owner.
+    TMap<FIntPoint,WildwoodStudio::HanamiOuterCanopyStock::Candidate> OuterCanopyCosts;
+    TSet<FIntPoint> OuterCanopyCommitted;
+    TArray<FIntPoint> OuterCanopySearch;int32 OuterCanopyCursor=0;
+    FIntPoint OuterCanopyFocus=FIntPoint(999,999);bool OuterCanopyPending=false,OuterCanopyHold=false;
+    double OuterCanopyLastLog=0.;
     struct FCanopyAirTile{bool Complete=false;uint64 IdDigest=0;TArray<WildwoodStudio::SharedCanopyAir::Crown> Crowns;};
     TMap<FIntPoint,FCanopyAirTile> CanopyAirTiles;
     bool KnownWoodChallengeComplete=false; double NextKnownWoodChallenge=0.;
@@ -1173,6 +1180,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_CANOPY_AIR_TILE tile=%d,%d available=%d actual_crowns=%d native_ids=%016llx world_fixed=1 envelope_proxy=1 release=0"),Key.X,Key.Y,int32(Snapshot.Complete),Snapshot.Crowns.Num(),static_cast<uint64>(Snapshot.IdDigest));
         Run.CanopyAirTiles.Add(Key,MoveTemp(Snapshot));
     }
+    if(Canopy&&WildwoodStudio::HanamiOuterCanopyNative::Requested()){
+        WildwoodStudio::HanamiOuterCanopyStock::Candidate Measured;
+        if(WildwoodStudio::HanamiOuterCanopyNative::Measure(Plan,Measured)&&Measured.Stock.Instances==Tile->Instances&&Measured.CanonicalDigest==Tile->IdDigest)Run.OuterCanopyCosts.Add(Key,Measured);
+        else Run.OuterCanopyCosts.Remove(Key); // primary behavior stays unchanged
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
@@ -2166,10 +2178,78 @@ void ChallengeRegisteredLowerWood(AIsland& Owner,FWildwoodStudioRun& Run,FIntPoi
 #endif
 }
 }
+namespace {
+bool AdvanceOuterCanopy(AIsland& Owner,USceneComponent& Surface,FWildwoodStudioRun& Run,FIntPoint Focus,double Now){
+    namespace O=WildwoodStudio::HanamiOuterCanopyStock;
+    if(!WildwoodStudio::HanamiOuterCanopyNative::Requested()||Run.OuterCanopyHold||Run.StreamPrefetch||Run.ColdPlanning)return false;
+    const O::Key Here{Focus.X,Focus.Y};
+    // Never begin outer while the old complete physical/visual ring is absent.
+    // Existing failed keys are not silently complete. No per-frame source scan.
+    for(int32 Y=-4;Y<=4;++Y)for(int32 X=-4;X<=4;++X){const O::Key K{Focus.X+X,Focus.Y+Y};if(O::Valid(K)&&!Run.NearTiles.Contains(FIntPoint(K.X,K.Y)))return false;}
+    for(int32 Y=-O::PrimaryRadius;Y<=O::PrimaryRadius;++Y)for(int32 X=-O::PrimaryRadius;X<=O::PrimaryRadius;++X){const O::Key K{Focus.X+X,Focus.Y+Y};if(O::Valid(K)&&!Run.CanopyTiles.Contains(FIntPoint(K.X,K.Y)))return false;}
+    const auto JobsBusy=[](const auto& Jobs){for(const auto& J:Jobs)if(J.Result.IsValid())return true;return false;};
+    if(JobsBusy(Run.AttendedNearJobs)||JobsBusy(Run.AttendedCanopyJobs))return false;
+    for(auto It=Run.OuterCanopyCommitted.CreateIterator();It;++It){const auto K=*It;if(O::Primary({K.X,K.Y},Here)){
+        const auto* Tile=Run.CanopyTiles.Find(K);const auto* Cost=Run.OuterCanopyCosts.Find(K);if(!Tile||!Tile->IsValid()||!Cost||Cost->CanonicalDigest!=(**Tile).IdDigest){Run.OuterCanopyHold=true;return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_HANDOFF tile=%d,%d ids=%016llx retained_same_owner=1 native_duplicate=0"),K.X,K.Y,(**Tile).IdDigest);It.RemoveCurrent();
+    }}
+    O::Cost Primary{},Used{};
+    for(const auto& Pair:Run.CanopyTiles){const O::Key K{Pair.Key.X,Pair.Key.Y};const auto* Cost=Run.OuterCanopyCosts.Find(Pair.Key);
+        if(O::Primary(K,Here)){if(!Cost)return false;Primary=O::Add(Primary,Cost->Stock);}
+        else if(Run.OuterCanopyCommitted.Contains(Pair.Key)){if(!Cost){Run.OuterCanopyHold=true;return false;}Used=O::Add(Used,Cost->Stock);}
+    }
+    // Additional complement cannot consume more than five percent of the
+    // actual complete primary source and conventional triangle workload.
+    const O::Cost Limit{O::MaxOuterTiles,O::MaxOuterInstances,O::MaxOuterMature,Primary.FallbackTriangles/20,Primary.SourceTriangles/20};
+    if(Now-Run.OuterCanopyLastLog>=2.){Run.OuterCanopyLastLog=Now;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_STOCK focus=%d,%d primary=%u primary_source=%llu primary_fallback=%llu outer_tiles=%u outer_instances=%u outer_mature=%u outer_source=%llu outer_fallback=%llu source_limit=%llu fallback_limit=%llu primary_complete=1 same_owner=1 optical=0"),Focus.X,Focus.Y,Primary.Tiles,Primary.SourceTriangles,Primary.FallbackTriangles,Used.Tiles,Used.Instances,Used.Mature,Used.SourceTriangles,Used.FallbackTriangles,Limit.SourceTriangles,Limit.FallbackTriangles);}
+    if(Run.OuterCanopyFocus!=Focus){
+        Run.OuterCanopyFocus=Focus;Run.OuterCanopyCursor=0;Run.OuterCanopySearch.Reset();
+        std::array<TArray<FIntPoint>,8> Sectors;
+        for(int32 Radius=O::PrimaryRadius+1;Radius<=O::OuterRadius;++Radius)for(int32 Y=-Radius;Y<=Radius;++Y)for(int32 X=-Radius;X<=Radius;++X){
+            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=Radius)continue;const O::Key K{Focus.X+X,Focus.Y+Y};if(O::Outer(K,Here))Sectors[O::Sector(K,Here)].Add(FIntPoint(K.X,K.Y));}
+        int32 Count=0;for(const auto& Sector:Sectors)Count=FMath::Max(Count,Sector.Num());
+        for(int32 I=0;I<Count;++I)for(const auto& Sector:Sectors)if(Sector.IsValidIndex(I))Run.OuterCanopySearch.Add(Sector[I]);
+    }
+    if(Run.OuterCanopyPending){
+        if(!Run.PendingCanopy.IsValid()){Run.OuterCanopyHold=true;return false;}
+        if(!Run.PendingCanopy.IsReady())return false;
+        auto Prepared=Run.PendingCanopy.Consume();Run.OuterCanopyPending=false;const auto K=Prepared.Key;
+        if(!O::Outer({K.X,K.Y},Here)||Run.CanopyTiles.Contains(K)||Run.FailedCanopy.Contains(K))return true;
+        O::Candidate Candidate;
+        if(!WildwoodStudio::HanamiOuterCanopyNative::Measure(Prepared.Plan,Candidate)||!Candidate.Stock.Mature||!O::Fits(Candidate.Stock,Used,Limit)){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_REJECT tile=%d,%d reason=source_or_residual outer_never_primary=1"),K.X,K.Y);return true;}
+        const auto Habitat=PopulationSite(Run,(K.X+.5)*16.,(K.Y+.5)*16.);Candidate.MappedWoodland=Habitat.Biome.Active?Habitat.Biome.Density*Habitat.Biome.Closure:0.;
+        const auto Selected=O::Choose(Here,{Candidate},{Limit.Tiles-Used.Tiles,Limit.Instances-Used.Instances,Limit.Mature-Used.Mature,Limit.FallbackTriangles-Used.FallbackTriangles,Limit.SourceTriangles-Used.SourceTriangles},{});
+        if(!Selected.Valid||Selected.Keys.empty())return true;
+        const bool Built=BuildArt(Owner,Surface,Run,K,true,&Prepared);const auto* Tile=Run.CanopyTiles.Find(K);const auto* Actual=Run.OuterCanopyCosts.Find(K);
+        if(!Built||!Tile||!Tile->IsValid()||!Actual||Actual->CanonicalDigest!=Candidate.CanonicalDigest||(**Tile).IdDigest!=Candidate.CanonicalDigest||(**Tile).Instances!=Candidate.Stock.Instances||Actual->Stock.FallbackTriangles!=Candidate.Stock.FallbackTriangles||Actual->Stock.SourceTriangles!=Candidate.Stock.SourceTriangles){
+            Run.OuterCanopyHold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_OUTER_CANOPY_HOLD tile=%d,%d actual_same_source_owner=0"),K.X,K.Y);return true;}
+        Run.OuterCanopyCommitted.Add(K);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_TILE tile=%d,%d ids=%016llx instances=%u mature=%u fallback_source=%llu native_source=%llu pose=%08x same_canonical_owner=1 actual_source_cost=1 optical=0"),K.X,K.Y,Candidate.CanonicalDigest,Candidate.Stock.Instances,Candidate.Stock.Mature,Candidate.Stock.FallbackTriangles,Candidate.Stock.SourceTriangles,(**Tile).PoseDigest);return true;
+    }
+    if(Run.PendingCanopy.IsValid()||Used.Tiles>=Limit.Tiles||Used.Instances>=Limit.Instances||Used.Mature>=Limit.Mature||Used.FallbackTriangles>=Limit.FallbackTriangles||Used.SourceTriangles>=Limit.SourceTriangles)return false;
+    // At most four cheap world-fixed habitat proposals per existing slice;
+    // exactly one existing async planning slot, never synchronous PlanTile.
+    for(int32 Step=0;Step<4&&Run.OuterCanopyCursor<Run.OuterCanopySearch.Num();++Step){const auto K=Run.OuterCanopySearch[Run.OuterCanopyCursor++];if(Run.CanopyTiles.Contains(K)||Run.FailedCanopy.Contains(K))continue;
+        const auto Habitat=PopulationSite(Run,(K.X+.5)*16.,(K.Y+.5)*16.);if(!Habitat.Valid||Habitat.Wet||Habitat.Channel||!Habitat.Biome.Active||Habitat.Biome.Density*Habitat.Biome.Closure<=.05)continue;
+        Run.OuterCanopyPending=true;Run.PendingCanopyKey=K;const auto* State=&Run;
+        Run.PendingCanopy=Async(EAsyncExecution::ThreadPool,[State,K](){const double Started=FPlatformTime::Seconds();auto Plan=MakeStudioArtPlan(*State,K,true);return FWildwoodStudioRun::FPreparedCanopy{K,MoveTemp(Plan),1000.*(FPlatformTime::Seconds()-Started)};});return true;
+    }
+    return false;
+}
+void LogOuterCanopyBank(const FWildwoodStudioRun& Run){
+    using namespace WildwoodStudio;
+    const std::array<FVector2D,4> Points{{FVector2D(136.10,155.28),FVector2D(-102.89,164.08),FVector2D(-21.47,206.20),FVector2D(-51.18,171.09)}};
+    for(const auto& P:Points){const auto Ground=PhysicalSite(Run,P.X,P.Y);const auto Site=PopulationSite(Run,P.X,P.Y);const FIntPoint K=TileAt(P);const auto* Tile=Run.CanopyTiles.Find(K);const auto* Cost=Run.OuterCanopyCosts.Find(K);unsigned ActualMature=0,Extended=0;
+        if(Tile&&Tile->IsValid())for(const auto& Item:(**Tile).SeatedItems)if(ForestArt::Mature(Item.Kind)){const auto* Batch=Cast<UInstancedSkinnedMeshComponent>(Item.Component.Get());if(!Batch||!Batch->IsRegistered()||!Item.SkinId.IsValid())continue;FTransform Pose;if(!Batch->GetInstanceTransform(Item.SkinId,Pose,true))continue;++ActualMature;int32 Start=0,End=0;Batch->GetCullDistances(Start,End);Extended+=Start==27000&&End==35000;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_BANK_SITE xy=%.2f,%.2f tile=%d,%d physical=%d wet=%d grade=%.6f rock=%.6f moisture=%.6f density=%.6f closure=%.6f mapped_canopy=%.6f resident=%d actual_mature=%u extended_cull=%u source=%llu ids=%016llx outer=%d raw_visible_claim=0"),P.X,P.Y,K.X,K.Y,int32(Ground.Valid),int32(Ground.Wet),Ground.Slope,Ground.RockPotential,Ground.Moisture,Site.Biome.Density,Site.Biome.Closure,Site.CanopyPotential,int32(Tile&&Tile->IsValid()),ActualMature,Extended,Cost?Cost->Stock.SourceTriangles:0ull,Tile&&Tile->IsValid()?(**Tile).IdDigest:0ull,int32(Run.OuterCanopyCommitted.Contains(K)));}
+}
+}
 void AIsland::AdvanceStudio(float Delta)
 {
     if(!StudioRun||!Ready)return;
     auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiOuterCanopyStock"))&&!WildwoodStudio::HanamiOuterCanopyNative::Requested()){if(!Run.OuterCanopyHold){Run.OuterCanopyHold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_OUTER_CANOPY_HOLD explicit private scope refused"));}return;}
     // The admitted shared character-MPC lease must clear even with no pawn.
     if(!Run.BermudaTrial.AdvanceVendorInteraction(*this))return;
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
@@ -2365,6 +2445,7 @@ void AIsland::AdvanceStudio(float Delta)
         for(auto It=Tiles.CreateIterator();It;++It)
         {
             const auto D=It.Key()-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=Radius)continue;
+            if(&Tiles==&Run.CanopyTiles&&Run.OuterCanopyCommitted.Contains(It.Key())&&WildwoodStudio::HanamiOuterCanopyStock::Outer({It.Key().X,It.Key().Y},{Focus.X,Focus.Y}))continue;
             SliceAction=&Tiles==&Run.CanopyTiles?4:3;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
             if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
@@ -2381,7 +2462,7 @@ void AIsland::AdvanceStudio(float Delta)
                     Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD owner trim ledger mismatch tile=%d,%d"),It.Key().X,It.Key().Y);
                 }
             }
-            if(&Tiles==&Run.CanopyTiles)Run.CanopyAirTiles.Remove(It.Key());
+            if(&Tiles==&Run.CanopyTiles){Run.CanopyAirTiles.Remove(It.Key());Run.OuterCanopyCosts.Remove(It.Key());Run.OuterCanopyCommitted.Remove(It.Key());}
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -2524,7 +2605,8 @@ void AIsland::AdvanceStudio(float Delta)
             // Same stream slice; at most one original native tile OR one
             // supplemental child operation, never both. No live sync plan.
             if(!Run.ColdPlanning&&Run.TravelGrass.Enabled&&Surface&&Missing(false,2)==0&&Missing(true,2)==0&&AdvanceTravelGrass(*this,*Surface,Run,FVector2D(Local.X*.01,Local.Y*.01),Focus,Now))return;
-            Consume(true,CanopyRadius);
+            if(Consume(true,CanopyRadius))return;
+            if(!StableMoving&&Surface)AdvanceOuterCanopy(*this,*Surface,Run,Focus,Now);
             return;
         }
     }
@@ -2702,6 +2784,7 @@ void AIsland::AdvanceStudio(float Delta)
     const bool CanopyFirst=(Run.CanopyTiles.Num()<Run.NearTiles.Num()*3);
     if(CanopyFirst){if(BuildNearest(true,CanopyRadius)||BuildNearest(false,NearRadius))return;}
     else if(BuildNearest(false,NearRadius)||BuildNearest(true,CanopyRadius))return;
+    if(!StableMoving&&Surface)AdvanceOuterCanopy(*this,*Surface,Run,Focus,Now);
 }
 void AIsland::EndStudio()
 {
@@ -3742,6 +3825,7 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         int32 Station=-1;if(!WildwoodStudio::PveGapSurveyCommandScope()||!Surface||!Name.StartsWith(Prefix)||!LexTryParseString(Station,*Name.Mid(Prefix.Len()))||Station<0||Station>=4)return false;
         return SurveyPveGap(*this,Run,*Surface,Point.LocalM,Station);
     }
+    if(Log&&WildwoodStudio::HanamiOuterCanopyNative::Requested()&&FString(Scene)==TEXT("Bank"))LogOuterCanopyBank(Run);
     const auto Q=ArtSite(Run,Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto Raw=Run.Field.Sample(Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->Get())return false;

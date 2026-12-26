@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioHanamiOuterCanopyNative.h"
 #include "StudioYoungGrowthNative.h"
 #include "StudioBrackenNearNative.h"
 #include "StudioHanamiMaterialEvidence.h"
@@ -42,6 +43,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "StaticMeshResources.h"
 #include "Rendering/NaniteResources.h"
 #include "Rendering/NaniteStreamingManager.h"
 #include "RenderingThread.h"
@@ -1015,6 +1017,13 @@ static FORCENOINLINE bool ValidateFloorClastNative(const TilePlan& Plan,const FN
     }
     return true;
 }
+static bool ReadOuterSkinGeometry(const USkeletalMesh& Mesh,uint64& Fallback,uint64& Source)
+{
+    Fallback=Source=0;if(Mesh.IsCompiling())return false;
+    const auto* Data=Mesh.GetResourceForRendering();if(!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr||Data->LODRenderData.IsEmpty())return false;
+    for(const auto& L:Data->LODRenderData){const int32 Tri=L.GetTotalFaces();if(Tri<=0)return false;Fallback=FMath::Max(Fallback,uint64(Tri));}
+    Source=Data->NaniteResourcesPtr->NumInputTriangles;return Source>0&&Fallback>0;
+}
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface,bool SupplementalTravel)
 {
     if(SupplementalTravel&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelGrassStock"))){Error=TEXT("Travel supplemental native scope missing");return false;}
@@ -1131,7 +1140,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->ComponentTags.Add(Rose?TEXT("StudioNativeFloweringShrub"):TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
             if(!Rose&&!(Group.Kind==Role::Yoshino&&(Group.Variant==IndyAdultYoshinoVariant||YoshinoBC::Variant(Group.Variant)))&&!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
-            Batch->SetCullDistances(Rose?11600:17000,Rose?14500:23000);
+            const bool OuterCull=Mature(Group.Kind)&&WildwoodStudio::HanamiOuterCanopyNative::Requested();
+            if(OuterCull){uint64 Fallback=0,Input=0;if(!ReadOuterSkinGeometry(*Art,Fallback,Input))return Fail(TEXT("Outer mature source native LOD data unavailable"));}
+            Batch->SetCullDistances(OuterCull?27000:Rose?11600:17000,OuterCull?35000:Rose?14500:23000);
+            if(OuterCull){int32 Begin=0,End=0;Batch->GetCullDistances(Begin,End);if(Begin!=27000||End!=35000)return Fail(TEXT("Outer canonical mature cull readback mismatch"));}
             // The renderer batches by (asset unique ID, provider unique ID),
             // not provider class. Creating a UObject per tile duplicates the
             // full raw skeleton * eight poses * current/previous allocation.
@@ -1909,4 +1921,35 @@ void SetStudioWind(UWorld& World,const FVector2D& WindMps)
     if(auto* MPC=Resolve<UMaterialParameterCollection>(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind")))
         if(auto* Live=World.GetParameterCollectionInstance(MPC))Live->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindMps.X,WindMps.Y,0.f,0.f));
 }
+}
+
+bool WildwoodStudio::HanamiOuterCanopyNative::Measure(const ForestArt::TilePlan& Plan,HanamiOuterCanopyStock::Candidate& Out)
+{
+    using namespace ForestArt;
+    Out={};Out.Tile={Plan.X,Plan.Y};Out.Stock.Tiles=1;
+    if(!IsInGameThread()||!Requested()||Plan.Truncated)return false;
+    TSet<uint64> Unique;
+    for(const auto& P:Plan.Items){
+        if(!FarLayer(P))continue;
+        if(!P.Id||Unique.Contains(P.Id))return false;Unique.Add(P.Id);Out.CanonicalDigest=Mix(Out.CanonicalDigest^P.Id);
+        const FString Path=ExactObjectPath(SourcePackage(P.Kind,P.Variant));if(Path.IsEmpty())return false;
+        const bool Skin=P.Kind==Role::BeachRose||Mature(P.Kind)||(Young(P.Kind)&&!StaticYoung(P.Kind));
+        uint64 Fallback=0,Source=0;
+        if(Skin){
+            const auto* Mesh=FindObject<USkeletalMesh>(nullptr,*Path);if(!Mesh||Mesh->IsCompiling()||Mesh->GetPathName()!=Path)return false;
+            if(!ReadOuterSkinGeometry(*Mesh,Fallback,Source))return false;
+        }else{
+            const auto* Mesh=FindObject<UStaticMesh>(nullptr,*Path);if(!Mesh||Mesh->IsCompiling()||Mesh->GetPathName()!=Path||!Mesh->HasValidRenderData(true))return false;
+            const auto* Data=Mesh->GetRenderData();if(!Data||Data->LODResources.IsEmpty())return false;
+            for(int32 L=0;L<Data->LODResources.Num();++L){const int32 Tri=Mesh->GetNumTriangles(L);if(Tri<=0)return false;Fallback=FMath::Max(Fallback,uint64(Tri));}
+            // Actual Nanite input when present; conventional source LOD
+            // bound otherwise. Native streaming/per-frame cost stays separate.
+            if(Data->HasValidNaniteData()){
+                if(!Data->NaniteResourcesPtr||!Data->NaniteResourcesPtr->NumInputTriangles)return false;
+                Source=Data->NaniteResourcesPtr->NumInputTriangles;
+            }else Source=Fallback;
+        }
+        ++Out.Stock.Instances;Out.Stock.Mature+=Mature(P.Kind);Out.Stock.FallbackTriangles+=Fallback;Out.Stock.SourceTriangles+=Source;
+    }
+    Out.CompletePlan=true;Out.ExactNativeSources=true;Out.MeasuredFallback=true;return true;
 }

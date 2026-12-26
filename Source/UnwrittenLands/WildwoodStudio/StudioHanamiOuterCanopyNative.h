@@ -1,0 +1,20 @@
+#pragma once
+#include "HanamiOuterCanopyStock.h"
+#include "ForestArtNative.h"
+#include "StudioHanamiPreview02Native.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+namespace WildwoodStudio::HanamiOuterCanopyNative {
+inline bool Requested(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ FString Dir;return HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiOuterCanopyStock"))&&FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-OuterCanopy-"),ESearchCase::CaseSensitive);
+#else
+ return false;
+#endif
+}
+// Exact already-loaded source render data only. No asset load, compiler,
+// substitute mesh, future GPU workload claim or secondary owner.
+bool Measure(const ForestArt::TilePlan& Plan,HanamiOuterCanopyStock::Candidate& Out);
+}
