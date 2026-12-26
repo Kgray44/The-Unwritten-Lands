@@ -93,7 +93,7 @@ struct AdaptiveQuery {
     std::size_t Face=0;
 };
 class AdaptiveMesh {
-    int Width=0;double Extent=0;bool DryReliefApplied=false,SignedForestReliefApplied=false;
+    int Width=0;double Extent=0;bool DryReliefApplied=false,SignedForestReliefApplied=false,ComposedMesoApplied=false;
     std::vector<AdaptiveVertex> V;
     std::vector<std::uint32_t> I;
     std::vector<std::size_t> Start;
@@ -122,9 +122,9 @@ public:
         }
         return true;
     }
-    template<class Fn> bool ApplyDryRockRelief(Fn Relief,bool SignedForest=false)
+    template<class Fn> bool ApplyDryRockRelief(Fn Relief,bool SignedForest=false,bool ComposedMeso=false)
     {
-        if((SignedForest?(!DryReliefApplied||SignedForestReliefApplied):DryReliefApplied)||V.empty()||I.empty()||I.size()%3!=0)return false;
+        if((ComposedMeso?(SignedForest||!DryReliefApplied||!SignedForestReliefApplied||ComposedMesoApplied):(SignedForest?(!DryReliefApplied||SignedForestReliefApplied):DryReliefApplied))||V.empty()||I.empty()||I.size()%3!=0)return false;
         std::vector<unsigned char> Protected(V.size(),0);
         // Protect each vertex in every face that touches unsafe water proximity
         // or coarse drainage. All changed faces have all three vertices dry
@@ -140,9 +140,9 @@ public:
         std::vector<float> Raised(V.size());
         for(std::size_t K=0;K<V.size();++K){
             const double Delta=Protected[K]?0.:Relief(V[K]);
-            if(!std::isfinite(Delta)||Delta<(SignedForest?-.24002:0.)||Delta>(SignedForest?.42002:.24))return false;
+            if(!std::isfinite(Delta)||Delta<(SignedForest?-.24002:0.)||Delta>(ComposedMeso?.04002:SignedForest?.42002:.24))return false;
             Raised[K]=float(double(V[K].HeightM)+Delta);
-            if(double(Raised[K])-V[K].HeightM>(SignedForest?.42002:.24001)||(SignedForest&&double(Raised[K])-V[K].HeightM<-.24002))return false;
+            if(double(Raised[K])-V[K].HeightM>(ComposedMeso?.04002:SignedForest?.42002:.24001)||(SignedForest&&double(Raised[K])-V[K].HeightM<-.24002))return false;
         }
         for(std::size_t K=0;K<V.size();++K)V[K].HeightM=Raised[K];
         std::vector<Vec> Norm(V.size());
@@ -156,7 +156,7 @@ public:
         }
         for(std::size_t K=0;K<V.size();++K){const auto N=Norm[K];const double L=std::sqrt(N.X*N.X+N.Y*N.Y+N.Z*N.Z);
             if(!(L>0))return false;V[K].NX=float(N.X/L);V[K].NY=float(N.Y/L);V[K].NZ=float(N.Z/L);}
-        if(SignedForest)SignedForestReliefApplied=true;else DryReliefApplied=true;return true;
+        if(ComposedMeso)ComposedMesoApplied=true;else if(SignedForest)SignedForestReliefApplied=true;else DryReliefApplied=true;return true;
     }
     // Morph only existing dry physical terrain vertices. Every face that
     // touches actual wet clipping support retains all three original heights.
