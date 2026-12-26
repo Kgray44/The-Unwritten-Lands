@@ -86,6 +86,7 @@
 #include "HanamiGroundMicroGeometry.h"
 #include "HanamiTerrainGeomorphology.h"
 #include "StudioHanamiHumanLandformsNative.h"
+#include "StudioHanamiForestSoilNative.h"
 #include "HanamiHumanLandforms.h"
 #include "StudioHanamiBankCutbanksNative.h"
 #include "HanamiFloorClastAssemblies.h"
@@ -1446,6 +1447,7 @@ bool AIsland::BuildStudio()
     const bool Geomorphology=WildwoodStudio::HanamiPreview02TerrainGeomorphology();
     WildwoodStudio::HanamiTerrainGeomorphology::Stats GeomorphStats;
     const bool HumanLandforms=WildwoodStudio::HanamiPreview02HumanLandforms();WildwoodStudio::HanamiHumanLandformsNative::Witness HumanWitness;
+    const bool ForestSoil=WildwoodStudio::HanamiPreview02ForestSoilMicrorelief();WildwoodStudio::HanamiForestSoilNative::Witness ForestSoilWitness;
     struct FGeomorphPoint{double X,Y,Before,Water;bool Wet;unsigned Axis;int Offset;};
     std::vector<FGeomorphPoint> GeomorphBankWitness;
     if(Geomorphology){
@@ -1468,6 +1470,7 @@ bool AIsland::BuildStudio()
         }
         if(GeomorphStats.Above30cm<1000||GeomorphStats.AboveHalfM<300||GeomorphStats.MaxRise<.75||GeomorphStats.MaxDepth<.35||GeomorphStats.Rms<.12)return false;
         if(HumanLandforms&&!WildwoodStudio::HanamiHumanLandformsNative::Prepare(Run.Mesh,OldRoute,Spec.Seed,HumanWitness))return false;
+        if(ForestSoil&&!WildwoodStudio::HanamiForestSoilNative::Prepare(Run.Mesh,OldRoute,Spec.Seed,ForestSoilWitness))return false;
     }
     const bool DryCutbanks=WildwoodStudio::HanamiPreview02BankCutbanks();WildwoodStudio::HanamiBankCutbanksNative::Witness CutbankWitness;
     if(DryCutbanks&&(!Geomorphology||!WildwoodStudio::HanamiBankCutbanksNative::Prepare(Run.Mesh,Run.Field,Spec.Seed,CutbankWitness)))return false;
@@ -1665,6 +1668,7 @@ bool AIsland::BuildStudio()
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     if(HumanLandforms&&!WildwoodStudio::HanamiHumanLandformsNative::Validate(Run.Mesh,*Surface,HumanWitness))return false;
+    if(ForestSoil&&!WildwoodStudio::HanamiForestSoilNative::Validate(Run.Mesh,*Surface,ForestSoilWitness))return false;
     if(DryCutbanks&&!WildwoodStudio::HanamiBankCutbanksNative::Validate(Run.Mesh,*Surface,CutbankWitness))return false;
     if(Geomorphology){
         const FTransform GeomorphFrame=Surface->GetComponentTransform();unsigned DryContacts=0,WetContacts=0;double MaxError=0.;

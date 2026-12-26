@@ -66,7 +66,7 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  }
  Next->LowSward=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward"));
  Next->TallOpenStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock"));
- if(Next->TallOpenStock&&(!Next->LowSward||!(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive))))return false;
+ if(Next->TallOpenStock&&(!Next->LowSward||!(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive)||(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-Soil-r01"),ESearchCase::CaseSensitive)&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))))))return false;
 
  if(Next->LowSward){
   FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-"))||!Next->SettledPrefix||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill")))return false;

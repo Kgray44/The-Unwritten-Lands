@@ -430,9 +430,10 @@ bool FStudioRiverDryOwner::BeginSediment(AActor& Owner,const FString& Dir)
  if(!MatchFile(TerrainManifest,SedimentApproval::TerrainManifestSHA1)||!FFileHelper::LoadFileToString(TerrainText,*TerrainManifest))return Refuse(TEXT("private_terrain_receipt"));
  TArray<FString> TerrainRows;TerrainText.ParseIntoArrayLines(TerrainRows,true);if(TerrainRows.Num()!=1)return Refuse(TEXT("terrain_receipt_rows"));
  TArray<FString> R;TerrainRows[0].ParseIntoArray(R,TEXT("|"),false);
- if(R.Num()!=8||R[0]!=TEXT("SEDIMENT_TERRAIN_V1")||(R[1]!=TEXT("CONTROL_CURRENT")&&R[1]!=TEXT("HUMAN_CURVATURE_POST_MACRO_PRE_CUTBANK_MICRO")&&R[1]!=TEXT("HUMAN_FROZEN_FIELD_POST_MACRO_PRE_CUTBANK_MICRO"))||R[2].Len()!=40||R[6].Len()!=64||R[7].Len()!=40||
+ if(R.Num()!=8||R[0]!=TEXT("SEDIMENT_TERRAIN_V1")||(R[1]!=TEXT("CONTROL_CURRENT")&&R[1]!=TEXT("HUMAN_CURVATURE_POST_MACRO_PRE_CUTBANK_MICRO")&&R[1]!=TEXT("HUMAN_FROZEN_FIELD_POST_MACRO_PRE_CUTBANK_MICRO")&&R[1]!=TEXT("HUMAN_FROZEN_FIELD_SOIL_POST_MACRO_PRE_CUTBANK_MICRO"))||R[2].Len()!=40||R[6].Len()!=64||R[7].Len()!=40||
     !LexTryParseString(SedimentExpectedSeed,*R[3])||!SedimentExpectedSeed||!LexTryParseString(SedimentExpectedVertices,*R[4])||SedimentExpectedVertices<100000u||SedimentExpectedVertices>2000000u||
     !LexTryParseString(SedimentExpectedIndices,*R[5])||SedimentExpectedIndices<300000u||SedimentExpectedIndices>12000000u||SedimentExpectedIndices%3u)return Refuse(TEXT("terrain_receipt_fields"));
+ if((R[1]==TEXT("HUMAN_FROZEN_FIELD_SOIL_POST_MACRO_PRE_CUTBANK_MICRO"))!=HanamiPreview02ForestSoilMicrorelief())return Refuse(TEXT("forest_soil_exact_terrain_receipt_mode"));
  SedimentExpectedGeometry=R[2];SedimentExpectedRecipe=R[1];
  UE_LOG(LogTemp,Display,TEXT("STUDIO_SEDIMENT_REVIEWED_TERRAIN recipe=%s digest=%s seed=%016llx vertices=%u indices=%u strict_receipt=%s source=%s release=0"),*SedimentExpectedRecipe,*SedimentExpectedGeometry,SedimentExpectedSeed,SedimentExpectedVertices,SedimentExpectedIndices,*R[6],*R[7]);
 
