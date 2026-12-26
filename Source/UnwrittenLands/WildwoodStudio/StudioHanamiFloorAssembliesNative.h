@@ -5,6 +5,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace WildwoodStudio::GroundLife::Assemblies
