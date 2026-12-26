@@ -92,6 +92,7 @@ struct CrownMetrics
     bool CC0Production=false; // only after the exact private source palette is admitted
     bool SpatialLayers=false; // independent Studio native art owner only
     bool GeologicalLayers=false; // same isolated native asset/terrain owner
+    bool HanamiCoherentGeology=false; // disposable same-valley formation trial only
     bool SlopePockets=false; // private opt-in until matched actual render
     bool GroundArtTrial=false; // private author and fresh receipt only
     bool GroundArtVariations=false; // separate private opt-in; default artwork unchanged
@@ -186,6 +187,26 @@ inline bool Safe(const Site& s,double slope,double channelGap)
     return s.Valid&&std::isfinite(s.HeightM+s.WaterDepthM+s.Slope+s.DrainageDistanceM+s.Moisture+s.Exposure+s.CanopyPotential+s.FernPotential+s.RockPotential+n)&&
         s.WaterDepthM>=0.&&s.WaterDepthM<.05&&!s.Channel&&s.DrainageDistanceM>=channelGap&&s.Slope>=0.&&s.Slope<=slope&&n>.98&&n<1.02&&s.NormalZ>.5&&
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
+}
+// The only approved elongated cliff source is a single scanned slab. Treat
+// it as an occasional exposed bed, never repeated on every grassy slope.
+// Signed macro-cell nominations preserve streaming determinism. Actual seat
+// and clearance checks in MakeRock still apply.
+template<class Sampler> bool CoherentCliffPatch(const Sampler& sample,const Site& h,double x,double y,std::uint64_t seed)
+{
+    if(!Safe(h,.98,2.)||h.Wet||h.WaterDepthM>.001||h.Slope<=.65||h.RockPotential<.65||h.Exposure<.35)return false;
+    constexpr double Cell=24.,Radius=3.25;
+    const int I=int(std::floor(x/Cell)),J=int(std::floor(y/Cell));
+    const auto K=Key(I,J,seed,0x67e0f1ull);
+    const double AX=(I+.5)*Cell+9.2*(Unit(K^1ull)-.5),AY=(J+.5)*Cell+9.2*(Unit(K^2ull)-.5);
+    if(std::hypot(x-AX,y-AY)>Radius)return false;
+    const double NX=std::hypot(h.NormalX,h.NormalY);
+    if(NX<.20)return false;
+    for(const auto& D:std::array<std::pair<double,double>,4>{{{1.8,0.},{-1.8,0.},{0.,2.4},{0.,-2.4}}}){
+        const auto Q=sample(x+(D.first*h.NormalX-D.second*h.NormalY)/NX,y+(D.first*h.NormalY+D.second*h.NormalX)/NX);
+        if(!Safe(Q,.98,2.)||Q.Wet||Q.WaterDepthM>.001||Q.RockPotential<.55||Q.Exposure<.25||Q.Slope<.42)return false;
+    }
+    return true;
 }
 constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::OakCohort||k==Role::Yoshino;}
 inline bool FarLayer(const Placement& p){return p.HorizonRoot||Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
@@ -1257,6 +1278,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // competitors and canopy context; the inexpensive old far plan is intact.
     const bool layered=metrics&&metrics->SpatialLayers;
     const bool geological=layered&&metrics->GeologicalLayers;
+    const bool coherent=geological&&metrics->HanamiCoherentGeology;
     const double canopyStep=layered?5.30:CanopyStepM;
     const double canopyHalo=geological?40.:layered?26.:((denseGround&&ecology)?19.:6.);
     const double patchHalo=denseGround&&ecology?10.:5.5;
@@ -1517,11 +1539,11 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double x=hit.X,y=hit.Y;
                 if(Unit(k^3ull)>.92*hit.Weight){if(hit.Local)++plan.GeologyRollRejected;continue;}
                 const double axis=h.Slope>.10?std::atan2(h.NormalY,h.NormalX)+Pi*.5:2.*Pi*Unit(k^4ull);
-                const bool cliff=hit.Steep||(!shoulder&&h.Slope>.27&&h.RockPotential>.66&&Unit(k^5ull)<.50);
+                const bool cliff=coherent?(!shoulder&&CoherentCliffPatch(sample,h,x,y,seed)):(hit.Steep||(!shoulder&&h.Slope>.27&&h.RockPotential>.66&&Unit(k^5ull)<.50));
                 const bool moss=!cliff&&Unit(k^6ull)<(.22+.66*h.Moisture);
                 const Role role=cliff?Role::Cliff:moss?Role::Moss:Role::Stone;
                 const unsigned v=Variant(role,k,true);const auto* d=metrics->Scan(role,v);if(!d)continue;
-                const double target=shoulder?.90+.70*Unit(k^7ull):hit.Steep?3.7+1.7*Unit(k^7ull):cliff?5.6+2.2*Unit(k^7ull):1.65+1.10*Unit(k^7ull);
+                const double target=shoulder?.90+.70*Unit(k^7ull):coherent?(cliff?3.7+1.7*Unit(k^7ull):1.15+1.35*Unit(k^7ull)):hit.Steep?3.7+1.7*Unit(k^7ull):cliff?5.6+2.2*Unit(k^7ull):1.65+1.10*Unit(k^7ull);
                 const double yaw=axis+(d->DepthM>d->WidthM?-Pi*.5:0.)+.34*(Unit(k^8ull)-.5);
                 Placement p;
                 if(!MakeRock(p,sample,h,*metrics,role,v,Mix(k),k,x,y,yaw,target,Assembly::Bedrock,shoulder?.32:.22,shoulder?.76:.70,2.,Contact::Obstacle,hit.Steep?.98:.65,hit.Steep?.70:.78,hit.Steep?.68:.76)){
@@ -1655,7 +1677,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const auto ck=Mix(k^Mix(++index));
                 const double nx=x+spread*(co*c.X-si*c.Y)+.14*(Unit(ck^0x2ull)-.5),ny=y+spread*(si*c.X+co*c.Y)+.14*(Unit(ck^0x3ull)-.5);
                 const auto h=sample(nx,ny);
-                const bool Ledge=group.Group==Assembly::RockRidge&&index==1&&h.RockPotential>.65&&h.Slope>.34;
+                const bool Ledge=!coherent&&group.Group==Assembly::RockRidge&&index==1&&h.RockPotential>.65&&h.Slope>.34;
                 const Role Kind=Ledge?Role::Cliff:c.Kind;
                 const double slope=c.How==Contact::Obstacle?.53:Rooted(c.Kind)?.57:Young(c.Kind)?.48:.70;
                 if(!Safe(h,slope,c.How==Contact::Obstacle?1.5:.9)){if(local)++plan.RejectedHabitat;continue;}
@@ -1733,7 +1755,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 p={Mix(k),k,Assembly::LargeDeadfall,wood,0,x,y,0.,0.,0.,1.,yaw,1.,target,.52*length,.17,Contact::Obstacle};
                 p.HalfLengthM=.5*length;p.HalfWidthM=.5*width;p.FootprintYaw=axis;
             }
-            else if(h.RockPotential>.65&&h.Slope>.18&&Unit(k^0x8a1ull)<.44*h.RockPotential)
+            else if(!coherent&&h.RockPotential>.65&&h.Slope>.18&&Unit(k^0x8a1ull)<.44*h.RockPotential)
             {
                 const double yaw=std::atan2(h.NormalY,h.NormalX)+Pi*.5;
                 const double target=4.8+2.3*Unit(k^0x11full);const auto* d=metrics?metrics->Scan(Role::Cliff,0):nullptr;
@@ -1752,7 +1774,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         // Physical precedence and measured shape clearance resolve overlap;
         // terrain dry/slope/15-sample fit requirements remain identical.
         constexpr double GeologyStep=9.4;
-        for(int j=int(std::floor((minY-8.5)/GeologyStep));j<=int(std::floor((maxY+8.5)/GeologyStep));++j)
+        if(!coherent)for(int j=int(std::floor((minY-8.5)/GeologyStep));j<=int(std::floor((maxY+8.5)/GeologyStep));++j)
           for(int i=int(std::floor((minX-8.5)/GeologyStep));i<=int(std::floor((maxX+8.5)/GeologyStep));++i)
           {
             const auto k=Key(i,j,seed,0xb313full);const double x=(i+.5)*GeologyStep+3.0*(Unit(k^0x14ull)-.5),y=(j+.5)*GeologyStep+3.0*(Unit(k^0x26ull)-.5);
