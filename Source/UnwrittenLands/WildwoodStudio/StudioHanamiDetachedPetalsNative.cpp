@@ -29,7 +29,7 @@ struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Ran
 struct FCached{P::Air Air;double Updated=0.;bool Canopy=false;};
 const FTransform Hidden(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector);
 bool Requested(){return HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals"));}
-bool FullerRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetalsFuller"));}
+bool FullerRequested(){return HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetalsFuller"));}
 bool LocalLODRequested(){return HanamiPreview02ArtOverhaul()&&FullerRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"));}
 bool RasterRequested(){return LocalLODRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"));}
 }
@@ -72,7 +72,7 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
  if(FullerRequested()&&!HanamiPreview02ArtOverhaul()&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals")))return false;
  if(!std::isfinite(Dt)||Dt<=0.)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- if(!HanamiPreview02Scope()||!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))||
+ if(!HanamiPreview02Scope()||!Owner.HasAuthority()||(!HanamiPreview05Owner()&&(!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))))||
     !Approved.Active||Approved.Failed||!Surface.IsRegistered()||Surface.GetOwner()!=&Owner||Walker.ContainsNaN())return false;
  const double Started=FPlatformTime::Seconds();
  const auto Frame=Surface.GetComponentTransform();const FVector Eye=Frame.InverseTransformPosition(Walker)*.01;
@@ -219,7 +219,7 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
      if(!S.Groups[V].Get()->GetInstanceTransform(int32(I),Actual,false)||!Actual.Equals(S.Prior[V][I],.001))return false;
      ++PoseReadback;break;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_FIELD valid_fixed_nodes=%u gust_min=%.6f gust_max=%.6f actual_pose_samples=%u actual_node_transport=1 temporal_lead=NOT_RUN"),ValidNodes,MinGust,MaxGust,PoseReadback);
-  if(S.Fuller){
+  if(S.Fuller&&(!HanamiPreview05Owner()||HanamiPreview05Smoke())){
    unsigned NearAir=0,Projected=0;double UpperArea=0.;unsigned Proximity[3]={},InFrame[3]={};double ProjectedArea[3]={};
    if(auto* PC=UGameplayStatics::GetPlayerController(&Owner,0)){
     FVector EyeWorld;FRotator Aim;PC->GetPlayerViewPoint(EyeWorld,Aim);int32 Width=0,Height=0;PC->GetViewportSize(Width,Height);

@@ -226,11 +226,12 @@ inline bool YoungGrowthCommandScope()
     return false;
 #endif
 }
-inline bool BrackenNearRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioBrackenNearTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02BrackenD"));}
+inline bool BrackenNearRequested(){return HanamiPreview05BrackenD()||FParse::Param(FCommandLine::Get(),TEXT("StudioBrackenNearTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02BrackenD"));}
 inline bool BrackenNearScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(HanamiPreview05BrackenD())return !FParse::Param(Args,TEXT("StudioBrackenNearTrial"));
     if(FParse::Param(Args,TEXT("StudioHanamiPreview02BrackenD")))return HanamiPreview02RichMapComposite()&&!FParse::Param(Args,TEXT("StudioBrackenNearTrial"));
     if(!BrackenNearRequested()||!FApp::IsUnattended()||HanamiPreview02Requested()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioBrackenNearTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
@@ -484,6 +485,8 @@ inline bool ProjectEnabled(const UWorld* World)
 }
 inline bool Visiting(const UWorld* World){
     if(!ProjectEnabled(World))return false;
+    if(HanamiPreview05Requested())return HanamiPreview05Owner()&&World->URL.HasOption(HanamiPreview05Option)&&!World->URL.HasOption(HanamiPreview04Option)&&!World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
+    if(World->URL.HasOption(HanamiPreview05Option))return false;
     if(HanamiPreview04Requested())return HanamiPreview04Owner()&&World->URL.HasOption(HanamiPreview04Option)&&!World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
     if(World->URL.HasOption(HanamiPreview04Option))return false;
     if(HanamiPreview02Requested())return HanamiPreview02Scope()&&World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
@@ -499,7 +502,7 @@ inline double Preview02ClimateTime(const UWorld* World,bool Authority,double Liv
     return Authority&&HanamiPreview02SurveyScope()&&Visiting(World)?Preview02SurveyClimateSeconds:Live;
 }
 inline bool HanamiLocalAttendedCommandScope(){return HanamiPreview02Scope()||HanamiAttendedPreviewCommandScope();}
-inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview04Owner()?HanamiPreview04Option:HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
+inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview05Owner()?HanamiPreview05Option:HanamiPreview04Owner()?HanamiPreview04Option:HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
 inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiLocalAttendedCommandScope()&&Visiting(World);}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,

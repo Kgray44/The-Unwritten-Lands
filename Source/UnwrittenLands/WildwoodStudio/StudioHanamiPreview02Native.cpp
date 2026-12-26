@@ -11,6 +11,11 @@
 #else
 namespace WildwoodStudio::HanamiPreview04Private { inline constexpr TCHAR DecisionSHA1[]=TEXT(""); }
 #endif
+#if __has_include("StudioHanamiPreview05OwnerPrivate.h")
+#include "StudioHanamiPreview05OwnerPrivate.h"
+#else
+namespace WildwoodStudio::HanamiPreview05Private { inline constexpr TCHAR DecisionSHA1[]=TEXT(""); inline constexpr uint32 GeometryDigest=0; inline constexpr bool BrackenD=false; }
+#endif
 namespace WildwoodStudio {
 namespace {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -63,8 +68,48 @@ bool ReadPreview04Owner(){
  UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_OWNER admitted=2447 same_module=1 reviewed=1 new_grass=1 follow_grass=1 natural_inlet=1 meadow_relief=1 rock_moss=1 live_calibrated=1 bracken_d=0 no_save=1 live_climate=1 fixture=0 publication=0"));
  return true;
 }
+bool ReadPreview05Owner(){
+ using namespace HanamiPreview02;
+ if(!HanamiPreview05Requested())return false;
+ const TCHAR* Args=FCommandLine::Get();FString Dir,Expected,Invalid,Log;
+ const auto Reject=[](const TCHAR* Why){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW05_OWNER_REJECT reason=%s"),Why);return false;};
+ if(FApp::IsUnattended()||IsRunningCommandlet()||FParse::Value(Args,TEXT("StudioHanamiPreview05="),Invalid)||!FParse::Param(Args,TEXT("StudioHanamiPreview05"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return Reject(TEXT("attended_exact_scope"));
+ FPaths::NormalizeDirectoryName(Dir);
+ const FString Root=TEXT("D:/UnwrittenLands");
+ if(!FPaths::IsSamePath(Dir,Root/TEXT("StudioHanamiResearchProfiles/Hanami-PrivatePreview05-Owner"))||
+    !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Reject(TEXT("isolated_profile"));
+ FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());FPaths::NormalizeDirectoryName(Project);
+ if(!FPaths::IsSamePath(Project,Root/TEXT("HanamiPrivatePreview05Runtime")/FString(Genesis::RunningBuild::Revision).Left(12)/TEXT("Project")))return Reject(TEXT("exact_frozen_runtime"));
+ const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview05"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
+ const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("StudioHanamiPreview05Smoke")};
+ const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview05ManifestSHA1")};
+ TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
+ for(const FString& S:Switches){
+  FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
+  const FString Lower=Key.ToLower();const auto Has=[&](const TArray<FString>& A){return A.ContainsByPredicate([&](const FString& K){return K.Equals(Key,ESearchCase::IgnoreCase);});};
+  if(Seen.Contains(Lower)||(HasValue?(!Has(Valued)||V.IsEmpty()):(!Has(Required)&&!Has(Optional))))return Reject(TEXT("owner_switch_scope"));
+  Seen.Add(Lower);
+ }
+ for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower()))return Reject(TEXT("owner_required_switch"));
+ if(FParse::Value(Args,TEXT("AbsLog="),Log)&&(!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Log),Dir)||FPaths::GetExtension(Log)!=TEXT("log")))return Reject(TEXT("isolated_log"));
+ const FString Revision=Genesis::RunningBuild::Revision;
+ if(!Preview02Hex(Revision,40)||!HanamiPreview05Private::GeometryDigest||!Preview02Hex(HanamiPreview05Private::DecisionSHA1,40)||!FParse::Value(Args,TEXT("StudioHanamiPreview05ManifestSHA1="),Expected)||!Preview02Hex(Expected,40))return Reject(TEXT("private_review_missing"));
+ const FString Manifest=Dir/TEXT("HanamiPreview05.manifest");FString Body;
+ if(Preview02Digest(Manifest,4096)!=Expected||!FFileHelper::LoadFileToString(Body,*Manifest))return Reject(TEXT("manifest_digest"));
+ TArray<FString> Lines;Body.ParseIntoArrayLines(Lines,false);
+ if(Lines.Num()!=9||Lines[0]!=TEXT("HANAMI_PRIVATE_PREVIEW05_REVIEWED_OWNER")||Lines[1]!=Revision||!Preview02Hex(Lines[2],40)||!Preview02Hex(Lines[3],64)||Lines[4]!=TEXT("d666201e191743fa06ab6e4a7f1513b1e57e723a07f277eb78cab34b104db417")||Lines[5]!=TEXT("2447")||Lines[6]!=HanamiPreview05Private::DecisionSHA1||!Preview02Hex(Lines[7],64)||!Preview02Hex(Lines[8],40))return Reject(TEXT("manifest_rows"));
+ const FString Decision=Dir/TEXT("HanamiPreview05-reviewed-research.json");if(Preview02Digest(Decision,65536)!=Lines[6])return Reject(TEXT("compiled_review_decision"));
+ if(Preview02Digest(FPaths::GetPath(Project)/TEXT("studio-copy.json"),16ll*1024*1024)!=Lines[8]||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.uasset"),1024*1024)!=TEXT("400aff532ae055c67a9c94a7de98ad9e694036f9")||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.uasset"),1024*1024)!=TEXT("820f4f9fc120702834820da5964c5a70c254ca4b")||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.uasset"),1024*1024)!=TEXT("7f035aa99db23adb58e04ef4e3266166f0013d27")||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiArtLeafColorTransfer/M_HanamiPetalDepositLeafColorTransfer.uasset"),1024*1024)!=TEXT("b31d9b81d270902560a78c25927ff18e956f98b6")||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiPetalDeposit/M_HanamiPetalDeposit.uasset"),1024*1024)!=TEXT("9a5555b8b2c8b2ebb19ea7b30d858f37f43dd44d")||Preview02Digest(Project/TEXT("Content/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterDielectric.uasset"),1024*1024)!=TEXT("8046efc16f3318839311557750bf0bf2f3032dd5"))return Reject(TEXT("frozen_copy_and_material_identity"));
+ const FString Module=FModuleManager::Get().GetModuleFilename(FName(TEXT("UnwrittenLands")));
+ const bool SameDLL=!Module.IsEmpty()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Module),Project/TEXT("Binaries/Win64"))&&Preview02Digest(Module,512ll*1024*1024)==Lines[2];
+ const bool AdmitOwner=Admit({Owner05,GroundGuildCandidate,true,true,true,true,false,false,SameDLL,true})==GroundGuildCandidate;
+ if(!AdmitOwner)return Reject(TEXT("module_identity"));
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_OWNER admitted=2447 same_module=1 reviewed=1 art=1 tall_grass=1 settled_grass=1 old_atlas=0 pn_infill=1 open_area=1 carpet=1 crown_fall=1 leaf_color=1 canopy_passage=1 fresh_scattering=1 dielectric=1 natural_landforms=1 floor_assemblies=1 detached_air=1 fuller_air=1 real_meso=1 soil_mantle=1 optional_shore_morphology=0 natural_inlet=1 meadow_relief=1 shore_art=1 live_calibrated=1 bracken_d=%d no_save=1 live_climate=1 fixture=0 publication=0"),int32(HanamiPreview05Private::BrackenD));
+ return true;
+}
 HanamiPreview02::Mask ReadPreview02(){
  using namespace HanamiPreview02;
+ if(HanamiPreview05Requested())return HanamiPreview05Owner()?GroundGuildCandidate:Off;
  if(HanamiPreview04Requested())return HanamiPreview04Owner()?GroundGuildCandidate:Off;
  if(!HanamiPreview02Requested())return Off;
  const TCHAR* Args=FCommandLine::Get();FString Dir,Expected,Invalid;
@@ -562,6 +607,15 @@ bool HanamiPreview04Owner(){
  return false;
 #endif
 }
+bool HanamiPreview05Owner(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ static const bool Admitted=ReadPreview05Owner();return Admitted;
+#else
+ return false;
+#endif
+}
+uint32 HanamiPreview05ExpectedGeometry(){return HanamiPreview05Owner()?HanamiPreview05Private::GeometryDigest:0u;}
+bool HanamiPreview05BrackenD(){return HanamiPreview05Owner()&&HanamiPreview05Private::BrackenD;}
 HanamiPreview02::Mask HanamiPreview02Mask(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  static const auto Admitted=ReadPreview02();return Admitted;
