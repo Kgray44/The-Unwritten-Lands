@@ -549,6 +549,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             return true;
         };
         const auto ClearDuff=[&](double X,double Y,double Radius){
+            if(Run.GroundLife.HanamiDuff){
+                const auto H=Sample(X,Y);if(!H.Biome.Active||H.Biome.HanamiFloor<.28||H.Biome.Grass>.65||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
+                const auto ClearLeg=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
+                    const FVector2D Start(A.X,A.Y),D(B.X-A.X,B.Y-A.Y),V=FVector2D(X,Y)-Start;
+                    const double T=FMath::Clamp(FVector2D::DotProduct(V,D)/FMath::Max(D.SizeSquared(),1.e-6),0.,1.);
+                    return (V-T*D).SizeSquared()>FMath::Square(.90+Radius);};
+                if(!Run.HanamiWalk.Found||!ClearLeg(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove)||!ClearLeg(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank))return false;
+            }
             if(!ClearLitter(X,Y,Radius))return false;
             const FVector2D D=FVector2D(X,Y)-Run.SpawnM;
             const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);

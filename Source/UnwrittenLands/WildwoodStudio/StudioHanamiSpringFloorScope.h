@@ -31,10 +31,13 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
 #endif
 }
 inline constexpr TCHAR HanamiMappedPigmentMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMappedPigment/M_HanamiMappedPigment.M_HanamiMappedPigment");
+inline constexpr TCHAR HanamiHabitatMosaicMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiHabitatMosaic/M_HanamiHabitatMosaic.M_HanamiHabitatMosaic");
 inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 {
     Arm=-1;FString Value,Dir,Unused;
-    if(!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Value))return !FParse::Param(Args,TEXT("StudioHanamiMappedPigment"));
+    const bool Mosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),Duff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
+    if(FParse::Value(Args,TEXT("StudioHanamiHabitatMosaic="),Unused)||FParse::Value(Args,TEXT("StudioHanamiHabitatDuff="),Unused)||(Duff&&!Mosaic))return false;
+    if(!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Value))return !Mosaic&&!Duff&&!FParse::Param(Args,TEXT("StudioHanamiMappedPigment"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(!HanamiSpringFloorScope(Args)||HanamiAttendedPreviewRequested()||!FApp::IsUnattended()||
        !FParse::Param(Args,TEXT("StudioHanamiMappedV7"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
@@ -44,10 +47,17 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
         TEXT("StudioMicroclimateFogTrial"),TEXT("StudioRayFogInjectionWitness"),TEXT("StudioHanamiGeographySurvey")})
         if(FParse::Param(Args,Flag))return false;
     if(Value==TEXT("control"))Arm=0;else if(Value==TEXT("candidate"))Arm=1;else return false;
+    if(Mosaic&&(!FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-HabitatMosaic-"))))return false;
+    if(Duff&&(Arm!=1||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-HabitatDuff-"))))return false;
     return true;
 #else
     return false;
 #endif
+}
+
+inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
+{
+    return Arm<0?HanamiSpringFloorMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
 }
 
 }

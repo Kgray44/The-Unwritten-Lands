@@ -170,7 +170,7 @@ DriftPlan AppendDrifts(std::uint64_t seed,int tx,int ty,const Sampler& sample,co
 inline constexpr unsigned DuffTileCap=144,DuffClusterCap=12,DuffMembers=18;
 inline constexpr unsigned DuffCodes[]={401,402,403,406,410};
 template<class Sample,class Clear>
-unsigned AppendDuffBeds(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& clear,std::vector<Litter>& items)
+unsigned AppendDuffBeds(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& clear,std::vector<Litter>& items,bool BroadleafPrior=false)
 {
     struct Bed{double X,Y,Weight;std::uint64_t Id;};
     std::vector<Bed> beds;
@@ -195,7 +195,7 @@ unsigned AppendDuffBeds(std::uint64_t seed,int tx,int ty,const Sample& sample,co
             const double a=u(1)*6.283185307179586,d=.56*std::sqrt(u(2));
             const double x=bed.X+d*std::cos(a),y=bed.Y+d*std::sin(a);
             const auto h=sample(x,y);if(!DriftHabitat(h)||DuffBeds::Coverage(x,y,h.Moisture,h.CanopyPotential,h.RockPotential,h.Exposure)<.30)continue;
-            const double k=u(3);const unsigned code=k<.29?401u:k<.48?402u:k<.76?403u:k<.94?406u:410u;
+            const double k=u(3);const unsigned code=BroadleafPrior?(k<.32?401u:k<.55?402u:k<.90?403u:410u):(k<.29?401u:k<.48?402u:k<.76?403u:k<.94?406u:410u);
             const auto* form=Verdant::Arbor::Litter::Find(code);
             if(!form||h.Slope>form->MaxGrade)continue;
             const double scale=std::lerp(form->MinScale,form->MaxScale,u(4)),heel=form->RadiusM*scale;
