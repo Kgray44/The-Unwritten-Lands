@@ -18,6 +18,21 @@ struct Air{V Wind;double Seconds=0.,Gust=0.,Wet=0.,Rain=0.;bool Valid=false;};
 inline bool Current(const Air& A,double Now){return A.Valid&&Finite(A.Wind)&&std::isfinite(A.Seconds+Now+A.Gust+A.Wet+A.Rain)&&Now>=A.Seconds&&Now-A.Seconds<=MaxAirAgeS&&A.Gust>=0.&&A.Gust<=1.&&A.Wet>=0.&&A.Wet<=1.&&A.Rain>=0.&&A.Rain<=1.;}
 inline unsigned Opportunity(const Air& A,double Now){if(!Current(A,Now)||A.Rain>.85||A.Wet>.90)return 0;const double Gust=std::clamp(A.Gust,0.,1.);return unsigned(std::floor((1.+5.*Gust)*(1.-.75*A.Wet)*(1.-.8*A.Rain)+.5));}
 inline unsigned FullerOpportunity(const Air& A,double Now){return std::min(12u,3u*Opportunity(A,Now));}
+// Same fixed physical crown roster, only decorative emission LOD. Donate
+// half of distant crowns' existing opportunities to nearby root-ranked crowns.
+// No view direction, camera emitter, increase in total opportunity or stock cap.
+struct CrownOpportunity{double RootRangeM=0.;unsigned Base=0;};
+struct LocalEmissionBudget{std::array<unsigned,FullMaxCrowns> Count{};unsigned Original=0,Assigned=0,Donated=0;};
+inline LocalEmissionBudget ReallocateLocal(const std::array<CrownOpportunity,FullMaxCrowns>& R,unsigned N){
+ LocalEmissionBudget O;if(N>FullMaxCrowns)return O;
+ unsigned NearCapacity=0;for(unsigned I=0;I<N;++I){if(!std::isfinite(R[I].RootRangeM)||R[I].RootRangeM<0.||R[I].Base>12)return {};O.Count[I]=R[I].Base;O.Original+=R[I].Base;if(R[I].RootRangeM<=12.)NearCapacity+=R[I].Base;}
+ unsigned Available=0;for(unsigned I=0;I<N&&Available<NearCapacity;++I)if(R[I].RootRangeM>=18.){const unsigned Take=std::min(R[I].Base/2,NearCapacity-Available);O.Count[I]-=Take;Available+=Take;}
+ O.Donated=Available;
+ // Round-robin across real near roots, retaining deterministic native roster order.
+ while(Available){bool Changed=false;for(unsigned I=0;I<N&&Available;++I)if(R[I].RootRangeM<=12.&&O.Count[I]<2*R[I].Base){++O.Count[I];--Available;Changed=true;}if(!Changed)return {};}
+ for(unsigned I=0;I<N;++I)O.Assigned+=O.Count[I];return O;
+}
+
 struct P{std::uint64_t Id=0,Parent=0;V Position,Velocity;double Age=0.,Spin=0.,Angle=0.,FlutterPhase=0.,Sink=.5,Stale=0.;};
 inline P Start(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal,V Position,const Air& A,double Now){
  if(!Parent||!Finite(Position)||!Current(A,Now))return {};

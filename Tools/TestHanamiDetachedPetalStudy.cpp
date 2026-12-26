@@ -15,6 +15,11 @@ int main(){
  assert(Slots.Count()==MaxAlive&&!Slots.Add(0,Start(99,2,1,{1.,2.,3.},Gust,Gust.Seconds)));
  auto Stale=Start(5,2,1,{1.,2.,3.},Gust,Gust.Seconds);const auto At=Stale.Position;for(unsigned I=0;I<7;++I)assert(Step(Stale,{},20.,.05,0.,true));assert(Stale.Position.X==At.X);(void)Step(Stale,{},20.,.05,0.,true);assert(!Step(Stale,{},20.,.05,0.,true));
  assert(FullerOpportunity(Calm,Calm.Seconds)==3&&FullerOpportunity(Gust,Gust.Seconds)==12);
+ std::array<CrownOpportunity,FullMaxCrowns> R{};R[0]={3.,6};R[1]={10.,12};R[2]={14.,8};R[3]={20.,12};R[4]={22.,8};R[5]={2.,0};
+ auto B=ReallocateLocal(R,6);assert(B.Original==46&&B.Assigned==46&&B.Donated==10&&B.Count[0]>6&&B.Count[1]>12&&B.Count[2]==8&&B.Count[3]==6&&B.Count[4]==4&&B.Count[5]==0);
+ assert(B.Count[0]<=12&&B.Count[1]<=24);auto B2=ReallocateLocal(R,6);assert(B.Count==B2.Count);
+ R[0].RootRangeM=16.;R[1].RootRangeM=16.;B=ReallocateLocal(R,6);assert(B.Assigned==B.Original&&B.Donated==0&&B.Count[3]==12);
+ R[0].Base=13;assert(ReallocateLocal(R,6).Assigned==0);
  Pool Full(true);assert(Full.Limit==FullSlotsPerVariant);
  for(unsigned T=0;T<12;++T){
   for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<FullSlotsPerVariant;++I){auto Item=Start(V+1,T+10,I,{0.,0.,3.},Gust,Gust.Seconds);assert(Full.Add(V,Item));assert(!Full.Add(V,Item));}

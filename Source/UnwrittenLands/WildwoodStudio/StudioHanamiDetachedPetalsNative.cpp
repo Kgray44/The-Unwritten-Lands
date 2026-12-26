@@ -2,11 +2,14 @@
 #include "HanamiDetachedPetalStudy.h"
 #include "StudioHanamiPetalGroundNative.h"
 #include "StudioHanamiPreview02Native.h"
+#include "StudioRoute.h"
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,18 +25,33 @@ P::V Pure(FVector V){return {V.X,V.Y,V.Z};}
 FVector Native(P::V V){return {V.X,V.Y,V.Z};}
 FIntVector Cell(P::V V){return {FMath::FloorToInt32(V.X/8.),FMath::FloorToInt32(V.Y/8.),FMath::FloorToInt32(V.Z/4.)};}
 P::V Centre(FIntVector K){return {(K.X+.5)*8.,(K.Y+.5)*8.,(K.Z+.5)*4.};}
-struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Range=0.;};
+struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Range=0.;unsigned Variant=0;};
 struct FCached{P::Air Air;double Updated=0.;bool Canopy=false;};
 const FTransform Hidden(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector);
 bool Requested(){return HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals"));}
 bool FullerRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetalsFuller"));}
+bool LocalLODRequested(){return HanamiPreview02ArtOverhaul()&&FullerRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"));}
+bool RasterRequested(){return LocalLODRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"));}
+}
+bool HanamiCrownAirRasterExclusive(UWorld& World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ if(!IsInGameThread()||!RasterRequested())return false;
+ const auto* Depth=IConsoleManager::Get().FindConsoleVariable(TEXT("r.CustomDepth"));const auto* Jitter=IConsoleManager::Get().FindConsoleVariable(TEXT("r.CustomDepthTemporalAAJitter"));
+ if(!Depth||Depth->GetInt()<=0||!Jitter||Jitter->GetInt()!=1)return false;
+ unsigned Groups=0;for(TActorIterator<AActor> It(&World);It;++It){TInlineComponentArray<UPrimitiveComponent*> Components;It->GetComponents(Components);
+  for(const auto* C:Components)if(C&&C->IsRegistered()&&C->bRenderCustomDepth){if(!C->ComponentHasTag(TEXT("StudioHanamiDetachedPetalsStudy"))||!Cast<UInstancedStaticMeshComponent>(C))return false;++Groups;}}
+ return Groups==P::Variants;
+#else
+ (void)World;return false;
+#endif
 }
 struct FStudioDetachedPetals::FState{
- P::Pool Pool;unsigned Slots=0;bool Fuller=false;
+ P::Pool Pool;unsigned Slots=0;bool Fuller=false,LocalLOD=false;uint64 OpportunityTotal=0,AssignedTotal=0,DonatedTotal=0;
  TWeakObjectPtr<FPetalGroup> Groups[P::Variants];
  TArray<FTransform> Prior[P::Variants],CurrentScratch[P::Variants],PreviousScratch[P::Variants];TArray<uint64> PriorIds[P::Variants];
  TMap<FIntPoint,double> SurfaceCeilings;uint64 ExactSurfaceQueries=0,CeilingQueries=0,ConservativeRetire=0;
- explicit FState(bool Full):Pool(Full),Slots(Pool.Limit),Fuller(Full){};
+ explicit FState(bool Full,bool Local):Pool(Full),Slots(Pool.Limit),Fuller(Full),LocalLOD(Local){};
  TArray<FCrown> Crowns;TMap<FIntVector,FCached> Air;
  uint64 LastEpoch=0,Emitted=0,Retired=0,AirQueries=0,CanopyQueries=0;
  bool HaveEpoch=false;
@@ -48,6 +66,8 @@ void FStudioDetachedPetals::End(AIsland& Owner){
 }
 bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Tiles,
  const Verdant::Zephyr::HanamiGround::FInitialGroundOwner& Approved,const FVector& Walker,double Dt,double Now,TFunctionRef<TerrainSample(double,double)> Sample,TFunctionRef<bool(double,double,double&)> SurfaceCeiling){
+ if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"))&&!RasterRequested())return false;
+ if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirLOD"))&&!LocalLODRequested())return false;
  if(!Requested())return !FullerRequested();
  if(FullerRequested()&&!HanamiPreview02ArtOverhaul()&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals")))return false;
  if(!std::isfinite(Dt)||Dt<=0.)return true;
@@ -58,14 +78,14 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
  const auto Frame=Surface.GetComponentTransform();const FVector Eye=Frame.InverseTransformPosition(Walker)*.01;
  const auto* Clock=Owner.GetWorld()->GetGameState();const double Server=Clock?Clock->GetServerWorldTimeSeconds():Now;
  if(!State){
-  State=MakeUnique<FState>(FullerRequested());
+  State=MakeUnique<FState>(FullerRequested(),LocalLODRequested());
   for(unsigned V=0;V<P::Variants;++V){
    auto* Mesh=Approved.Palette[V].Get();if(!Mesh||!Mesh->GetMaterial(0)||Mesh->IsCompiling()||!Mesh->HasValidRenderData(true)){End(Owner);return false;}
    auto* Group=NewObject<FPetalGroup>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Group){End(Owner);return false;}
    Group->SetupAttachment(&Surface);Owner.AddInstanceComponent(Group);Group->SetMobility(EComponentMobility::Movable);
    Group->SetStaticMesh(Mesh);Group->SetMaterial(0,Mesh->GetMaterial(0));Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Group->SetCollisionResponseToAllChannels(ECR_Ignore);Group->SetCanEverAffectNavigation(false);Group->SetGenerateOverlapEvents(false);
-   Group->SetCullDistances(0,0);Group->ComponentTags.Add(TEXT("StudioHanamiDetachedPetalsStudy"));
+   Group->SetCullDistances(0,0);Group->ComponentTags.Add(TEXT("StudioHanamiDetachedPetalsStudy"));if(RasterRequested())Group->SetRenderCustomDepth(true);
    State->Prior[V].Init(Hidden,State->Slots);State->PriorIds[V].Init(0,State->Slots);State->CurrentScratch[V].Reserve(State->Slots);State->PreviousScratch[V].Reserve(State->Slots);Group->AddInstances(State->Prior[V],false,false,false);Group->SetHasPerInstancePrevTransforms(true);Group->RegisterComponent();State->Groups[V]=Group;
    if(!Group->IsRegistered()||Group->GetInstanceCount()!=int32(State->Slots)||Group->GetStaticMesh()!=Mesh||Group->GetMaterial(0)!=Mesh->GetMaterial(0)){End(Owner);return false;}
   }
@@ -91,11 +111,16 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
   for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){const auto* Tile=Tiles.Find(Focus+FIntPoint(X,Y));if(!Tile||!Tile->IsValid())continue;
    for(const auto& I:(**Tile).SeatedItems){if(I.Kind!=ForestArt::Role::Yoshino||!I.Id||Ids.Contains(I.Id)||!I.SkinId.IsValid())continue;
     const auto* Scene=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());const auto* Mesh=Scene?Cast<USkeletalMesh>(Scene->GetSkinnedAsset()):nullptr;
-    if(!Scene||!Scene->IsRegistered()||!Mesh||!Mesh->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A")))continue;
+    if(!Scene||!Scene->IsRegistered()||!Mesh)continue;
+    const bool IsA=I.Variant==0&&Mesh->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"));
+    const bool IsBC=S.LocalLOD&&HanamiBCScope()&&I.PhysicalCollider.IsValid()&&I.PhysicalCollider->IsQueryCollisionEnabled()&&
+       ((I.Variant==YoshinoBC::B&&Mesh->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_B.SK_Yoshino_Cherry_01_B")))||
+        (I.Variant==YoshinoBC::C&&Mesh->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_C.SK_Yoshino_Cherry_01_C"))));
+    if(!IsA&&!IsBC)continue;
     FTransform Actual;if(!Scene->GetInstanceTransform(I.SkinId,Actual,true)||Actual.ContainsNaN())continue;
     const FBox Bounds=Mesh->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<100.)continue;
     const auto Local=Frame.InverseTransformPosition(Actual.GetLocation())*.01;const double Distance=FVector2D::Distance(FVector2D(Local.X,Local.Y),FVector2D(Eye.X,Eye.Y));
-    if(Distance>36.)continue;Ids.Add(I.Id);S.Crowns.Add({I.Id,Actual,Bounds,Distance});
+    if(Distance>36.)continue;Ids.Add(I.Id);S.Crowns.Add({I.Id,Actual,Bounds,Distance,I.Variant});
    }}
   S.Crowns.Sort([](const FCrown& L,const FCrown& R){return L.Range!=R.Range?L.Range<R.Range:L.Id<R.Id;});
   const unsigned CrownCap=S.Fuller?P::FullMaxCrowns:P::MaxCrowns;
@@ -112,7 +137,7 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
  if(Now>=S.NextAir){
   S.NextAir=Now+P::AirTurnS;TSet<FIntVector> Needed,Essential;
   for(const auto& C:S.Crowns){Essential.Add(Cell(SourcePoint(C,0,0)));Needed.Add(Cell(SourcePoint(C,0,0)));
-   if(Server>=0.&&std::isfinite(Server)){const auto Upcoming=uint64(std::floor(Server/P::EmitTurnS))+1;for(unsigned I=0;I<(S.Fuller?12u:6u);++I)Needed.Add(Cell(SourcePoint(C,Upcoming,I)));}}
+   if(Server>=0.&&std::isfinite(Server)){const auto Upcoming=uint64(std::floor(Server/P::EmitTurnS))+1;for(unsigned I=0;I<(S.LocalLOD&&C.Range<=12.?24u:S.Fuller?12u:6u);++I)Needed.Add(Cell(SourcePoint(C,Upcoming,I)));}}
   for(const auto& Cohort:S.Pool.Slots)for(const auto& Item:Cohort)if(Item.Id){Needed.Add(Cell(Item.Position));Essential.Add(Cell(Item.Position));}
   TArray<FIntVector> Work=Needed.Array();
   Work.Sort([&](const FIntVector& L,const FIntVector& R){const bool EL=Essential.Contains(L),ER=Essential.Contains(R);if(EL!=ER)return EL>ER;const auto* A=S.Air.Find(L);const auto* B=S.Air.Find(R);const double DL=A?A->Updated:-1.,DR=B?B->Updated:-1.;
@@ -150,8 +175,12 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
   const auto Epoch=uint64(std::floor(Server/P::EmitTurnS));
   if(!S.HaveEpoch){S.HaveEpoch=true;S.LastEpoch=Epoch;}
   else if(Epoch>S.LastEpoch){S.LastEpoch=Epoch; // no missed-bucket replay, even after travel or hitch
-   for(const auto& C:S.Crowns){
-    const auto CrownAir=ReadAir(SourcePoint(C,0,0));const unsigned Count=S.Fuller?P::FullerOpportunity(CrownAir,Server):P::Opportunity(CrownAir,Server);
+   std::array<P::CrownOpportunity,P::FullMaxCrowns> RootBudget{};P::LocalEmissionBudget Allocation;
+   if(S.LocalLOD){for(int32 Index=0;Index<S.Crowns.Num();++Index){const auto& C=S.Crowns[Index];RootBudget[Index]={C.Range,P::FullerOpportunity(ReadAir(SourcePoint(C,0,0)),Server)};}
+    Allocation=P::ReallocateLocal(RootBudget,unsigned(S.Crowns.Num()));if(Allocation.Assigned!=Allocation.Original)return false;
+    S.OpportunityTotal+=Allocation.Original;S.AssignedTotal+=Allocation.Assigned;S.DonatedTotal+=Allocation.Donated;}
+   for(int32 CrownIndex=0;CrownIndex<S.Crowns.Num();++CrownIndex){const auto& C=S.Crowns[CrownIndex];
+    const auto CrownAir=ReadAir(SourcePoint(C,0,0));const unsigned Count=S.LocalLOD?Allocation.Count[CrownIndex]:S.Fuller?P::FullerOpportunity(CrownAir,Server):P::Opportunity(CrownAir,Server);
     for(unsigned I=0;I<Count;++I){const auto At=SourcePoint(C,Epoch,I);const auto LocalAir=ReadAir(At);
       if(S.Fuller){const auto Floor=ReadFloor(At);if(!Floor.Valid||At.Z<=Floor.Height+.30)continue;}else{const auto Floor=Sample(At.X,At.Y);if(!Floor.Valid||At.Z<=std::max(Floor.HeightM,Floor.WaterSurfaceM)+.30)continue;}
       auto Item=P::Start(C.Id,Epoch,I,At,LocalAir,Server);if(Item.Id&&S.Pool.Add(unsigned(Item.Id%P::Variants),Item))++S.Emitted;
@@ -191,18 +220,21 @@ bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,con
      ++PoseReadback;break;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_FIELD valid_fixed_nodes=%u gust_min=%.6f gust_max=%.6f actual_pose_samples=%u actual_node_transport=1 temporal_lead=NOT_RUN"),ValidNodes,MinGust,MaxGust,PoseReadback);
   if(S.Fuller){
-   unsigned NearAir=0,Projected=0;double UpperArea=0.;
+   unsigned NearAir=0,Projected=0;double UpperArea=0.;unsigned Proximity[3]={},InFrame[3]={};double ProjectedArea[3]={};
    if(auto* PC=UGameplayStatics::GetPlayerController(&Owner,0)){
     FVector EyeWorld;FRotator Aim;PC->GetPlayerViewPoint(EyeWorld,Aim);int32 Width=0,Height=0;PC->GetViewportSize(Width,Height);
     const FVector Right=FRotationMatrix(Aim).GetUnitAxis(EAxis::Y),Up=FRotationMatrix(Aim).GetUnitAxis(EAxis::Z);
     for(unsigned V=0;V<P::Variants;++V){const auto* Mesh=Approved.Palette[V].Get();if(!Mesh)continue;
       const double Radius=Mesh->GetBounds().SphereRadius*Verdant::Zephyr::HanamiGround::IndividualPetalScale;
-      for(const auto& Item:S.Pool.Slots[V])if(Item.Id){const auto World=Frame.TransformPosition(Native(Item.Position)*100.);const double M=FVector::Dist(World,EyeWorld)*.01;if(M<2.||M>8.)continue;++NearAir;
+      for(const auto& Item:S.Pool.Slots[V])if(Item.Id){const auto World=Frame.TransformPosition(Native(Item.Position)*100.);const double M=FVector::Dist(World,EyeWorld)*.01;
+       if(M<(S.LocalLOD?.5:2.)||M>8.)continue;const int32 Band=M<2.?0:M<4.?1:2;++Proximity[Band];if(M>=2.)++NearAir;
        FVector2D C,L,R,B,T;if(!PC->ProjectWorldLocationToScreen(World,C)||C.X<0.||C.Y<0.||C.X>=Width||C.Y>=Height)continue;
        if(!PC->ProjectWorldLocationToScreen(World-Right*Radius,L)||!PC->ProjectWorldLocationToScreen(World+Right*Radius,R)||!PC->ProjectWorldLocationToScreen(World-Up*Radius,B)||!PC->ProjectWorldLocationToScreen(World+Up*Radius,T))continue;
-       ++Projected;UpperArea+=FMath::Abs(R.X-L.X)*FMath::Abs(T.Y-B.Y);}
+       const double Area=FMath::Abs(R.X-L.X)*FMath::Abs(T.Y-B.Y);++InFrame[Band];ProjectedArea[Band]+=Area;if(M>=2.){++Projected;UpperArea+=Area;}}
     }
    }
+   if(S.LocalLOD){unsigned RootA=0,RootB=0,RootC=0;for(const auto& C:S.Crowns){if(C.Variant==0)++RootA;else if(C.Variant==YoshinoBC::B)++RootB;else if(C.Variant==YoshinoBC::C)++RootC;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CROWN_AIR_LOD active=%u root_a=%u root_b=%u root_c=%u original_opportunities=%llu assigned_opportunities=%llu donated=%llu near_05_2=%u near_2_4=%u near_4_8=%u projected_05_2=%u projected_2_4=%u projected_4_8=%u area_05_2=%.6f area_2_4=%.6f area_4_8=%.6f botanical_scale=.48 camera_emitter=0 real_wind=1 actual_raster_visibility=0 release=0"),S.Pool.Count(),RootA,RootB,RootC,S.OpportunityTotal,S.AssignedTotal,S.DonatedTotal,Proximity[0],Proximity[1],Proximity[2],InFrame[0],InFrame[1],InFrame[2],ProjectedArea[0],ProjectedArea[1],ProjectedArea[2]);}
    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FULLER_AIR_PROJECTION active=%u near_2_to_8m=%u projected_centres=%u projected_bound_area_px2=%.6f exact_surface_queries=%llu exact_ceiling_queries=%llu conservative_retired=%llu actual_camera=1 camera_emitter=0 actual_raster_visibility=0 release=0"),S.Pool.Count(),NearAir,Projected,UpperArea,S.ExactSurfaceQueries,S.CeilingQueries,S.ConservativeRetire);
   }
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_STATUS actual_parent_crowns=%d active=%u emitted=%llu retired=%llu actual_air_queries=%llu canopy_available_queries=%llu peak_cpu_ms=%.6f visual_prior=1 world_fixed=1 actual_branch_release=0 ground_stock_mutation=0 optical=0"),S.Crowns.Num(),S.Pool.Count(),S.Emitted,S.Retired,S.AirQueries,S.CanopyQueries,S.PeakMs);

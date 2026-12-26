@@ -28,6 +28,8 @@
 #endif
 #include "HanamiPrimaryDepthRender.h"
 #include "HanamiTerrainRawRender.h"
+#include "HanamiCrownAirRasterRender.h"
+#include "../WildwoodStudio/StudioHanamiDetachedPetalsNative.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
 #include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 
@@ -102,6 +104,8 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     // Render-thread only, submitted by value before corresponding family.
     HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
     HanamiTerrainRaw::FQueue TerrainRawQueue;
+    HanamiCrownAirRaster::FQueue CrownAirRasterQueue;
+    uint64 CrownAirRasterFrame=0,CrownAirLastRequest=0;uint32 CrownAirRequests=0;const FSceneInterface* CrownAirRasterScene=nullptr;const FRenderTarget* CrownAirRasterTarget=nullptr;
     uint64 TerrainRawFrame=0;const FSceneInterface* TerrainRawScene=nullptr;const FRenderTarget* TerrainRawTarget=nullptr;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
     uint32 TransportEpoch=0;bool TransportReset=false;bool CanonicalTransportFrame=false;
@@ -161,6 +165,16 @@ public:
     {
 #if WITH_EDITOR
         auto* Client=LocalViewport();
+        // Bounded diagnostic only; no extra custom depth in ordinary or the LOD-only candidate.
+        if(Client&&Client->GetWorld()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster"))&&CrownAirRequests<24&&
+           Family.FrameCounter>=CrownAirLastRequest+240&&Family.bIsMainViewFamily&&Family.Views.Num()==1&&Family.Scene==Client->GetWorld()->Scene&&Family.RenderTarget==Client->Viewport&&
+           Family.Views[0]&&Family.Views[0]->bIsGameView&&!Family.Views[0]->bIsSceneCapture&&
+           (WildwoodStudio::HanamiPreview02GroupPhase()==WildwoodStudio::HanamiPreview02::GroupPhase::Forest||HanamiTerrainRaw::GetRequest().IncludeTransmission)){
+            CrownAirLastRequest=Family.FrameCounter;++CrownAirRequests;
+            if(WildwoodStudio::HanamiCrownAirRasterExclusive(*Client->GetWorld())){
+                ENQUEUE_RENDER_COMMAND(SubmitCrownAirRaster)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget](FRHICommandListImmediate&){CrownAirRasterFrame=Frame;CrownAirRasterScene=Scene;CrownAirRasterTarget=Target;});
+            }else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CROWN_AIR_RASTER_HOLD frame=%llu reason=custom_depth_unavailable_or_nonexclusive release=0"),Family.FrameCounter);
+        }
         if(Client&&Client->GetWorld()&&WildwoodStudio::HanamiPreview02RichVisual()&&
             WildwoodStudio::HanamiPreview02GroupPhase()==WildwoodStudio::HanamiPreview02::GroupPhase::Geography&&
             FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainRaw"))&&Family.bIsMainViewFamily&&Family.Views.Num()==1&&
@@ -196,6 +210,7 @@ public:
         bool StudioTransport=false;
 #if WITH_EDITOR
         if(TerrainRawFrame==V.Family->FrameCounter&&TerrainRawScene==V.Family->Scene&&TerrainRawTarget==V.Family->RenderTarget)TerrainRawQueue.Observe(Graph,V);
+        if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownAirRaster")))CrownAirRasterQueue.Observe(Graph,V,CrownAirRasterFrame==V.Family->FrameCounter&&CrownAirRasterScene==V.Family->Scene&&CrownAirRasterTarget==V.Family->RenderTarget);
         StudioTransport=MatchesTransport(*V.Family);
         if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
            FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,WildwoodStudio::HanamiPreview02ReferenceEV(),.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
