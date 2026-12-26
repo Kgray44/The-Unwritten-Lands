@@ -117,7 +117,8 @@ inline bool HanamiOpenMeadowWalkScope(){
         FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))&&!FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"))&&
         !FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&
         !FParse::Param(Args,TEXT("StudioHanamiDecorativeCloverPocketTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiUnderstoryGuildTrial"))&&
-        !FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&
+        !FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Invalid)&&
+        !FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))&&!FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"))&&
         FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenMeadowWalk-"),ESearchCase::CaseSensitive);
 #else
     return false;
