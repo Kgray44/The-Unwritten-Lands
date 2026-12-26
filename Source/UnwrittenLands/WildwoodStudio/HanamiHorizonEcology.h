@@ -77,14 +77,14 @@ struct Plan{Chunk Cell;std::vector<Root> Roots;unsigned RootCost=0,TriangleCost=
 inline bool Conflict(const A::Placement& P,const A::Placement& Q){
     return P.Id==Q.Id||A::PhysicalConflict(P,Q)||(Q.Kind==A::Role::Grass&&std::hypot(P.X-Q.X,P.Y-Q.Y)<RootGapM);
 }
-template<class Sampler,class Clear> Plan Build(Chunk C,std::uint64_t Seed,Budget Limit,const Sampler& Sample,const Clear& ClearRoot,const A::CrownMetrics& M,const A::TilePlan& Near,const std::vector<A::Placement>& Crowns,const std::vector<A::Placement>& Midstory){
+template<class Sampler,class Clear> Plan Build(Chunk C,std::uint64_t Seed,Budget Limit,const Sampler& Sample,const Clear& ClearRoot,const A::CrownMetrics& M,const A::TilePlan& Near,const std::vector<A::Placement>& Crowns,const std::vector<A::Placement>& Midstory,bool IncludeCanonical=true,bool CoherentPatches=false){
     Plan Out;Out.Cell=C;
     if(!C.Id||C.Score<=0.||Near.X!=C.X||Near.Y!=C.Y||Near.Items.size()<Near.GrassSwardAccepted+Near.HanamiFieldRoots||Near.Items.size()-Near.GrassSwardAccepted-Near.HanamiFieldRoots>A::TileBudget)return Out;
     const unsigned OrdinaryFree=unsigned(A::TileBudget-(Near.Items.size()-Near.GrassSwardAccepted-Near.HanamiFieldRoots));
     struct Candidate{A::Placement P;double Score;bool Extra,Edge;};std::vector<Candidate> Rows;
     // First preserve actual existing compatible canonical roots, selecting
     // only real variant 8/9/10 and unchanged pose/ID. No near duplicate.
-    for(const auto& P:Near.Items)if(P.Kind==A::Role::Grass&&P.Interaction==A::Contact::Rooted&&P.Scale==1.&&Find(P.Variant)){
+    if(IncludeCanonical)for(const auto& P:Near.Items)if(P.Kind==A::Role::Grass&&P.Interaction==A::Contact::Rooted&&P.Scale==1.&&Find(P.Variant)){
         const auto Chance=At(Seed,P.X,P.Y,Sample,M,Crowns,Midstory);if(Chance.Total()>0.)Rows.push_back({P,1.+Chance.Total(),false,Chance.Edge>Chance.Open});
     }
     const double MinX=C.X*A::TileM,MinY=C.Y*A::TileM;
@@ -94,7 +94,16 @@ template<class Sampler,class Clear> Plan Build(Chunk C,std::uint64_t Seed,Budget
     for(int J=int(std::floor(MinY/Pitch));J<=int(std::ceil((MinY+A::TileM)/Pitch));++J)for(int I=int(std::floor(MinX/Pitch));I<=int(std::ceil((MinX+A::TileM)/Pitch));++I){
         const auto K=A::Key(I,J,Seed,0x8af404ull);const double X=(I+.5)*Pitch+.34*(A::Unit(K^1ull)-.5),Y=(J+.5)*Pitch+.34*(A::Unit(K^2ull)-.5);
         if(X<MinX+.20||X>MinX+A::TileM-.20||Y<MinY+.20||Y>MinY+A::TileM-.20)continue;
-        const auto O=At(Seed,X,Y,Sample,M,Crowns,Midstory);if(O.Total()<=0.||A::Unit(K^3ull)>=O.Total())continue;
+        const auto O=At(Seed,X,Y,Sample,M,Crowns,Midstory);if(O.Total()<=0.)continue;
+        // Shared germination cell, not independent salt-and-pepper roots.
+        // Each actual local point still requires positive actual guild habitat
+        // and root seat. The center roll determines a contiguous seed patch.
+        if(CoherentPatches){
+            constexpr double PatchPitch=2.8;const int PX=int(std::floor(X/PatchPitch)),PY=int(std::floor(Y/PatchPitch));
+            const auto PK=A::Key(PX,PY,Seed,0x8af406ull);const double CX=(PX+.5)*PatchPitch+.7*(A::Unit(PK^1ull)-.5),CY=(PY+.5)*PatchPitch+.7*(A::Unit(PK^2ull)-.5);
+            const auto Center=At(Seed,CX,CY,Sample,M,Crowns,Midstory);
+            if(Center.Total()<=0.||A::Unit(PK^3ull)>=Center.Total()||std::hypot(X-CX,Y-CY)>1.45)continue;
+        }else if(A::Unit(K^3ull)>=O.Total())continue;
         const unsigned V=8u+unsigned(K%3u);const auto* D=M.Scan(A::Role::Grass,V);const auto* S=B::Find(V);
         if(!D||!S||std::abs(D->WidthM-S->WidthM)>.001||std::abs(D->DepthM-S->DepthM)>.001||std::abs(D->HeightM-S->HeightM)>.001)continue;
         const auto H=Sample(X,Y);A::Placement P{A::Mix(K^0x8af405ull),C.Id,A::Assembly::GroundMass,A::Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*A::Pi*A::Unit(K^4ull),1.,0.,RootHeelM,.01,A::Contact::Rooted};

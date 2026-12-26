@@ -17,7 +17,7 @@ namespace WildwoodStudio::ForestArt
 // never save identifiers, gameplay objects, or a claim of GPU optical motion.
 struct FSeatedItem
 {
-    uint64 Id=0,AssemblyId=0;Role Kind=Role::Fern;unsigned Variant=0;bool BroadFieldRoot=false,HabitatRecoveryRoot=false;
+    uint64 Id=0,AssemblyId=0;Role Kind=Role::Fern;unsigned Variant=0;bool BroadFieldRoot=false,HabitatRecoveryRoot=false,HorizonRoot=false;
     TWeakObjectPtr<USceneComponent> Component;
     TWeakObjectPtr<UPrimitiveComponent> PhysicalCollider;
     FPrimitiveInstanceId SkinId;
@@ -40,6 +40,7 @@ struct FNativeTile
 {
     TArray<TWeakObjectPtr<USceneComponent>> Components;
     TArray<FSeatedItem> SeatedItems; // populated only under explicit private StudioSeatWitness
+    unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear;
     unsigned Instances=0,TreeColliders=0,PhysicalScanInstances=0,FallbackScanColliders=0,RootedGroundInstances=0;
     uint32 PoseDigest=0;uint64 IdDigest=0;double MaxSeatDeltaCm=0.;
     bool CloverCanonicalPlanCaptured=false;std::vector<Placement> CloverCanonicalPlan; // only explicit clover research; exact original split plan, no re-planning

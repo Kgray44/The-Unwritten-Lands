@@ -75,6 +75,7 @@ struct Placement
     double BeachRoseSeatRadiusM=0.;
     double YoshinoBCOffsetX=0.,YoshinoBCOffsetY=0.;
     unsigned HabitatRecoveryTriangles=0; // positive only explicit append-only real source guild trial
+    bool HorizonRoot=false; // optional supplemental canonical canopy owner, never a second near root
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -154,6 +155,7 @@ struct TilePlan
     unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0,HanamiV9CResearch=0;
     unsigned HanamiV9BaselineRoots=0,HanamiV9AdditivePatches=0,HanamiV9AdditiveRoots=0;double HanamiV9AdditiveAreaM2=0.;
     unsigned HanamiFieldPatches=0,HanamiFieldRoots=0,HanamiFieldNearTriangles=0,HanamiFieldTallTriangles=0;double HanamiFieldEligibleM2=0.,HanamiFieldSourceProjectionM2=0.;
+    unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear;
     unsigned HabitatRecoveryRoots=0,HabitatRecoveryTriangles=0,HabitatRecoveryEligible=0;std::array<unsigned,3> HabitatRecoveryGuilds{};
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
@@ -185,7 +187,7 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
 constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::OakCohort||k==Role::Yoshino;}
-inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
+inline bool FarLayer(const Placement& p){return p.HorizonRoot||Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
 constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<=Role::ScanRoot;}

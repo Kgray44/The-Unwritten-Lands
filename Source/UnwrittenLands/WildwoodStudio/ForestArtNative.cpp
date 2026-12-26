@@ -20,6 +20,7 @@
 #include "PrimitiveSceneProxy.h"
 #include "RHI.h"
 #include "StudioRoute.h"
+#include "HanamiHorizonEcology.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiBeachRosePrivate.h")
 #include "StudioHanamiBeachRosePrivate.h"
 #define STUDIO_BEACH_ROSE_PIN 1
@@ -979,7 +980,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
-    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field;TArray<Placement> Items;};
+    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field,Horizon;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
     unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};unsigned ActualRecoveryRoots=0,ActualRecoveryTriangles=0;std::array<unsigned,3> ActualRecoveryGuilds{};
     TSet<uint64> SeenIds;
@@ -989,11 +990,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
         const bool Sward=P.Group==Assembly::GrassSward,Field=P.Group==Assembly::GrassField;
+        if(P.HorizonRoot&&(!HanamiPreview02HorizonCandidate()||!SeatWitness||P.Kind!=Role::Grass||P.Group!=Assembly::GroundMass||P.Interaction!=Contact::Rooted||P.Scale!=1.||P.HabitatRecoveryTriangles||!HanamiHorizonEcology::Find(P.Variant))){Error=TEXT("Invalid isolated horizon supplemental source");return false;}
         if(P.The8CResearch&&(!Sward||!HanamiThe8CResearchScope()||P.Scale!=1.||P.EmbedM!=HanamiMeadowCResearch::EmbedM||P.HeelRadiusM!=HanamiMeadowCResearch::ReserveM)){Error=TEXT("Invalid C research root");return false;}
         if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
         if(Field&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||!HanamiBroadFieldEnabled()||!HanamiBroadField::Find(P.Variant)||!P.ParentId||P.GrassSwardLight<HanamiMeadowEcotone::OpenMinimumLight||P.Scale!=1.||P.HeelRadiusM!=HanamiBroadField::HeelM)){Error=TEXT("Invalid isolated broad meadow field root");return false;}
-        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u)|(Field?0x20000000u:0u);
-        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,Field,{}});
+        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u)|(Field?0x20000000u:0u)|(P.HorizonRoot?0x10000000u:0u);
+        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,Field,P.HorizonRoot,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
@@ -1126,6 +1128,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                FMath::Abs(Bounds.GetSize().X*.01-FieldSource->WidthM)>.01||FMath::Abs(Bounds.GetSize().Y*.01-FieldSource->DepthM)>.01||FMath::Abs(Bounds.GetSize().Z*.01-FieldSource->HeightM)>.01))
                 return Fail(TEXT("Broad field native source geometry budget or bounds changed"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
+            if(Group.Horizon){const auto* Src=HanamiHorizonEcology::Find(Group.Variant);const auto* Dims=HanamiBroadField::Find(Group.Variant);if(!Src||!Dims||!HanamiHorizonEcology::NativeSource(Group.Variant,unsigned(Art->GetNumTriangles(0)),Bounds.GetSize().Z*.01)||std::string_view(TCHAR_TO_UTF8(Package))!=Src->Package||FMath::Abs(Bounds.GetSize().X*.01-Dims->WidthM)>.001||FMath::Abs(Bounds.GetSize().Y*.01-Dims->DepthM)>.001)return Fail(TEXT("Horizon actual native original source package/triangles/bounds mismatch"));}
             const auto* Body=Art->GetBodySetup();
             const bool AuthoredSolid=Solid&&Body&&(Body->AggGeom.GetElementCount()>0||Body->GetCollisionTraceFlag()==CTF_UseComplexAsSimple);
             // A private import may omit authored simple collision. Keep the
@@ -1175,8 +1178,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
             const bool AreaLayer=AreaCount>0;
-            const int32 End=AreaLayer?1400:Group.Field?(FieldSource->Tall?4200:2300):Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;
-            Batch->SetCullDistances(AreaLayer?900:Group.Field?(FieldSource->Tall?3200:1800):Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const int32 End=Group.Horizon?11200:AreaLayer?1400:Group.Field?(FieldSource->Tall?4200:2300):Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;
+            Batch->SetCullDistances(Group.Horizon?9000:AreaLayer?900:Group.Field?(FieldSource->Tall?3200:1800):Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
@@ -1253,6 +1256,14 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FernMinScale=FMath::Min(FernMinScale,NativeScale.X);FernMaxScale=FMath::Max(FernMaxScale,NativeScale.X);FernMeanScale+=NativeScale.X;++FernPoseCount;
                 }
                 const auto& P=Group.Items[I];
+                if(Group.Horizon){
+                    const FVector SourceHeel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),WorldHeel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(SourceHeel));
+                    int32 StartCull=0,EndCull=0;Batch->GetCullDistances(StartCull,EndCull);FHitResult Ground;
+                    if(!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("GroundContactRooted"))||!Batch->bEvaluateWorldPositionOffset||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Actual.GetScale3D().Equals(FVector(1.),.0001)||StartCull!=9000||EndCull!=11200||!TerrainSurface->LineTraceComponent(Ground,WorldHeel+FVector(0,0,20.),WorldHeel-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||Ground.GetComponent()!=TerrainSurface||Ground.ImpactNormal.Z<.89||FMath::Abs(Ground.ImpactPoint.Z-WorldHeel.Z-P.EmbedM*100.)>1.5)return Fail(TEXT("Horizon actual registered source root/cull contact mismatch"));
+                    for(unsigned Rim=0;Rim<8;++Rim){const double Angle=2.*Pi*Rim/8.;const FVector Offset(9.*std::cos(Angle),9.*std::sin(Angle),0.);const FVector Point=Ground.ImpactPoint+Offset;FHitResult Hit;
+                        if(!TerrainSurface->LineTraceComponent(Hit,Point+FVector(0,0,20.),Point-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=TerrainSurface||Hit.ImpactNormal.Z<.89||FMath::Abs(Hit.ImpactPoint.Z-(Ground.ImpactPoint.Z-(Ground.ImpactNormal.X*Offset.X+Ground.ImpactNormal.Y*Offset.Y)/Ground.ImpactNormal.Z))>3.5)return Fail(TEXT("Horizon actual eight-point terrain support mismatch"));}
+                    ++Out.HorizonRoots;Out.HorizonTriangles+=HanamiHorizonEcology::Find(P.Variant)->Upper;
+                }
                 if(P.HabitatRecoveryTriangles){
                     namespace G=WildwoodStudio::HanamiGroundGuildRecovery;
                     const unsigned Guild=P.Kind==Role::Grass?0u:P.Kind==Role::Fern?1u:P.Kind==Role::ShrubMiddle?2u:3u;
@@ -1318,7 +1329,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
                 if(SeatWitness)
                 {
-                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.BroadFieldRoot=Group.Field;Item.HabitatRecoveryRoot=P.HabitatRecoveryTriangles!=0;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
+                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.BroadFieldRoot=Group.Field;Item.HabitatRecoveryRoot=P.HabitatRecoveryTriangles!=0;Item.HorizonRoot=P.HorizonRoot;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
                     Item.SourceHeel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
@@ -1342,6 +1353,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         else if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
         else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
     }
+    if(Out.HorizonRoots!=Plan.HorizonRoots||Out.HorizonTriangles!=Plan.HorizonTriangles||Out.HorizonRoots>HanamiHorizonEcology::MaxRootsPerChunk)return Fail(TEXT("Horizon exact registered source budget mismatch"));
+    if(Plan.HorizonRoots)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_NATIVE tile=%d,%d actual_roots=%u source_triangles_upper=%u cull_cm=9000,11200 same_canopy_contact_owner=1 exact_native_seat=1 separate_source_id=1 optical=0 release=0"),Plan.X,Plan.Y,Out.HorizonRoots,Out.HorizonTriangles);
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
     if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery)){
         namespace G=WildwoodStudio::HanamiGroundGuildRecovery;

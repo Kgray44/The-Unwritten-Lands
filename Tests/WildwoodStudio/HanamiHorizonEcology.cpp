@@ -57,10 +57,10 @@ static A::CrownMetrics Metrics()
 }
 int main(){
     namespace G=W::HanamiHorizonEcology;
-    unsigned NativeMapRoots=0;
-    for(std::uint64_t Seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)}){
+    unsigned NativeMapRoots=0,ValleyRoots=0;
+    for(bool Valley:{false,true})for(std::uint64_t Seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)}){
         W::TerrainRecipe T;T.Seed=Seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
-        W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
+        W::TerrainField Historical,Field;assert(Historical.Build(T));T.ContinuousDryValley=Valley;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
         const auto Source=[&](double X,double Y){return Field.SampleMesh(X,Y,1.);};
         const auto Walk=W::Rosewater::FindWalk(Layout,Source);assert(Walk.Found&&Walk.MeadowFound);
         const auto Pt=[](const W::Rosewater::Point& p){return H::Point{p.X,p.Y,p.Z};};
@@ -70,7 +70,7 @@ int main(){
         for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Pnt=Layout.World(Outlet.X+Offset,Outlet.Y);const auto Q=Source(Pnt.X,Pnt.Y);if(H::Dry(Q)){R.OutletBank={Pnt.X,Pnt.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
         const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
-        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(Field,Mesh,MP));
+        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,nullptr,nullptr,nullptr,nullptr,Valley?&Historical:nullptr));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
             P.Valid=true;P.HeightM=Q.HeightM;P.WaterSurfaceM=Q.WaterM;P.WaterDepthM=Q.DepthM;P.Wet=Q.Wet;P.Channel=Q.Channel;P.NormalX=Q.NX;P.NormalY=Q.NY;P.NormalZ=Q.NZ;P.Slope=std::hypot(Q.NX,Q.NY)/Q.NZ;
             P.Moisture=Q.Moisture;P.Exposure=Q.Exposure;P.CanopyPotential=Q.Canopy;P.FernPotential=Q.Fern;P.RockPotential=Q.Rock;P.DrainageDistanceM=Q.DrainageM;return P;};
@@ -93,8 +93,8 @@ int main(){
             if(Rank.Score<=0.)continue;++Ranked;
             auto Near=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
             const auto Frozen=Near.Items;
-            const auto Plan=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory);
-            const auto Other=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory);
+            const auto Plan=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
+            const auto Other=G::Build(Rank,PopulationSeed,Remaining,New,Clear,Trial,Near,Crowns,Midstory,!Valley,Valley);
             assert(Other.RootCost==Plan.RootCost&&Other.TriangleCost==Plan.TriangleCost);
             for(std::size_t I=0;I<Plan.Roots.size();++I)assert(Plan.Roots[I].Place==Other.Roots[I].Place&&Plan.Roots[I].Supplemental==Other.Roots[I].Supplemental);
             assert(G::AppendNear(Plan,Frozen,Near));assert(Near.Items.size()==Frozen.size()+Plan.RootCost-Plan.ExistingRoots);
@@ -103,8 +103,8 @@ int main(){
             Open+=Plan.OpenRoots;Edge+=Plan.EdgeRoots;Existing+=Plan.ExistingRoots;Extra+=Plan.RootCost-Plan.ExistingRoots;RejectedSeat+=Plan.RejectSeat;RejectedConflict+=Plan.RejectConflict;
             Remaining.Roots-=Plan.RootCost;Remaining.Triangles-=Plan.TriangleCost;All.push_back(Plan);
         }
-        assert(G::GlobalBudget(All,Limit));NativeMapRoots+=Existing+Extra;
-        std::printf("HORIZON source_map_seed=%llu ranked=%u existing=%u extra=%u open=%u edge=%u triangles=%u reject_seat=%u reject_conflict=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),Ranked,Existing,Extra,Open,Edge,Limit.Triangles-Remaining.Triangles,RejectedSeat,RejectedConflict);std::fflush(stdout);
+        assert(G::GlobalBudget(All,Limit));if(Valley)ValleyRoots+=Existing+Extra;else NativeMapRoots+=Existing+Extra;
+        std::printf("HORIZON source_map_seed=%llu valley=%d ranked=%u existing=%u extra=%u open=%u edge=%u triangles=%u reject_seat=%u reject_conflict=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),int(Valley),Ranked,Existing,Extra,Open,Edge,Limit.Triangles-Remaining.Triangles,RejectedSeat,RejectedConflict);std::fflush(stdout);
     }
     A::Site Site;Site.Valid=true;Site.NormalZ=1.;Site.Moisture=.65;Site.Exposure=.85;Site.RockPotential=.1;Site.DrainageDistanceM=5.;Site.Biome.Active=true;Site.Biome.Grass=1.;
     assert(G::Habitat(Site,.95,.9,.9,false).Open>0.);
@@ -117,5 +117,5 @@ int main(){
     assert(!G::Commit(Handoff,G::Owner::Near,G::Owner::Far,1,true,true,true,false));
     assert(G::Commit(Handoff,G::Owner::Near,G::Owner::Far,2,true,true,true,false));
     assert(G::NativeSource(8,255,.322546)&&!G::NativeSource(8,256,.322546)&&!G::NativeSource(8,255,.5));
-    assert(NativeMapRoots>0);
+    assert(NativeMapRoots>0&&ValleyRoots>0);
 }

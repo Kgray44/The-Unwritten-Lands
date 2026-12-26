@@ -57,6 +57,7 @@
 #include "StudioGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
+#include "HanamiHorizonEcology.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
 #include "StudioPhotographicHeightReliefNative.h"
@@ -137,6 +138,8 @@ struct FWildwoodStudioRun
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
+    // Frozen only before any native art or worker launch. Same existing canopy owner.
+    TMap<FIntPoint,WildwoodStudio::HanamiHorizonEcology::Budget> HorizonBudgets;
     TMap<FIntPoint,uint64> ShadeAreaFrozenIds,CloverPocketFrozenIds;
     mutable TOptional<FIntPoint> CloverLastResidentFocus;mutable unsigned CloverLastResidentCount=0;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -471,7 +474,28 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(Run,P);};
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
-    return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    auto Plan=PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);
+    if(!PhysicalRouteOnly&&!ShadeArea)if(const auto* Budget=Run.HorizonBudgets.Find(Key)){
+        namespace H=HanamiHorizonEcology;
+        if(!Canopy){Plan.HorizonCanonicalNear=Plan.Items;Plan.HorizonCanonicalCaptured=true;}
+        else{
+            std::vector<Placement> CrownRows,MidRows;
+            for(const auto& P:Plan.Items)if(Mature(P.Kind))CrownRows.push_back(P);else if(P.Group==Assembly::Midstory)MidRows.push_back(P);
+            const auto Rank=H::Rank(Run.PopulationSeed,Key.X,Key.Y,Sample,Run.Crowns,CrownRows,MidRows);
+            const auto Near=PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,true,true,false,Run.Biome.Active(),false);
+            Plan.HorizonCanonicalNear=Near.Items;Plan.HorizonCanonicalCaptured=true;
+            if(Near.Truncated){++Plan.Truncated;return Plan;}
+            // Only truly supplemental roots. Original near roots remain exact
+            // native stock; far extras remain the single Structural contact owner.
+            const auto Candidate=H::Build(Rank,Run.PopulationSeed,*Budget,Sample,Clear,Run.Crowns,Near,CrownRows,MidRows,false,true);
+            for(const auto& R:Candidate.Roots){if(!R.Supplemental){++Plan.Truncated;return Plan;}auto Extra=R.Place;Extra.HorizonRoot=true;Plan.Items.push_back(Extra);}
+            Plan.HorizonRoots=Candidate.RootCost;Plan.HorizonTriangles=Candidate.TriangleCost;
+            if(Plan.HorizonRoots>Budget->Roots||Plan.HorizonTriangles>Budget->Triangles||Plan.Items.size()>TileBudget){++Plan.Truncated;return Plan;}
+            std::sort(Plan.Items.begin(),Plan.Items.end(),[](const Placement& L,const Placement& R){return L.Id<R.Id;});
+        }
+    }
+    return Plan;
 }
 FIntPoint TileAt(const FVector2D& P);
 bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
@@ -529,6 +553,45 @@ bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::Adapti
     UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMMOCK_ROUTE_HOLD source_grid=%llu safe_sites=%llu meaningful_sites=%llu raw_routes=%llu safe_routes=%llu tested=%u habitat_reject=%u obstacle_reject=%u"),uint64(surveyed.GridSites),uint64(surveyed.SafeSites),uint64(surveyed.MeaningfulSites),uint64(surveyed.RawRoutes),uint64(surveyed.SafeRoutes),tested,habitatRejected,obstacleRejected);
     return false;
 }
+bool PrepareHorizonBudget(FWildwoodStudioRun& Run)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    namespace H=HanamiHorizonEcology;
+    if(!HanamiPreview02HorizonCandidate())return true;
+    if(!Run.Crowns.HanamiBroadField||Run.OpenMeadowRoute.Num()!=5||!Run.HorizonBudgets.IsEmpty())return false;
+    const double Started=FPlatformTime::Seconds();const auto Anchor=Run.OpenMeadowRoute[2];const auto Base=TileAt(Anchor);
+    unsigned BroadRoots=0,BroadTall=0;
+    // Exact same full source plans as later native registration. This bounded
+    // fixture-only initialization is included in load timing, never a move hitch.
+    for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+        const auto Plan=MakeStudioArtPlan(Run,Base+FIntPoint(X,Y),false);
+        if(Plan.Truncated||Plan.HanamiFieldRoots>HanamiBroadField::RootCap||Plan.HanamiFieldTallTriangles>HanamiBroadField::TallTriangleCap)return false;
+        BroadRoots+=Plan.HanamiFieldRoots;BroadTall+=Plan.HanamiFieldTallTriangles;
+    }
+    const auto Residual=H::Residual(BroadRoots,BroadTall);
+    if(!Residual.Roots||!Residual.Triangles)return false;
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    // Provisional broad terrain-only rank. Actual crown and full source stock
+    // are evaluated inside the existing canopy POD worker before registration.
+    const std::vector<Placement> Empty;std::vector<H::Chunk> Cells;
+    for(int Y=-7;Y<=7;++Y)for(int X=-7;X<=7;++X){const auto K=Base+FIntPoint(X,Y);
+        if(FMath::Abs(K.X)>=int32(StudioExtent/16.)||FMath::Abs(K.Y)>=int32(StudioExtent/16.)||FMath::Max(FMath::Abs(X),FMath::Abs(Y))<3)continue;
+        const double D=(FVector2D((K.X+.5)*16.,(K.Y+.5)*16.)-Anchor).Size();
+        if(D<44.||D>H::CullEndM+12.)continue;
+        const auto R=H::Rank(Run.PopulationSeed,K.X,K.Y,Sample,Run.Crowns,Empty,Empty);if(R.Score>0.)Cells.push_back(R);
+    }
+    const auto Ranked=H::Select(MoveTemp(Cells),Anchor.X,Anchor.Y,Residual);
+    if(Ranked.empty())return false;
+    const unsigned Count=unsigned(Ranked.size()),Roots=std::min({H::MaxRootsPerChunk,Residual.Roots/Count,Residual.Triangles/(Count*H::SourceTriangleCeiling)});
+    if(!Roots)return false;
+    for(const auto& R:Ranked)Run.HorizonBudgets.Add(FIntPoint(R.X,R.Y),H::Budget{Roots,Roots*H::SourceTriangleCeiling});
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_BUDGET chunks=%u broad_roots=%u broad_tall_source=%u residual_roots=%u residual_tall=%u each_roots=%u each_source_triangles=%u source_plan_ms=%.3f rank_provisional=1 actual_crown_and_native_seat_pending=1 release=0"),Count,BroadRoots,BroadTall,Residual.Roots,Residual.Triangles,Roots,Roots*H::SourceTriangleCeiling,1000.*(FPlatformTime::Seconds()-Started));
+    return true;
+#else
+    (void)Run;return true;
+#endif
+}
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
     auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
@@ -541,6 +604,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // Never let a live attended request fall back to a blocking pure planner.
     if((Run.AttendedAsyncStarted||Run.ColdPlanning)&&!Precomputed){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ASYNC invalid_prepared tile=%d,%d canopy=%d"),Key.X,Key.Y,int32(Canopy));return false;}
     auto Plan=Precomputed?MoveTemp(Prepared->Plan):MakeStudioArtPlan(Run,Key,Canopy);
+    if(Plan.HorizonCanonicalCaptured){
+        const auto& OtherMap=Canopy?Run.NearTiles:Run.CanopyTiles;
+        if(const auto* Other=OtherMap.Find(Key);Other&&Other->IsValid()){
+            if(!(*Other)->HorizonCanonicalCaptured||(*Other)->HorizonCanonicalNear!=Plan.HorizonCanonicalNear){
+                Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_HORIZON_HOLD tile=%d,%d canonical_near_changed=1"),Key.X,Key.Y);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_TRANSITION tile=%d,%d canopy_arrival=%d exact_canonical_near=1 single_native_geometry_owner=1 no_near_duplicate=1"),Key.X,Key.Y,int32(Canopy));
+        }
+    }
     const double PlanFinished=FPlatformTime::Seconds();
     if(Run.StreamWitness||Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
         GFrameCounter,Key.X,Key.Y,int32(Canopy),int32(Precomputed),Precomputed?Prepared->PlanMs:1000.*(PlanFinished-TileStarted),1000.*(PlanFinished-TileStarted));
@@ -611,6 +682,17 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
         return false;
     }
+    if(Plan.HorizonCanonicalCaptured){
+        Tile->HorizonCanonicalNear=MoveTemp(Plan.HorizonCanonicalNear);Tile->HorizonCanonicalCaptured=true;
+        const auto& OtherMap=Canopy?Run.NearTiles:Run.CanopyTiles;
+        if(const auto* Other=OtherMap.Find(Key);Other&&Other->IsValid()){
+            const auto& BaseNear=Canopy?**Other:*Tile;const auto& HorizonCanopy=Canopy?*Tile:**Other;
+            TSet<uint64> NearIds;for(const auto& S:BaseNear.SeatedItems){if(S.HorizonRoot||NearIds.Contains(S.Id)){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}NearIds.Add(S.Id);}
+            unsigned ActualHorizon=0;for(const auto& S:HorizonCanopy.SeatedItems)if(S.HorizonRoot){if(NearIds.Contains(S.Id)||!S.Component.IsValid()||!S.Component->IsRegistered()){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}++ActualHorizon;}
+            if(ActualHorizon!=HorizonCanopy.HorizonRoots||unsigned(BaseNear.SeatedItems.Num())!=BaseNear.Instances){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_CROSS tile=%d,%d actual_horizon=%u actual_near_ids=%d exact_canonical_near=1 no_actual_duplicate=1 same_structural_contact_owner=1 geometry_recreated=0"),Key.X,Key.Y,ActualHorizon,NearIds.Num());
+        }
+    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(WildwoodStudio::HanamiCloverPocketScope()){
         // This is exactly the already-selected original native layer. Keep
@@ -638,17 +720,19 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         // original crown/sward/ordinary stock IDs and report both counts.
         const auto RejectStock=[&](){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;};
         if(unsigned(Tile->SeatedItems.Num())!=Tile->Instances)return RejectStock();
-        uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0,RecoveryCount=0;TSet<uint64> StockIds;
+        uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0,RecoveryCount=0,HorizonCount=0;TSet<uint64> StockIds;
         for(const auto& Actual:Tile->SeatedItems){
             if(!Actual.Id||StockIds.Contains(Actual.Id)||!Actual.Component.IsValid()||!Actual.Component->IsRegistered())return RejectStock();
             StockIds.Add(Actual.Id);
+            if(Actual.HorizonRoot){if(!Canopy||Actual.BroadFieldRoot||Actual.HabitatRecoveryRoot)return RejectStock();++HorizonCount;continue;}
             if(Actual.BroadFieldRoot&&Actual.HabitatRecoveryRoot)return RejectStock();
             if(Actual.BroadFieldRoot){++FieldCount;continue;}
             if(Actual.HabitatRecoveryRoot){++RecoveryCount;continue;}
             StockDigest^=WildwoodStudio::ForestArt::Mix(Actual.Id);++StockCount;
         }
-        if(StockCount+FieldCount+RecoveryCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots||RecoveryCount!=Plan.HabitatRecoveryRoots)return RejectStock();
-        if(Run.Crowns.HanamiGroundGuildRecovery){
+        if(StockCount+FieldCount+RecoveryCount+HorizonCount!=Tile->Instances||HorizonCount!=Plan.HorizonRoots||FieldCount!=Plan.HanamiFieldRoots||RecoveryCount!=Plan.HabitatRecoveryRoots)return RejectStock();
+        if(WildwoodStudio::HanamiPreview02HorizonCandidate())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u horizon=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount,HorizonCount);
+        else if(Run.Crowns.HanamiGroundGuildRecovery){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount);
         }else{
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances);
@@ -1250,6 +1334,7 @@ bool AIsland::BuildStudio()
         }
     }
 #endif
+    if(!PrepareHorizonBudget(Run))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
