@@ -20,6 +20,13 @@ int main(){
  assert(B.Count[0]<=12&&B.Count[1]<=24);auto B2=ReallocateLocal(R,6);assert(B.Count==B2.Count);
  R[0].RootRangeM=16.;R[1].RootRangeM=16.;B=ReallocateLocal(R,6);assert(B.Assigned==B.Original&&B.Donated==0&&B.Count[3]==12);
  R[0].Base=13;assert(ReallocateLocal(R,6).Assigned==0);
+ // Same actual crown opportunity conservation, stronger near allocation.
+ R={};R[0]={3.,12};R[1]={10.,6};R[2]={14.,12};R[3]={20.,12};R[4]={22.,8};R[5]={2.,0};
+ auto D=ReallocateCurtain(R,6);assert(D.Original==50&&D.Assigned==50&&D.Donated==24&&D.Count[0]>12&&D.Count[1]>6&&D.Count[2]==3&&D.Count[3]==3&&D.Count[4]==2&&D.Count[5]==0);
+ assert(D.Count[0]<=CurtainNearMax&&D.Count[1]<=24&&D.Count==ReallocateCurtain(R,6).Count);
+ R[0].RootRangeM=13.;R[1].RootRangeM=13.;assert(ReallocateCurtain(R,6).Donated==0);
+ for(unsigned I=0;I<CurtainNearMax;++I){const auto P0=CurtainPocket(8,2,I);assert(Finite(P0)&&std::abs(P0.X)<=.65&&std::abs(P0.Y)<=.65&&P0.Z>=.35&&P0.Z<=.605);const auto P1=CurtainPocket(8,2,I);assert(P0.X==P1.X&&P0.Y==P1.Y&&P0.Z==P1.Z);}
+ const auto P0=CurtainPocket(8,2,0),P1=CurtainPocket(8,2,1);assert(std::abs(P0.X-P1.X)<=.08&&std::abs(P0.Y-P1.Y)<=.08&&std::abs(P0.Z-P1.Z)<=.025);
  Pool Full(true);assert(Full.Limit==FullSlotsPerVariant);
  for(unsigned T=0;T<12;++T){
   for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<FullSlotsPerVariant;++I){auto Item=Start(V+1,T+10,I,{0.,0.,3.},Gust,Gust.Seconds);assert(Full.Add(V,Item));assert(!Full.Add(V,Item));}

@@ -33,6 +33,41 @@ inline LocalEmissionBudget ReallocateLocal(const std::array<CrownOpportunity,Ful
  for(unsigned I=0;I<N;++I)O.Assigned+=O.Count[I];return O;
 }
 
+// Physically rooted visual prior, not a measured branch-release map. The
+// local simulation envelope is walker/registered-root distance, never view
+// direction. Preserve whole-roster opportunities, botanical size and pool.
+inline constexpr unsigned CurtainNearMax=48;
+inline LocalEmissionBudget ReallocateCurtain(const std::array<CrownOpportunity,FullMaxCrowns>& R,unsigned N){
+ LocalEmissionBudget O;if(N>FullMaxCrowns)return O;
+ unsigned Room=0;for(unsigned I=0;I<N;++I){
+   if(!std::isfinite(R[I].RootRangeM)||R[I].RootRangeM<0.||R[I].Base>12)return {};
+   O.Count[I]=R[I].Base;O.Original+=R[I].Base;
+   if(R[I].RootRangeM<=12.)Room+=std::min(CurtainNearMax,4*R[I].Base)-R[I].Base;
+ }
+ unsigned Available=0;for(unsigned I=0;I<N&&Available<Room;++I)if(R[I].RootRangeM>=14.){
+   const unsigned Take=std::min(3*R[I].Base/4,Room-Available);O.Count[I]-=Take;Available+=Take;
+ }
+ O.Donated=Available;
+ while(Available){bool Changed=false;for(unsigned I=0;I<N&&Available;++I)
+   if(R[I].RootRangeM<=12.&&O.Count[I]<std::min(CurtainNearMax,4*R[I].Base)){
+    ++O.Count[I];--Available;Changed=true;
+   }if(!Changed)return {};
+ }
+ for(unsigned I=0;I<N;++I)O.Assigned+=O.Count[I];return O;
+}
+// Groups of three individual petals in a pocket; retain their distinct IDs.
+// The existing measured asset envelope and .35 lower height remain intact.
+// No newly invented branch position, no camera-based offset or oversized petal.
+inline V CurtainPocket(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal){
+ const auto K=Mix(Parent^Mix(Epoch)^Mix(Ordinal/3));
+ const auto J=Mix(Parent^Mix(Epoch)^Mix(Ordinal));
+ const double A=6.283185307179586*Unit(K^3ull);
+ const double R=.61*std::sqrt(Unit(K^4ull));
+ const double X=std::clamp(R*std::cos(A)+.04*(2.*Unit(J^6ull)-1.),-.65,.65);
+ const double Y=std::clamp(R*std::sin(A)+.04*(2.*Unit(J^7ull)-1.),-.65,.65);
+ const double Z=.35+.23*Unit(K^5ull)+.025*Unit(J^8ull);
+ return {X,Y,Z};
+}
 struct P{std::uint64_t Id=0,Parent=0;V Position,Velocity;double Age=0.,Spin=0.,Angle=0.,FlutterPhase=0.,Sink=.5,Stale=0.;};
 inline P Start(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal,V Position,const Air& A,double Now){
  if(!Parent||!Finite(Position)||!Current(A,Now))return {};
