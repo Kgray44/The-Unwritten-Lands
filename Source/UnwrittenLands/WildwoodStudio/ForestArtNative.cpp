@@ -647,6 +647,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s material=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Material,S->Triangles,int32(GroundAccentLiving(K)));
             }
             Measured.Scans[R][V]=Size;
+            if(K==Role::Grass||K==Role::Fern||K==Role::ShrubMiddle){const int32 Tri=Mesh->GetNumTriangles(0);if(Tri>0)Measured.HabitatRecoveryLod0[R][V]=unsigned(Tri);
+                if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery))UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GUILD_SOURCE role=%u variant=%u source=%s actual_lod0_triangles=%d width_m=%.6f depth_m=%.6f height_m=%.6f"),R,V,*Mesh->GetPathName(),Tri,Size.WidthM,Size.DepthM,Size.HeightM);}
+
             if(StaticYoung(K)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
@@ -978,7 +981,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     // are never silently substituted for missing owned source assets.
     struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
-    unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};
+    unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};unsigned ActualRecoveryRoots=0,ActualRecoveryTriangles=0;std::array<unsigned,3> ActualRecoveryGuilds{};
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
     {
@@ -1250,6 +1253,18 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FernMinScale=FMath::Min(FernMinScale,NativeScale.X);FernMaxScale=FMath::Max(FernMaxScale,NativeScale.X);FernMeanScale+=NativeScale.X;++FernPoseCount;
                 }
                 const auto& P=Group.Items[I];
+                if(P.HabitatRecoveryTriangles){
+                    namespace G=WildwoodStudio::HanamiGroundGuildRecovery;
+                    const unsigned Guild=P.Kind==Role::Grass?0u:P.Kind==Role::Fern?1u:P.Kind==Role::ShrubMiddle?2u:3u;
+                    const FVector NativeRecoveryScale=Actual.GetScale3D();
+                    if(!WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery)||!SeatWitness||!TerrainSurface||Guild>=3||P.Group!=Assembly::GroundMass||P.Interaction!=Contact::Rooted||
+                        P.Scale!=1.||!NativeRecoveryScale.Equals(FVector(1.),.0001)||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->bEvaluateWorldPositionOffset||
+                        Art->GetNumTriangles(0)<=0||unsigned(Art->GetNumTriangles(0))!=P.HabitatRecoveryTriangles||P.HabitatRecoveryTriangles>G::TriangleCap-ActualRecoveryTriangles)return Fail(TEXT("Ground guild actual source geometry/cost or root scope changed"));
+                    const FVector RecoverySourceHeel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                    const FVector RecoveryHeel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(RecoverySourceHeel));FHitResult RecoveryHit;
+                    if(!TerrainSurface->LineTraceComponent(RecoveryHit,RecoveryHeel+FVector(0,0,20.),RecoveryHeel-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||RecoveryHit.GetComponent()!=TerrainSurface||RecoveryHit.ImpactNormal.Z<.90||FMath::Abs(RecoveryHit.ImpactPoint.Z-RecoveryHeel.Z-P.EmbedM*100.)>1.5)return Fail(TEXT("Ground guild native terrain heel contact failed"));
+                    ++ActualRecoveryRoots;ActualRecoveryTriangles+=P.HabitatRecoveryTriangles;++ActualRecoveryGuilds[Guild];
+                }
                 if(P.OriginalVisualRole!=Role::Count)
                 {
                     // Actual registered replacement only; preserve physical root/ID,
@@ -1303,7 +1318,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
                 if(SeatWitness)
                 {
-                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.BroadFieldRoot=Group.Field;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
+                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.BroadFieldRoot=Group.Field;Item.HabitatRecoveryRoot=P.HabitatRecoveryTriangles!=0;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
                     Item.SourceHeel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
@@ -1328,6 +1343,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
     }
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
+    if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery)){
+        namespace G=WildwoodStudio::HanamiGroundGuildRecovery;
+        if(ActualRecoveryRoots!=Plan.HabitatRecoveryRoots||ActualRecoveryTriangles!=Plan.HabitatRecoveryTriangles||ActualRecoveryGuilds!=Plan.HabitatRecoveryGuilds||ActualRecoveryRoots>G::RootCap||ActualRecoveryTriangles>G::TriangleCap)return Fail(TEXT("Actual ground guild recovery budget/role mismatch"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GUILD_RECOVERY_TILE tile=%d,%d eligible=%u actual=%u grass=%u fern=%u shrub=%u actual_lod0_triangles=%u source_scale=1 physical_seat=1 existing_stock_retained=1 optical_cover=0 release=0"),Plan.X,Plan.Y,Plan.HabitatRecoveryEligible,ActualRecoveryRoots,ActualRecoveryGuilds[0],ActualRecoveryGuilds[1],ActualRecoveryGuilds[2],ActualRecoveryTriangles);
+    }
+
     if(CompleteRiverRockSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("RiverRock complete native seat halo roster mismatch"));
     if(CompleteThe8Seats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("The8 complete native seat halo roster mismatch"));
     if(CompleteCloverSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Clover complete native seat halo roster mismatch"));

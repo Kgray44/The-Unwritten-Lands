@@ -401,7 +401,7 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     // Medium live shrubs remain nonblocking rooted plants, but the opt-in
     // trial may not project their actual full native envelope into the known
     // arrival and named walking corridors. No authored source is pruned/scaled.
-    if(Run.Crowns.HanamiUnderstoryGuilds&&P.Group==Assembly::ShadeUnderstory&&P.Kind==Role::ShrubMiddle){
+    if(P.Kind==Role::ShrubMiddle&&((Run.Crowns.HanamiUnderstoryGuilds&&P.Group==Assembly::ShadeUnderstory)||P.HabitatRecoveryTriangles)){
         const auto* Size=Run.Crowns.Scan(P.Kind,P.Variant);
         if(!Run.HanamiWalk.Found||!Size||P.TargetLengthM!=0.)return false;
         const double Radius=WildwoodStudio::HanamiSpringHabitat::MediumShrubRadius(Size->WidthM,Size->DepthM,Size->HeightM,P.Scale,P.NX,P.NY,P.NZ);
@@ -626,15 +626,21 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         // original crown/sward/ordinary stock IDs and report both counts.
         const auto RejectStock=[&](){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;};
         if(unsigned(Tile->SeatedItems.Num())!=Tile->Instances)return RejectStock();
-        uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0;TSet<uint64> StockIds;
+        uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0,RecoveryCount=0;TSet<uint64> StockIds;
         for(const auto& Actual:Tile->SeatedItems){
             if(!Actual.Id||StockIds.Contains(Actual.Id)||!Actual.Component.IsValid()||!Actual.Component->IsRegistered())return RejectStock();
             StockIds.Add(Actual.Id);
+            if(Actual.BroadFieldRoot&&Actual.HabitatRecoveryRoot)return RejectStock();
             if(Actual.BroadFieldRoot){++FieldCount;continue;}
+            if(Actual.HabitatRecoveryRoot){++RecoveryCount;continue;}
             StockDigest^=WildwoodStudio::ForestArt::Mix(Actual.Id);++StockCount;
         }
-        if(StockCount+FieldCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots)return RejectStock();
+        if(StockCount+FieldCount+RecoveryCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots||RecoveryCount!=Plan.HabitatRecoveryRoots)return RejectStock();
+        if(Run.Crowns.HanamiGroundGuildRecovery){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount);
+        }else{
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances);
+        }
     }
     if(Run.Biome.Active()){
         const auto Proposal=PopulationSite(Run,(Key.X+.5)*16.,(Key.Y+.5)*16.);
@@ -917,6 +923,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
+        Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
@@ -1349,7 +1356,7 @@ void AIsland::AdvanceStudio(float Delta)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
 #endif
-    const bool SharedFloorTrial=WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::Transformation;
+    const bool SharedFloorTrial=(WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::Transformation||WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::GroundGuildCandidate);
     const auto FloorTurn=SharedFloorTrial?WildwoodStudio::HanamiPreview02::SelectFloorTurn(Now>=Run.NextTile,Run.GroundLife.NextDenseTurn):WildwoodStudio::HanamiPreview02::FloorTurn{true,true};
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
@@ -2005,7 +2012,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             // Only baseline actual source geometry contributes to diagnostic
             // route discovery. The candidate's additive grass cannot change
             // the selected camera/path or increase route planning cost.
-            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;RouteCrowns.HanamiBroadField=false;
+            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;RouteCrowns.HanamiBroadField=false;RouteCrowns.HanamiGroundGuildRecovery=false;
             const auto Clear=[&](const Placement& Item){return ClearStudioArt(Run,Item);};
             return PlanTile(Run.PopulationSeed,K.X,K.Y,Sample,Clear,&RouteCrowns,!Canopy,true,Canopy,Run.Biome.Active());
         };
