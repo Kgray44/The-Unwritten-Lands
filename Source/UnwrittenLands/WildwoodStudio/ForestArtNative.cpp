@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "HanamiOuterCanopyLOD.h"
 #include "StudioHanamiOuterCanopyNative.h"
 #include "StudioYoungGrowthNative.h"
 #include "StudioBrackenNearNative.h"
@@ -1952,4 +1953,48 @@ bool WildwoodStudio::HanamiOuterCanopyNative::Measure(const ForestArt::TilePlan&
         ++Out.Stock.Instances;Out.Stock.Mature+=Mature(P.Kind);Out.Stock.FallbackTriangles+=Fallback;Out.Stock.SourceTriangles+=Source;
     }
     Out.CompletePlan=true;Out.ExactNativeSources=true;Out.MeasuredFallback=true;return true;
+}
+
+
+// Read-only geometry study on the exact registered mature source batches at
+// the existing Bank witness. No asset load or mutation, no secondary tree.
+bool WildwoodStudio::HanamiOuterCanopyNative::AuditFallbackSources(const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Tiles)
+{
+    using namespace ForestArt;
+    namespace L=WildwoodStudio::HanamiOuterCanopyLOD;
+    if(!LODStudyRequested()||!IsInGameThread())return false;
+    TMap<FString,const UInstancedSkinnedMeshComponent*> Sources;unsigned ActualInstances=0;
+    for(const auto& Pair:Tiles){if(!Pair.Value)continue;
+        for(const auto& Item:Pair.Value->SeatedItems){if(!Mature(Item.Kind))continue;
+            const auto* B=Cast<UInstancedSkinnedMeshComponent>(Item.Component.Get());const auto* M=B?Cast<USkeletalMesh>(B->GetSkinnedAsset()):nullptr;
+            if(!B||!B->IsRegistered()||!M||!Item.SkinId.IsValid()||M->IsCompiling()||!B->GetTransformProvider())return false;
+            FTransform Actual;if(!B->GetInstanceTransform(Item.SkinId,Actual,true)||Actual.ContainsNaN())return false;
+            ++ActualInstances;Sources.FindOrAdd(M->GetPathName(),B);
+        }
+    }
+    TArray<FString> Names;Sources.GetKeys(Names);Names.Sort();unsigned Rows=0,Candidates=0;
+    for(const auto& Path:Names){const auto* B=Sources.FindChecked(Path);const auto* M=Cast<USkeletalMesh>(B->GetSkinnedAsset());
+        const auto* Data=M->GetResourceForRendering();uint64 Fallback=0,Input=0;
+        if(!Data||!ReadOuterSkinGeometry(*M,Fallback,Input))return false;
+        const FBox SourceBox=M->GetBounds().GetBox();if(!SourceBox.IsValid)return false;
+        const FVector S=SourceBox.GetSize();
+        for(int32 Index=0;Index<Data->LODRenderData.Num();++Index){const auto& D=Data->LODRenderData[Index];const auto* Info=M->GetLODInfo(Index);if(!Info)return false;
+            L::LOD R;R.Index=unsigned(Index);R.Triangles=unsigned(D.GetTotalFaces());R.Vertices=D.GetNumVertices();R.SourceSlots=unsigned(M->GetMaterials().Num());R.SourceSpan={S.X,S.Y,S.Z};
+            TSet<int32> Slots;uint64 FaceSum=0;bool Valid=true;
+            for(int32 Section=0;Section<D.RenderSections.Num();++Section){const auto& Sec=D.RenderSections[Section];if(Sec.bDisabled||!Sec.NumTriangles)continue;
+                int32 Slot=Sec.MaterialIndex;if(Index>0&&Info->LODMaterialMap.IsValidIndex(Section)&&M->IsValidMaterialIndex(Info->LODMaterialMap[Section]))Slot=Info->LODMaterialMap[Section];
+                if(!M->IsValidMaterialIndex(Slot)||!B->GetMaterial(Slot)){Valid=false;continue;}
+                Slots.Add(Slot);FaceSum+=Sec.NumTriangles;
+            }
+            R.CoveredSlots=unsigned(Slots.Num());R.ExactSections=Valid&&FaceSum==R.Triangles;
+            const auto& Positions=D.StaticVertexBuffers.PositionVertexBuffer;FBox Box(ForceInit);
+            R.CPUPositions=Positions.GetAllowCPUAccess()&&Positions.GetVertexData()!=nullptr&&Positions.GetNumVertices()==R.Vertices;
+            if(R.CPUPositions){for(uint32 I=0;I<Positions.GetNumVertices();++I){const FVector V(Positions.VertexPosition(I));if(V.ContainsNaN()){R.CPUPositions=false;break;}Box+=V;}
+                if(!Box.IsValid)R.CPUPositions=false;else{const auto F=Box.GetSize();R.FallbackSpan={F.X,F.Y,F.Z};}}
+            const bool Candidate=L::GeometryCandidate(R);++Rows;Candidates+=unsigned(Candidate);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_LOD_SOURCE package=%s lod=%u native_input=%llu lod_faces=%u lod_vertices=%u source_slots=%u covered_slots=%u source_span_cm=%.3f,%.3f,%.3f fallback_span_cm=%.3f,%.3f,%.3f cpu_positions=%d exact_sections=%d geometry_candidate=%d actual_provider=1 actual_nanite=%d forced_lod=%d classic_render=NOT_RUN ray_motion=NOT_RUN optical=0"),*Path,R.Index,Input,R.Triangles,R.Vertices,R.SourceSlots,R.CoveredSlots,R.SourceSpan[0],R.SourceSpan[1],R.SourceSpan[2],R.FallbackSpan[0],R.FallbackSpan[1],R.FallbackSpan[2],int32(R.CPUPositions),int32(R.ExactSections),int32(Candidate),int32(B->ShouldNaniteSkin()),B->GetForcedLOD());
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_LOD_AUDIT unique_source_packages=%d actual_mature_instances=%u lod_rows=%u geometry_candidates=%u native_classic=0 native_ray=0 tier_change=0 existing_budget=1 release=0"),Names.Num(),ActualInstances,Rows,Candidates);
+    return Rows>0&&ActualInstances>0;
 }

@@ -17,4 +17,8 @@ inline bool Requested(){
 // Exact already-loaded source render data only. No asset load, compiler,
 // substitute mesh, future GPU workload claim or secondary owner.
 bool Measure(const ForestArt::TilePlan& Plan,HanamiOuterCanopyStock::Candidate& Out);
+// Explicit read-only future study; no component or renderer path changes.
+inline bool LODStudyRequested(){return Requested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiOuterCanopyLODStudy"));}
+bool AuditFallbackSources(const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Tiles);
+
 }

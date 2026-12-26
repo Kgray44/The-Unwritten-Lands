@@ -2287,6 +2287,8 @@ bool AdvanceOuterCanopy(AIsland& Owner,USceneComponent& Surface,FWildwoodStudioR
 }
 void LogOuterCanopyBank(const FWildwoodStudioRun& Run){
     using namespace WildwoodStudio;
+    if(HanamiOuterCanopyNative::LODStudyRequested()&&!HanamiOuterCanopyNative::AuditFallbackSources(Run.CanopyTiles))
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_OUTER_LOD_HOLD actual_source_audit=0 tier_change=0"));
     const std::array<FVector2D,4> Points{{FVector2D(136.10,155.28),FVector2D(-102.89,164.08),FVector2D(-21.47,206.20),FVector2D(-51.18,171.09)}};
     for(const auto& P:Points){const auto Ground=PhysicalSite(Run,P.X,P.Y);const auto Site=PopulationSite(Run,P.X,P.Y);const FIntPoint K=TileAt(P);const auto* Tile=Run.CanopyTiles.Find(K);const auto* Cost=Run.OuterCanopyCosts.Find(K);unsigned ActualMature=0,Extended=0;
         if(Tile&&Tile->IsValid())for(const auto& Item:(**Tile).SeatedItems)if(ForestArt::Mature(Item.Kind)){const auto* Batch=Cast<UInstancedSkinnedMeshComponent>(Item.Component.Get());if(!Batch||!Batch->IsRegistered()||!Item.SkinId.IsValid())continue;FTransform Pose;if(!Batch->GetInstanceTransform(Item.SkinId,Pose,true))continue;++ActualMature;int32 Start=0,End=0;Batch->GetCullDistances(Start,End);Extended+=Start==27000&&End==35000;}
