@@ -79,12 +79,34 @@ int main(){
         auto Trial=M;Trial.HanamiBroadField=true;Trial.HanamiBroadFieldX=Walk.Meadow.X;Trial.HanamiBroadFieldY=Walk.Meadow.Y;
 
         auto Candidate=Trial;Candidate.HanamiMatureInfill=true;const auto Clear=[](const A::Placement&){return true;};std::vector<A::Placement> Added;
-        for(int Y=2;Y<=7;++Y)for(int X=-5;X<=1;++X){const auto B=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,false,true,true,true);const auto C=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Candidate,false,true,true,true);const auto N=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
+        // Survey all signed 16m owner tiles on the actual 512m adaptive terrain,
+        // rather than silently assuming the old lowland camera neighborhood is
+        // a physically eligible conifer/pioneer woodland. Reuse exact candidate
+        // coordinates, source habitat, lottery and root ring before ranking.
+        struct CandidateTile{int X,Y;unsigned Opportunities;};std::vector<CandidateTile> Sites;
+        unsigned Sampled=0,Safe=0,Bound=0,Habitat=0,Lottery=0,Ring=0,Tests=0,Proposals=0,Rejected=0,Accepted=0;
+        for(int Y=-16;Y<16;++Y)for(int X=-16;X<16;++X){unsigned Ready=0;
+          for(int J=Y*2;J<Y*2+2;++J)for(int I=X*2;I<X*2+2;++I){const auto K=A::Key(I,J,PopulationSeed,0x4d43494e46494c4cull);const double CX=(I+.5)*F::CellM,CY=(J+.5)*F::CellM;
+            bool CellReady=false;
+            for(unsigned O=0;O<5;++O){const double Angle=double(O)*A::Pi*.5+2.*A::Pi*A::Unit(K^0x13ull),R=O?F::MaximumOffsetM:0.;const double XX=CX+R*std::cos(Angle),YY=CY+R*std::sin(Angle);const auto H=New(XX,YY);++Sampled;
+              if(!A::Safe(H,.35,1.9))continue;++Safe;if(H.Biome.Conifer+H.Biome.Pioneer>=.12)++Bound;
+              const auto G=F::Respond(H,A::Region(XX,YY,22.,PopulationSeed,0x4d43494e46494c50ull));if(G.Chance<=0.)continue;++Habitat;if(A::Unit(K^0x14ull)>G.Chance)continue;++Lottery;
+              bool Fit=true;for(unsigned N=0;N<8&&Fit;++N){const double A0=N*A::Pi*.25,DX=F::SeatRadiusM*std::cos(A0),DY=F::SeatRadiusM*std::sin(A0);const auto Q=New(XX+DX,YY+DY);const double Z=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;Fit=A::Safe(Q,.35,1.9)&&!Q.Wet&&Q.WaterDepthM<=.001&&Q.NormalZ>=.93&&std::abs(Q.HeightM-Z)<=F::MaxSeatResidualM;}
+              if(Fit){++Ring;CellReady=true;}
+            }if(CellReady)++Ready;
+          }if(Ready)Sites.push_back({X,Y,Ready});
+        }
+        std::sort(Sites.begin(),Sites.end(),[](const CandidateTile& L,const CandidateTile& R){return L.Opportunities!=R.Opportunities?L.Opportunities>R.Opportunities:(L.Y!=R.Y?L.Y<R.Y:L.X<R.X);});
+        std::printf("MATURE_INFILL survey seed=%llu domain_tiles=1024 sampled=%u safe=%u bound=%u habitat=%u lottery=%u ring=%u eligible_tiles=%zu\n",static_cast<unsigned long long>(Seed),Sampled,Safe,Bound,Habitat,Lottery,Ring,Sites.size());std::fflush(stdout);
+        // At most 64 genuinely eligible tiles per seed. No threshold or
+        // physical clearance is weakened if the actual habitat proves empty.
+        for(const auto& Tile:Sites){if(Tests>=64)break;++Tests;const int X=Tile.X,Y=Tile.Y;const auto B=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,false,true,true,true);const auto C=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Candidate,false,true,true,true);const auto N=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Trial,true,true,false,true);
           assert(C.Items.size()==B.Items.size()+C.MatureInfillAccepted&&C.MatureInfillAccepted<=F::TileCap);for(const auto& P:B.Items){assert(std::find(C.Items.begin(),C.Items.end(),P)!=C.Items.end());BaseCount+=A::Mature(P.Kind);}
           for(const auto& P:C.Items)if(P.MatureInfill){const auto S=New(P.X,P.Y);assert(A::Owns(P,X,Y)&&!S.Wet&&!S.Channel&&S.WaterDepthM<=.001&&S.Slope<=.35&&S.Biome.Conifer+S.Biome.Pioneer>.12&&P.Scale==1.);for(const auto& Q:N.Items)if(Q.Interaction==A::Contact::Obstacle||Q.Interaction==A::Contact::Trunk)assert(!A::PhysicalConflict(P,Q));Added.push_back(P);}
-          Total+=C.MatureInfillAccepted;
+          Total+=C.MatureInfillAccepted;Proposals+=C.MatureInfillProposed;Rejected+=C.MatureInfillPhysicalRejected;Accepted+=C.MatureInfillAccepted;
         }
+        std::printf("MATURE_INFILL actual seed=%llu tested=%u proposed=%u physical_halo_rejected=%u accepted=%u\n",static_cast<unsigned long long>(Seed),Tests,Proposals,Rejected,Accepted);std::fflush(stdout);
         for(const auto& P:Added)for(const auto& Q:Added)if(P.Id!=Q.Id)assert(!A::PhysicalConflict(P,Q));
     }
-    std::printf("MATURE_INFILL prior actual adaptive terrain canonical=%u extras=%u native=0\n",BaseCount,Total);assert(Total>0);
+    std::printf("MATURE_INFILL prior actual adaptive terrain canonical=%u extras=%u native=0\n",BaseCount,Total);std::fflush(stdout);assert(Total>0);
 }
