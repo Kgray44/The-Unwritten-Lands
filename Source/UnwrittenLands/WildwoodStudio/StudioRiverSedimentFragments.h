@@ -41,17 +41,22 @@ template<class Visit> bool VisitTerrainEdge(const AdaptiveMesh& Mesh,ThinSheetAx
  const double E=Mesh.HalfExtent(),DX=B.X-A.X,DY=B.Y-A.Y,L2=DX*DX+DY*DY;
  if(L2<=1.e-16||std::min(A.X,B.X)<-E||std::min(A.Y,B.Y)<-E||std::max(A.X,B.X)>=E||std::max(A.Y,B.Y)>=E)return false;
  const int Width=int(E*2.),X0=std::max(0,int(std::floor(std::min(A.X,B.X)+E))-1),X1=int(std::floor(std::max(A.X,B.X)+E)),Y0=std::max(0,int(std::floor(std::min(A.Y,B.Y)+E))-1),Y1=int(std::floor(std::max(A.Y,B.Y)+E));
- const auto& Off=Mesh.CellFaceOffsets();const auto& Vert=Mesh.Vertices();const auto& Ind=Mesh.Indices();
- if(Off.size()!=std::size_t(Width)*std::size_t(Width)+1u)return false;
+ const auto& Off=Mesh.CellFaceOffsets();const auto& Extra=Mesh.CellExtraFaceOffsets();const auto& Vert=Mesh.Vertices();const auto& Ind=Mesh.Indices();
+ if(Off.size()!=std::size_t(Width)*std::size_t(Width)+1u||Off.front()!=0||Off.back()>Ind.size()||Off.back()%3u)return false;
+ if(Extra.empty()){if(Off.back()!=Ind.size())return false;}
+ else if(Extra.size()!=Off.size()||Extra.front()!=Off.back()||Extra.back()!=Ind.size())return false;
  std::vector<double> T{0.,1.};const auto Add=[&](double K){if(std::isfinite(K)&&K>=-1.e-10&&K<=1.+1.e-10)T.push_back(std::clamp(K,0.,1.));};
  const auto Cross2=[](double X,double Y,double U,double V){return X*V-Y*U;};
- for(int Y=Y0;Y<=Y1;++Y)for(int X=X0;X<=X1;++X){const auto K=std::size_t(Y)*std::size_t(Width)+std::size_t(X);const auto Begin=Off[K],End=Off[K+1];if(Begin>=End||End>Ind.size()||Begin%3u||End%3u)return false;
+ for(int Y=Y0;Y<=Y1;++Y)for(int X=X0;X<=X1;++X){const auto K=std::size_t(Y)*std::size_t(Width)+std::size_t(X);
+  for(unsigned Pass=0;Pass<(Extra.empty()?1u:2u);++Pass){const auto& Ranges=Pass?Extra:Off;const auto Begin=Ranges[K],End=Ranges[K+1];
+   if(Begin>End||(!Pass&&Begin==End)||End>Ind.size()||Begin%3u||End%3u)return false;
   for(std::size_t I=Begin;I<End;I+=3)for(unsigned J=0;J<3;++J){
    const auto& U=Vert[Ind[I+J]];const auto& V=Vert[Ind[I+(J+1)%3u]];
    const double UX=Mesh.X(U)-A.X,UY=Mesh.Y(U)-A.Y,VX=Mesh.X(V)-Mesh.X(U),VY=Mesh.Y(V)-Mesh.Y(U),Den=Cross2(DX,DY,VX,VY);
    if(std::abs(Den)<=1.e-14){if(std::abs(Cross2(UX,UY,DX,DY))<=1.e-12){Add((UX*DX+UY*DY)/L2);Add(((UX+VX)*DX+(UY+VY)*DY)/L2);}continue;}
    const double EdgeT=Cross2(UX,UY,DX,DY)/Den;if(EdgeT>=-1.e-10&&EdgeT<=1.+1.e-10)Add(Cross2(UX,UY,VX,VY)/Den);
   }
+ }
  }
  std::sort(T.begin(),T.end());T.erase(std::unique(T.begin(),T.end(),[](double X,double Y){return std::abs(X-Y)<1.e-11;}),T.end());
  const auto At=[&](double K){return visit(A.X+DX*K,A.Y+DY*K,A.Z+(B.Z-A.Z)*K);};

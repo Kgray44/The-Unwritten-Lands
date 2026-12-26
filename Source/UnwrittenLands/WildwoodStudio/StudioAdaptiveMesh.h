@@ -205,6 +205,7 @@ public:
     }
     const std::vector<std::uint32_t>& Indices()const{return I;}
     const std::vector<std::size_t>& CellFaceOffsets()const{return Start;}
+    const std::vector<std::size_t>& CellExtraFaceOffsets()const{return ExtraStart;}
     template<class Fn> bool Build(const AdaptivePlan& Plan,Fn Sample)
     {
         if(!Plan.Valid())return false;
