@@ -1,6 +1,8 @@
 #pragma once
 #include "StudioRiverNativeForms.h"
 #include "StudioRiverOpenGravel.h"
+#include <type_traits>
+#include <cstddef>
 namespace WildwoodStudio::RiverSuccession {
 inline constexpr unsigned DryTileCap=2,DryResidentTileCap=9,ShoreTileCap=6,ShoreResidentTileCap=25;
 struct QualifiedForm{
@@ -21,11 +23,33 @@ struct QualifiedForm{
  double Radius()const{return std::hypot(std::max(std::abs(MinX),std::abs(MaxX)),std::max(std::abs(MinY),std::abs(MaxY)));}
 };
 struct DryPlacement {std::uint64_t Id=0;unsigned FormId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,Radius=0.,MaxCrest=0.;bool OpenSheet=false;ThinSheetAxis XAxis,YAxis,Normal;};
-struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRejected=0;std::vector<DryPlacement> Seats;};
+struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRejected=0,TileEdgeRejected=0,HardEnvelopeRejected=0,SlotOverlapRejected=0;std::vector<DryPlacement> Seats;};
 inline std::uint64_t Mix64(std::uint64_t q){q^=q>>30;q*=0xbf58476d1ce4e5b9ull;q^=q>>27;q*=0x94d049bb133111ebull;return q^(q>>31);}
 inline double Rand01(std::uint64_t q){return double(Mix64(q)>>11)*0x1.0p-53;}
-template<class HabitatSample,class PhysicalSample,class Clear>
-DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear,bool shoreArt=false){
+// Authenticated source rectangle, not invented circle. Margin is unchanged
+// from the old circumscribed broad-phase. Actual support/crest checks remain.
+struct ShoreFootprint{
+ double X=0.,Y=0.,Yaw=0.,MinX=0.,MaxX=0.,MinY=0.,MaxY=0.,Radius=0.;
+ bool InsideTile(int TX,int TY)const{
+  const double C=std::cos(Yaw),S=std::sin(Yaw);
+  for(double U:{MinX,MaxX})for(double V:{MinY,MaxY}){
+   const double PX=X+C*U-S*V,PY=Y+S*U+C*V;
+   if(PX<16.*TX||PX>16.*(TX+1)||PY<16.*TY||PY>16.*(TY+1))return false;
+  }return true;
+ }
+ double DistanceSquared(double PX,double PY)const{
+  const double C=std::cos(Yaw),S=std::sin(Yaw),DX=PX-X,DY=PY-Y;
+  const double U=C*DX+S*DY,V=-S*DX+C*DY;
+  const double DU=std::max({MinX-U,0.,U-MaxX}),DV=std::max({MinY-V,0.,V-MaxY});
+  return DU*DU+DV*DV;
+ }
+};
+inline ShoreFootprint SourceFootprint(const QualifiedForm& F,double X,double Y,double Yaw){
+ constexpr double Margin=.35;
+ return {X,Y,Yaw,F.MinX-Margin,F.MaxX+Margin,F.MinY-Margin,F.MaxY+Margin,F.Radius()+Margin};
+}
+template<class HabitatSample,class PhysicalSample,class Clear,class FootprintClear=std::nullptr_t>
+DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear,bool shoreArt=false,const FootprintClear& footprintClear=nullptr){
  DryPlan out;if(TX< -16||TY< -16||TX>=16||TY>=16||forms.empty()||forms.size()>24)return out;
  if(!std::all_of(forms.begin(),forms.end(),[](const QualifiedForm& f){return f.Valid();}))return out;
  std::vector<const QualifiedForm*> Sorted;for(const auto& F:forms)Sorted.push_back(&F);
@@ -57,12 +81,22 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
    const double Weight=F.Kind==Form::GravelSheet?W.Gravel:F.Kind==Form::LowStoneAggregate?W.LowStone:W.ReliefStone;
    if(Weight<.04||Rand01(H^Mix64(F.Id))>Weight)continue;
    const double Radius=F.Radius()+.35;
-   // Stable cross-tile nonoverlap by entire source pivot-relative envelope.
-   if(Radius>3.8||X-Radius<16.*TX||X+Radius>16.*(TX+1)||Y-Radius<16.*TY||Y+Radius>16.*(TY+1)||!clear(X,Y,Radius)){
-    ++out.ClearanceRejected;continue;
-   }
-   if(std::any_of(out.Seats.begin(),out.Seats.end(),[&](const DryPlacement&P){return std::hypot(X-P.X,Y-P.Y)<Radius+P.Radius;})){++out.ClearanceRejected;continue;}
    const double Yaw=shoreArt?BankYaw+(Rand01(H^61)-.5)*.8:Rand01(H^61)*6.283185307179586;
+   if(Radius>3.8){++out.ClearanceRejected;++out.TileEdgeRejected;continue;}
+   bool Oriented=false;
+   if constexpr(!std::is_same_v<FootprintClear,std::nullptr_t>){
+    if(shoreArt&&F.OpenSheetReview){
+     Oriented=true;const auto TrueFoot=SourceFootprint(F,X,Y,Yaw);
+     if(!TrueFoot.InsideTile(TX,TY)){++out.ClearanceRejected;++out.TileEdgeRejected;continue;}
+     if(!footprintClear(TrueFoot)){++out.ClearanceRejected;++out.HardEnvelopeRejected;continue;}
+    }
+   }
+   if(!Oriented){
+    if(X-Radius<16.*TX||X+Radius>16.*(TX+1)||Y-Radius<16.*TY||Y+Radius>16.*(TY+1)){++out.ClearanceRejected;++out.TileEdgeRejected;continue;}
+    if(!clear(X,Y,Radius)){++out.ClearanceRejected;++out.HardEnvelopeRejected;continue;}
+   }
+   // Neighbor deposit separation stays the previous conservative radius.
+   if(std::any_of(out.Seats.begin(),out.Seats.end(),[&](const DryPlacement&P){return std::hypot(X-P.X,Y-P.Y)<Radius+P.Radius;})){++out.ClearanceRejected;++out.SlotOverlapRejected;continue;}
    const auto SmallClear=[&](double A,double B){return clear(A,B,.04);};
    RockSeat Fit;ThinSheetSeat Sheet;
    if(F.OpenSheetReview){

@@ -2284,7 +2284,12 @@ void AIsland::AdvanceStudio(float Delta)
             };
             // Physical inner ring, safe rings, then outer near. Keep retirement
             // bounded and allow only one register OR retirement in a slice.
-            if(Consume(true,2)||Consume(false,2)||Consume(false,AsyncPace::NearSafe)||Consume(true,AsyncPace::CanopySafe)||Consume(false,NearRadius))return;
+            if(Consume(true,2)||Consume(false,2))return;
+            // Art shore has no collision of its own, but requires exact living
+            // near/canopy halo. Give a ready shore tile one serial supplemental
+            // slice before outer streaming, never before critical radius2.
+            if(Run.RiverDry.ShoreArt&&Run.RiverDry.Active&&Surface&&Missing(false,2)==0&&Missing(true,2)==0&&Run.RiverDry.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Field,Run.Mesh,Run.NearTiles,Run.CanopyTiles))return;
+            if(Consume(false,AsyncPace::NearSafe)||Consume(true,AsyncPace::CanopySafe)||Consume(false,NearRadius))return;
             if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
             // Same stream slice; at most one original native tile OR one
             // supplemental child operation, never both. No live sync plan.
@@ -2304,7 +2309,7 @@ void AIsland::AdvanceStudio(float Delta)
     }
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
-    if(Run.RiverDry.Active&&Surface)Run.RiverDry.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Field,Run.Mesh,Run.NearTiles,Run.CanopyTiles);
+    if(Run.RiverDry.Active&&Surface&&Run.RiverDry.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Field,Run.Mesh,Run.NearTiles,Run.CanopyTiles))return;
     if(Run.StableStreamPacing&&StableMoving){
         namespace Pace=WildwoodStudio::StableStreaming;
         const bool NearReady=Pace::Complete(Focus.X,Focus.Y,Pace::NearSafe,Bound,[&](int X,int Y){return Run.NearTiles.Contains(FIntPoint(X,Y));});

@@ -80,9 +80,31 @@ bool ExactOpenColumns(UStaticMesh& Mesh,const QualifiedForm& FormData,int32 Expe
 #endif
 enum class ELiveClear:uint8 {Clear,Blocked,Missing};
 using FPlanRows=TMap<FIntPoint,std::vector<ForestArt::Placement>>;
-struct FShoreInterleaveReadback {unsigned Roots=0,Rejected=0;double CrestLimitM=.10;};
+struct FShoreInterleaveReadback {unsigned Roots=0,Rejected=0;double CrestLimitM=.10;uint64 BlockId=0;unsigned BlockRole=unsigned(ForestArt::Role::Count);const TCHAR* Reason=TEXT("none");};
+ELiveClear Block(FShoreInterleaveReadback& Proof,const ForestArt::FSeatedItem& Item,const TCHAR* Reason){
+ Proof.BlockId=Item.Id;Proof.BlockRole=unsigned(Item.Kind);Proof.Reason=Reason;return ELiveClear::Blocked;
+}
+// Conservative separating axis test of the real transformed 3D source box's
+// horizontal projection against a current native component world AABB. Never
+// infer an empty area from sparse gravel source columns. Keep margin in cm.
+bool ShoreProjectedOverlap(const FBox& Source,const FTransform& Pose,const FBox& Target){
+ if(!Source.IsValid||!Target.IsValid||Pose.ContainsNaN())return true;
+ const FVector A=Pose.TransformPosition(Source.GetCenter()),B=Target.GetCenter(),E=Source.GetExtent(),T=Target.GetExtent();
+ const FVector Ax=Pose.TransformVector(FVector(E.X,0,0)),Ay=Pose.TransformVector(FVector(0,E.Y,0)),Az=Pose.TransformVector(FVector(0,0,E.Z));
+ const FVector2D D(B.X-A.X,B.Y-A.Y);
+ const FVector2D X(Ax.X,Ax.Y),Y(Ay.X,Ay.Y),Z(Az.X,Az.Y);
+ for(const FVector2D Raw:{FVector2D(1,0),FVector2D(0,1),FVector2D(-X.Y,X.X),FVector2D(-Y.Y,Y.X),FVector2D(-Z.Y,Z.X)}){
+  if(Raw.SizeSquared()<1.e-8)continue;
+  const auto N=Raw.GetSafeNormal();
+  const double RA=FMath::Abs(FVector2D::DotProduct(X,N))+FMath::Abs(FVector2D::DotProduct(Y,N))+FMath::Abs(FVector2D::DotProduct(Z,N))+12.;
+  const double RB=FMath::Abs(N.X)*T.X+FMath::Abs(N.Y)*T.Y;
+  if(FMath::Abs(FVector2D::DotProduct(D,N))>RA+RB)return false;
+ }
+ return true;
+}
 ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRiverDryOwner::FTileMap& LiveNear,const FStudioRiverDryOwner::FTileMap& LiveCanopy,
  const FPlanRows& NearPlans,const FPlanRows& FarPlans,UPrimitiveComponent& Surface,const AdaptiveMesh& Terrain,
+ const FBox& SourceBounds,const FTransform& SourcePose,
  const FTransform& Frame,bool AllowOrnamental,double PlanCrestM,FShoreInterleaveReadback& Proof)
 {
     for(const auto* Map:{&LiveNear,&LiveCanopy})for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){
@@ -93,15 +115,16 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
             if(auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(Native)){
                 FTransform T;if(Item.StaticIndex<0||!Static->GetStaticMesh()||!Static->GetInstanceTransform(Item.StaticIndex,T,true))return ELiveClear::Missing;
                 const FBox ActualBounds=Static->GetStaticMesh()->GetBoundingBox().TransformBy(T);
-                if(ActualBounds.Intersect(Envelope)){
-                    if(!AllowOrnamental)return ELiveClear::Blocked;
+                const bool ExactVisualOnly=AllowOrnamental&&Static->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!Item.PhysicalCollider.IsValid();
+                if(ActualBounds.Intersect(Envelope)&&(!ExactVisualOnly||ShoreProjectedOverlap(SourceBounds,SourcePose,ActualBounds))){
+                    if(!AllowOrnamental)return Block(Proof,Item,TEXT("legacy_static_bounds"));
                     const auto& Plans=Map==&LiveNear?NearPlans:FarPlans;
                     const auto* Rows=Plans.Find(K+FIntPoint(I,J));if(!Rows)return ELiveClear::Missing;
                     const auto Found=std::find_if(Rows->begin(),Rows->end(),[&](const ForestArt::Placement& P){return P.Id==Item.Id;});
                     if(Found==Rows->end()||Found->Kind!=Item.Kind||Found->Variant!=Item.Variant)return ELiveClear::Missing;
                     const bool Nonphysical=ShoreOrnamentalPlan(*Found)&&!Item.PhysicalCollider.IsValid()&&Static->GetOwner()==Surface.GetOwner()&&
                          Static->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!Static->CanEverAffectNavigation()&&!Static->GetGenerateOverlapEvents()&&Static->ComponentHasTag(TEXT("GroundContactRooted"));
-                    if(!Nonphysical){++Proof.Rejected;return ELiveClear::Blocked;}
+                    if(!Nonphysical){++Proof.Rejected;return Block(Proof,Item,TEXT("protected_role_or_native_collision"));}
                     const FVector Heel=T.TransformPosition(Item.SourceHeel);
                     const FVector Local=Frame.InverseTransformPosition(Heel)*.01;
                     const auto Ground=Terrain.Query(Local.X,Local.Y);
@@ -113,7 +136,7 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
                          FVector::Distance(Expected,Hit.ImpactPoint)<=1.5&&FMath::Abs(Heel.Z-Hit.ImpactPoint.Z+Item.EmbedCm)<=1.5;
                     const FVector Extents=ActualBounds.GetSize()*.01;
                     const double Limit=ShoreOrnamentalCrestLimitM(Extents.X,Extents.Y,(ActualBounds.Max.Z-Hit.ImpactPoint.Z)*.01,RootSupported,Nonphysical);
-                    if(!ShoreOrnamentalCrestFits(Limit,PlanCrestM)){++Proof.Rejected;return ELiveClear::Blocked;}
+                    if(!ShoreOrnamentalCrestFits(Limit,PlanCrestM)){++Proof.Rejected;return Block(Proof,Item,RootSupported?TEXT("plant_extent_or_crest"):TEXT("native_plant_root_support"));}
                     ++Proof.Roots;Proof.CrestLimitM=FMath::Min(Proof.CrestLimitM,Limit);
                     // The shallow veneer can surround a real rooted blade.
                     // Existing root, collision, transform and stock untouched.
@@ -123,12 +146,12 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
                 const FVector Heel=T.TransformPosition(Item.SourceHeel);
                 // Overhanging foliage is not an entire solid crown. Protect
                 // the actual native rooted stem and separate registered trunk.
-                if(Envelope.ExpandBy(FVector(35.,35.,20.)).IsInsideOrOn(Heel))return ELiveClear::Blocked;
+                if(Envelope.ExpandBy(FVector(35.,35.,20.)).IsInsideOrOn(Heel))return Block(Proof,Item,TEXT("skinned_root"));
                 if(ForestArt::Mature(Item.Kind)&&!Item.PhysicalCollider.IsValid())return ELiveClear::Missing;
             }else return ELiveClear::Missing;
             if(auto* Proxy=Item.PhysicalCollider.Get()){
                 if(!Proxy->IsRegistered())return ELiveClear::Missing;
-                if(Proxy->Bounds.GetBox().Intersect(Envelope))return ELiveClear::Blocked;
+                if(Proxy->Bounds.GetBox().Intersect(Envelope))return Block(Proof,Item,TEXT("physical_proxy"));
             }
         }
     }
@@ -194,36 +217,54 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
 void FStudioRiverDryOwner::Remember(FIntPoint Key,bool IsCanopy,const ForestArt::TilePlan& Plan){if(Active)(IsCanopy?CanopyPlans:Near).Add(Key,Plan.Items);}
 void FStudioRiverDryOwner::Forget(AActor& Owner,FIntPoint Key,bool IsCanopy){if(!Active)return;(IsCanopy?CanopyPlans:Near).Remove(Key);for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Retire(Owner,Key+FIntPoint(X,Y));}
 void FStudioRiverDryOwner::Retire(AActor& Owner,FIntPoint Key){if(auto* Old=Residents.Find(Key)){for(auto& Ref:Old->Components)if(auto* Component=Ref.Get()){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();}Residents.Remove(Key);UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_RETIRE tile=%d,%d"),Key.X,Key.Y);}}
-void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy){
- if(!Active||Failed||Now<Next)return;Next=Now+.18;
- if(!FMath::IsFinite(Walker.X+Walker.Y)||FMath::Abs(Walker.X)>=256.||FMath::Abs(Walker.Y)>=256.)return;
+bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy){
+ if(!Active||Failed||Now<Next)return false;Next=Now+.18;
+ if(!FMath::IsFinite(Walker.X+Walker.Y)||FMath::Abs(Walker.X)>=256.||FMath::Abs(Walker.Y)>=256.)return false;
  const FIntPoint Focus(int32(FMath::FloorToInt(Walker.X/16.)),int32(FMath::FloorToInt(Walker.Y/16.)));
  const int32 RadiusTiles=ShoreArt?2:1;
- TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& K:Keys)if(FMath::Max(FMath::Abs(K.X-Focus.X),FMath::Abs(K.Y-Focus.Y))>RadiusTiles)Retire(Owner,K);
+ TArray<FIntPoint> Keys;Residents.GetKeys(Keys);
+ Keys.Sort([](const FIntPoint& A,const FIntPoint& B){return A.X!=B.X?A.X<B.X:A.Y<B.Y;});
+ for(const auto& K:Keys)if(FMath::Max(FMath::Abs(K.X-Focus.X),FMath::Abs(K.Y-Focus.Y))>RadiusTiles){Retire(Owner,K);return true;}
+ unsigned HaloNotReady=0;
  for(int32 Ring=0;Ring<=RadiusTiles;++Ring)for(int32 Dy=-Ring;Dy<=Ring;++Dy)for(int32 Dx=-Ring;Dx<=Ring;++Dx){
   if(FMath::Max(FMath::Abs(Dx),FMath::Abs(Dy))!=Ring)continue;const FIntPoint K=Focus+FIntPoint(Dx,Dy);
   if(Residents.Num()>=int32(ShoreArt?ShoreResidentTileCap:DryResidentTileCap)||Residents.Contains(K)||K.X<=-16||K.Y<=-16||K.X>=15||K.Y>=15)continue;
-  bool Ready=true;for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);const auto* N=LiveNear.Find(Q);const auto* C=LiveCanopy.Find(Q);Ready=Ready&&Near.Contains(Q)&&CanopyPlans.Contains(Q)&&N&&C&&N->IsValid()&&C->IsValid()&&unsigned((**N).SeatedItems.Num())==(**N).Instances&&unsigned((**C).SeatedItems.Num())==(**C).Instances;}if(!Ready)continue;
-  unsigned SoftEnvelopeChecks=0,ProtectedEnvelopeChecks=0;
+  bool Ready=true;for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);const auto* N=LiveNear.Find(Q);const auto* C=LiveCanopy.Find(Q);Ready=Ready&&Near.Contains(Q)&&CanopyPlans.Contains(Q)&&N&&C&&N->IsValid()&&C->IsValid()&&unsigned((**N).SeatedItems.Num())==(**N).Instances&&unsigned((**C).SeatedItems.Num())==(**C).Instances;}if(!Ready){++HaloNotReady;continue;}
+  unsigned SoftEnvelopeChecks=0,ProtectedEnvelopeChecks=0,SpawnRejects=0;std::array<unsigned,unsigned(ForestArt::Role::Count)> BlockedRoles{};
   const auto Clear=[&](double X,double Y,double Radius){
    const FVector2D D=FVector2D(X,Y)-Spawn;const double Yaw=FMath::DegreesToRadians(SpawnYaw),Along=D.X*FMath::Cos(Yaw)+D.Y*FMath::Sin(Yaw),Across=FMath::Abs(D.X*FMath::Sin(Yaw)-D.Y*FMath::Cos(Yaw));
-   if(D.SizeSquared()<FMath::Square(3.+Radius)||(Along>-Radius&&Along<16.+Radius&&Across<1.2+Radius))return false;
+   if(D.SizeSquared()<FMath::Square(3.+Radius)||(Along>-Radius&&Along<16.+Radius&&Across<1.2+Radius)){++SpawnRejects;return false;}
    // No deletion or replacement of real canonical trees, debris, foliage or physical rocks.
    for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);
      for(const auto* List:{Near.Find(Q),CanopyPlans.Find(Q)}){if(!List)return false;for(const auto& P:*List){
       const double Existing=FMath::Max3(P.HeelRadiusM,P.HalfLengthM,P.HalfWidthM);
       if(FMath::Square(P.X-X)+FMath::Square(P.Y-Y)<FMath::Square(Radius+Existing+.12)){
          if(ShoreArt&&ShoreOrnamentalPlan(P)){++SoftEnvelopeChecks;continue;}
-         ++ProtectedEnvelopeChecks;return false;
+         ++ProtectedEnvelopeChecks;if(unsigned(P.Kind)<BlockedRoles.size())++BlockedRoles[unsigned(P.Kind)];return false;
         }
      }}
    }
    return true;
   };
+  const auto ClearTrueFootprint=[&](const ShoreFootprint& Foot){
+   const FVector2D D=FVector2D(Foot.X,Foot.Y)-Spawn;const double Yaw=FMath::DegreesToRadians(SpawnYaw),Along=D.X*FMath::Cos(Yaw)+D.Y*FMath::Sin(Yaw),Across=FMath::Abs(D.X*FMath::Sin(Yaw)-D.Y*FMath::Cos(Yaw));
+   const double Radius=Foot.Radius;
+   // Arrival and traversable reserve remains the same broad safety envelope.
+   if(D.SizeSquared()<FMath::Square(3.+Radius)||(Along>-Radius&&Along<16.+Radius&&Across<1.2+Radius)){++SpawnRejects;return false;}
+   for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);
+    for(const auto* List:{Near.Find(Q),CanopyPlans.Find(Q)}){if(!List)return false;for(const auto& P:*List){
+     const double Existing=FMath::Max3(P.HeelRadiusM,P.HalfLengthM,P.HalfWidthM);
+     if(Foot.DistanceSquared(P.X,P.Y)<FMath::Square(Existing+.12)){
+      if(ShoreOrnamentalPlan(P)){++SoftEnvelopeChecks;continue;}
+      ++ProtectedEnvelopeChecks;if(unsigned(P.Kind)<BlockedRoles.size())++BlockedRoles[unsigned(P.Kind)];return false;
+     }
+    }}
+   }return true;
+  };
   const auto Habitat=[&](double X,double Y){return Read(Field,Terrain,X,Y);};
   const auto Sample=[&](double X,double Y){return Terrain.Query(X,Y);};
-  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt);
-  const DryPlan* Former=Frozen.Find(K);if(Former&&!SamePlan(*Former,Desired)){Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL deterministic reentry tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt,ClearTrueFootprint);
+  const DryPlan* Former=Frozen.Find(K);if(Former&&!SamePlan(*Former,Desired)){Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL deterministic reentry tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return true;}
   if(!Former)Frozen.Add(K,Desired);
   auto& Resident=Residents.Add(K);bool NativeOK=true;unsigned ActualClearanceHeld=0,SoftRootsAccepted=0,SoftRootRejects=0;
   for(const auto& P:Desired.Seats){
@@ -239,10 +280,10 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
    const FTransform DesiredPose=FTransform(Rotation,FVector(P.X*100.,P.Y*100.,P.Z*100.))*Frame;
    const FBox WorldEnvelope=Src->Mesh->GetBounds().GetBox().TransformBy(DesiredPose).ExpandBy(FVector(12.,12.,5.));
    FShoreInterleaveReadback Interleave;
-    const auto ActualClear=LiveClearance(K,WorldEnvelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,Frame,ShoreArt&&P.OpenSheet,P.MaxCrest,Interleave);
+    const auto ActualClear=LiveClearance(K,WorldEnvelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,Src->Mesh->GetBounds().GetBox(),DesiredPose,Frame,ShoreArt&&P.OpenSheet,P.MaxCrest,Interleave);
     SoftRootRejects+=Interleave.Rejected;
    if(ActualClear==ELiveClear::Missing){NativeOK=false;break;}
-   if(ActualClear==ELiveClear::Blocked){++ActualClearanceHeld;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_registered_art_clearance"),K.X,K.Y,static_cast<uint64>(P.Id));continue;}
+   if(ActualClear==ELiveClear::Blocked){++ActualClearanceHeld;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_registered_art_clearance rejecting_reason=%s rejecting_role=%u rejecting_id=%016llx"),K.X,K.Y,static_cast<uint64>(P.Id),Interleave.Reason,Interleave.BlockRole,static_cast<uint64>(Interleave.BlockId));continue;}
    auto* Component=NewObject<UStaticMeshComponent>(&Owner);if(!Component){NativeOK=false;break;}
    Owner.AddInstanceComponent(Component);Component->SetupAttachment(&Surface);Component->SetMobility(EComponentMobility::Movable);Component->SetStaticMesh(Src->Mesh.Get());
    Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);Component->SetGenerateOverlapEvents(false);Component->SetCanEverAffectNavigation(false);
@@ -289,13 +330,18 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
    if(Interleave.Roots){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ORNAMENTAL_ROOTS tile=%d,%d id=%016llx roots=%u crest_limit_m=%.6f actual_crest_m=%.6f canonical_unchanged=1 physical_root_contact=1 source_collision=0"),K.X,K.Y,static_cast<uint64>(P.Id),Interleave.Roots,Interleave.CrestLimitM,MaxCrest);}
    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SEAT tile=%d,%d id=%016llx source=%u root_m=%.8f,%.8f,%.8f yaw=%.8f crest_m=%.8f terrain_delta_cm=%.8f open_sheet=%d no_collision=1 no_nav=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,P.X,P.Y,P.Z,P.Yaw,P.MaxCrest,MaxDelta,int32(P.OpenSheet));
   }
-  if(!NativeOK){Retire(Owner,K);Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL physical registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+  if(!NativeOK){Retire(Owner,K);Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL physical registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return true;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_TILE tile=%d,%d habitat=%u clear_reject=%u support_reject=%u crest_reject=%u accepted=%d resident=%d reentry=%d dry_only=1"),K.X,K.Y,Desired.Habitat,Desired.ClearanceRejected,Desired.SupportRejected,Desired.CrestRejected,Resident.Components.Num(),Residents.Num(),Former!=nullptr);
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ACTUAL_CLEARANCE tile=%d,%d planned=%u accepted=%d actual_held=%u dry_only=1"),K.X,K.Y,unsigned(Desired.Seats.size()),Resident.Components.Num(),ActualClearanceHeld);
   if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ART_TILE tile=%d,%d near_wet_candidates=%u accepted=%d support_reject=%u physical_clear_reject=%u registered=1 wet_geometry_unchanged=1 release=0"),K.X,K.Y,Desired.Habitat,Resident.Components.Num(),Desired.SupportRejected,Desired.ClearanceRejected+ActualClearanceHeld);}
-   if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ORNAMENTAL_TILE tile=%d,%d soft_envelope_checks=%u protected_envelope_checks=%u actual_soft_roots=%u actual_soft_root_rejects=%u accepted=%d"),K.X,K.Y,SoftEnvelopeChecks,ProtectedEnvelopeChecks,SoftRootsAccepted,SoftRootRejects,Resident.Components.Num());}
-  return;
+   if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ORNAMENTAL_TILE tile=%d,%d soft_envelope_checks=%u protected_envelope_checks=%u actual_soft_roots=%u actual_soft_root_rejects=%u accepted=%d"),K.X,K.Y,SoftEnvelopeChecks,ProtectedEnvelopeChecks,SoftRootsAccepted,SoftRootRejects,Resident.Components.Num());
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_FOOTPRINT_TILE tile=%d,%d edge_rejected=%u hard_rejected=%u same_tile_overlap=%u spawn_rejected_checks=%u halo_not_ready=%u actual_source_box=1 physical_support_unchanged=1"),K.X,K.Y,Desired.TileEdgeRejected,Desired.HardEnvelopeRejected,Desired.SlotOverlapRejected,SpawnRejects,HaloNotReady);
+   for(unsigned I=0;I<BlockedRoles.size();++I)if(BlockedRoles[I]){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_PROTECTED_ROLE tile=%d,%d role=%u checks=%u plan_only=1"),K.X,K.Y,I,BlockedRoles[I]);}
+  }
+  return true;
  }
+ if(ShoreArt&&HaloNotReady&&Now>=NextHaloLog){NextHaloLog=Now+1.;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_HALO_DEFER focus=%d,%d unavailable=%u"),Focus.X,Focus.Y,HaloNotReady);}
+ return false;
 }
 void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();Active=false;ShoreArt=false;}
 }

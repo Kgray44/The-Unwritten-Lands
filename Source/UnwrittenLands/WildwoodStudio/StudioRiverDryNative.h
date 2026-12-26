@@ -13,7 +13,7 @@ struct FStudioRiverDryOwner{
  bool Begin(AActor& Owner,bool NativeCC0);
  void Remember(FIntPoint Key,bool Canopy,const ForestArt::TilePlan& Plan);
  void Forget(AActor& Owner,FIntPoint Key,bool Canopy);
- void Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy);
+ bool Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy);
  void End(AActor& Owner);
 private:
  struct FSource {unsigned Id=0;TStrongObjectPtr<UStaticMesh> Mesh;};
@@ -23,7 +23,7 @@ private:
  TMap<FIntPoint,std::vector<ForestArt::Placement>> Near,CanopyPlans;
  TMap<FIntPoint,DryPlan> Frozen;
  TMap<FIntPoint,FResident> Residents;
- double Next=0.;
+ double Next=0.,NextHaloLog=0.;
  void Retire(AActor& Owner,FIntPoint Key);
 };
 }
