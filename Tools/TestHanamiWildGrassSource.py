@@ -12,6 +12,10 @@ class WildGrass(unittest.TestCase):
    self.assertIn(t,C)
   for t in ("MinBurial=.003,MaxBurial=.033,MinEmergence=.006","U.HeightM-E.Z+MinEmergence","Across.Clears(Roots)","Density(H,Light0,Slow)","L.Pass<R.Pass"):
    self.assertIn(t,P)
+ def test_outer_halo_clips_only_exact_signed_world(self):
+  self.assertIn("const auto K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;const auto* N=S.Near.Find(K);",C)
+  self.assertIn("if(!N||!C){Complete=false;continue;}",C)
+  self.assertIn("if(!Complete)continue;",C)
  def test_source_and_fallback_budgets(self):
   self.assertIn("MaxRoots=32000,MaxFallback=1200000,MaxSource=12000000",P)
   self.assertIn("actual_registered=1 optical=0",C)
