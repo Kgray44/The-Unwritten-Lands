@@ -46,6 +46,21 @@ inline bool CPUStudyScope(UWorld* World,bool Authority){
         ((!SteadyControlRequested()&&Name.Contains(TEXT("-GustStudy-"),ESearchCase::CaseSensitive)&&!Name.Contains(TEXT("-SteadyControl-"),ESearchCase::CaseSensitive))||
          (SteadyControlRequested()&&Name.Contains(TEXT("-SteadyControl-"),ESearchCase::CaseSensitive)&&!Name.Contains(TEXT("-GustStudy-"),ESearchCase::CaseSensitive)));
 }
+// Actual raster GPU study has the same fixed physical front and independent
+// 60-second spinup, but never selects CPUStudy's no-series-capture path.
+inline bool GPUStudyRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));}
+inline bool GPUSteadyRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuSteady"));}
+inline bool GPUStudyScope(UWorld* World,bool Authority){
+    if(!GPUStudyRequested()||CPUStudyRequested()||SteadyControlRequested()||!StrongScope(World,Authority))return false;
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Mode,Buffer;
+    if(!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))||
+       !FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||
+       !FParse::Value(Args,TEXT("StudioWaterWeather="),Mode)||(Mode!=TEXT("calm")&&Mode!=TEXT("breeze"))||
+       !FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Buffer)||(Buffer!=TEXT("Lit")&&Buffer!=TEXT("WorldNormal")&&Buffer!=TEXT("Roughness"))||
+       !FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    FPaths::NormalizeDirectoryName(Dir);const FString Name=FPaths::GetCleanFilename(Dir);
+    return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)&&\n        (GPUSteadyRequested()?(Mode==TEXT("breeze")&&Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive)):!Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive));
+}
 struct State {TWeakObjectPtr<UWorld> World;double Epoch=-1.;};
 inline State& Scenario(){static State S;return S;}
 // Arm once, only after the real native quiet gate. No position is passed:
@@ -53,9 +68,11 @@ inline State& Scenario(){static State S;return S;}
 inline bool Arm(UWorld* World,bool Authority,double Clock){
     if(!Scope(World,Authority)||!std::isfinite(Clock)||Clock<0.||(StrongRequested()&&!StrongScope(World,Authority)))return false;
     if((CPUStudyRequested()||SteadyControlRequested())&&(!CPUStudyScope(World,Authority)||Clock<60.||Clock>63.))return false;
+    if(GPUStudyRequested()&&(!GPUStudyScope(World,Authority)||Clock<60.||Clock>63.))return false;
     auto& S=Scenario();if(S.Epoch>=0.)return false;
     S.World=World;S.Epoch=Clock;
-    const bool Active=WaterWeatherWitness::FixedWind(World,Authority).GetValue().Size()>.001&&!SteadyControlRequested();
+    const bool Active=WaterWeatherWitness::FixedWind(World,Authority).GetValue().Size()>.001&&!SteadyControlRequested()&&!GPUSteadyRequested();
+    if(GPUStudyRequested())UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_GPU_STUDY_ARM clock=%.6f steady_control=%d fixed_spinup_min_s=60 real_series_capture=1 actual_owner=1 actual_gpu_pixels=0"),Clock,int32(GPUSteadyRequested()));
     if(CPUStudyRequested())UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_CPU_STUDY_ARM clock=%.6f steady_control=%d no_series_capture=1 fixed_spinup_min_s=60 owner_input=1"),Clock,int32(SteadyControlRequested()));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_CONTROLLED_GUST_FRONT_ARM seed=%u clock=%.6f origin_m=0,0 direction=3,1 advection_ms=%.6f length_m=12 width_m=48 active=%d owner_input=1 flow_solved=0"),ControlledGustFront::Seed,Clock,ControlledGustFront::Advection,int32(Active));
     if(StrongRequested())UE_LOG(LogTemp,Display,TEXT("STUDIO_CONTROLLED_GUST_STRENGTH seed=%u fraction=%.6f model=shared_living_air active=%d owner_input=1"),ControlledGustFront::Seed,ControlledGustFront::StrongFraction,int32(Active));
@@ -65,6 +82,7 @@ inline TOptional<float> OwnerEnvelope(UWorld* World,bool Authority,const FVector
     if(!Scope(World,Authority))return {};
     const auto& S=Scenario();
     if(SteadyControlRequested()&&CPUStudyScope(World,Authority))return 0.f;
+    if(GPUSteadyRequested()&&GPUStudyScope(World,Authority))return 0.f;
     if(!WaterWeatherWitness::FixedWind(World,Authority).GetValue().Size()||!S.World.IsValid()||S.World.Get()!=World||S.Epoch<0.)return 0.f;
     return float(ControlledGustFront::Envelope(Position.X*.01,Position.Y*.01,Clock-double(Lag)-S.Epoch));
 }

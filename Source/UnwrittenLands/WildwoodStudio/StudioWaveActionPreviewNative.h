@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioWaveActionPreview.h"
 #include "StudioWaveActionRender.h"
+#include "StudioWaveActionGpuNative.h"
 #include "StudioGustStreamline.h"
 #include "StudioSurfaceWindNative.h"
 #include "Misc/Crc.h"
@@ -16,6 +17,7 @@ inline bool Scope(const AIsland& Isle){
     for(const TCHAR* Flag:{TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioPveGapSurvey")})if(FParse::Param(Args,Flag))return false;
     FPaths::NormalizeDirectoryName(Profile);
     const FString Name=FPaths::GetCleanFilename(Profile);
+    if(WaveActionGpuNative::Requested()&&(!LinearSeedRequested()||!GustFrontWitness::GPUStudyScope(Isle.GetWorld(),Isle.HasAuthority())))return false;
     return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&(!LinearSeedRequested()||Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive));
 }
 // CPU-only explicit private research witness. Uses the already accepted
@@ -23,14 +25,19 @@ inline bool Scope(const AIsland& Isle){
 // substitute hydraulic/air state. Lifetime belongs to the existing texture owner.
 class FPreviewOwner {
     WaveActionPreview::Session Study;
+    WaveActionGpuNative::FAtlasOwner GPU;
     std::optional<WaveActionRender::Atlas> PreviousAtlas;
     bool bStarted=false,bHeld=false,bStationsStarted=false;
     uint32 Samples=0;
     void Hold(double Time,const TCHAR* Reason){
         if(!bHeld)UE_LOG(LogTemp,Warning,TEXT("STUDIO_WAVE_ACTION_PREVIEW_HOLD seconds=%.6f reason=%s measured_inland=0 renderer_bound=0"),Time,Reason);
-        bHeld=true;
+        bHeld=true;GPU.Hold(Time,Reason);
     }
 public:
+    bool BeginGpu(UMaterialInstanceDynamic& MID){return GPU.Begin(MID);}
+    void TickGpu(UMaterialInstanceDynamic& MID,double Time){GPU.Tick(MID,Time);}
+    void StopGpu(UMaterialInstanceDynamic& MID){GPU.Stop(MID);}
+    bool ReadbackGpu(const UMaterialInstanceDynamic& MID,double Now,const FString& Stage)const{return GPU.Readback(MID,Now,Stage);}
     void Observe(const AIsland& Isle,const SurfaceWind::Field& Air){
         if(!Requested()||bHeld)return;
         if(!Scope(Isle)||!Air.Valid){Hold(Air.Seconds,TEXT("scope_or_owner"));return;}
@@ -60,7 +67,7 @@ public:
             const auto D=WaveAction::BuildDomain(Air.Id.World,Air.Id.Terrain,11,12.,0.,2.,Hydro);
             if(!D){Hold(Air.Seconds,TEXT("hydraulic_domain"));return;}
             const auto Snap=WaveAction::FromOwner(*D,Air,C,Hydro,Seed);
-            if(!Snap||!Study.Begin(*D,*Snap,Mode,FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionCPUStudy")))){Hold(Air.Seconds,TEXT("prior_or_shared_owner"));return;}
+            if(!Snap||!Study.Begin(*D,*Snap,Mode,FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionCPUStudy"))||WaveActionGpuNative::Requested())){Hold(Air.Seconds,TEXT("prior_or_shared_owner"));return;}
             bStarted=true;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_PREVIEW_BEGIN seconds=%.6f side=11 spacing_m=2 prior=phillips_hwang_equilibrium_fetch initial_theoretical=1 measured_inland=0 seed_source=%d current_solved=0 renderer_bound=0"),Air.Seconds,int32(LinearSeedRequested()));
         }else{
@@ -118,8 +125,8 @@ public:
             }
         }
         PreviousAtlas=Atlas;
-        // No native material binding. Actual per-pixel derivative partition
-        // must be separately authored and measured, never inferred from CRC.
+        if(WaveActionGpuNative::Requested()&&!GPU.Push(Domain,*Atlas)){Hold(Air.Seconds,TEXT("gpu_atlas_upload_or_pair"));return;}
+        // Only the separate exact GPU derivative can bind; CPU CRC is not GPU pixel evidence.
     }
 };
 }
