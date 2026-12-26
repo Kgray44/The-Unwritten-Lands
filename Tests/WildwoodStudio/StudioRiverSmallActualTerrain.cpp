@@ -55,7 +55,7 @@ int main(int argc,char** argv){
  // Current actual Bank tile (0,-6), 25 contiguous near tiles. Genuine dry,
  // low slope and near physical wet water; unchanged prior exact solid-support
  // drainage gate >=3m on ALL triangle/facet intersections. No vegetation yet.
- for(int y=-127;y<=-65;y+=2)for(int x=-31;x<=47;x+=2){
+ for(int y=-127;y<=-49;y+=2)for(int x=-31;x<=47;x+=2){
   const auto q=Mesh.Query(double(x),double(y));
   if(!q.Valid||q.Wet||q.Channel||q.DepthM>.001||q.DrainageM<3.||q.NZ<=.02||std::hypot(q.NX,q.NY)/q.NZ>.25)continue;
   double nearest=7.,yaw=0.;
