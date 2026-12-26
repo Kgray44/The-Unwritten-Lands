@@ -30,6 +30,7 @@
 
 #include "HanamiMappedBiome.h"
 #include "StudioHanamiSpringFloorScope.h"
+#include "HanamiTerrainSubstrate.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -1089,7 +1090,13 @@ bool AIsland::BuildStudio()
     // This is authored habitat potential, never measured visible canopy.
     constexpr int32 PigmentGrid=129;
     TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV,FarSamples,MapFarUV;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    FString SubstrateValue;const bool SubstrateRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainSubstrate="),SubstrateValue);
+    const int32 SubstrateArm=!SubstrateRequested?-1:SubstrateValue==TEXT("reference")?0:SubstrateValue==TEXT("candidate")?1:-2;
+    if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
+    int32 PhysDryNodes=0,SubstrateUnmappedDry=0,MeadowQuarter=0,MeadowHalf=0,ForestQuarter=0,ForestHalf=0;
+    double MeadowSum=0.,ForestSum=0.;
     const int32 ContinuityArm=WildwoodStudio::HanamiGroundContinuityArm(FCommandLine::Get());
+    if(SubstrateRequested&&ContinuityArm!=3)return false;
     if(ContinuityArm>=0){FarSamples.SetNum(PigmentGrid*PigmentGrid);MapFarUV.Reserve(Count);}
     const int32 FarSubstrateArm=WildwoodStudio::HanamiFarSubstrateArm(FCommandLine::Get());
     const int32 LitterCoatArm=WildwoodStudio::HanamiLitterCoatArm(FCommandLine::Get());
@@ -1118,6 +1125,16 @@ bool AIsland::BuildStudio()
                 }
                 ++PigmentDryNodes;
             }
+            if(SubstrateRequested){
+                const auto Contact=PhysicalSite(Run,X*4.-256.,Y*4.-256.);
+                const bool Dry=Contact.Valid&&!Contact.Wet&&!Contact.Channel&&!Contact.Pond&&Contact.WaterDepthM<=.001;
+                const bool Mapped=Site.Valid&&Site.Biome.Active;
+                const auto Role=WildwoodStudio::HanamiTerrainSubstrate::Evaluate({Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.});
+                if(!Role.Valid)return false;
+                if(SubstrateArm==1)FarData=FVector2D(Role.Meadow,Role.Woodland);
+                if(Dry){++PhysDryNodes;SubstrateUnmappedDry+=!Mapped;MeadowSum+=FarData.X;ForestSum+=FarData.Y;MeadowQuarter+=FarData.X>=.25;MeadowHalf+=FarData.X>=.5;ForestQuarter+=FarData.Y>=.25;ForestHalf+=FarData.Y>=.5;}
+                if(X==56&&Y==82)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_GRID_SITE x_m=-32 y_m=72 arm=%d dry=%d mapped=%d slope=%.6f nz=%.6f rock=%.6f moisture=%.6f drainage_m=%.6f canopy=%.6f mapped_grass=%.6f meadow=%.6f woodland=%.6f source_grid=1 actual_optical_cover=0 release=0"),SubstrateArm,int32(Dry),int32(Mapped),Contact.Slope,Contact.NormalZ,Contact.RockPotential,Contact.Moisture,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,FarData.X,FarData.Y);
+            }
             PigmentSamples[Y*PigmentGrid+X]=Data;if(FarSubstrateArm>=0||LitterCoatArm>=0)LitterSamples[Y*PigmentGrid+X]=LitterData;if(ContinuityArm>=0)FarSamples[Y*PigmentGrid+X]=FarData;
         }
     }
@@ -1136,7 +1153,7 @@ bool AIsland::BuildStudio()
             if(FarSubstrateArm>=0||LitterCoatArm>=0){const auto At=[&](int32 Y){return FMath::Lerp(LitterSamples[Y*PigmentGrid+IX],LitterSamples[Y*PigmentGrid+IX+1],GX-IX);};
                 MapLitterUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||(FarSubstrateArm>=0&&ContinuityArm<0&&(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(At(IY),At(IY+1),GY-IY));}
             if(ContinuityArm>=0){const auto AtFar=[&](int32 Y){return FMath::Lerp(FarSamples[Y*PigmentGrid+IX],FarSamples[Y*PigmentGrid+IX+1],GX-IX);};
-                MapFarUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||V.NZ<.85f||V.Rock>.66f?FVector2D::ZeroVector:FMath::Lerp(AtFar(IY),AtFar(IY+1),GY-IY));}
+                MapFarUV.Add(V.Channel||V.WaterM>V.HeightM+.001f||(SubstrateArm==1?(V.NZ<.62f||V.Rock>.90f):(V.NZ<.85f||V.Rock>.66f))?FVector2D::ZeroVector:FMath::Lerp(AtFar(IY),AtFar(IY+1),GY-IY));}
         }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
         Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
@@ -1235,6 +1252,12 @@ bool AIsland::BuildStudio()
         if(Exact!=Count||WetZero<=0||MeadowPositive<=0||ForestPositive<=0)return false;
         FSHA1 FarUVHash;FarUVHash.Update(reinterpret_cast<const uint8*>(FarUV.GetData()),FarUV.Num()*sizeof(FVector2D));FarUVHash.Final();uint8 FarUVBytes[20];FarUVHash.GetHash(FarUVBytes);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FAR_SUBSTRATE arm=%d scalar=%.0f vertices=%d actual_uv_channel=%d uv_exact=%d wet_zero=%d meadow_positive=%d forest_positive=%d uv_sha1=%s geometry_digest=%08x camera_independent=1 authored_habitat=1 physical_roots_claim=0 release=0"),FarSubstrateArm,Read,Count,ContinuityArm>=0?1:3,Exact,WetZero,MeadowPositive,ForestPositive,*BytesToHex(FarUVBytes,20),Digest);
+    }
+    if(SubstrateRequested){
+        if(PhysDryNodes<=0)return false;
+        int32 VertMeadow25=0,VertMeadow50=0,VertWood25=0,VertWood50=0;double VertMeadowSum=0.,VertWoodSum=0.;
+        for(const FVector2D& V:MapFarUV){VertMeadow25+=V.X>=.25;VertMeadow50+=V.X>=.5;VertWood25+=V.Y>=.25;VertWood50+=V.Y>=.5;VertMeadowSum+=V.X;VertWoodSum+=V.Y;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_ROLE_HIST arm=%d grid_dry=%d grid_unmapped_dry=%d grid_meadow25=%d grid_meadow50=%d grid_wood25=%d grid_wood50=%d grid_meadow_mean=%.8f grid_wood_mean=%.8f vertices=%d vertex_meadow25=%d vertex_meadow50=%d vertex_wood25=%d vertex_wood50=%d vertex_meadow_mean=%.8f vertex_wood_mean=%.8f physical_root_claim=0 pixel_cover_claim=0 same_pbr=1 geometry_unchanged=1 release=0"),SubstrateArm,PhysDryNodes,SubstrateUnmappedDry,MeadowQuarter,MeadowHalf,ForestQuarter,ForestHalf,MeadowSum/PhysDryNodes,ForestSum/PhysDryNodes,Count,VertMeadow25,VertMeadow50,VertWood25,VertWood50,VertMeadowSum/Count,VertWoodSum/Count);
     }
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){
