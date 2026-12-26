@@ -120,6 +120,7 @@ struct FWildwoodStudioRun
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
     TMap<FIntPoint,uint64> ShadeAreaFrozenIds,CloverPocketFrozenIds;
+    mutable TOptional<FIntPoint> CloverLastResidentFocus;mutable unsigned CloverLastResidentCount=0;
     TSet<FIntPoint> FailedNear,FailedCanopy;
     FVector2D SpawnM=FVector2D::ZeroVector;
     double SpawnYaw=0.;
@@ -521,6 +522,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
         return false;
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(WildwoodStudio::HanamiCloverPocketScope()){
+        // This is exactly the already-selected original native layer. Keep
+        // bounded resident provenance instead of rebuilding 18 complete plans
+        // synchronously for each decorative tile. No canonical IDs change.
+        Tile->CloverCanonicalPlan=Plan.Items;Tile->CloverCanonicalPlanCaptured=true;
+    }
+#endif
     if(Canopy&&WildwoodStudio::YoungGrowthCommandScope()){
         auto* Terrain=Cast<UPrimitiveComponent>(&Parent);
         if(!Terrain||!WildwoodStudio::YoungGrowthNative::Register(Owner,Parent,*Terrain,YoungRows,*Tile,Run.WindMode)){
@@ -1439,9 +1448,12 @@ void AIsland::AdvanceStudio(float Delta)
             if(Retained>=25){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL resident cap"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
             std::vector<Placement> Occupied,Crowns,Midstory;
             for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)for(bool Far:{false,true}){
-                const auto H=K+FIntPoint(DX,DY);const auto P=MakeStudioArtPlan(Run,H,Far);
-                if(P.Truncated){FPlatformMisc::RequestExitWithStatus(false,1);return;}
-                for(const auto& A:P.Items)if(FarLayer(A)==Far){Occupied.push_back(A);if(Mature(A.Kind))Crowns.push_back(A);else if(A.Group==Assembly::Midstory)Midstory.push_back(A);}
+                const auto H=K+FIntPoint(DX,DY);const auto* Layer=(Far?Run.CanopyTiles:Run.NearTiles).Find(H);
+                if(!Layer||!Layer->IsValid()||!(*Layer)->CloverCanonicalPlanCaptured){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+                for(const auto& A:(*Layer)->CloverCanonicalPlan){
+                    if(FarLayer(A)!=Far){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+                    Occupied.push_back(A);if(Mature(A.Kind))Crowns.push_back(A);else if(A.Group==Assembly::Midstory)Midstory.push_back(A);
+                }
             }
             const auto Q=[&](double A,double B){return PopulationSite(Run,A,B);};
             const auto Light=[&](double A,double B,const Site& H){return GroundLightAt(A,B,H,Run.Crowns,Crowns,Midstory);};
@@ -2090,7 +2102,12 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
         unsigned Clover=0;int32 Tiles=0;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto N=K+FIntPoint(X,Y);if(N.X<=-Bound||N.X>=Bound-1||N.Y<=-Bound||N.Y>=Bound-1)continue;
             const auto* T=Run.NearTiles.Find(N);if(!T||!T->IsValid()||!(*T)->CloverPocketProcessed){if(!LogMissing)return false;++Missing;}else{++Tiles;Clover+=(*T)->CloverPocketCount;}}
-        if(Missing==0)UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_RESIDENT tile=%d,%d processed=%d actual=%u static_only=1 canonical_unchanged=1 optical_pending=1"),K.X,K.Y,Tiles,Clover);
+        if(Missing==0){
+            if(!Run.CloverLastResidentFocus.IsSet()||Run.CloverLastResidentFocus.GetValue()!=K||Run.CloverLastResidentCount!=Clover||LogMissing){
+                Run.CloverLastResidentFocus=K;Run.CloverLastResidentCount=Clover;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_RESIDENT tile=%d,%d processed=%d actual=%u static_only=1 canonical_unchanged=1 optical_pending=1"),K.X,K.Y,Tiles,Clover);
+            }
+        }else Run.CloverLastResidentFocus.Reset();
     }
     if(Run.ShrubPopulation.Active){
         int32 ShrubTiles=0,ShrubCount=0;
