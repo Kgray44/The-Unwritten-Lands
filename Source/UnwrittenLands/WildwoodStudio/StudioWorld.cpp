@@ -454,6 +454,7 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active());}
     return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
 }
+FIntPoint TileAt(const FVector2D& P);
 bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
 {
     using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
@@ -1223,7 +1224,8 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
     const bool WaterOpticsV3Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
     const bool WaterLocalAirSpectrumRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
-    const bool WaterPixelFootprintRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));\n    const bool WaterWaveActionGpuRead=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
+    const bool WaterPixelFootprintRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
+    const bool WaterWaveActionGpuRead=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
     const bool WaterLocalAirRead=WaterPixelFootprintRead||WaterLocalAirSpectrumRead||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
     if(WaterLocalAirRead||WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
         FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;

@@ -59,7 +59,8 @@ inline bool GPUStudyScope(UWorld* World,bool Authority){
        !FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Buffer)||(Buffer!=TEXT("Lit")&&Buffer!=TEXT("WorldNormal")&&Buffer!=TEXT("Roughness"))||
        !FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);const FString Name=FPaths::GetCleanFilename(Dir);
-    return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)&&\n        (GPUSteadyRequested()?(Mode==TEXT("breeze")&&Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive)):!Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive));
+    return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)&&
+        (GPUSteadyRequested()?(Mode==TEXT("breeze")&&Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive)):!Name.Contains(TEXT("-Steady-"),ESearchCase::CaseSensitive));
 }
 struct State {TWeakObjectPtr<UWorld> World;double Epoch=-1.;};
 inline State& Scenario(){static State S;return S;}
