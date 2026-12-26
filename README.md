@@ -10,6 +10,8 @@
 
 **[Project Foundry](docs/Foundry/README.md)** · [Hand off a change to Core](docs/Foundry/Handoff.md#submit-today) for combined development builds and shared Unreal testing. The automated queue and runner are planned.
 
+[Where the Ink Begins](Soundtrack/README.md) · Main theme, orchestral score, editable MIDI and production workflow.
+
 ## Windward build notes
 
 These entries describe particular builds. Check the running version before following a route. The tracker separates the main game from private practice builds.
