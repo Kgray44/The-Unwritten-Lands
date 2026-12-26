@@ -6,7 +6,7 @@ import hashlib,json,os,sys
 import unreal as u
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from StudioHanamiSpringFloorMaterial import HLSL,PARAMS
-ROOT=Path(r"D:\\UnwrittenLands\\StudioHanamiWholeFloorAuthor01")
+ROOT=Path(r"D:\UnwrittenLands\StudioHanamiWholeFloorAuthor01")
 assert Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==ROOT
 MODE=os.environ["STUDIO_WHOLE_FLOOR_MODE"];assert MODE in ("author","fresh")
 P=u.MaterialProperty;ea=u.EditorAssetLibrary;lib=u.MaterialEditingLibrary
@@ -27,7 +27,7 @@ def links(mat,node):
  return {name:(n,pin) for name,n,pin in zip(names,nodes,pins)}
 def graph(mat):
  c=lib.get_material_property_input_node(mat,P.MP_BASE_COLOR);assert isinstance(c,u.MaterialExpressionCustom)
- assert c.get_editor_property("code").replace("\\r","")==HLSL
+ assert c.get_editor_property("code").replace("\r","")==HLSL
  assert all(lib.get_material_property_input_node(mat,q)==c for q in (P.MP_NORMAL,P.MP_ROUGHNESS,P.MP_AMBIENT_OCCLUSION))
  assert not any(lib.get_material_property_input_node(mat,q) for q in (P.MP_WORLD_POSITION_OFFSET,P.MP_PIXEL_DEPTH_OFFSET,P.MP_EMISSIVE_COLOR))
  assert mat.get_editor_property("blend_mode")==u.BlendMode.BLEND_OPAQUE and mat.get_editor_property("shading_model")==u.MaterialShadingModel.MSM_DEFAULT_LIT and mat.get_editor_property("tangent_space_normal") and not mat.get_editor_property("two_sided")
