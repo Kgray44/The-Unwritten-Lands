@@ -84,9 +84,16 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
  Check(*std::min_element(std::begin(quadrants),std::end(quadrants))>30&&elevated>100&&maxElevation-minElevation>=20.,"actual multi-quadrant broad varying elevation source, not camera-only patch");
  // Independent successor of the ACTUAL baseline macro, not a different recipe.
  const auto Baseline=M;
- const auto Human=HanamiHumanLandforms::Prepare(Baseline,route);
+ const auto Human=HanamiHumanLandforms::Prepare(Baseline,route,Seed);
  G::Stats H;Check(HanamiHumanLandforms::Apply(M,Seed,Human,H),"actual dry human-scale source enhancement");
  Check(M.Indices()==Baseline.Indices()&&ShoreBankMorphology::SameWet(BuildWaterMesh(Baseline,true),BuildWaterMesh(M,true)),"exact prior hydraulic geometry unchanged");
+ if(Seed==HanamiHumanLandforms::FrozenFieldSeed){namespace H=HanamiHumanLandforms;unsigned samples=0;
+   for(int i=0;i<=32;++i)for(double side:{-.65,0.,.65}){
+     const double along=.5*i,x=H::FrozenFieldStart.X+along*H::FrozenFieldDX-side*H::FrozenFieldDY,y=H::FrozenFieldStart.Y+along*H::FrozenFieldDY+side*H::FrozenFieldDX;
+     const auto A=Baseline.Query(x,y),B=M.Query(x,y);Check(A.Valid&&B.Valid&&!A.Wet&&!B.Wet&&!A.Channel&&!B.Channel&&A.HeightM==B.HeightM&&A.WaterM==B.WaterM&&A.NX==B.NX&&A.NY==B.NY&&A.NZ==B.NZ,"actual prior field center and shoulders unchanged by Human layer");++samples;
+   }
+   Check(samples==99,"complete frozen field source samples");std::printf("ACTUAL_HUMAN_FROZEN_FIELD_SOURCE seed=%llx samples=%u same_height_normal_wet=1 prior_native_path=1 final_population_pending=1 native=0\n",(unsigned long long)Seed,samples);
+ }
  unsigned forest=0,open=0,forestGain=0,openGain=0,loss=0;
  double forestBefore=0.,forestAfter=0.,openBefore=0.,openAfter=0.;
  // World-distributed, fixed 12m lattice; no best-window re-ranking.

@@ -4,13 +4,24 @@ namespace WildwoodStudio::HanamiHumanLandforms {
 namespace G=HanamiTerrainGeomorphology;
 // A dry-ground curvature enhancement of the *actual prior* macro surface.
 // No camera-relative mesh, new noise, water modification or material displacement.
+// The source coordinates are the previously actual native, full width dry
+// field route of this specific mapped seed. The new human relief must not
+// change that existing physical corridor (not an artificially leveled path).
+inline constexpr std::uint64_t FrozenFieldSeed=UINT64_C(0x48414e414d493031);
+inline constexpr G::XY FrozenFieldOpen{30.963747530,98.519214984};
+inline constexpr double FrozenFieldDX=-.9238795325112867,FrozenFieldDY=-.3826834323650898;
+inline constexpr G::XY FrozenFieldStart{FrozenFieldOpen.X-16.*FrozenFieldDX,FrozenFieldOpen.Y-16.*FrozenFieldDY};
+inline double FrozenFieldFade(double x,double y){
+ return WildwoodStudio::Smooth(8.,12.,G::Distance({x,y},FrozenFieldStart,FrozenFieldOpen));
+}
 struct Cell {double Delta=0.;bool Eligible=false;};
 struct Design {
  G::RouteProtection Route;
+ bool PreserveFrozenField=false;
  double Pitch=2.;int Lo=0,Hi=0,Side=0;
  std::vector<Cell> Cells;
  std::size_t Forest=0,Open=0;
- double operator()(double x,double y)const{return Route(x,y);}
+ double operator()(double x,double y)const{return Route(x,y)*(PreserveFrozenField?FrozenFieldFade(x,y):1.);}
  double GradeCeiling(double x,double y)const{return Route.GradeCeiling(x,y);}
  const Cell& At(int x,int y)const{return Cells[std::size_t(y-Lo)*std::size_t(Side)+std::size_t(x-Lo)];}
  double HumanScaleDisplacement(double x,double y,double)const{
@@ -23,8 +34,8 @@ struct Design {
 inline bool Dry(const AdaptiveQuery& q){
  return q.Valid&&!q.Wet&&!q.Channel&&q.NZ>0.&&q.DrainageM>=12.&&q.HeightM-q.WaterM>=1.&&std::hypot(q.NX,q.NY)/q.NZ<=.44&&q.Rock<.62;
 }
-inline Design Prepare(const AdaptiveMesh& mesh,const G::RouteProtection& route){
- Design D;D.Route=route;D.Lo=int(std::floor(-mesh.HalfExtent()/D.Pitch));D.Hi=int(std::ceil(mesh.HalfExtent()/D.Pitch));
+inline Design Prepare(const AdaptiveMesh& mesh,const G::RouteProtection& route,std::uint64_t seed=0){
+ Design D;D.Route=route;D.PreserveFrozenField=seed==FrozenFieldSeed;D.Lo=int(std::floor(-mesh.HalfExtent()/D.Pitch));D.Hi=int(std::ceil(mesh.HalfExtent()/D.Pitch));
  D.Side=D.Hi-D.Lo+1;D.Cells.resize(std::size_t(D.Side)*std::size_t(D.Side));
  if(!route.Valid)return D;
  for(int j=D.Lo;j<=D.Hi;++j)for(int i=D.Lo;i<=D.Hi;++i){

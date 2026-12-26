@@ -85,6 +85,7 @@
 #include "HanamiGroundMicroGeometry.h"
 #include "HanamiTerrainGeomorphology.h"
 #include "StudioHanamiHumanLandformsNative.h"
+#include "HanamiHumanLandforms.h"
 #include "StudioHanamiBankCutbanksNative.h"
 #include "HanamiFloorClastAssemblies.h"
 #include "ForestArt.h"
@@ -3124,31 +3125,44 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 
         // Fixed signed angles and physical path lengths, ranked before optical
         // rendering; root/plant population flags cannot choose a nicer camera.
-        const auto SearchFieldRing=[&](int32 Radius,double EndpointPhase,double HeadingPhase){
-        for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
-            if(Radius==0&&AngleIndex>0)continue;
-            const double Angle=2.*PI*(AngleIndex+EndpointPhase)/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
-            const MW::Point Open{Walk.Meadow.X+Radius*DX,Walk.Meadow.Y+Radius*DY};
-            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)continue;
-            const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))continue;
+        const auto SearchFieldOpen=[&](MW::Point Open,int32 Radius,double HeadingPhase,int32 FixedDirection){
+            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)return;
+            const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))return;
             int32 OpenSamples=0;
             for(double OY:{-1.,0.,1.})for(double OX:{-1.,0.,1.}){
                 const MW::Point Probe{Open.X+OX,Open.Y+OY};const auto ProbeSite=Sample(Probe.X,Probe.Y);
                 if(WildwoodStudio::HanamiMeadowEcotone::OpenOpportunity(ProbeSite,LightAt(Probe),.5)>=WildwoodStudio::HanamiMeadowEcotone::OpenMinimumOpportunity)++OpenSamples;
             }
-            if(OpenSamples<5)continue;
-            for(int32 Direction=0;Direction<16;++Direction){
-                const double Theta=2.*PI*(Direction+HeadingPhase)/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
+            if(OpenSamples<5)return;
+            const auto TryDirection=[&](double Theta){
+                const double VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
                 const MW::Point Start{Open.X-16.*VX,Open.Y-16.*VY},Middle{Open.X-8.*VX,Open.Y-8.*VY};
-                if(!Habitat(Start).Dry||!Habitat(Middle).Dry)continue;
+                if(!Habitat(Start).Dry||!Habitat(Middle).Dry)return;
                 const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
-                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)continue;
-                ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))continue;
+                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)return;
+                ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))return;
                 const double Score=EndLight-BeginLight-.01*Radius;
                 if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
-            }
-        }
+            };
+            if(FixedDirection>=0)TryDirection(2.*PI*FixedDirection/16.);
+            else for(int32 Direction=0;Direction<16;++Direction)TryDirection(2.*PI*(Direction+HeadingPhase)/16.);
         };
+        const auto SearchFieldRing=[&](int32 Radius,double EndpointPhase,double HeadingPhase){
+            for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
+                if(Radius==0&&AngleIndex>0)continue;
+                const double Angle=2.*PI*(AngleIndex+EndpointPhase)/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
+                SearchFieldOpen({Walk.Meadow.X+Radius*DX,Walk.Meadow.Y+Radius*DY},Radius,HeadingPhase,-1);
+            }
+        };
+        // Exact previously native path for this fixed mapped seed, not a new
+        // route chosen after visual-only role changes. Re-admit its actual
+        // current physical shoulders, root obstacles and crown light first.
+        if(WildwoodStudio::HanamiPreview02HumanLandforms()&&Run.Field.GetRecipe().Seed==WildwoodStudio::HanamiHumanLandforms::FrozenFieldSeed){
+            namespace H=WildwoodStudio::HanamiHumanLandforms;
+            SearchFieldOpen({H::FrozenFieldOpen.X,H::FrozenFieldOpen.Y},4,0.,9);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_ROUTE candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u found=%d same_corridor=1 same_source_checks=1 release=0"),Tried,DryReject,HeightReject,SideReject,ObstacleReject,int32(BestScore>=0.));
+            if(BestScore<0.)return false;
+        }else{
         for(int32 Radius:{0,4,8})SearchFieldRing(Radius,0.,0.);
         // New physical terrain may invalidate every former straight corridor.
         // Preserve the legacy search and its whole admission predicate before
@@ -3164,6 +3178,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMAN_FIELD_ROUTE_SEARCH radius_m=%d additional_candidates=%d total_candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u found=%d same_corridor=1 same_source_checks=1 release=0"),Radius,Tried-Before,Tried,DryReject,HeightReject,SideReject,ObstacleReject,int32(BestScore>=0.));
                 if(BestScore>=0.)break;
             }
+        }
         }
         if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
 

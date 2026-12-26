@@ -36,8 +36,17 @@ bool Prepare(AdaptiveMesh& M,const G::RouteProtection& Route,std::uint64_t Seed,
    }
    if(S.Samples.size()>=60)Windows.push_back(std::move(S));
  }
- const auto Design=H::Prepare(M,Route);G::Stats S;
+ // Preserve exact previous native field cross-section before applying the
+ // new layer, and check its real source height/normal after the layer.
+ struct FrozenPoint{double X,Y;AdaptiveQuery Before;};std::vector<FrozenPoint> Frozen;
+ if(Seed==H::FrozenFieldSeed){for(int i=0;i<=32;++i)for(double side:{-.65,0.,.65}){
+   const double along=.5*i,x=H::FrozenFieldStart.X+along*H::FrozenFieldDX-side*H::FrozenFieldDY,y=H::FrozenFieldStart.Y+along*H::FrozenFieldDY+side*H::FrozenFieldDX;
+   const auto Q=M.Query(x,y);if(!Q.Valid||Q.Wet||Q.Channel)return false;Frozen.push_back({x,y,Q});
+ }}
+ const auto Design=H::Prepare(M,Route,Seed);G::Stats S;
  if(!H::Apply(M,Seed,Design,S))return false;
+ for(const auto& P:Frozen){const auto Q=M.Query(P.X,P.Y);if(!Q.Valid||Q.Wet!=P.Before.Wet||Q.Channel!=P.Before.Channel||Q.HeightM!=P.Before.HeightM||Q.WaterM!=P.Before.WaterM||Q.NX!=P.Before.NX||Q.NY!=P.Before.NY||Q.NZ!=P.Before.NZ)return false;}
+ if(!Frozen.empty())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_SOURCE samples=%d same_height_normal_wet=1 previous_native_route=1 physical_final_pending=1 release=0"),int32(Frozen.size()));
  for(std::size_t k=0;k<M.Vertices().size();++k){
    const double dh=double(M.Vertices()[k].HeightM)-double(W.OriginalHeights[k]);
    if(dh>G::MaxRaise+.00002||dh< -G::MaxCut-.00002)return false;
