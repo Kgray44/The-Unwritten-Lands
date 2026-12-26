@@ -4,6 +4,7 @@
 #include "../Atmosphere/LivingField.h"
 #include "StudioSurfaceWindField.h"
 #include "StudioControlledGustFrontNative.h"
+#include "StudioHanamiPreview02Native.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/App.h"
@@ -13,8 +14,20 @@
 namespace WildwoodStudio::SurfaceWind {
 // A native read-only bridge, not a second weather model. Diagnostic scope
 // intentionally has no material writes until real texture/MSAA qualification.
+// Explicit Art-only lake patch: no diagnostic gust/front override and no
+// second weather/phase owner. Central typed manifest must separately admit.
+inline bool ArtLocalRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtLocalWater"));}
+inline bool ArtLocalScope(const UWorld* World,bool Authority){
+    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    const auto* Args=FCommandLine::Get();
+    return ArtLocalRequested()&&HanamiPreview02ArtOverhaul()&&HanamiPreview02GroupedScope()&&
+        FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("StudioHanamiPreview02DielectricWater"))&&
+        FParse::Param(Args,TEXT("StudioHanamiPreview02FreshwaterScattering"))&&!MappedWaveNative::Requested()&&
+        !FParse::Param(Args,TEXT("StudioWaveActionGpuTrial"))&&!FParse::Param(Args,TEXT("StudioControlledGustDetail"));
+}
 inline bool WitnessScope(const UWorld* World,bool Authority){
     if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    if(ArtLocalRequested())return ArtLocalScope(World,Authority);
     if(MappedWaveNative::Scope(World,Authority))return true;
     FString Profile;const auto* Args=FCommandLine::Get();
     for(const TCHAR* Flag:{TEXT("game"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioWaterLocalAirWitness"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,Flag))return false;
@@ -64,6 +77,23 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
         // 32m diagnostic grid centered on fixed world geography. All three
         // previously proven 3m wet station patches lie strictly inside.
         return Grid.Build(20.,8.,Time,Sample,4.);
+    }
+    if(ArtLocalScope(Isle.GetWorld(),Isle.HasAuthority())){
+        // Exact registered-canopy coverage may be unavailable at some shore
+        // halo nodes. Never mix different canopy/world generations, and never
+        // call unknown canopy open. Keep only the fixed wet center's actual
+        // identity; incompatible nodes remain invalid in the texture.
+        const auto CenterNode=Sample(WorldCenter.X*.01,WorldCenter.Y*.01,Time);
+        if(!CenterNode.Valid||!CenterNode.Wet||!CenterNode.Id.Valid())return false;
+        unsigned Missing=0;
+        const auto SameOwner=[&](double X,double Y,double T){
+            const auto N=Sample(X,Y,T);
+            if(!N.Valid||!(N.Id==CenterNode.Id)){++Missing;return Node{};}
+            return N;
+        };
+        const bool Valid=Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,SameOwner);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_FIELD clock=%.6f center_canopy_revision=%llu canopy_known=%d excluded_nodes=%u valid_nodes=%u wet_nodes=%u fixed_owner=1 release=0"),Time,uint64(CenterNode.Id.Canopy),int32(CenterNode.Id.Canopy!=0),Missing,Grid.ValidCount,Grid.WetCount);
+        return Valid&&Grid.WetCount>=2;
     }
     return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
 }

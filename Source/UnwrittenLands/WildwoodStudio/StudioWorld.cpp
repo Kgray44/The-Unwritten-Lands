@@ -1321,6 +1321,14 @@ bool AIsland::BuildStudio()
     if(WildwoodStudio::HanamiArtWater::DielectricRequested()&&!ArtWater)return false;
     if(WildwoodStudio::HanamiArtWater::FreshwaterScatteringRequested()&&(!ArtWater||!WildwoodStudio::HanamiArtWater::DielectricRequested()))return false;
     if(ArtWater&&(WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial||WaterWaveActionGpuTrial||!WildwoodStudio::HanamiArtWater::ExactSource()))return false;
+    if(WildwoodStudio::HanamiArtWater::LocalWaterRequested()){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(!ArtWater||!WildwoodStudio::SurfaceWind::ArtLocalScope(GetWorld(),HasAuthority())||!Run.HanamiWalk.Found||WaterLocalAirTrial||WaterWaveActionGpuTrial)return false;
+        Run.LocalAirTrial=true;
+#else
+        return false;
+#endif
+    }
     const bool WaterOpticsTrial=ArtWater||WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
     const auto ClearFilmArm=WildwoodStudio::WaterClearFilm::Requested(GetWorld(),HasAuthority());
     if(ClearFilmArm==WildwoodStudio::WaterClearFilm::Arm::Invalid||
@@ -1894,6 +1902,12 @@ bool AIsland::BuildStudio()
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.LocalAirTrial&&!Run.LocalAirTexture.Begin(*StreamWater))return false;
+    if(WildwoodStudio::HanamiArtWater::LocalWaterRequested()){
+        const auto& Wet=Run.HanamiWalk.WetReach;
+        const auto Actual=Run.Mesh.Query(Wet.X,Wet.Y);
+        if(!Actual.Valid||!Actual.Wet||Actual.Channel||Actual.DepthM<=.025)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_BEGIN xy_m=%.6f,%.6f actual_depth_m=%.6f actual_water_stage_m=%.6f fixed_wet_patch=1 side=9 spacing_m=8 shared_air=1 action_atlas=0 no_camera_anchor=1 release=0"),Wet.X,Wet.Y,Actual.DepthM,Actual.WaterM);
+    }
 #endif
     unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
     TSet<uint64> PondBasins;
@@ -2068,7 +2082,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
             WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
             Jet==FLinearColor(0.f,0.f,0.f,0.f)&&RunoffRead==0.f&&SwellRead==0.f&&SwashRead==0.f;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if(WaterLocalAirRead&&(Stage==TEXT("CoverageBank")||(MappedWaveRead&&Stage==TEXT("MappedWaveReady")))&&Log)
+        if((WaterLocalAirRead||WildwoodStudio::HanamiArtWater::LocalWaterRequested())&&(Stage==TEXT("CoverageBank")||(MappedWaveRead&&Stage==TEXT("MappedWaveReady")))&&Log)
             ReadyWater=ReadyWater&&StudioRun->LocalAirTexture.Readback(*StreamWater,ServerClock,Stage);
 #endif
         if(ArtWaterRead)ReadyWater=ReadyWater&&WildwoodStudio::HanamiArtWater::Read(*StreamWater,false,Stage,Log);
@@ -2269,7 +2283,16 @@ void AIsland::AdvanceStudio(float Delta)
         if(!Run.Microclimate.Tick(*this,Sample)){UE_LOG(LogTemp,Error,TEXT("STUDIO_MICROCLIMATE_FAIL actual local owner/surface readback"));Run.Microclimate.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
+    if(Run.LocalAirTrial&&StreamWater){
+        FVector Focus=Walker->GetActorLocation();
+        if(WildwoodStudio::HanamiArtWater::LocalWaterRequested()){
+            const auto& Wet=Run.HanamiWalk.WetReach;
+            const auto Q=Run.Mesh.Query(Wet.X,Wet.Y);
+            if(!Q.Valid||!Q.Wet||Q.Channel||!Surface){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_HOLD fixed wet source changed"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            Focus=Surface->GetComponentTransform().TransformPosition(FVector(Wet.X*100.,Wet.Y*100.,Q.WaterM*100.));
+        }
+        Run.LocalAirTexture.Tick(*this,Focus,*StreamWater);
+    }
 #endif
     const bool SharedFloorTrial=(WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::Transformation||WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::GroundGuildCandidate);
     const auto FloorTurn=SharedFloorTrial?WildwoodStudio::HanamiPreview02::SelectFloorTurn(Now>=Run.NextTile,Run.GroundLife.NextDenseTurn):WildwoodStudio::HanamiPreview02::FloorTurn{true,true};
