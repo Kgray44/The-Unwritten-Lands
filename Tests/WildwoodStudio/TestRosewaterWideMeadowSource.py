@@ -11,10 +11,12 @@ class WideMeadow(unittest.TestCase):
         self.assertIn("Terrain.Version!=RosewaterTerrainVersion",c)
     def test_exact_water_and_real_dry_shape(self):
         l=(S/"StudioRosewaterLayout.h").read_text()
-        self.assertIn("Smooth(1.22,1.39,LakeRadius(L,X,Y))",l)
-        self.assertIn("1.-Smooth(.70,.79",l)
+        self.assertIn("Smooth(1.22,1.55,LakeRadius(L,X,Y))",l)
+        self.assertIn("1.-Smooth(.68,.79",l)
         self.assertIn("ChannelHalfWidth(L,Y)+10.",l)
         self.assertIn("WideMeadowGradeHeight",l)
+        self.assertIn("16.*std::tanh(Delta/16.)",l)
+        self.assertIn("const double Center=L.Stage+.13*(R-1.)*ShoreM",l)
         self.assertIn("L.WideMeadow?Point{L.LakeX+L.RX+L.E*.075",l)
         self.assertIn("L.WideMeadow?1.-.32*WideMeadowWeight",l)
     def test_shared_biome_no_stacking(self):
@@ -25,4 +27,7 @@ class WideMeadow(unittest.TestCase):
         self.assertIn("Meadow.InnerM=.13*L.E;Meadow.OuterM=.26*L.E",m)
         self.assertIn("WideMeadow!=(Terrain.Version==RosewaterWideMeadowTerrainVersion)",p)
         self.assertIn("Field.GetRecipe().Version!=RosewaterTerrainVersion",a)
+        f=(S/"StudioBiomeField.h").read_text()
+        self.assertIn("R.Version==RosewaterWideMeadowTerrainVersion&&PhysicalMeadowRegion",f)
+        self.assertIn("1.-Smooth(.16,.30,Physical.Slope)",f)
 if __name__=="__main__":unittest.main()
