@@ -345,6 +345,20 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    FString ForestHummockArm;
+    const bool ForestHummockScope=FParse::Value(Args,TEXT("StudioHanamiForestHummocks="),ForestHummockArm);
+    if(FParse::Param(Args,TEXT("StudioHanamiForestHummocks"))&&!ForestHummockScope)return false;
+    if(ForestHummockScope){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if((ForestHummockArm!=TEXT("control")&&ForestHummockArm!=TEXT("candidate"))||!CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||DenseLitterScope||WholeFloor||HanamiCloverPocketRequested()||
+           !FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))||!FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
+           !FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))||!FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))||
+           !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-ForestHummocks-"),ESearchCase::CaseSensitive))return false;
+        for(const TCHAR* Flag:{TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiBloomPockets"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiAutoEye"),TEXT("StudioRiverRockDryTrial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioLitterDrifts")}){FString OtherHummockValue;if(FParse::Param(Args,Flag)||FParse::Value(Args,*(FString(Flag)+TEXT("=")),OtherHummockValue))return false;}
+#else
+        return false;
+#endif
+    }
     FString PhysicalGroundValue;
     if(FParse::Value(Args,TEXT("StudioHanamiPhysicalGroundRelief="),PhysicalGroundValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))){
