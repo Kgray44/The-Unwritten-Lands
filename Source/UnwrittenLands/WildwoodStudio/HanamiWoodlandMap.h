@@ -14,7 +14,11 @@ inline double Strength(const ForestArt::Site& Raw,double Meadow,double Cherry,do
  // selects supported wooded shoulders; fine spatial openings remain explicit.
  const double P=std::min({Curve(.32,.72,Raw.CanopyPotential),Curve(.20,.43,Raw.Moisture),1.-Curve(.88,.98,Raw.Moisture),1.-Curve(.34,.56,Raw.Slope),1.-Curve(.36,.64,Raw.RockPotential),Curve(1.9,5.5,Raw.DrainageDistanceM),1.-Curve(.58,.90,Raw.Exposure)});
  const double Protected=(1.-Curve(.015,.18,Meadow))*(1.-Curve(.10,.42,Cherry));
- const double Stand=Curve(.23,.57,Broad),Glade=1.-.90*Curve(.73,.95,Gap);
+ // First exact whole-map trial: original stand footprint seed31 passed
+ // 93->241 sites; seed32 125->228 was below the unchanged 2x target.
+ // Broaden the ordinary contiguous stand's low-frequency shoulder, not
+ // physical admission, named protection, or actual fine glade frequency.
+ const double Stand=Curve(.14,.47,Broad),Glade=1.-.90*Curve(.73,.95,Gap);
  return std::clamp(P*Protected*Stand*Glade,0.,1.);
 }
 inline ForestArt::Site Respond(const ForestArt::Site& Old,const ForestArt::Site& Raw,double Meadow,double Cherry,double Broad,double Gap,double Succession){
