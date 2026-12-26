@@ -1,0 +1,26 @@
+id,name,short,clef,shift,channel,program,sample,level,pan
+1,Piano RH,Pno R,G,0,1,0,Steinway B,1.1,-.09
+2,Piano LH,Pno L,F,0,1,0,Steinway B,.72,-.17
+3,Flute,Fl,G,0,2,73,Flute/susvib,.83,-.18
+4,Cello solo,Vc,F,0,3,42,/cello/,.84,.19
+5,Nylon guitar,Gtr,G,12,4,24,guitar-nylon,.67,.31
+6,Concert harp,Hp,G,0,5,46,Strings/Harp,.65,-.32
+7,Folk harp,FHp,F,0,5,46,Folk Harp,.54,.28
+8,Glockenspiel,Glk,G,-24,6,10,Glock,.35,.27
+9,Cellos sustained,Vc II,F,0,7,48,Cello Section/sus,.68,.26
+10,Violas,Vla,C,0,8,41,Viola Section/sus,.63,.12
+11,Violins II,Vln II,G,0,7,48,Violin Section/sus,.64,-.21
+12,Violins I,Vln I,G,0,9,40,Violin Section/sus,.93,-.31
+13,Cellos pizzicato,Pizz,F,0,11,45,pizzT,.62,.17
+14,Cellos spiccato,Spic,F,0,12,49,Cello Section/spic,.59,.3
+15,Horns in F,Hn,G,7,13,60,F Horn/sus,.75,-.2
+16,Double bass,Cb,F,12,14,43,Contrabass/Sus,1.25,.24
+17,Concert drums,Dr,P,0,10,0,drums/bass,.92,.02
+18,Shaker,Sh,P,0,10,0,Shaker,.16,-.38
+19,Cymbal,Cym,P,0,10,0,softmall_mp,.27,.42
+20,High whistle,Wh,G,-12,15,78,Flute/susNV,1,-.08
+21,Scene cello,sVc,F,0,3,42,Cello Section/sus,1,.08
+22,Scene violins,sVn,G,0,16,50,Violin Section/sus,.93,-.3
+23,Scene viola,sVa,C,0,8,41,Viola Section/sus,.63,.21
+24,Scene bass,sCb,F,12,14,43,Contrabass/Sus,1.1,.28
+25,Scene drums,sDr,P,0,10,0,drums/bass,.86,.02
