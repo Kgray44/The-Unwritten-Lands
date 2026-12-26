@@ -25,7 +25,7 @@ public:
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
-    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)^(WoodlandExpansion?HanamiWoodlandMap::RevisionSalt:0u)):TerrainSeed;}
+    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)^(WoodlandExpansion?HanamiWoodlandMap::PopulationSeedSalt:0u)):TerrainSeed;}
     // Actual terrain contact/height/normal are never overwritten by ecology.
     // Moisture/exposure are the existing physical habitat; new canopy and
     // fern potentials are proposal signals only for the population sampler.

@@ -5,7 +5,9 @@ namespace WildwoodStudio::HanamiWoodlandMap {
 // geography/ecology targets, NOT measured canopy cover or a species survey.
 // Actual sampled dry support/grade/moisture and later native root fit remain
 // the authority. Old named field and flowering cores retain their map values.
-inline constexpr std::uint64_t RevisionSalt=UINT64_C(0x574f4f444c414e31);
+inline constexpr std::uint64_t RevisionSalt=UINT64_C(0x574f4f444c414e32);
+// Same new candidate root lottery across map refinements; fingerprint changes.
+inline constexpr std::uint64_t PopulationSeedSalt=UINT64_C(0x574f4f444c414e31);
 inline double Curve(double A,double B,double V){const double T=std::clamp((V-A)/(B-A),0.,1.);return T*T*(3.-2.*T);}
 inline double Lerp(double A,double B,double W){return A+(B-A)*W;}
 inline double Strength(const ForestArt::Site& Raw,double Meadow,double Cherry,double Broad,double Gap){
