@@ -1373,7 +1373,7 @@ bool AIsland::BuildStudio()
         // default mapped forest retain only the already reviewed bank rescue.
         Run.Crowns.HanamiRiparianNomination=(WildwoodStudio::HanamiPreview05Owner()||WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope())&&
             WildwoodStudio::HanamiOwnerProductionFlag(TEXT("StudioHanamiRiparianNomination"))&&
-            WildwoodStudio::HanamiPreview02ForestSoilMicrorelief()&&
+            (WildwoodStudio::HanamiPreview05Owner()?WildwoodStudio::HanamiPreview02ForestSoilMicrorelief():FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))&&
             Run.Crowns.HanamiWoodlandExpansion&&Run.Crowns.HanamiCoherentGeology;
         if(Run.Crowns.HanamiRiparianNomination){if(WildwoodStudio::HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER05_RIPARIAN_NOMINATION enabled=1 reviewed_owner_recipe=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RIPARIAN_NOMINATION_SCOPE enabled=1 exact_compact_optional=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));}
         if(Run.Crowns.HanamiCoherentGeology){
