@@ -1058,7 +1058,7 @@ bool AIsland::BuildStudio()
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
     if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
     const bool DryValleyWitness=WildwoodStudio::HanamiPreview02Scope()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness"));
-    Spec.ContinuousDryValley=DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley"));
+    Spec.ContinuousDryValley=WildwoodStudio::HanamiPreview03Owner()||(DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley")));
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -1217,7 +1217,7 @@ bool AIsland::BuildStudio()
     if(RichSubstrate&&RawSubstrateRequested)return false;
     const bool SubstrateRequested=RichSubstrate||RawSubstrateRequested;
     const int32 SubstrateArm=RichSubstrate?1:!SubstrateRequested?-1:SubstrateValue==TEXT("reference")?0:SubstrateValue==TEXT("candidate")?1:-2;
-    if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
+    if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||(!WildwoodStudio::HanamiPreview03Owner()&&(!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()))||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
     int32 PhysDryNodes=0,SubstrateUnmappedDry=0,MeadowQuarter=0,MeadowHalf=0,ForestQuarter=0,ForestHalf=0;
     double MeadowSum=0.,ForestSum=0.;
     const int32 ContinuityArm=WildwoodStudio::HanamiGroundContinuityArm(FCommandLine::Get());

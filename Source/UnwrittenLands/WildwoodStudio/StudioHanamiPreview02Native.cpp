@@ -6,6 +6,11 @@
 #include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
 #include <atomic>
+#if __has_include("StudioHanamiPreview03OwnerPrivate.h")
+#include "StudioHanamiPreview03OwnerPrivate.h"
+#else
+namespace WildwoodStudio::HanamiPreview03Private { inline constexpr TCHAR DecisionSHA1[]=TEXT(""); }
+#endif
 namespace WildwoodStudio {
 namespace {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -19,8 +24,48 @@ FString Preview02Digest(const FString& Path,int64 Limit){
  if(N<1||N>Limit||!FFileHelper::LoadFileToArray(B,*Path)||B.Num()!=N)return {};
  return FSHA1::HashBuffer(B.GetData(),B.Num()).ToString().ToLower();
 }
+bool ReadPreview03Owner(){
+ using namespace HanamiPreview02;
+ if(!HanamiPreview03Requested())return false;
+ const TCHAR* Args=FCommandLine::Get();FString Dir,Expected,Invalid,Log;
+ const auto Reject=[](const TCHAR* Why){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW03_OWNER_REJECT reason=%s"),Why);return false;};
+ if(FApp::IsUnattended()||IsRunningCommandlet()||FParse::Value(Args,TEXT("StudioHanamiPreview03="),Invalid)||!FParse::Param(Args,TEXT("StudioHanamiPreview03"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return Reject(TEXT("attended_exact_scope"));
+ FPaths::NormalizeDirectoryName(Dir);
+ const FString Root=TEXT("D:/UnwrittenLands");
+ if(!FPaths::IsSamePath(Dir,Root/TEXT("StudioHanamiResearchProfiles/Hanami-PrivatePreview03-Owner"))||
+    !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Reject(TEXT("isolated_profile"));
+ FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());FPaths::NormalizeDirectoryName(Project);
+ if(!FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioRuntime/a724ed927c96/Project")))return Reject(TEXT("exact_frozen_runtime"));
+ const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview03"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
+ const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("StudioHanamiPreview03Smoke")};
+ const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview03ManifestSHA1")};
+ TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
+ for(const FString& S:Switches){
+  FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
+  const FString Lower=Key.ToLower();const auto Has=[&](const TArray<FString>& A){return A.ContainsByPredicate([&](const FString& K){return K.Equals(Key,ESearchCase::IgnoreCase);});};
+  if(Seen.Contains(Lower)||(HasValue?(!Has(Valued)||V.IsEmpty()):(!Has(Required)&&!Has(Optional))))return Reject(TEXT("owner_switch_scope"));
+  Seen.Add(Lower);
+ }
+ for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower()))return Reject(TEXT("owner_required_switch"));
+ if(FParse::Value(Args,TEXT("AbsLog="),Log)&&(!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Log),Dir)||FPaths::GetExtension(Log)!=TEXT("log")))return Reject(TEXT("isolated_log"));
+ const FString Revision=Genesis::RunningBuild::Revision;
+ if(!Preview02Hex(Revision,40)||!Preview02Hex(HanamiPreview03Private::DecisionSHA1,40)||!FParse::Value(Args,TEXT("StudioHanamiPreview03ManifestSHA1="),Expected)||!Preview02Hex(Expected,40))return Reject(TEXT("private_review_missing"));
+ const FString Manifest=Dir/TEXT("HanamiPreview03.manifest");FString Body;
+ if(Preview02Digest(Manifest,4096)!=Expected||!FFileHelper::LoadFileToString(Body,*Manifest))return Reject(TEXT("manifest_digest"));
+ TArray<FString> Lines;Body.ParseIntoArrayLines(Lines,false);
+ if(Lines.Num()!=9||Lines[0]!=TEXT("HANAMI_PRIVATE_PREVIEW03_REVIEWED_OWNER")||Lines[1]!=Revision||!Preview02Hex(Lines[2],40)||!Preview02Hex(Lines[3],64)||Lines[4]!=TEXT("5213019d6c03101ea09e8dfaba3d384393f4b1775e2b50d87a66726de1de6628")||Lines[5]!=TEXT("2447")||Lines[6]!=HanamiPreview03Private::DecisionSHA1||!Preview02Hex(Lines[7],64)||!Preview02Hex(Lines[8],40))return Reject(TEXT("manifest_rows"));
+ const FString Decision=Dir/TEXT("HanamiPreview03-reviewed-research.json");if(Preview02Digest(Decision,65536)!=Lines[6])return Reject(TEXT("compiled_review_decision"));
+ if(Preview02Digest(FPaths::GetPath(Project)/TEXT("studio-copy.json"),16ll*1024*1024)!=Lines[8]||Preview02Digest(Project/TEXT("Content/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.uasset"),1024*1024)!=TEXT("400aff532ae055c67a9c94a7de98ad9e694036f9"))return Reject(TEXT("frozen_copy_and_material_identity"));
+ const FString Module=FModuleManager::Get().GetModuleFilename(FName(TEXT("UnwrittenLands")));
+ const bool SameDLL=!Module.IsEmpty()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Module),Project/TEXT("Binaries/Win64"))&&Preview02Digest(Module,512ll*1024*1024)==Lines[2];
+ const bool AdmitOwner=Admit({Owner03,GroundGuildCandidate,true,true,true,true,false,false,SameDLL,true})==GroundGuildCandidate;
+ if(!AdmitOwner)return Reject(TEXT("module_identity"));
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW03_OWNER admitted=2447 same_module=1 reviewed=1 new_grass=1 bracken_d=0 no_save=1 live_climate=1 fixture=0 publication=0"));
+ return true;
+}
 HanamiPreview02::Mask ReadPreview02(){
  using namespace HanamiPreview02;
+ if(HanamiPreview03Requested())return HanamiPreview03Owner()?GroundGuildCandidate:Off;
  if(!HanamiPreview02Requested())return Off;
  const TCHAR* Args=FCommandLine::Get();FString Dir,Expected,Invalid;
  const bool AbsoluteProfile=FParse::Value(Args,TEXT("UserDir="),Dir)&&!FPaths::IsRelative(Dir);
@@ -299,6 +344,13 @@ HanamiPreview02::Mask ReadPreview02(){
  }
  return Admitted;
 }
+#endif
+}
+bool HanamiPreview03Owner(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ static const bool Admitted=ReadPreview03Owner();return Admitted;
+#else
+ return false;
 #endif
 }
 HanamiPreview02::Mask HanamiPreview02Mask(){

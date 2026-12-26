@@ -7,12 +7,14 @@ inline constexpr Mask Off=0u,Control=PhysicalRelief,Composed=PhysicalRelief|Gree
 // Fixed experimental fixture only, never an owner mask.
 inline constexpr Mask TransformationControl=Control|ForestHummocks,Transformation=Composed|BloomPockets|ForestHummocks;
 inline constexpr Mask GroundGuildCandidate=Transformation|GroundGuildRecovery; // independent matched grouped fixture only
-enum Kind {Other,Fixture,Owner};
+enum Kind {Other,Fixture,Owner,Owner03};
 struct Request {Kind Profile=Other;Mask Requested=Off;bool Explicit=false,ExactProject=false,SeparateSave=false,ExactManifest=false,Unattended=false,ForbiddenSwitch=false,SameDLL=false,ActualReviewed=false;};
 constexpr Mask Admit(const Request& r){
  if(!r.Explicit||!r.ExactProject||!r.SeparateSave||!r.ExactManifest||!r.SameDLL||r.ForbiddenSwitch)return Off;
  if(r.Profile==Fixture&&r.Unattended&&(r.Requested==Control||r.Requested==Composed||r.Requested==TransformationControl||r.Requested==Transformation||r.Requested==GroundGuildCandidate))return r.Requested;
  if(r.Profile==Owner&&!r.Unattended&&r.Requested==Composed&&r.ActualReviewed)return Composed;
+ // A separate exact reviewed owner recipe. Existing owner15 and fixtures unchanged.
+ if(r.Profile==Owner03&&!r.Unattended&&r.Requested==GroundGuildCandidate&&r.ActualReviewed)return GroundGuildCandidate;
  return Off;
 }
 // Disposable combined visual fixture: never a release/owner mask.

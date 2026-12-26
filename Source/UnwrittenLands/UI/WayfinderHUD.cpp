@@ -633,7 +633,7 @@ void AWayfinderHUD::DrawHUD()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Attended research smoke observes only actual gameplay-owned input,
     // pawn and world state. Never drives movement or changes input/camera.
-    if(WildwoodStudio::HanamiLocalAttendedCommandScope()){
+    if(WildwoodStudio::HanamiLocalAttendedCommandScope()&&(!WildwoodStudio::HanamiPreview03Owner()||WildwoodStudio::HanamiPreview03Smoke())){
         const double Now=FPlatformTime::Seconds();
         auto* PC=Session?Session->PC.Get():nullptr;
         auto* Pawn=PC?Cast<ACharacter>(PC->GetPawn()):nullptr;
