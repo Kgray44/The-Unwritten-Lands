@@ -322,10 +322,11 @@ inline bool ProjectEnabled(const UWorld* World)
     if(FParse::Param(Args,TEXT("StudioHanamiDenseLitter"))&&!DenseLitterScope)return false;
     if(DenseLitterScope){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if((DenseLitterArm!=TEXT("control")&&DenseLitterArm!=TEXT("candidate"))||!CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||
+        if((DenseLitterArm!=TEXT("control")&&DenseLitterArm!=TEXT("candidate")&&DenseLitterArm!=TEXT("oriented"))||!CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||
            !FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||!FParse::Param(Args,TEXT("StudioGroundLifeWitness"))||
            !FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))||!FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))||
            !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-DenseLitter-"),ESearchCase::CaseSensitive)||HanamiCloverPocketRequested())return false;
+        if(DenseLitterArm==TEXT("oriented")&&!FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-OrientedLitter-"),ESearchCase::CaseSensitive))return false;
         for(const TCHAR* Flag:{TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPhysicalMesoRelief"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiBroadField"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioLitterDrifts"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioRiverRockDryTrial"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioOpenFieldOnly")}){FString OtherDenseValue;if(FParse::Param(Args,Flag)||FParse::Value(Args,*(FString(Flag)+TEXT("=")),OtherDenseValue))return false;}
 #else
         return false;
