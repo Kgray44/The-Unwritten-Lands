@@ -167,3 +167,72 @@ Native source qualification, real component registration, ordinary
 inventory/save integration, actual wet twig pickup and fresh-process
 return remain HOLD. The focused fixture uses purely synthetic material,
 target and interaction assertions; no native or player claims.
+
+
+## Dormant UE native individual target owner
+
+Exact source review: Relics/Windthrow.h labels the living parent an
+anchor that is never removed; the Event.Neighbour is that surviving
+tree, not proven detached wood provenance. Debris.h preserves actual
+event and unthinned ordinal, but selects decorative maple (407/410) or
+spruce (408) branches. Arbor/Litter.h explicitly describes static,
+nonblocking render forms and support radii, not solid reference volume.
+Neither a named species nor these geometry envelopes grant an actual
+qualified harvestable individual source. No decorative source is
+promoted by this patch.
+
+FNaturalTwigNativeOwner is a dormant UE implementation, not an
+installed ordinary system. It accepts only explicit upstream approved
+world-source records, exact full-key allocation, admitted actual
+detached material/geometry evidence, exact qualified mesh path and
+transform, site and source ownership. The same object can be registered
+again only as exactly the same live individual; mismatches fail closed,
+retired IDs cannot respawn and distinct registrations never share a
+live token. The owner creates one transient individual static mesh
+component with query-only visibility collision, no pawn obstruction or
+navigation/overlap side effects; it does not load assets, derive
+geometry from bounds, create arbitrary materials, or mutate a mesh
+asset. Physical source placement/collision/contact and volume approval
+must be independently performed by the upstream owner. Teardown and
+streaming explicitly remove only this owner's individual component.
+
+The native owner is intentionally only available in an explicitly
+admitted standalone game-world authority, on the game thread. No
+singleton, startup, public command-line flag, ordinary UseFieldTarget
+hook or UWaymark mutation is introduced. Non-oak species may be
+registered only with actual approved source facts; the existing F10
+pickup remains explicitly fallen-oak/wet-habitat gated. The first
+ordinary Use route must be installed only after the real source and
+save owner are available. It will query actual GazeInteraction centre,
+first blocking component and independent pawn visibility/reach (185cm),
+existing field-camera/tool gates, then request current authorized
+material/time/inventory intent from the real owner for that exact hit.
+The resolver is read-only; same-frame camera/eye/target and both
+visibility traces are checked again after resolution. Recognized
+refusals consume Use; a proven unrelated hit can retain ordinary
+construction fallback. Unavailable safety state is not a fallback
+authorization. The actual owner stages the existing portable gather
+candidate; neither physical removal nor live inventory mutation occurs
+in TryPrepare. PublishRetirement requires independent full-evidence
+aggregate commit verification and re-reads the exact current committed
+numeric receipt before retiring the identical component. It cannot
+establish durable save/custody proof itself.
+
+Native test plan (NOT RUN): admit a genuine detached physical source
+and its exact qualified material/reference volume via the real world
+owner, register its exact full key in the private disposable scene,
+measure actual transform/component identity and collision hit, check
+navigation/capsule passage unchanged, actual center and pawn reach,
+obstructions, field tool refusal and neighbor targets. Confirm the
+ordinary accepted Use produces Prepared while the real component is
+still visible and authoritative inventory unchanged. Refuse a mismatched
+or uncommitted receipt; allow retirement only after the actual coherent
+commit, establish one exact inventory member and full source/material/
+custody provenance. Stream out/in with same full key and verify no
+respawn; repeat in a genuinely fresh process using real aggregate save.
+Unknown species/volume, ordinary maps, unadmitted source, stale source
+or pose, duplicate registration, wrong component, client/network mode
+and inaccessible target are negative gates. Standalone private evidence
+is not co-op, shipped gameplay or full First Homestead proof. The
+accompanying Python checks are source guards only; native build and
+actual physical test remain HOLD.
