@@ -2,6 +2,8 @@
 
 [Foundry overview](README.md) · [Integration register](../23-INTEGRATION.md) · [Evidence standard](../34-TANGIBLE-PLAYABLE-PROGRESS.md)
 
+**Current workflow** · For [PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164), submit once and give Core the ID and full head SHA for explicit processing. For the intended automatic workflow see [After automation is enabled](#after-automation-is-enabled). Check the host's actual capabilities before relying on a worker.
+
 ## Submit today
 
 Commit one focused linear change to Kgray44/The-Unwritten-Lands. Use the parent of the **first** included commit as the base. Example for one commit on this host, in PowerShell
@@ -13,6 +15,17 @@ python -B D:\UnwrittenLands\IntegrationTools\Tools\Foundry.py submit --base HEAD
 The command resolves the repository, base, HEAD and changed paths. Use --head for another revision. Repeat --depends with submission IDs, --assets with local requirements and --tests with check names. Describe other checks in plain language for separate routing. Use --tests none for docs. --sample writes only to Archive.
 
 Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. There is no polling service. The root is D:\UnwrittenLands\Coordination\Integration. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
+
+Before submission, run relevant portable tests and cheap deterministic checks. Include results, the ordinary player route, first visible difference, acceptance thresholds and rollback. Specify editor target, map, startup flags, renderer, input, profile, restart or peer requirements and any asset identifiers under compatibility or the matching fields. Keep private assets and saves local.
+
+The current default native runner recognizes `Material`, `Quartermaster` and `Artisan`. `Fault` is a controlled test only. Name unsupported checks honestly and request a separate route. A skipped check leaves that coverage unverified. For an environmental stack, coordinate a reviewed baseline or small compatible increments with Core. Continue existing qualifications safely.
+
+## After automation is enabled
+
+1. Use the same submission workflow. Keep the durable ID, exact revisions and dispatch acknowledgment. If the worker is offline, retain the request and show pending status. Never duplicate a submission just to wake the worker.
+2. In Automatic, trusted eligible work proceeds under [Core policy](Automation.md) without per-item approval. In Manual, Core requests one batch. Inspect [the panel](Control-Panel.md) for effective mode, blockers and next wake conditions. Do not manually claim records owned by the worker.
+3. Continue the next independent increment. If none remains, park. At a natural checkpoint retrieve results by ID, verify the combined revision and required cases and report the actual player-visible outcome. Correct source under a new ID. For a transient retry preserve the prior attempt.
+4. Escalate only a real ownership, trust, conflict or product decision. Do not wait on a background package or interrupt someone else's active work. If dispatch is uncertain, reconcile ownership before using the explicit fallback.
 
 ## Core operator
 
@@ -31,6 +44,10 @@ python -B Tools/FoundryNative.py $batch play
 - Use build only for native changes. It checks the existing lease and reuses the verified DLL. Code 75 means defer. Play opens an ordinary window with a separate development profile. The original launcher remains available. List other local game executable names, one per line, in PlayerProcesses.txt at the queue root for additional admission and offscreen yield checks.
 - The default Windward test runs requested Material, Quartermaster and Artisan probes. Use --cases Material Quartermaster Artisan for explicit regression coverage. --fault adds an intentional failed control before the real checks. Linked actions inside one probe share state. Independent cases reload Windward. Successful saves share one fresh recovery process and a unique pair of sessions. Separate startup configurations, peers, packages and other cold starts require independent runs.
 - Read Results\<batch>\<session>\session.json and the corresponding submission ID JSON for revision, process, case duration, expected and actual behavior, failure and local evidence. Pass, fail, blocked, skipped and interrupted are distinct. An unsupported name is skipped. Review failures before accepting any route. Retain the frozen ref and evidence when archiving completed work.
+
+Inspect the frozen `Active/<batch>/batch.json` before preparing. Check the accepted ID set, baseline, dependencies, profile and combined revision. The batch tool can exclude a request while accepting others. Verify the build receipt against the candidate and DLL before testing. The play command is optional for an ordinary private playtest. Do not launch it automatically.
+
+If the lease defers, retain the receipt and use the next safe opportunity. If a control or worker is later enabled, follow the [recovery procedure](Automation.md#f08--recovery-and-results) before resuming. Explicit processing remains the fallback after reconciling and stopping automatic dispatch.
 
 ## Manual handoff
 

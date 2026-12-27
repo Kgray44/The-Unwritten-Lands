@@ -12,6 +12,8 @@ This is a worker specification. No queue, executable, installed service or clean
 
 [Project Foundry](Foundry/README.md) extends this workflow to shared development testing before release admission. A frozen candidate can serve several compatible checks. Keep separate evidence for cold starts, peers and the actual packaged route. [Submit a change to Core](Foundry/Handoff.md#submit-today).
 
+[Automatic development batches](Foundry/Automation.md) are planned under the same worker and lease. Freeze inputs before build, reuse only verified matching binaries and queue late arrivals separately. Keep individual contribution history distinct from latest-only package requests. A development pass alone never enqueues a release, occupies a package slot or replaces the launcher. Honor [Gaming Mode](Foundry/Control-Panel.md#mode-precedence) at shared admission when implemented.
+
 ## Dispatch and snapshot
 
 - Submit a durable request containing a monotonic request ID, full commit SHA, required asset and local dependency identities, engine version, target, configuration, map, slice summary, controls and known limitations. Store machine-specific data outside the public repo. Include changes returned by either reviewer when integrated and playable.

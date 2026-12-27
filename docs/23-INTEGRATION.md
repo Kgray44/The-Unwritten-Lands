@@ -4,7 +4,9 @@
 
 ## Project Foundry · 26 December 2026
 
-[Foundry](Foundry/README.md) accepts exact contributions under Core for combined development builds and shared Unreal sessions. Use the [feature handoff](Foundry/Handoff.md) now. F01–F04 cover intake, a combined candidate, one process across projects and individual results with recovery. Record queue availability and native evidence separately as each phase is verified.
+[Foundry](Foundry/README.md) F01–F04 landed in [#164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164). Use the [current handoff](Foundry/Handoff.md) and explicit Core processing. [Pilot evidence](STATUS.md#foundry) covers three Windward checks and cold recovery.
+
+F05–F10 specify [automatic intake, scheduling and recovery](Foundry/Automation.md), a required [visual panel and CLI](Foundry/Control-Panel.md), [native adapters and linked journeys](Foundry/Qualification.md). Apply the [acceptance matrix](Foundry/Acceptance.md) before advertising each capability. Standing eligibility applies to reviewed development operations only. Keep integration, release and owner acceptance separate.
 
 ## Weatherglass · Living Air · 23 December 2026
 
