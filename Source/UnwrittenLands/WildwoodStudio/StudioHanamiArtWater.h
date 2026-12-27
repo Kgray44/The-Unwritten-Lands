@@ -19,13 +19,24 @@ inline constexpr const TCHAR* AuthorSha1=TEXT("");
 inline constexpr const TCHAR* TransferSha1=TEXT("");
 }
 #endif
+#if __has_include("StudioHanamiWaterPacketFramesApproval.h")
+#include "StudioHanamiWaterPacketFramesApproval.h"
+#else
+namespace WildwoodStudio::HanamiWaterPacketFramesApproval {
+inline constexpr bool Enabled=false;
+inline constexpr const TCHAR* AssetSha1=TEXT("");
+inline constexpr const TCHAR* AuthorSha1=TEXT("");
+inline constexpr const TCHAR* TransferSha1=TEXT("");
+}
+#endif
 namespace WildwoodStudio::HanamiArtWater {
 inline constexpr const TCHAR* Path=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint");
 inline constexpr const TCHAR* DielectricPath=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterDielectric.M_WildwoodStudioInlandWaterDielectric");
 inline bool DielectricRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DielectricWater"));}
 inline bool LocalWaterRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtLocalWater"));}
 inline bool FreshwaterScatteringRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FreshwaterScattering"));}
-inline const TCHAR* MaterialPath(){return DielectricRequested()?DielectricPath:Path;}
+inline constexpr const TCHAR* PacketFramesPath=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPacketFrames.M_WildwoodStudioInlandWaterPacketFrames");
+inline const TCHAR* MaterialPath(){return HanamiPreview02WaterPacketFramesArm()==2?PacketFramesPath:DielectricRequested()?DielectricPath:Path;}
 inline bool ExactFile(const FString& File,const FString& Expected,int32 Size=0){
     TArray<uint8> Bytes;
     if(Expected.Len()!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty()||(Size>0&&Bytes.Num()!=Size))return false;
@@ -59,11 +70,24 @@ inline bool ExactDielectric(){
     return false;
 #endif
 }
+inline bool ExactPacketFrames(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using namespace HanamiWaterPacketFramesApproval;
+    FString Dir;
+    if(!Enabled||HanamiPreview02WaterPacketFramesArm()==0||!DielectricRequested()||!LocalWaterRequested()||!FreshwaterScatteringRequested()||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return ExactFile(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPacketFrames.uasset"),AssetSha1,79207)&&
+           ExactFile(Dir/TEXT("StudioHanamiWaterPacketFramesAuthorFresh.json"),AuthorSha1)&&
+           ExactFile(Dir/TEXT("StudioHanamiWaterPacketFramesAdditiveTransfer.json"),TransferSha1);
+#else
+    return false;
+#endif
+}
 inline bool ExactSource(){
     TArray<uint8> Bytes;
     if(!FFileHelper::LoadFileToArray(Bytes,*(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.uasset")))||Bytes.Num()!=77983)return false;
     uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);
-    return BytesToHex(Digest,20).Equals(TEXT("6DB336445B94D4179735BD571813E52ACE5ADE4C"),ESearchCase::IgnoreCase)&&(!DielectricRequested()||ExactDielectric());
+    return BytesToHex(Digest,20).Equals(TEXT("6DB336445B94D4179735BD571813E52ACE5ADE4C"),ESearchCase::IgnoreCase)&&(!DielectricRequested()||ExactDielectric())&&(HanamiPreview02WaterPacketFramesArm()==0||ExactPacketFrames());
 }
 inline FLinearColor Color(const std::array<double,3>& V){return FLinearColor(float(V[0]),float(V[1]),float(V[2]),1.f);}
 inline bool Read(UMaterialInstanceDynamic& MID,bool Initial,const FString& Stage,bool Log){
@@ -86,6 +110,9 @@ inline bool Read(UMaterialInstanceDynamic& MID,bool Initial,const FString& Stage
         if(LowScattering)MID.SetVectorParameterValue(TEXT("ScatterPerCm"),Color(ScatteringExpected));
         if(!V(TEXT("AbsorbPerCm"),Absorb)||!V(TEXT("ScatterPerCm"),Scatter))return false;}
     if(!Absorb.Equals(Color(Low.AbsorptionPerCm),1.e-7f)||!Scatter.Equals(Color(ScatteringExpected),1.e-9f))return false;
+    if(Log&&HanamiPreview02WaterPacketFramesArm()!=0){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PACKET_FRAMES_BIND stage=%s arm=%d actual_material=%s grid_valid=%d phase_g=%.6f bed_light=%.6f actual_parameter_readback=1 optical_acceptance=0 release=0"),*Stage,HanamiPreview02WaterPacketFramesArm(),*MID.GetMaterial()->GetPathName(),int32(GridValid),Phase,Bed);
+    }
     if(Log&&LowScattering){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FRESHWATER_SCATTER stage=%s exact_v6_wave=1 private_author_transfer=1 molecular_table=1 particle550_m1=%.6f scatter_cm=%.9f,%.9f,%.9f absorb_cm=%.9f,%.9f,%.9f absorption_unchanged=1 phase_g=%.6f bed_light=%.6f local_grid_valid=%d actual_live_regional_wind=1 actual_chemistry=0 actual_gust_cue=0 wet_geometry_unchanged=1 release=0"),*Stage,FreshwaterScattering::LowParticle550PerM,Scatter.R,Scatter.G,Scatter.B,Absorb.R,Absorb.G,Absorb.B,Phase,Bed,int32(GridValid));}
     else if(Log&&DielectricRequested()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DIELECTRIC_WATER stage=%s exact_v6_wave=1 private_author_transfer=1 local_grid_valid=0 action_atlas=0 actual_live_regional_wind=1 spatial_ripple=1 additional_cdom_a440_m1=%.6f absorb_cm=%.9f,%.9f,%.9f scatter_unchanged=1 actual_chemistry=0 actual_gust_cue=0 wet_geometry_unchanged=1 release=0"),*Stage,Low.AddedA440,Absorb.R,Absorb.G,Absorb.B);}
     else if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_WATER stage=%s exact_v6=1 local_grid_valid=0 action_atlas=0 actual_live_regional_wind=1 spatial_ripple=1 additional_cdom_a440_m1=%.6f absorb_cm=%.9f,%.9f,%.9f scatter_unchanged=1 actual_chemistry=0 actual_gust_cue=0 wet_geometry_unchanged=1 release=0"),*Stage,Low.AddedA440,Absorb.R,Absorb.G,Absorb.B);}

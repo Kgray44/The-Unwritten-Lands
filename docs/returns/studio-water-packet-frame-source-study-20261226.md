@@ -1,0 +1,19 @@
+# Studio water packet-frame study (source-only)
+
+The actual current ArtSurfaceRiparian cold review screenshots show repeated near/mid-water horizontal crests and a more distant coherent reflection. A still cannot identify the optical cause or establish moving gusts. Real directional crests are expected when wind is directional. A separate possible artifact is common axis-aligned modulation from the existing packet windows.
+
+## Exact existing owner
+
+The active Single Layer Water dielectric material has authentic source asset SHA256 e8e6f4be6acd9ceefc288d811ab8d779b73d720227dce3af10552f73f324383b (78,164 bytes) and normalized surface Custom HLSL SHA256 d7435b75eab891eaf759b92507f7ea2fc734e69dae2eb07f024d7d9c0b8a4290. The actual surface uses 12 gravity-capillary optical wavelength bands, four corners per compact packet, hash-stable phases, actual local Living Air velocity and measured wet fetch when accepted, and regional owner fallback otherwise. The existing V6 affine pixel filter resolves directional carriers and moves remaining slope variance into the existing SLW roughness, not extra energy. However every packet window lattice is aligned to world X/Y, and envelope derivatives and pixel spans share those axes. This gives a plausible common modulation pattern even though carrier directions and wavelengths vary.
+
+## Candidate: independent fixed packet envelope frames
+
+Only the 12 envelope frames rotate by golden-ratio increments of a quarter turn, fixed per band in world coordinates. Transform local packet offsets and analytic window derivatives back to world coordinates; project the same actual screen footprint into each envelope frame. No phase coordinate tied to camera, wind direction or gust amplitude. No new random texture, velocity, shoreline, foam, flow, WPO, depth, absorption, scattering, graph connection, parameter or default activation. Existing carrier direction, frequency, group velocity, local wet-fetch attenuation, response normalization and resolved/unresolved optical variance are retained. Same packet count, same C1 partition-of-unity; real performance remains unmeasured.
+
+The angular fourth-harmonic concentration of coincident square-lattice axes changes mathematically from 1 to 0.086345. This is a source-axis statistic, not a raster result or proof of surface appearance. Portable tests cover orthonormal bases, C1 energy identity and finite-difference world gradients/phase offsets, rotated anisotropic screen footprints, unchanged energy split, exact actual source patch and exact reversal. Authentic patched HLSL SHA256 b72528582a9172c65b39459ff7d4a38c31adfc859b78b8f4b392bf66d924ae20. No native material has been authored or rendered.
+
+## Next native gate (not dispatched)
+
+Author one *separate* derivative from the exact dielectric package in an isolated project, using the existing native material graph qualification contract. Compare actual source and fresh reopened derivative: every ordered graph connection/default, Single Layer Water volume, WPO, slot and asset outside the single surface Custom expression identical. Do not overwrite the existing material. Bind only a reviewed private matched probe after actual author/fresh and asset admission.
+
+Same accepted local wind, fetch, physical bed, depth and weather timeline in reference/candidate, same native near and distant sightline, native signed wind and held camera, actual hardware lighting and frame cadence. Compare actual BaseColor/WorldNormal/Roughness/Lit/depth where available. Require reduction of world-axis envelope modulation, preserved visible directional crests and causal gust/front movement, no false shimmer/static decal and no ignored shoreline/movement/performance regression. A negative or unchanged result keeps current renderer. No solved waves, hydrodynamics, sail forecast or optical acceptance claim.
