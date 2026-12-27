@@ -67,7 +67,7 @@ struct Placed
     bool Stackable{};
 };
 using Display=std::array<Placed,12>;
-enum class Fit { Good, Changed, Missing, Protected, WrongMount, Edge, Tall, Overlap, Sweep };
+enum class Fit { Good, Changed, Missing, Protected, WrongMount, Edge, Tall, Overlap, Sweep, Passage };
 struct Result
 {
     Fit Why=Fit::Changed;
@@ -89,6 +89,9 @@ template<class Owner>
 Result Arrange(const Arrangement& A,Owner& View,Display& Out)
 {
     if (!WellFormed(A) || !View.Matches(A.Room)) return {};
+    // A local transform that fits on the tabletop may still block a seat.
+    // Check the proposed (or restored) room, including the actual table.
+    if (!View.Paths(A.Room).Ready()) return {Fit::Passage};
     Display Next{};
     for (unsigned I=0;I<A.Count;++I)
     {

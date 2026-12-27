@@ -12,19 +12,20 @@ namespace Trial
 using namespace Hearth;
 struct Key
 {
-    unsigned N{};
-    bool IsValid() const { return N!=0; }
+    unsigned A{},B{},C{},D{};
+    bool IsValid() const { return A || B || C || D; }
     bool operator==(const Key&) const = default;
 };
 enum class Kind { Door, Chair, Table, Window, Fire };
-inline Point Bounds(Kind K)
+struct Extents { double X,Y,High; };
+inline Extents Bounds(Kind K)
 {
     switch (K)
     {
-    case Kind::Chair: return {27,27};
-    case Kind::Table: return {62,40};
-    case Kind::Fire: return {58,58};
-    default: return {9,161};
+    case Kind::Chair: return {27,27,94};
+    case Kind::Table: return {62,40,72};
+    case Kind::Fire: return {58,58,52};
+    default: return {9,161,260};
     }
 }
 struct Vec
@@ -72,7 +73,7 @@ struct Ledger
     int Serial=4;
     std::array<Piece,6> Pieces{{
         {{3},Kind::Door,{351,0,0},0,true}, {{4},Kind::Table,{26,0,0}},
-        {{5},Kind::Window,{-171,0,0},12}, {{6},Kind::Fire,{160,0,0}},
+        {{5},Kind::Window,{-171,0,0},12}, {{6},Kind::Fire,{160,0,-18}},
         {{7},Kind::Chair,{-84,-75,0},23}, {{8},Kind::Chair,{-84,75,0},1}
     }};
     const Piece* Find(Key Id) const
@@ -140,9 +141,9 @@ struct Builder
     Reply ConfirmPlacement(const Draft& D)
     {
         if (!Allowed || D.Serial!=H.Saved.Serial || !HomeIntent::SamePreview(D,Ghost)) return {};
-        auto& Chair=H.Saved.Pieces[4+Mill.Seat(D.Moving)];
-        Chair.At=D.Transform.At;
-        Chair.Turn=D.Turn;
+        auto& Object=H.Saved.Pieces[D.Moving==Mill.Table ? 1 : 4+Mill.Seat(D.Moving)];
+        Object.At=D.Transform.At;
+        Object.Turn=D.Turn;
         ++H.Saved.Serial;
         ++Commits;
         return {EHomeOutcome::Accepted};

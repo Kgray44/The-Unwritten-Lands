@@ -48,6 +48,19 @@ struct View
 {
     Home H;
     Surface Table{{26,0,62,40,1,0},72,90};
+    static Box Chair(double X,double Y,unsigned Turn)
+    {
+        const double Angle=Turn*std::numbers::pi/12.;
+        return {X,Y,27,27,std::cos(Angle),std::sin(Angle)};
+    }
+    std::array<Box,2> Chairs{Chair(-87,-76,23),Chair(-84,75,1)};
+    Box Door{511,360,9,161,1,0}, Fire{235,0,58,58,1,0};
+    Access Paths(const Links<Guid>& Binding) const
+    {
+        if (!Matches(Binding)) return {};
+        const Corner Room{Door,Table.Frame,Fire,Chairs,{},42.,85.,true};
+        return Inspect(Room,[](Point,Point){return true;},[](int,Point){return true;});
+    }
     bool EditAllowed=true,Visible=true,Sweep=true;
     Shape Curtain{6,55,110,10,false,true};
     bool Matches(const Links<Guid>& Links) const { return Links==L && ToGuid(H.World)==Links.World; }
@@ -122,16 +135,19 @@ void Move(View& V,Arrangement& A)
     V.Sweep=false;
     assert(Arrange(A,V,Preview).Why==Fit::Sweep);
     V.Sweep=true;
-    // Preview a quarter turn and a move beneath a shelf. Keep the old
-    // display when the album fails. Moving it requires a deliberate choice.
-    V.Table={{27,11,62,40,0,1},72,29};
+    // A quarter turn leaves only 22 cm at the second chair. Reject it
+    // before changing even a single attachment. A half turn keeps access.
+    V.Table={{27,11,62,40,0,1},72,90};
+    assert(V.Paths(L).Why==Obstacle::Seat && Arrange(A,V,Initial).Why==Fit::Passage);
+    V.Table={{27,11,62,40,-1,0},72,29};
+    assert(V.Paths(L).Ready());
     const auto Failed=Arrange(A,V,Initial);
     assert(Failed.Why==Fit::Tall && Failed.Item==12 && A==Original);
     assert(Initial[0].Foot.X==-13 && Initial[0].Foot.Y==-18);
     Setting Alternate{12,0,Shelf,1,Mount::Top,{},-4.};
     assert(Edit(A,Alternate,V,A).Ready());
     assert(Arrange(A,V,Preview).Ready());
-    assert(Preview[0].Foot.X==45 && Preview[0].Foot.Y==-28 && Preview[0].Bottom==72.);
+    assert(Preview[0].Foot.X==66 && Preview[0].Foot.Y==29 && Preview[0].Bottom==72.);
     assert(Preview[1].Bottom==60.5 && A.Items[1].Item==12 && A.Count==9);
     V.H.Window.At.X-=20.;
     assert(Arrange(A,V,Preview).Ready());
@@ -158,6 +174,10 @@ void Negative(View V,const Arrangement& A,const Record& Bytes)
     auto Other=L;
     Other.World[3]++;
     assert(!Restore(Bytes,Other,V,Held).Ready());
+    const auto Safe=V.Table;
+    V.Table.Frame={27,11,62,40,0,1};
+    assert(Restore(Bytes,L,V,Held).Why==Fit::Passage && Held==A);
+    V.Table=Safe;
     V.Visible=false;
     assert(Restore(Bytes,L,V,Held).Why==Fit::Missing && Held==A);
 }
@@ -171,19 +191,24 @@ C::Buffer HomeSample()
     C::Writer W;
     W.Put(0x01014d48,4);
     W.Id(L.World);
-    W.Put(6,1);
-    auto Put=[&](Guid Id,Byte Kind,double X,double Y,Byte Turn,Byte Active)
+    W.Put(10,1);
+    auto Put=[&](Guid Id,Byte Kind,double X,double Y,Byte Turn,Byte Active,
+                 Guid Base={},Byte Socket=0,double Z=0.)
     {
-        W.Id(Id); W.Id({21}); W.Id({});
-        for (double D:{X,Y,0.}) W.Put(std::bit_cast<ItemId>(D));
-        for (Byte B:{Kind,Turn,Byte{},Active,Byte{}}) W.Put(B,1);
+        W.Id(Id); W.Id({21}); W.Id(Base);
+        for (double D:{X,Y,Z}) W.Put(std::bit_cast<ItemId>(D));
+        for (Byte B:{Kind,Turn,Socket,Active,Byte{}}) W.Put(B,1);
     };
-    Put(L.Chairs[0],20,-87.,-76.,23,0);
-    Put(L.Chairs[1],20,-84.,75.,1,0);
-    Put(L.Table,4,27.,11.,6,0);
-    Put(L.Window,9,-191.,0.,12,0);
-    Put(L.Fire,1,160.,0.,0,1);
-    Put(L.Door,7,351.,0.,0,1);
+    Put(L.Chairs[0],20,-87.,-76.,23,0,{31});
+    Put(L.Chairs[1],20,-84.,75.,1,0,{31});
+    Put(L.Table,4,27.,11.,12,0,{31});
+    Put(L.Window,9,-191.,0.,12,0,{31},2);
+    Put(L.Fire,1,235.,0.,0,1,{},0,-18.);
+    Put(L.Door,7,511.,360.,0,1,{33});
+    Put({31},6,-20.,0.,0,0);
+    Put({32},6,-20.,360.,0,0);
+    Put({33},6,340.,360.,0,0);
+    Put(Shelf,22,102.,-141.,0,0,{31});
     W.Put(C::Checksum(W.Data),4);
     return W.Data;
 }
@@ -192,14 +217,20 @@ void ReadHome(std::ifstream& Input,View& V)
 {
     C::Mark Mark;
     Mark.Land.World=L.World;
-    Mark.Homes.resize(HomePhysics::HeaderBytes+6*HomePhysics::PieceBytes);
+    Mark.Homes.resize(HomePhysics::HeaderBytes+10*HomePhysics::PieceBytes);
     assert(Input.read(reinterpret_cast<char*>(Mark.Homes.data()),Mark.Homes.size()));
     std::vector<C::Piece> Pieces;
-    assert(C::ReadHomes(Mark,Pieces)==C::Result::Ready && Pieces.size()==6);
+    assert(C::ReadHomes(Mark,Pieces)==C::Result::Ready && Pieces.size()==10);
     assert(Pieces[0].Id==L.Chairs[0] && Pieces[0].At[0]==-87. && Pieces[0].Turn==23);
     assert(Pieces[1].Id==L.Chairs[1] && Pieces[1].At[1]==75. && Pieces[1].Turn==1);
-    assert(Pieces[2].Id==L.Table && Pieces[2].Turn==6 && Pieces[3].Id==L.Window);
-    V.Table.Frame={Pieces[2].At[0],Pieces[2].At[1],62,40,0,1};
+    assert(Pieces[2].Id==L.Table && Pieces[2].Turn==12 && Pieces[3].Id==L.Window);
+    for (int I=0;I<2;++I)
+        V.Chairs[I]=View::Chair(Pieces[I].At[0],Pieces[I].At[1],Pieces[I].Turn);
+    assert(Pieces[4].Id==L.Fire && Pieces[5].Id==L.Door && Pieces[5].Active);
+    V.Fire={Pieces[4].At[0],Pieces[4].At[1],58,58,1,0};
+    V.Door={Pieces[5].At[0],Pieces[5].At[1],9,161,1,0};
+    V.Table.Frame={Pieces[2].At[0],Pieces[2].At[1],62,40,-1,0};
+    assert(V.Paths(L).Ready());
     V.H.Window.At.X=Pieces[3].At[0];
     Mark.Homes.back()^=1;
     assert(C::ReadHomes(Mark,Pieces)==C::Result::Damaged);
@@ -223,11 +254,22 @@ void Hang(View& V,const Arrangement& A)
     V.Curtain=CurtainSize(*Result,6.,20.);
     Display D;
     Panel Moving,Still;
-    assert(Arrange(A,V,D).Ready() && Weave(*Result,Label,V.H.Window,A.Items[2],D[2],Moving));
+    assert(Arrange(A,V,D).Ready() && Weave(*Result,Label,Mill,V.H,A.Items[2],D[2],Moving));
     auto Reduced=Tailor::Hang(Label,Mill,V.H,9,Rail,true,2.,true);
-    assert(Reduced && Weave(*Reduced,Label,V.H.Window,A.Items[2],D[2],Still));
-    assert(Moving.front().X==Still.front().X && Moving.front().U==1. && Still.back().Z==112.);
-    assert(std::abs(Moving.back().X-Still.back().X)>2.7);
+    assert(Reduced && Weave(*Reduced,Label,Mill,V.H,A.Items[2],D[2],Still));
+    assert(Moving.Samples.front().X==Still.Samples.front().X && Moving.Samples.front().U==1. &&
+        Still.Samples.back().Z==112.);
+    assert(std::abs(Moving.Samples.back().X-Still.Samples.back().X)>2.7);
+    assert(Still.Current(Mill,V.H,A.Items[2]));
+    auto Moved=V.H;
+    Moved.Window.At.Y+=10.;
+    ++Moved.Serial;
+    assert(!Still.Current(Mill,Moved,A.Items[2]));
+    assert(!Weave(*Reduced,Label,Mill,Moved,A.Items[2],D[2],Still));
+    auto Shifted=A.Items[2];
+    ++Shifted.Draw;
+    assert(!Still.Current(Mill,V.H,Shifted));
+    assert(Still.Current(Mill,V.H,A.Items[2]));
     Rail.Anchor.A++;
     assert(!Tailor::Hang(Label,Mill,V.H,9,Rail,true,0.,false));
 }
@@ -250,7 +292,7 @@ int main(int Count,char** Args)
         const auto Homes=HomeSample();
         assert(Copy.write(reinterpret_cast<const char*>(Homes.data()),Homes.size()));
 #endif
-        std::printf("Move PASS | book (-13,-18) -> (45,-28) cm, 38 cm album refused under 29 cm, 9 items, %zu bytes\n",Bytes.size());
+        std::printf("Move PASS | book (-13,-18) -> (66,29) cm, 38 cm album refused under 29 cm, 9 items, %zu bytes\n",Bytes.size());
         return 0;
     }
     assert(Count==2);
@@ -260,7 +302,7 @@ int main(int Count,char** Args)
     ReadHome(Copy,V);
     std::puts("Continuum PASS | synthetic HomeSave projection and damaged copy");
 #else
-    V.Table.Frame={27,11,62,40,0,1};
+    V.Table.Frame={27,11,62,40,-1,0};
     V.H.Window.At.X=-191.;
     std::puts("Continuum NOT RUN | fixture supplies support poses");
 #endif
@@ -271,7 +313,7 @@ int main(int Count,char** Args)
     Display D;
     assert(Restore(Bytes,L,V,A).Ready() && Arrange(A,V,D).Ready());
     assert(A.Count==9 && A.Items[2].Draw==16 && A.Items[2].Angle==-1.5);
-    assert(D[0].Foot.X==45. && D[0].Foot.Y==-28. && D[1].Bottom==60.5 && D[6].Top==106.5);
+    assert(D[0].Foot.X==66. && D[0].Foot.Y==29. && D[1].Bottom==60.5 && D[6].Top==106.5);
     Record RoundTrip{};
     assert(Encode(A,RoundTrip) && RoundTrip==Bytes);
     if (!V.EditAllowed) assert(Edit(A,A.Items[2],V,A).Why==Fit::Protected);

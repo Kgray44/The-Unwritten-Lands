@@ -9,13 +9,17 @@ namespace Hearth
 // An owner-provided section on the actual window. Rebuild on a changed
 // accepted fitting or LOD, never on the HUD tick. Use Tailor's admitted
 // material. The mount owns component lifetime across Homestead::Refresh.
-inline bool DressWindow(AHomeAssembly& Window,UProceduralMeshComponent& Mesh,
-                        UMaterialInterface* Fabric,const Panel& Cloth)
+inline bool DressWindow(const UHomestead& Homes,const Links<FGuid>& Room,const Setting& Accepted,
+                        AHomeAssembly& Window,UProceduralMeshComponent& Mesh,
+                        UMaterialInterface* Fabric,const Panel& Prepared)
 {
-    if (!IsInGameThread() || Mesh.GetOwner()!=&Window ||
+    if (!IsInGameThread() || !Prepared.Current(Room,Homes.State(),Accepted) ||
+        Window.Piece!=*Homes.State().Find(Room.Window) || Window.GetWorld()!=Homes.GetWorld() ||
+        Mesh.GetOwner()!=&Window ||
         Mesh.GetAttachParent()!=Window.GetRootComponent() || Window.Piece.Kind!=EHomeKind::Window ||
         !Mesh.GetRelativeTransform().Equals(FTransform::Identity) || !IsValid(Fabric) ||
         Window.GetNetMode()==NM_DedicatedServer) return false;
+    const auto& Cloth=Prepared.Samples;
     TArray<FVector> V,Normals;
     TArray<FVector2D> UV;
     TArray<FProcMeshTangent> Tangents;

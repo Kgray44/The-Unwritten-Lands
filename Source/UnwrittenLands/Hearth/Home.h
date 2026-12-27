@@ -38,9 +38,12 @@ bool Read(const Home& H,const Links<Id>& L,Vector Origin,Bounds Size,Corner& Out
     auto Resolve=[&](Id Key,K Kind,Box& B)
     {
         const auto* P=State.Find(Key);
-        if (!P || P->Kind!=Kind || P->Turn>=24 || !P->Builder.IsValid() ||
-            !(std::abs(P->At.Z-Door->At.Z)<=4.)) return false;
+        if (!P || P->Kind!=Kind || P->Turn>=24 || !P->Builder.IsValid()) return false;
         const auto Extent=Size(Kind);
+        // Homestead fire rests on grade, not on the raised floor. Keep
+        // the footprint while the stones intersect the walking volume.
+        const double Rise=P->At.Z-Door->At.Z;
+        if (Kind==K::Fire ? !(Rise<=4. && Rise+Extent.High>0.) : !(std::abs(Rise)<=4.)) return false;
         const auto Forward=P->Facing().Vector();
         B={P->At.X,P->At.Y,Extent.X,Extent.Y,Forward.X,Forward.Y};
         return Valid(B);
@@ -131,11 +134,18 @@ struct Seats
     Links<Id> Room;
     Checks& Live;
 
-    auto Inspect() const
+    // Wayfinder passes a reason slot for the focused field prompt. Keep
+    // this display-only. Submission always rechecks the real body and door.
+    auto Inspect(Obstacle* Reason=nullptr) const
     {
         auto T=Owner.Inspect();
+        if (Reason) *Reason=Obstacle::None;
         if (T.Verb==EHomeVerb::Sit && T.UseBlock==EHomeBlock::None && Room.Seat(T.Id)>=0)
-            return SeatChoice(T,T.World==Room.World ? Live.CheckSeat(Room,T) : Access{});
+        {
+            const auto Path=T.World==Room.World ? Live.CheckSeat(Room,T) : Access{};
+            if (Reason) *Reason=Path.Why;
+            return SeatChoice(T,Path);
+        }
         return T;
     }
     auto Interact(const auto& Seen) const

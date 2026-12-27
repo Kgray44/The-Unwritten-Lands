@@ -165,7 +165,7 @@ template<class Target>
 Target SeatChoice(Target T,const Access& Room)
 {
     if (T.Verb==EHomeVerb::Sit && T.UseBlock==EHomeBlock::None && !Room.Ready())
-        T.UseBlock=EHomeBlock::Obstructed;
+        T.UseBlock=Room.Why==Obstacle::Occupied ? EHomeBlock::Occupied : EHomeBlock::Unavailable;
     return T;
 }
 

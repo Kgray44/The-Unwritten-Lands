@@ -1,9 +1,59 @@
 #include "Fixture.h"
+#include "Hearth/Table.h"
 #include <limits>
 using namespace Trial;
 
+struct Contents
+{
+    Arrangement CurrentItems{RecordLinks(Mill)};
+    double Height=90.;
+    const Arrangement& Current() const { return CurrentItems; }
+    bool Matches(const Links<Guid>& Room) const { return Room==CurrentItems.Room; }
+    bool Measure(ItemId Item,Shape& S) const
+    {
+        if (Item!=100) return false;
+        S={5,8,38};
+        return true;
+    }
+    bool Resolve(Guid,Byte,Surface&) const { return false; }
+    bool Clear(const Setting&,const Placed&) const { return true; }
+    double Clearance(Box,double) const { return Height; }
+};
+
+void LoadedTable()
+{
+    House H;
+    Checks Live{H};
+    Builder Host{H,11,{4}};
+    Contents Items;
+    Items.CurrentItems.Count=1;
+    Items.CurrentItems.Items[0]={100,0,ToGuid(Mill.Table),0,Mount::Top,{31,15},-4.};
+    auto& D=Host.Ghost;
+    D.Kind=Kind::Table;
+    D.Moving=Mill.Table;
+    D.Transform={{27,11,0},6};
+    D.Turn=6;
+    auto Commit=[&](const Arrangement& Seen)
+    {
+        return ConfirmTable<Kind>(Host,H,Mill,D,Vec{},Bounds,Live,Items,Seen);
+    };
+    const auto Painted=Items.Current();
+    assert(Commit(Painted).Why==Fit::Passage);
+    D.Turn=D.Transform.Turn=12;
+    Items.Height=29.;
+    assert(Commit(Painted).Why==Fit::Tall && !Host.Commits);
+    Items.Height=90.;
+    Items.CurrentItems.Items[0].Angle=5.;
+    assert(Commit(Painted).Why==Fit::Changed);
+    Host.Allowed=false;
+    assert(Commit(Items.Current()).Why==Fit::Protected && !Host.Commits);
+    Host.Allowed=true;
+    assert(Commit(Items.Current()).Ready() && Host.Commits==1 && H.Saved.Find(Mill.Table)->Turn==12);
+}
+
 int main()
 {
+    LoadedTable();
     House H;
     Checks Live{H};
     Builder A{H,11,{7}}, B{H,12,{8}};
@@ -11,7 +61,10 @@ int main()
     auto Try=[&](Draft D){ return Confirm<Kind>(A,H,Mill,D,Vec{},Bounds,Live); };
     auto PreviewOnly=[&](){ return Moving<Kind>(H,Mill,A.Ghost,Vec{},Bounds,Live); };
     const auto Original=H.Saved.Pieces[4];
-    assert(PreviewOnly().Ready());
+    assert(PreviewOnly().Ready()); // real 18 cm grade offset
+    H.Saved.Pieces[3].At.Z=-53.;
+    assert(!PreviewOnly().Ready());
+    H.Saved.Pieces[3].At.Z=-18.;
     auto First=A.Ghost;
     A.Ghost.Turn=A.Ghost.Transform.Turn=22;
     assert(PreviewOnly().Ready() && Try(First)==Obstacle::Changed);
@@ -44,6 +97,8 @@ int main()
     const auto T=Port.Inspect();
     assert(T.Verb==EHomeVerb::Sit && T.UseBlock==EHomeBlock::None);
     Live.Exit=false;
+    Obstacle Hint{};
+    assert(Port.Inspect(&Hint).UseBlock==EHomeBlock::Unavailable && Hint==Obstacle::Exit);
     assert(Port.Interact(T).Outcome==EHomeOutcome::Rejected && H.Uses.empty());
     Live.Exit=true;
     B.Selected=A.Selected;
