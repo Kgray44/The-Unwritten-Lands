@@ -43,6 +43,54 @@ Block Anchors(const Survey& S,const Pieces& Homes,Id Installed={},int AcrossMm=0
     return HomePhysics::BeamBearing(Posts,S.Socket) ? Block::Clear : Block::Post;
 }
 
+// Homestead's transient, measured view. HomeSave v1 carries the pose but
+// omits these dimensions. Check the live geometry before encoding it and
+// the rehydrated geometry before realizing a restored ledger.
+struct MeasuredPiece
+{
+    Architect::Id Id,Base;
+    std::array<double,3> At;
+    int Kind,Turn;
+    unsigned Socket;
+    bool Active;
+    Timber Member{};
+    int AcrossMm=0,SeatDropMm=0,CurbMm=0;
+};
+
+template<class Pieces>
+bool MatchesInstalled(const Survey& S,const Pieces& Homes,Id Installed,int AcrossMm)
+{
+    if (Installed==Id{} || !Valid(S.Seats.Left) || S.Seats.Right.Top!=S.Seats.Left.Top ||
+        S.Stock.Depth<=0 || S.Stock.Depth>200 || S.Datum.Turn<0 || S.Datum.Turn>=24 ||
+        Anchors(S,Homes,Installed,AcrossMm)!=Block::Clear) return false;
+    const int Drop=BearingHeight-S.Seats.Left.Top;
+    const int Curb=S.Stock.Depth-Drop;
+    if (Curb<=0) return false;
+    unsigned Posts=0;
+    bool Roof=false;
+    for (const auto& P : Homes)
+    {
+        if (P.Id==Installed && (P.Member!=S.Stock || P.AcrossMm!=AcrossMm || P.SeatDropMm!=Drop))
+            return false;
+        if (P.Base!=S.Masonry) continue;
+        if (P.Kind==10)
+        {
+            if (Roof || P.Active || P.CurbMm!=Curb || P.Socket!=S.Socket || P.Turn!=S.Datum.Turn ||
+                !Same(Position(P),S.Datum.Local(0,0,BearingHeight))) return false;
+            Roof=true;
+        }
+        if (P.Kind==15)
+        {
+            if (P.Active || P.Socket>=4 || (Posts&(1u<<P.Socket))) return false;
+            auto Corner=S.Datum;
+            Corner.Turn=(S.Datum.Turn+6*int((P.Socket+4-S.Socket)%4))%24;
+            if (P.Turn!=Corner.Turn || !Same(Position(P),Corner.Local(Edge,Edge,0))) return false;
+            Posts|=1u<<P.Socket;
+        }
+    }
+    return !Roof || RoofHolds(0,Posts,Curb);
+}
+
 // Called on fresh, authenticated snapshots before Core takes a claim. Does
 // not issue a grant, debit anything or publish HomeData. An accepted operation
 // must be resolved via Continuum::Rejoin before taking this path.

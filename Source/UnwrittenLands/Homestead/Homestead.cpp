@@ -352,7 +352,14 @@ bool UHomestead::Store(TArray<uint8>& Data) const
 bool UHomestead::StoreWithRepair(TArray<uint8>& Data) const
 {
     Data.Reset();
-    return Repair && EncodeHome(Ledger,Data);
+    if (!IsInGameThread() || !Repair || !GetOwner()->HasAuthority()) return false;
+    FHomeOffer Binding;
+    TArray<uint8> Encoded;
+    if (!Repair->CurrentBinding(Ledger.World,Binding) ||
+        !HomeRepair::Check(Ledger,Binding,HomeRepair::EPhase::Installed) || !EncodeHome(Ledger,Encoded))
+        return false;
+    Data=MoveTemp(Encoded);
+    return true;
 }
 
 bool UHomestead::EncodeHome(const FHomeLedger& From,TArray<uint8>& Data) const
@@ -379,7 +386,7 @@ bool UHomestead::Restore(FGuid World,const TArray<uint8>& Data)
 
 bool UHomestead::RestoreWithRepair(FGuid World,const TArray<uint8>& Data,const FHomeOffer& Binding)
 {
-    return Repair && Repair->MatchesReceipt(Binding,Data) && ReadHome(World,Data,&Binding);
+    return IsInGameThread() && Repair && Repair->MatchesReceipt(Binding,Data) && ReadHome(World,Data,&Binding);
 }
 
 bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer* Binding)
@@ -410,7 +417,7 @@ bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer
     }
     if (Binding)
     {
-        if (!HomeRepair::Check(Next,*Binding,true)) return false;
+        if (!HomeRepair::Check(Next,*Binding,HomeRepair::EPhase::IncomingV1)) return false;
         for (auto& Item : Next.Pieces)
             if (Item.Id==Binding->Piece)
             {
@@ -420,6 +427,7 @@ bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer
             }
         for (auto& Item : Next.Pieces)
             if (Item.Kind==EHomeKind::Roof) Item.CurbMm=HomeRules::Curb(Next,Item.Base);
+        if (!HomeRepair::Check(Next,*Binding,HomeRepair::EPhase::Installed)) return false;
     }
     if (!HomeRules::Supported(Next)) return false;
     int32 ActiveLights=0;

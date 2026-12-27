@@ -53,7 +53,7 @@ void UHomeBuilder::PreviewRepair()
     if (!Host || (Picked && Tool.Source.Pin()!=Host) ||
         !Host->Inspect(*PC,Draft.Aim,Picked ? &Tool.Offer : nullptr,Latest,Guidance) ||
         (Picked && Latest!=Tool.Offer) || Latest.World!=LastWorld || Latest.Builder!=Author ||
-        Latest.Site.HomeSerial!=uint64(L.Serial) || !HomeRepair::Check(L,Latest,false,true))
+        Latest.Site.HomeSerial!=uint64(L.Serial) || !HomeRepair::Check(L,Latest,HomeRepair::EPhase::Preview))
     {
         if (Picked) { Cancel(); return; }
         HideGhost();

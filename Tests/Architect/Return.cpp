@@ -269,6 +269,48 @@ int main(int argc,char** argv)
     std::vector<C::Piece> Homes;
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
     REQUIRE(Approach::CheckRoute(Room,S,Homes));
+    if (R.Accepted.Operation)
+    {
+        // Rehydrate only from the saved site, offset and admitted timber.
+        std::vector<A::MeasuredPiece> Parts;
+        for (const auto& P : Homes)
+        {
+            Parts.push_back({P.Id,P.Base,P.At,P.Kind,P.Turn,P.Socket,P.Active!=0});
+            auto& Part=Parts.back();
+            if (P.Id==Fit.PieceId)
+            {
+                Part.Member=S.Stock;
+                Part.AcrossMm=Recorded;
+                Part.SeatDropMm=A::BearingHeight-S.Seats.Left.Top;
+            }
+            if (P.Kind==10 && P.Base==S.Masonry) Part.CurbMm=Curb;
+        }
+        const auto Matches=[&]{return A::MatchesInstalled(S,Parts,Fit.PieceId,Recorded);};
+        REQUIRE(Matches());
+        for (auto& Part : Parts)
+        {
+            if (Part.Id==Fit.PieceId)
+            {
+                --Part.Member.Depth;
+                REQUIRE(!Matches());
+                ++Part.Member.Depth;
+            }
+            if (Part.Kind==10 && Part.Base==S.Masonry)
+            {
+                ++Part.CurbMm;
+                REQUIRE(!Matches());
+                --Part.CurbMm;
+            }
+            if (Part.Kind==15 && Part.Base==S.Masonry)
+            {
+                Part.At[2]+=.1;
+                REQUIRE(!Matches());
+                Part.At[2]-=.1;
+            }
+        }
+        REQUIRE(Matches());
+        if (Mode=="cover") std::puts("PASS cold beam, curb and all four post positions, 1 mm drift refused");
+    }
     auto WrongPin=G.Camp;
     WrongPin[CargoBytes]^=1;
     REQUIRE(Authority.ValidateCamp(WrongPin,R,Homes)==Result::Damaged);

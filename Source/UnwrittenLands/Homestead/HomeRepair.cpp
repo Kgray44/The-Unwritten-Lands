@@ -10,7 +10,7 @@ FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& O
     if (!IsInGameThread() || !Repair || !GetOwner()->HasAuthority() || PC.GetWorld()!=GetWorld() ||
         !PC.GetCharacter() || !PC.GetCharacter()->GetCharacterMovement()->IsMovingOnGround() ||
         !CollisionReady() || Island().IsShowcase() || !PC.IsLocalController() || GetWorld()->GetNetMode()!=NM_Standalone ||
-        Ledger.Serial<=0 || uint64(Ledger.Serial)!=Offer.Site.HomeSerial || !HomeRepair::Check(Ledger,Offer,false))
+        Ledger.Serial<=0 || uint64(Ledger.Serial)!=Offer.Site.HomeSerial || !HomeRepair::Check(Ledger,Offer,HomeRepair::EPhase::BeforeFit))
         return TEXT("Inspect the bay and both supports again");
     if (Ledger.Pieces.Num()>=FMath::Min(Capacity,HomePhysics::MaxPieces)) return TEXT("This island is full");
     Out={};
@@ -33,7 +33,7 @@ FString UHomestead::FitRepair(const AHorizonController& PC,const FHomeOffer& Off
     FHomeLedger Next=Ledger;
     Next.Pieces.Add(P);
     TArray<uint8> Before,After;
-    if (!HomeRepair::Check(Next,Offer,true) || !EncodeHome(Ledger,Before) || !EncodeHome(Next,After))
+    if (!HomeRepair::Check(Next,Offer,HomeRepair::EPhase::Installed) || !EncodeHome(Ledger,Before) || !EncodeHome(Next,After))
         return TEXT("Keep the timber loose until the home can be saved");
     FString Why;
     const auto Host=Repair;

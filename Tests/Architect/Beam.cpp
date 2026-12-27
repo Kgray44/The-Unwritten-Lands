@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <limits>
+#include <vector>
 
 using namespace Architect;
 static Survey Mill()
@@ -10,9 +11,72 @@ static Survey Mill()
             {{1500,1620,0,100,2600},{1500,1620,0,100,2600},80,60,100,100},
             {{0,0,500},0},0,1,{40},{41},{42}};
 }
+// Recreate the native geometry projection independently of the writer.
+static void CheckStoredShape(Survey S)
+{
+    const Id Beam{43};
+    constexpr int Across=10;
+    for (int Turn=0;Turn<24;++Turn) for (unsigned Socket=0;Socket<4;++Socket)
+    {
+        S.Datum.Turn=Turn;
+        S.Socket=Socket;
+        S.OpenSocket=(Socket+1)%4;
+        std::vector<MeasuredPiece> Parts;
+        const auto Add=[&](Id Token,int Kind,Point At,int Facing,unsigned Slot)
+        {
+            Parts.push_back({Token,Kind==6 ? Id{} : S.Masonry,{At.X,At.Y,At.Z},Kind,Facing,Slot,false});
+        };
+        const auto Post=[&](unsigned Step,Id Token)
+        {
+            auto Frame=S.Datum;
+            Frame.Turn=(Turn+6*int(Step))%24;
+            Add(Token,15,Frame.Local(Edge,Edge,0),Frame.Turn,(Socket+Step)%4);
+        };
+        const auto Holds=[&]{return MatchesInstalled(S,Parts,Beam,Across);};
+        Add(S.Masonry,6,S.Datum.Base,(Turn+24-6*int(Socket))%24,0);
+        Post(0,S.Left);
+        Post(3,S.Right);
+        Add(Beam,16,S.Datum.Member({S.Stock,Across}),Turn,Socket);
+        Parts.back().Member=S.Stock;
+        Parts.back().AcrossMm=Across;
+        assert(Holds());
+        ++Parts.back().Member.Width;
+        assert(!Holds());
+        Parts.back().Member=S.Stock;
+        ++Parts.back().SeatDropMm;
+        assert(!Holds());
+        --Parts.back().SeatDropMm;
+        --Parts.back().AcrossMm;
+        assert(!Holds());
+        ++Parts.back().AcrossMm;
+        Add({48},10,S.Datum.Local(0,0,BearingHeight),Turn,Socket);
+        Parts.back().CurbMm=S.Stock.Depth;
+        assert(!Holds());
+        Post(1,{46});
+        assert(!Holds());
+        Post(2,{47});
+        assert(Holds());
+        --Parts[4].CurbMm;
+        assert(!Holds());
+        ++Parts[4].CurbMm;
+        ++Parts[4].Turn;
+        assert(!Holds());
+        --Parts[4].Turn;
+        Parts.back().At[0]+=.1;
+        assert(!Holds());
+        Parts.back().At[0]-=.1;
+        assert(Holds());
+        Parts.push_back(Parts[5]);
+        assert(!Holds());
+        Parts.back()=Parts[4];
+        assert(!Holds());
+    }
+    std::puts("PASS fitted geometry in 96 socket frames, 1 mm drift and missing, displaced or repeated supports rejected");
+}
 int main()
 {
     const auto S=Mill();
+    CheckStoredShape(S);
     Fieldbook F;
     F.Select(S);
     Block Space=Block::Clear;

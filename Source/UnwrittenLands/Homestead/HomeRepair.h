@@ -29,6 +29,10 @@ public:
     // and HomeData together. Never call Apply, Replace or another live writer.
     virtual bool Publish(const AHorizonController& PC,const FHomeOffer& Offer,
                          TConstArrayView<uint8> Before,TConstArrayView<uint8> After,FString& Reason)=0;
+    // Later saves need the accepted operation and survey for this world,
+    // even when subsequent construction changed the ledger serial and bytes.
+    // Read only from the current admitted generation. Never issue a new offer.
+    virtual bool CurrentBinding(FGuid World,FHomeOffer& Out) const=0;
     // Verify against the actual incoming Continuum generation, including the
     // world, accepted intent, raw HomeData and immutable stock dimensions.
     virtual bool MatchesReceipt(const FHomeOffer& Binding,TConstArrayView<uint8> HomeData) const=0;
@@ -58,16 +62,11 @@ inline FGuid Guid(const Architect::Id& Id) { return FGuid(Id[0],Id[1],Id[2],Id[3
 inline FVector Vector(HomeSpan::Point P) { return {P.X,P.Y,P.Z}; }
 inline FIntVector Size(HomeSpan::Timber S) { return {S.Width,S.Length,S.Depth}; }
 inline Architect::Id Words(FGuid Id) {return {Id.A,Id.B,Id.C,Id.D};}
-struct Projection
+enum class EPhase { Preview, BeforeFit, IncomingV1, Installed };
+inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,EPhase Phase)
 {
-    Architect::Id Id,Base;
-    std::array<double,3> At;
-    int Kind,Turn;
-    unsigned Socket;
-    bool Active;
-};
-inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bool Preview=false)
-{
+    const bool Preview=Phase==EPhase::Preview;
+    const bool Installed=Phase==EPhase::IncomingV1 || Phase==EPhase::Installed;
     const auto& S=Offer.Site;
     if (Offer.Origin!=Architect::Provenance::Delivered || !Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
         L.World!=Offer.World || !L.World.IsValid() || L.Pieces.Num()>HomePhysics::MaxPieces ||
@@ -77,13 +76,15 @@ inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bo
         (!Preview && !Architect::Inspect({S,{S.Stock,Offer.AcrossMm}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready()))
         return false;
     if (Preview) return true; // display an authorized diagnostic even if the socket is blocked
-    TArray<Projection,TInlineAllocator<HomePhysics::MaxPieces>> Parts;
+    TArray<Architect::MeasuredPiece,TInlineAllocator<HomePhysics::MaxPieces>> Parts;
     for (const FHomePiece& P : L.Pieces)
     {
         if (P.Fitted() && (P.Id!=Offer.Piece || !Installed)) return false;
         if (P.Id==Offer.Piece && (!Installed || P.Builder!=Offer.Builder)) return false;
-        Parts.Add(Projection{Words(P.Id),Words(P.Base),{P.At.X,P.At.Y,P.At.Z},int(P.Kind),P.Turn,P.Socket,P.Active});
+        Parts.Add(Architect::MeasuredPiece{Words(P.Id),Words(P.Base),{P.At.X,P.At.Y,P.At.Z},int(P.Kind),P.Turn,
+            P.Socket,P.Active,{P.MemberMm.Y,P.MemberMm.X,P.MemberMm.Z},P.AcrossMm,P.SeatDropMm,P.CurbMm});
     }
+    if (Phase==EPhase::Installed) return Architect::MatchesInstalled(S,Parts,Words(Offer.Piece),Offer.AcrossMm);
     return Architect::Anchors(S,Parts,Installed ? Words(Offer.Piece) : Architect::Id{},Offer.AcrossMm)==HomeSpan::Block::Clear;
 }
 }
