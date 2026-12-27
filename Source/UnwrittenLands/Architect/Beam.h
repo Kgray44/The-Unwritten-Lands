@@ -6,6 +6,7 @@ namespace Architect
 {
 namespace QM=Quartermaster;
 using Key=std::uint64_t;
+enum class Provenance { Unknown, Delivered, Atelier, Free };
 using namespace HomeSpan;
 
 // Read-only projection supplied by Keystone, the site and the current host.

@@ -10,6 +10,7 @@ struct FHomeOffer
     FGuid World,Piece,Builder;
     uint64 Operation=0;
     Architect::Survey Site{};
+    Architect::Provenance Origin=Architect::Provenance::Unknown;
     int32 AcrossMm=0; // bind this to the operation and admitted HomeData on publish
     bool operator==(const FHomeOffer&) const = default;
 };
@@ -66,7 +67,7 @@ struct Projection
 inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bool Preview=false)
 {
     const auto& S=Offer.Site;
-    if (!Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
+    if (Offer.Origin!=Architect::Provenance::Delivered || !Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
         L.World!=Offer.World || !L.World.IsValid() || L.Pieces.Num()>HomePhysics::MaxPieces ||
         S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=0 ||
         S.Stock.Width<=0 || S.Stock.Width>180 || S.Stock.Depth<=0 || S.Stock.Depth>200 ||

@@ -1,5 +1,5 @@
 // Specialist only. Compile on the same source tree as the four owner returns.
-#include "Architect/Repair.h"
+#include "Architect/Willowbend.h"
 #include "Architect/Formwork.h"
 #include "Keystone/Stock.h"
 #include "Artisan/BeamReceipt.h"
@@ -229,6 +229,9 @@ int main(int argc,char** argv)
     }
     if (Read)
     {
+        const auto Visit=Echoes::Revisit(Echoes::Mill,R,{});
+        REQUIRE(Visit && Visit->Beam.State==Echoes::Origin::Installed && Visit->Beam.Operation==780 &&
+            Visit->Beam.Item==100 && Visit->Beam.HistoryId==1004 && Visit->Coupling.State==Echoes::Origin::Original);
         const auto Reply=C::Rejoin(R,B,Fit,Peer.Allows(Link,Live,Grant,F::Right::Observe,B.Site));
         REQUIRE(Peer.End(Link,[](F::Link){}));
         REQUIRE(!Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site));
@@ -297,14 +300,31 @@ int main(int argc,char** argv)
     Q::BeamArrival Arrival{R.Delivered,Offer};
     Q::MaterialClaims Claims;
     REQUIRE(Q::DecodeClaims(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize+Q::MemberStackBytes),91,Claims));
+    Q::MemberStack Rack;
+    REQUIRE(Q::DecodeMemberStack(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize,Q::MemberStackBytes),91,Rack));
+    A::VisitView Rights{Peer,Link,Live,Grant,A::Provenance::Delivered};
+    const A::MillView Snapshot{Echoes::Mill,Cut,Spec,Arrival,Rack,R,Rights};
+    auto Gate=[&](){return A::ValidateFit(Snapshot,Book.View(),S,Fit,Before,After,A::Block::Clear);};
+    REQUIRE(Gate()==A::Block::Clear);
+    for (auto Origin : {A::Provenance::Atelier,A::Provenance::Free,A::Provenance::Unknown})
+    {
+        Rights.Origin=Origin;
+        REQUIRE(Gate()==A::Block::Rights);
+    }
+    Rights.Origin=A::Provenance::Delivered;
+    Rights.Grant.Fit=false;
+    REQUIRE(Gate()==A::Block::Rights);
+    Rights.Grant.Fit=true;
+    ++Arrival.Accepted.Bay.Neighbor;
+    REQUIRE(Gate()==A::Block::Stock);
+    --Arrival.Accepted.Bay.Neighbor;
+    REQUIRE(Gate()==A::Block::Clear);
     Q::BeamHold Hold,Second;
     const Q::BeamFit Request{Bay,Fit.Operation,Fit.Actor,Fit.StockRevision,Fit.SiteRevision,Claims.Revision,S.Delivered};
     Q::StockPiece Piece{Fit.Item,S.Stock.Length,{},false,true};
     REQUIRE(Q::ReserveBeam(Claims,Hold,Bay,Request,R.Stock,R.Installed,Arrival,Piece,Fit.Actor,10,30,true)==Q::Result::Applied);
     auto Rival=Request; ++Rival.Operation; Rival.ClaimRevision=Claims.Revision;
     REQUIRE(Q::ReserveBeam(Claims,Second,Bay,Rival,R.Stock,R.Installed,Arrival,Piece,Fit.Actor,11,30,true)==Q::Result::Blocked);
-    Q::MemberStack Rack;
-    REQUIRE(Q::DecodeMemberStack(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize,Q::MemberStackBytes),91,Rack));
     Q::BeamInstallation Stage;
     REQUIRE(Q::StageBeamInstall(Bay,Hold,Request,Claims,Piece,Rack,R.Stock,R.Installed,Arrival,
         {91,501,4,8,11,1004,4,15,Fit.Actor},{true,true,true,true},12,Stage)==Q::Result::Applied);
