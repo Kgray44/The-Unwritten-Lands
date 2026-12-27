@@ -1,5 +1,6 @@
 #include "Homestead.h"
 #include "HomeRules.h"
+#include "HomeRepair.h"
 #include "HomeFrame.h"
 #include "../Horizon.h"
 #include "../Equipment/FieldCamera.h"
@@ -48,8 +49,20 @@ bool UHomeBuilder::ControlsEnabled()
     return true;
 }
 
+bool UHomeBuilder::DeliveredOnly()
+{
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest"))) return false;
+#endif
+    return true;
+}
+
 bool UHomeBuilder::Offers(EHomeKind Kind)
 {
+    // A delivered beam has its own checked proposal path. It may never
+    // enter the ordinary free-stock Apply path, even with a crafted request.
+    if (Kind==EHomeKind::Beam && DeliveredOnly()) return ControlsEnabled();
     bool Camp=true;
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
@@ -85,6 +98,7 @@ bool UHomeBuilder::Begin(EHomeKind Kind)
     Domain=Homes();
     PreviewWalker=CastChecked<AHorizonController>(GetOwner())->GetCharacter();
     Choice=Kind;
+    if (Choice==EHomeKind::Beam && DeliveredOnly()) Mill=MakeShared<FHomeRepairTool>();
     Angle=0;
     LastWorld=Domain->State().World;
     Open=true;
@@ -169,6 +183,7 @@ void UHomeBuilder::Command(EHomeInput Action)
         return;
     }
     if (!Open || LastWorld!=Domain->State().World) return;
+    if (Mill) return; // the repair uses the ordinary Build actions, never the trial RPC
     const double Now=GetWorld()->GetTimeSeconds();
     NotifyUntil=0.;
     if (Action!=EHomeInput::Remove) Confirm.Invalidate();
@@ -280,6 +295,7 @@ void UHomeBuilder::HideGhost()
 
 void UHomeBuilder::Cancel()
 {
+    if (Mill) { Mill->Close(); Mill.Reset(); }
     ++Session;
     PreviewWalker.Reset();
     Alignment=EHomeAlignment::Auto;
@@ -311,6 +327,7 @@ void UHomeBuilder::TickComponent(float Dt,ELevelTick Tick,FActorComponentTickFun
 
 void UHomeBuilder::UpdatePreview()
 {
+    if (Mill) { PreviewRepair(); return; }
     auto* PC=CastChecked<AHorizonController>(GetOwner());
     auto* H=Homes();
     if (!H || !PC->GetPawn()) return;

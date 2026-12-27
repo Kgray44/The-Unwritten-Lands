@@ -24,7 +24,7 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
     SetActorLocationAndRotation(Homes.Island().GetActorLocation()+P.At,P.Facing());
     if (!Preview) GetRootComponent()->SetMobility(EComponentMobility::Static);
     const K V=P.Kind;
-    const auto B=Bounds(V);
+    const auto B=Bounds(P);
     const FColor Oak(134,87,54),Dark(73,48,37),Stone(100,107,110),Copper(179,104,61),Metal(48,61,62),
         Canvas(217,199,158),Gold(232,176,83),Moss(82,108,82);
     const FColor Wood=P.Finish==1 ? FColor(160,122,84) : P.Finish==2 ? FColor(87,70,54) : Oak;
@@ -220,7 +220,15 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
     else if (V==K::Roof || V==K::Tent)
     {
         const bool Tent=V==K::Tent;
-        const double Eave=Tent ? HomePhysics::TentEave : 0.;
+        const double Eave=Tent ? HomePhysics::TentEave : P.CurbMm*.1;
+        if (!Tent && P.CurbMm)
+        {
+            for (double X : {-171.,171.}) for (double Y : {-171.,171.})
+            {
+                Shape(Wood,{X,Y,Eave*.5},{18.,18.,Eave});
+                Solid({X,Y,Eave*.5},{18.,18.,Eave});
+            }
+        }
         const double Rise=Tent ? HomePhysics::TentRidge-Eave : 72.,Run=Tent ? HomePhysics::TentRun : 186.;
         if (Tent && GetNetMode()!=NM_DedicatedServer)
         {
@@ -299,7 +307,7 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
             Shape(Canvas,{0,0,1},{267,246,2});
         }
         else for (int I=0;I<7;++I) for (double X : {-176.,176.})
-            Shape(Wood,{X,0,5.+I*10.},{8,350.-I*50.,9.75});
+            Shape(Wood,{X,0,Eave+5.+I*10.},{8,350.-I*50.,9.75});
     }
     else if (V==K::Stairs)
     {
@@ -322,7 +330,7 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
         Solid({0,0,B.High*.5},{B.X*2,B.Y*2,B.High});
         if (V==K::Column || V==K::Beam)
         {
-            Shape(Wood,{0,0,B.High*.5},{18,2*B.Y,B.High});
+            Shape(Wood,{0,0,B.High*.5},{2*B.X,2*B.Y,B.High});
             if (V==K::Column) for (double Z : {16.,243.}) Shape(Metal,{0,0,Z},{19,19,7});
         }
         else if (V==K::Lantern)

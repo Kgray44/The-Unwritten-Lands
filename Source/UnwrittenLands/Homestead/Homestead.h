@@ -17,6 +17,9 @@ class UMaterialInterface;
 class UStaticMesh;
 class UBoxComponent;
 class AWaymarkHUD;
+class IHomeRepair;
+struct FHomeRepairTool;
+struct FHomeOffer;
 
 // Serialized ordinals. Append, never reorder or reuse a retired number.
 UENUM(BlueprintType)
@@ -41,6 +44,10 @@ struct FHomePiece
     UPROPERTY() uint8 Socket = 0;
     UPROPERTY() bool Active = false;
     UPROPERTY() uint8 Finish = 0;
+    // Derived from the matching durable repair, never a new stock source.
+    UPROPERTY() FIntVector MemberMm = FIntVector::ZeroValue; // width, length, depth
+    UPROPERTY() int32 CurbMm = 0; // integral roof bearing pads
+    bool Fitted() const { return Kind==EHomeKind::Beam && MemberMm.Y>0; }
     FRotator Facing() const { return FRotator(0.,15.*Turn,0.); }
     FVector Point(double X,double Y,double Z) const { return At+Facing().RotateVector({X,Y,Z}); }
     FVector Local(FVector P) const { return Facing().UnrotateVector(P-At); }
@@ -196,7 +203,11 @@ public:
                     EHomeAlignment Mode=EHomeAlignment::Auto) const;
     FString Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Author,
                   EHomeAlignment Mode=EHomeAlignment::Auto);
+    // Core supplies this per-island bridge only for a co-restored site.
+    TSharedPtr<IHomeRepair> Repair;
     bool Store(TArray<uint8>& Data) const;
+    bool StoreWithRepair(TArray<uint8>& Data) const;
+    bool RestoreWithRepair(FGuid World,const TArray<uint8>& Data,const FHomeOffer& Binding);
     bool Restore(FGuid World,const TArray<uint8>& Data);
     // A mounted device must first store its state and retire its own guard.
     bool ClearForTravel();
@@ -211,6 +222,11 @@ public:
     static FGuid Host() { return FGuid(1,0,0,1); }
 private:
     friend class UHomeBuilder;
+    bool ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer* Binding);
+    bool EncodeHome(const FHomeLedger& From,TArray<uint8>& Data) const;
+    FString CheckPlacement(const AHorizonController& PC,FHomePiece& Out) const;
+    FString CheckRepair(const AHorizonController& PC,const FHomeOffer& Offer,FHomePiece& Out) const;
+    FString FitRepair(const AHorizonController& PC,const FHomeOffer& Offer,const FHomePiece& Seen);
     friend class AIsland;
     void Replace(FHomeLedger State);
     void RetireParts();
@@ -307,6 +323,7 @@ public:
     void Press(FKey Key);
     static bool ControlsEnabled();
     static bool Offers(EHomeKind Kind);
+    static bool DeliveredOnly();
     bool CanBegin(FString& Reason) const;
     bool Begin(EHomeKind Kind);
     void Command(EHomeInput Action);
@@ -323,6 +340,8 @@ public:
     EHomeBlock Adjust(const FHomePreview& Seen,EHomeAlignment Mode,int32 Delta);
     EHomeBlock BeginMove(const FHomeTarget& Seen);
     FHomeReply ConfirmPlacement(const FHomePreview& Seen);
+    // Additional semantic actions for the shared remapping owner.
+    bool AdjustBeam(const FHomePreview& Seen,int32 LengthDeltaMm,int32 UndoDirection,bool BypassHeld);
     // Arm with false. Require another deliberate action on a fresh armed target.
     FHomeReply Remove(const FHomeTarget& Seen,bool Confirmed);
 private:
@@ -341,6 +360,8 @@ private:
     UHomestead* Homes() const;
     bool Available() const;
     void UpdatePreview();
+    void PreviewRepair();
+    TSharedPtr<FHomeRepairTool> Mill;
     void SelectMove(const FHomePiece& Piece);
     bool RemovalPending(const FHomeLedger& State,double Now) const;
     void HideGhost();

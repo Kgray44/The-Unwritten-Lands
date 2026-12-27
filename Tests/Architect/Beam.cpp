@@ -41,6 +41,11 @@ int main()
     assert(Show().Fit.Reason==Block::Passage);
     Space=Block::Clear;
     assert(Inspect(F.View(),S,1,[](Pose){return Block::Clear;}).Fit.Reason==Block::Post);
+    // A projected roof has no cover. Sample only the confirmed Homestead
+    // footprint against its adjacent opening after all four pads can bear.
+    assert(!RoofHolds(5,9,80) && RoofHolds(5,9,0) && RoofHolds(0,15,80));
+    assert(UnderRoof(120,0,-160) && !UnderRoof(180,0,-160) && !UnderRoof(0,0,1));
+    assert(!UnderRoof(360,0,-160));
     auto Live=S;
     ++Live.HomeSerial;
     assert(Inspect(F.View(),Live,9,[](Pose){return Block::Clear;}).Fit.Reason==Block::Stale);

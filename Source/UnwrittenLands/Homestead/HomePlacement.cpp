@@ -20,7 +20,7 @@ namespace HomeRules
 bool Reaches(const AHorizonController& PC,const UHomestead& Home,const FHomePiece& P)
 {
     const FVector Eye=PC.GetPawn()->GetPawnViewLocation();
-    const auto B=Bounds(P.Kind);
+    const auto B=Bounds(P);
     const FVector Origin=Home.Island().GetActorLocation();
     const FVector V=P.Local(Eye-Origin);
     const FVector End=Origin+P.Point(FMath::Clamp(V.X,-B.X,B.X),FMath::Clamp(V.Y,-B.Y,B.Y),
@@ -95,7 +95,7 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
 {
     using namespace HomeRules;
     const auto V=P.Kind;
-    const auto B=Bounds(V);
+    const auto B=Bounds(P);
     const auto* Support=Ledger.Find(P.Base);
     if (P.Base.IsValid() && (!Support || P.Base==P.Id)) return TEXT("Support missing");
     if (Packed(P))
@@ -122,6 +122,8 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
             if (!Parent || Parent->Kind==K::Dock || !Post(Parent->Kind)) return TEXT("Pier needs a shore footing");
         }
         Attach(P,*Support);
+        if (V==K::Roof) P.CurbMm=Curb(Ledger,P.Base);
+        if (P.CurbMm && !Braced(Ledger,P)) return TEXT("Support the roof above the beam with four corner posts");
         if (!Braced(Ledger,P)) return V==K::Roof ? TEXT("Add opposite walls or four posts") : TEXT("Add both corner posts first");
     }
     else if (Support)
@@ -176,7 +178,7 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
 bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
 {
     using namespace HomeRules;
-    const auto B=Bounds(P.Kind);
+    const auto B=Bounds(P);
     if (Packed(P)) return true;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HomesteadClear),false);
     TArray<FOverlapResult> Hits;
@@ -196,12 +198,13 @@ bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
 
 bool UHomestead::CanChange(const FHomePiece& P) const
 {
+    if (P.Fitted()) return false; // dismantling requires current custody and dependency checks
     if (Uses.ContainsByPredicate([&](const auto& Use){return Use.Id==P.Id;})) return false;
     if (InUse.IsBound() && InUse.Execute(P.Id)) return false;
     for (const auto& Child : Ledger.Pieces)
         if (Child.Base==P.Id || !HomeRules::Braced(Ledger,Child,P.Id)) return false;
     if (HomeRules::Packed(P)) return true;
-    const auto B=HomeRules::Bounds(P.Kind);
+    const auto B=HomeRules::Bounds(P);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HomesteadOccupied),false);
     TArray<FOverlapResult> Hits;
     GetWorld()->OverlapMultiByObjectType(Hits,Island().GetActorLocation()+P.Point(0,0,B.High*.5+45.),
@@ -213,6 +216,7 @@ bool UHomestead::CanChange(const FHomePiece& P) const
 FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,FHomePiece& Out,EHomeAlignment Mode) const
 {
     using namespace HomeRules;
+    if (R.Kind==K::Beam && UHomeBuilder::DeliveredOnly()) return TEXT("Select delivered timber in Build");
     if (!UHomeBuilder::Allows(R.Kind,Mode)) return TEXT("This piece is unavailable here");
     if (!PC.GetPawn() || R.Turn>=24 || R.Aim.ContainsNaN() ||
         FVector::DistSquared2D(R.Aim+Island().GetActorLocation(),PC.GetPawn()->GetActorLocation())>550.*550.)
@@ -253,6 +257,12 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
     }
     if (Mode==EHomeAlignment::Socket && !Out.Base.IsValid()) return TEXT("Point at a footing or deck");
     if (Snap(R.Kind) && Out.Base.IsValid()) Out.Socket=R.Turn%4;
+    return CheckPlacement(PC,Out);
+}
+
+FString UHomestead::CheckPlacement(const AHorizonController& PC,FHomePiece& Out) const
+{
+    using namespace HomeRules;
     if (auto Reason=Fit(Out,false); !Reason.IsEmpty()) return Reason;
     if (!Supported(Ledger,&Out)) return TEXT("Add an independently supported bay");
     if (InUse.IsBound())
@@ -290,6 +300,7 @@ FString UHomestead::Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Aut
     // Consult the authoritative target even if the client's selected tool is allowed.
     if (Target && R.Action!=EHomeAction::Share && !UHomeBuilder::Offers(Target->Kind))
         return TEXT("This piece is unavailable here");
+    if (Target && Target->Fitted()) return TEXT("Inspect the repair before dismantling it");
     if (R.Container.IsValid())
     {
         auto* Chest=Next.Pieces.FindByPredicate([&](const auto& P){return P.Id==R.Container;});

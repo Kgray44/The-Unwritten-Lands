@@ -1,0 +1,81 @@
+#pragma once
+
+#include "Homestead.h"
+#include "../Architect/Repair.h"
+
+// A short-lived projection. Core owns the operation identity, current owner
+// approvals, terrain, stock, Echoes' two measured seats and their revision.
+struct FHomeOffer
+{
+    FGuid World,Piece,Builder;
+    uint64 Operation=0;
+    Architect::Survey Site{};
+    bool operator==(const FHomeOffer&) const = default;
+};
+
+class IHomeRepair
+{
+public:
+    virtual ~IHomeRepair()=default;
+    // Pick by aim once. With a selection, recheck that same member including
+    // rights, Keystone shape, equipment, navigation and both physical seats.
+    // No claim or new operation on refresh. Exclude studio worlds and stock.
+    virtual bool Inspect(const AHorizonController& PC,const FVector& Aim,const FHomeOffer* Selection,
+                         FHomeOffer& Out,FString& Reason) const=0;
+    // Synchronous host barrier. Compare serial and all pins, run Review and
+    // Appended against these bytes, and publish the ONE matching receipt
+    // and HomeData together. Never call Apply, Replace or another live writer.
+    virtual bool Publish(const AHorizonController& PC,const FHomeOffer& Offer,
+                         TConstArrayView<uint8> Before,TConstArrayView<uint8> After,FString& Reason)=0;
+    // Verify against the actual incoming Continuum generation, including the
+    // world, accepted intent, raw HomeData and immutable stock dimensions.
+    virtual bool MatchesReceipt(const FHomeOffer& Binding,TConstArrayView<uint8> HomeData) const=0;
+};
+
+struct FHomeRepairTool
+{
+    FHomeOffer Offer;
+    Architect::Fieldbook Book;
+    Architect::Preview View;
+    FHomePiece Candidate;
+    FString Message;
+    FVector Origin=FVector::ZeroVector;
+    bool Manual=false;
+    TWeakPtr<IHomeRepair> Source;
+    TSharedPtr<class SMillFieldbook> Page;
+    TWeakObjectPtr<class UGameViewportClient> Viewport;
+    TWeakObjectPtr<class ULocalPlayer> Player;
+    void Close();
+};
+
+namespace HomeRepair
+{
+inline FGuid Guid(const Architect::Id& Id) { return FGuid(Id[0],Id[1],Id[2],Id[3]); }
+inline FVector Vector(HomeSpan::Point P) { return {P.X,P.Y,P.Z}; }
+inline FIntVector Size(HomeSpan::Timber S) { return {S.Width,S.Length,S.Depth}; }
+inline Architect::Id Words(FGuid Id) {return {Id.A,Id.B,Id.C,Id.D};}
+struct Projection
+{
+    Architect::Id Id,Base;
+    std::array<double,3> At;
+    int Kind,Turn,Socket;
+    bool Active;
+};
+inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed)
+{
+    const auto& S=Offer.Site;
+    if (!Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
+        L.World!=Offer.World || !L.World.IsValid() || L.Pieces.Num()>HomePhysics::MaxPieces ||
+        S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=0 ||
+        !Architect::Inspect({S,{S.Stock}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready())
+        return false;
+    TArray<Projection,TInlineAllocator<HomePhysics::MaxPieces>> Parts;
+    for (const FHomePiece& P : L.Pieces)
+    {
+        if (P.Fitted() && (P.Id!=Offer.Piece || !Installed)) return false;
+        if (P.Id==Offer.Piece && (!Installed || P.Builder!=Offer.Builder)) return false;
+        Parts.Add(Projection{Words(P.Id),Words(P.Base),{P.At.X,P.At.Y,P.At.Z},int(P.Kind),P.Turn,P.Socket,P.Active});
+    }
+    return Architect::Anchors(S,Parts,Installed ? Words(Offer.Piece) : Architect::Id{})==HomeSpan::Block::Clear;
+}
+}

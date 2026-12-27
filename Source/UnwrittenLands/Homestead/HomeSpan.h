@@ -98,6 +98,10 @@ inline bool Same(Point A,Point B)
 {
     return std::abs(A.X-B.X)<.01 && std::abs(A.Y-B.Y)<.01 && std::abs(A.Z-B.Z)<.01;
 }
+inline bool RoofHolds(unsigned Walls,unsigned Posts,int CurbMm)
+{
+    return CurbMm>=0 && CurbMm<=200 && HomePhysics::RoofBearing(CurbMm ? 0 : Walls,Posts);
+}
 inline bool UnderRoof(double X,double Y,double Z)
 {
     return Z>=-450. && Z<=0. && std::abs(X)<179. && std::abs(Y)<179.;
