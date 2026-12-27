@@ -15,4 +15,21 @@ int main(){const auto S=std::vector<W::Source>{Source(0),Source(1)};assert(BR::V
  for(unsigned Case=0;Case<4;++Case){W::Plan H;const auto Sample=[Case](double X,double Y){auto X0=Habitat(X,Y);if(Case==0){X0.Wet=true;X0.WaterDepthM=.05;}if(Case==1)X0.Exposure=.9;if(Case==2)X0.Slope=.6;if(Case==3)X0.Biome.HanamiFloor=0.;return X0;};assert(BR::Append(-1,-1,17,S,0,H,Existing,Limit,M,Crowns,Sample,Light,Clear,Clear).Valid&&H.Seats.empty());}
  W::Plan Open,NoParent,NoBudget;const auto Sun=[](double,double,const A::Site&){return .90;};assert(BR::Append(-1,-1,17,S,0,Open,Existing,Limit,M,Crowns,Habitat,Sun,Clear,Clear).Valid&&Open.Seats.empty());assert(BR::Append(-1,-1,17,S,0,NoParent,Existing,Limit,M,{},Habitat,Light,Clear,Clear).Valid&&NoParent.Seats.empty());assert(BR::Append(-1,-1,17,S,0,NoBudget,Existing,Existing,M,Crowns,Habitat,Light,Clear,Clear).Valid&&NoBudget.Seats.empty());
  W::Plan Single,Wrong;const auto Only05=std::vector<W::Source>{Source(0)},Only04=std::vector<W::Source>{Source(1)};assert(BR::Append(-1,-1,17,Only05,0,Single,Existing,Limit,M,Crowns,Habitat,Light,Clear,Clear).Valid&&Single.Seats.size()>10&&Single.Cost.Roots==Single.Seats.size()*BR::Endpoints[0]&&Single.Cost.Source==Single.Seats.size()*BR::Tris[0]);for(const auto& Seat:Single.Seats)assert(Seat.SourceIndex==0&&Seat.Pose.SourceId==Only05[0].Data.Id);assert(!BR::Append(-1,-1,17,Only04,0,Wrong,Existing,Limit,M,Crowns,Habitat,Light,Clear,Clear).Valid&&Wrong.Seats.empty());
+ // Actual S02 mixed tiles logged 116 and 82 open cells. This synthetic
+ // half-open analogue proves explicit disjoint per-cell scope, not terrain positivity.
+ for(unsigned OpenCells:{116u,82u}){
+  W::Plan Mixed,Repeat;Mixed.OpenAreaEligibleCells=Repeat.OpenAreaEligibleCells=OpenCells;
+  for(unsigned I=0;I<OpenCells;++I)Mixed.OpenAreaCellGoals[I]=Repeat.OpenAreaCellGoals[I]=.15;
+  const auto MixedSun=[&](double X,double Y,const A::Site&){return BR::LocalShadeCell(Mixed,X,Y,-1,-1)?.33:.90;};
+  const W::Budget NewLimit=BR::MixedBroadLimit(Existing,Limit,true);
+  assert(NewLimit.Units<=Limit.Units-48&&NewLimit.Roots<=Limit.Roots-96&&NewLimit.Fallback<=Limit.Fallback-48*63&&NewLimit.Source<=Limit.Source-48*63);
+  const auto R0=BR::Append(-1,-1,17,S,0,Mixed,Existing,NewLimit,M,Crowns,Habitat,MixedSun,Clear,Clear,true);
+  const auto R1=BR::Append(-1,-1,17,S,0,Repeat,Existing,NewLimit,M,Crowns,Habitat,MixedSun,Clear,Clear,true);
+  assert(R0.Valid&&R1.Valid&&R0.Pockets>0&&R0.OpenCellRejected>0&&Mixed.Seats.size()>0&&Mixed.Seats.size()==Repeat.Seats.size());
+  assert(Existing.Units+Mixed.Cost.Units<=NewLimit.Units&&Existing.Roots+Mixed.Cost.Roots<=NewLimit.Roots&&Mixed.OpenAreaEligibleCells==OpenCells);
+  for(std::size_t I=0;I<Mixed.Seats.size();++I){const auto& V=Mixed.Seats[I];assert(BR::LocalShadeCell(Mixed,V.Pose.X,V.Pose.Y,-1,-1)&&V.Pose.Id==Repeat.Seats[I].Pose.Id&&V.Pose.X==Repeat.Seats[I].Pose.X&&V.Pose.Z==Repeat.Seats[I].Pose.Z);
+   const auto B=W::Frame(Habitat(V.Pose.X,V.Pose.Y),V.Pose.Yaw);for(const auto& Root:S[V.SourceIndex].Data.Roots){const auto D=W::Offset(B,Root);assert(BR::LocalShadeCell(Mixed,V.Pose.X+D.X,V.Pose.Y+D.Y,-1,-1));}}
+  std::printf("PN_PATCH_ECOTONE_SYNTHETIC open=%u pockets=%u broad=%zu roots=%u reserved_blade_units=%u native=0 optical=0\n",OpenCells,R0.Pockets,Mixed.Seats.size(),Mixed.Cost.Roots,Limit.Units-NewLimit.Units);
+ }
+ const W::Budget Exhausted=BR::MixedBroadLimit(Existing,{1240,4080,205000,205000},true);assert(Exhausted.Units==Existing.Units&&Exhausted.Roots==Existing.Roots);
  std::printf("PN_BROAD_ROSETTE_SYNTHETIC seats=%zu roots=%u tris=%u source_alpha_sum=%.6f no_native=1\n",P.Seats.size(),P.Cost.Roots,P.Cost.Source,P.SourceProjection);}

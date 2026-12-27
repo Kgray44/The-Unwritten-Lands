@@ -34,7 +34,7 @@ namespace{
 bool Exact(const FString& Path,const TCHAR* Expected){TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;return FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num()).ToString().Equals(Expected,ESearchCase::IgnoreCase);}
 FTransform Pose(const G::Seat& S){const FVector N(S.NX,S.NY,S.NZ),D(std::cos(S.Yaw),std::sin(S.Yaw),0.);return FTransform(FRotationMatrix::MakeFromXZ((D-FVector::DotProduct(D,N)*N).GetSafeNormal(),N).ToQuat(),FVector(S.X*100.,S.Y*100.,S.Z*100.),FVector::OneVector);}
 struct FResident{TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Groups;W::Plan Plan;unsigned PrimaryUnits=0;bool Near=false,Far=false;};
-struct FPlanned{FIntPoint Key=FIntPoint::ZeroValue;W::Plan Plan;bool Near=false;uint64 Revision=0;bool Valid=true,Far=false;unsigned MissingNearHalo=0,FineAnchors=0,FineUnits=0;};
+struct FPlanned{FIntPoint Key=FIntPoint::ZeroValue;W::Plan Plan;bool Near=false;uint64 Revision=0;bool Valid=true,Far=false;unsigned MissingNearHalo=0,FineAnchors=0,FineUnits=0;BR::Result PatchPolicy;bool PatchEcotone=false;};
 void Destroy(AActor& Owner,FResident& Row){for(auto& Weak:Row.Groups)if(auto* G0=Weak.Get()){G0->ClearInstances();G0->UnregisterComponent();Owner.RemoveInstanceComponent(G0);G0->DestroyComponent();}Row.Groups.Reset();}
 unsigned Distance(FIntPoint L,FIntPoint R){return unsigned(FMath::Max(FMath::Abs(L.X-R.X),FMath::Abs(L.Y-R.Y)));}
 }
@@ -47,7 +47,7 @@ struct FStudioWildGrass::FState{
  TStrongObjectPtr<UMaterialInstanceDynamic> Material;FStudioClovirenInteractionLease Interaction;
  TMap<FIntPoint,std::vector<A::Placement>> Near,Canopy;TMap<FIntPoint,FResident> Tiles;TSet<FIntPoint> Dirty,FarRejected;
  TFuture<FPlanned> Job;TOptional<FPlanned> Pending;
- FIntPoint JobKey=FIntPoint::ZeroValue,FarFocus=FIntPoint(999,999);bool JobNear=false,JobFar=false,Invalid=false,Failed=false,SettledPrefix=false,ConnectedInfill=false,HighOpenArea=false,FarGrass=false,LowSward=false,TallOpenStock=false,FineEcotone=false,BroadRosettes=false,WideLow=false;
+ FIntPoint JobKey=FIntPoint::ZeroValue,FarFocus=FIntPoint(999,999);bool JobNear=false,JobFar=false,Invalid=false,Failed=false,SettledPrefix=false,ConnectedInfill=false,HighOpenArea=false,FarGrass=false,LowSward=false,TallOpenStock=false,FineEcotone=false,BroadRosettes=false,WideLow=false,PatchEcotone=false;
  unsigned SeatIndex=0,RootIndex=0;uint64 Revision=1;
  double MaxBuried=0.,MinAbove=100.,NextReport=0.,NextStep=0.,NextFarSchedule=0.,NextPrimaryBudgetRetire=0.;uint64 ActualRays=0;
  void Drain(){if(Job.IsValid()){Job.Wait();Job.Reset();}}
@@ -129,6 +129,10 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
   if(!Owner.GetWorld()||!Next->PNWind.Begin(*Owner.GetWorld()))return false;
  }
  Next->BroadRosettes=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes"));
+ // Future independently admitted manifest/profile only. Existing central exact
+ // allowlist intentionally rejects this raw feature until separately reviewed.
+ Next->PatchEcotone=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNPatchEcotone"));
+ if(Next->PatchEcotone&&(!Next->BroadRosettes||!HanamiPreview02ArtSurfaceRiparianScope()||!FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-PatchEcotone-r01"),ESearchCase::CaseSensitive)))return false;
  if(Next->BroadRosettes){
   FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive)))return false;
   namespace RB=PNBroadRosetteApproved;
@@ -252,7 +256,9 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   if(S.ConnectedInfill){unsigned N=0,T=0;for(const auto& X:Actual.Seats)if(X.SourceIndex>=S.PrimaryCount()&&!S.IsBroad(X.SourceIndex)){++N;T+=X.Pose.Triangles;}UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_CONNECTED_TILE tile=%d,%d near=%d actual_units=%u actual_root_endpoints=%u actual_triangles=%u shared_owner=1 native_scale=1 projected_alpha_unmeasured=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),N,N*2,T);}
   if(S.BroadRosettes&&P.Near){unsigned N=0,R=0,T=0;double Projection=0.;for(const auto& X:Actual.Seats)if(S.IsBroad(X.SourceIndex)){++N;R+=X.Pose.Roots;T+=X.Pose.Triangles;Projection+=S.Sources[X.SourceIndex].Data.ProjectedUnionM2;}
    if(N>BR::MaxUnits||R>BR::MaxRootPairs||T>BR::MaxTriangles)return false;
-   UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_BROAD_ROSETTE_TILE tile=%d,%d actual_units=%u actual_root_endpoints=%u actual_triangles=%u source_alpha_sum_m2=%.6f source_projection_not_union=1 shade_priority=1 same_pn_owner=1 primary_tall_unchanged=1 actual_registered=1 optical=0"),P.Key.X,P.Key.Y,N,R,T,Projection);}
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_BROAD_ROSETTE_TILE tile=%d,%d actual_units=%u actual_root_endpoints=%u actual_triangles=%u source_alpha_sum_m2=%.6f source_projection_not_union=1 shade_priority=1 same_pn_owner=1 primary_tall_unchanged=1 actual_registered=1 optical=0"),P.Key.X,P.Key.Y,N,R,T,Projection);
+   if(P.PatchEcotone){const auto& H=P.PatchPolicy;UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_PATCH_ECOTONE_TILE tile=%d,%d mixed_open_cells=%u shade_pockets=%u considered=%u habitat_rejected=%u open_cell_rejected=%u support_rejected=%u clearance_rejected=%u spacing_rejected=%u budget_rejected=%u actual_broad=%u broad_roots=%u actual_fine=%u primary_unchanged=1 shared_budget=1 original_habitat=1 camera_spawn=0 optical=0"),P.Key.X,P.Key.Y,Actual.OpenAreaEligibleCells,H.Pockets,H.Considered,H.HabitatRejected,H.OpenCellRejected,H.SupportRejected,H.ClearanceRejected,H.SpacingRejected,H.BudgetRejected,N,R,P.FineUnits);}
+  }
   if(S.FineEcotone&&P.Near)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PN_FINE_ECOTONE tile=%d,%d anchors=%u actual_additional_fine_units=%u actual_additional_endpoints=%u actual_registered=1 unchanged_source=1 shared_root_budget=1 optical=0"),P.Key.X,P.Key.Y,P.FineAnchors,P.FineUnits,P.FineUnits*2);
   S.Pending.Reset();return true;
  }
@@ -394,8 +400,8 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // zero-ready near tile). Retry only after actual residency changes.
   if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;
   if(Rebalance){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_REBALANCE focus=%d,%d tile=%d,%d actual_primary=%u missing_reserve=%u deficit=%u old_units=%u new_limit=%u medium_per_tile=%u no_cap_change=1 real_reseat_required=1 optical=0"),Focus.X,Focus.Y,RebalanceNear->X,RebalanceNear->Y,PrimaryUsed,MissingReserve,Deficit,RebalanceExisting,RebalanceLimit,MediumReserve);}
-  S.JobKey=Key;S.JobNear=Near;S.JobFar=FarJob;S.Invalid=false;const auto* Data=&S.TallSources;const auto* PND=&S.PNSources;const bool Infill=S.ConnectedInfill&&!FarJob;const uint64 Rev=S.Revision;const bool SettledPrefix=S.SettledPrefix;const bool LowSward=S.LowSward&&HighArea;const bool TallOpenStock=S.TallOpenStock&&LowSward;const bool WideLow=S.WideLow;const bool FineEcotone=S.FineEcotone&&LowSward&&Near&&!FarJob;const bool Broad=S.BroadRosettes&&Near&&!FarJob;const auto* All=&S.Sources;const unsigned BroadStart=S.BroadStart();
-  S.Job=Async(EAsyncExecution::ThreadPool,[Key,Near,Seed,Metrics,Spawn,SpawnYaw,Sample,Plants=MoveTemp(Plants),Crowns=MoveTemp(Crowns),Mid=MoveTemp(Mid),Data,PND,Limit,Rev,SettledPrefix,Infill,B,SharedLimit,HighArea,FarJob,MissingNearHalo,LowSward,TallOpenStock,FineEcotone,Broad,All,BroadStart,WideLow](){
+  S.JobKey=Key;S.JobNear=Near;S.JobFar=FarJob;S.Invalid=false;const auto* Data=&S.TallSources;const auto* PND=&S.PNSources;const bool Infill=S.ConnectedInfill&&!FarJob;const uint64 Rev=S.Revision;const bool SettledPrefix=S.SettledPrefix;const bool LowSward=S.LowSward&&HighArea;const bool TallOpenStock=S.TallOpenStock&&LowSward;const bool WideLow=S.WideLow;const bool FineEcotone=S.FineEcotone&&LowSward&&Near&&!FarJob;const bool Broad=S.BroadRosettes&&Near&&!FarJob;const bool PatchEcotone=S.PatchEcotone&&Broad;const auto* All=&S.Sources;const unsigned BroadStart=S.BroadStart();
+  S.Job=Async(EAsyncExecution::ThreadPool,[Key,Near,Seed,Metrics,Spawn,SpawnYaw,Sample,Plants=MoveTemp(Plants),Crowns=MoveTemp(Crowns),Mid=MoveTemp(Mid),Data,PND,Limit,Rev,SettledPrefix,Infill,B,SharedLimit,HighArea,FarJob,MissingNearHalo,LowSward,TallOpenStock,FineEcotone,Broad,All,BroadStart,WideLow,PatchEcotone](){
    const FVector2D Forward(std::cos(FMath::DegreesToRadians(SpawnYaw)),std::sin(FMath::DegreesToRadians(SpawnYaw)));
    const auto Lane=[&](double X,double Y,double Radius){const FVector2D D=FVector2D(X,Y)-Spawn;const double Along=FVector2D::DotProduct(D,Forward),Cross=std::abs(Forward.X*D.Y-Forward.Y*D.X);return D.SizeSquared()>FMath::Square(1.2+Radius)&&!(Along>-Radius&&Along<12.+Radius&&Cross<.65+Radius);};
    const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex Index(Plants,Metrics,1.0,true,1.0);
@@ -408,17 +414,23 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
    // infill for genuinely open or mixed tiles. New broad leaves consume the
    // existing combined root/triangle/unit budget BEFORE tiny PN infill.
    const bool ShadePriority=Broad&&Plan.OpenAreaEligibleCells<=12;
-   if(ShadePriority){const auto RootPlan=BR::Append(Key.X,Key.Y,Seed,*All,BroadStart,Plan,B,SharedLimit,Metrics,Crowns,Sample,Light,Clear,Heel);if(!RootPlan.Valid)return FPlanned{Key,{},Near,Rev,false};}
+   BR::Result PatchPolicy;const bool MixedPatch=PatchEcotone&&!ShadePriority;
+   if(ShadePriority||MixedPatch){
+    const W::Budget Already{B.Units+Plan.Cost.Units,B.Roots+Plan.Cost.Roots,B.Fallback+Plan.Cost.Fallback,B.Source+Plan.Cost.Source};
+    const auto BroadLimit=MixedPatch?BR::MixedBroadLimit(Already,SharedLimit,FineEcotone):SharedLimit;
+    PatchPolicy=BR::Append(Key.X,Key.Y,Seed,*All,BroadStart,Plan,B,BroadLimit,Metrics,Crowns,Sample,Light,Clear,Heel,MixedPatch);
+    if(!PatchPolicy.Valid)return FPlanned{Key,{},Near,Rev,false};
+   }
    unsigned FineAnchors=0,FineUnits=0;
    if(Infill){
     W::Budget Used0{B.Units+Plan.Cost.Units,B.Roots+Plan.Cost.Roots,B.Fallback+Plan.Cost.Fallback,B.Source+Plan.Cost.Source};
-    const auto Extra=PN::BuildInfill(Key.X,Key.Y,Seed,Near,*PND,Plan,ShadePriority?*All:*Data,Used0,SharedLimit,Sample,Light,Clear,Heel,LowSward,FineEcotone&&!ShadePriority);
+    const auto Extra=PN::BuildInfill(Key.X,Key.Y,Seed,Near,*PND,Plan,(ShadePriority||MixedPatch)?*All:*Data,Used0,SharedLimit,Sample,Light,Clear,Heel,LowSward,FineEcotone&&!ShadePriority);
     if(!Extra.Valid)return FPlanned{Key,{},Near,Rev,false};FineAnchors=Extra.FineAnchors;FineUnits=Extra.FineUnits;
     {for(const auto& X:Extra.Seats){auto It=std::find_if(PND->begin(),PND->end(),[&](const auto& V){return V.Id==X.SourceId;});if(It==PND->end())return FPlanned{Key,{},Near,Rev,false};
       Plan.Seats.push_back({{X.Id,X.SourceId,X.Origin.X,X.Origin.Y,X.Origin.Z,X.Yaw,0.,0.,X.Triangles,2u,X.Basis.NX,X.Basis.NY,X.Basis.NZ},unsigned(Data->size())+unsigned(It-PND->begin())});}
      Plan.Cost={Extra.Total.Units-B.Units,Extra.Total.Roots-B.Roots,Extra.Total.Fallback-B.Fallback,Extra.Total.Source-B.Source};}
    }
-   return FPlanned{Key,MoveTemp(Plan),Near,Rev,true,FarJob,MissingNearHalo,FineAnchors,FineUnits};
+   return FPlanned{Key,MoveTemp(Plan),Near,Rev,true,FarJob,MissingNearHalo,FineAnchors,FineUnits,PatchPolicy,MixedPatch};
   });break;
  }
  return true;
