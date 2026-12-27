@@ -77,6 +77,7 @@ struct Change
 struct Visit
 {
     Change Beam, Coupling;
+    Key World=0, Site=0, DriveAssembly=0;
     bool operator==(const Visit&) const = default;
 };
 
@@ -102,7 +103,14 @@ std::optional<Visit> Revisit(const History& H,const Repair& R,const Receipt& Dri
     if (Beam->Operation && Coupling->Operation &&
         (Beam->Operation==Coupling->Operation || Beam->Item==Coupling->Item ||
          Beam->HistoryId==Coupling->HistoryId)) return {};
-    return Visit{*Beam,*Coupling};
+    if (Coupling->Operation)
+    {
+        for (std::size_t I=0;I<R.Stock.Count;++I)
+            if (R.Stock.Members[I].Ref.Item==Coupling->Item) return {};
+        if (Coupling->Item==R.Source.Item || Coupling->Item==R.Offcut.Item ||
+            Coupling->Operation==R.Delivered.Context) return {};
+    }
+    return Visit{*Beam,*Coupling,H.Bay.World,H.Bay.Site,H.Machinery};
 }
 
 inline std::string JournalKey(Key Value)

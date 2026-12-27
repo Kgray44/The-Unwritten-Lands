@@ -108,17 +108,19 @@ inline void Run(const E::Visit& V,Batch& B,Outlet& O)
     B.Live[1]=999;
     REQUIRE(B.Plan().Status==Q::CutStatus::Unavailable);
     B.Live=Live;
+    FReceipt Flow{};
     auto Open=[&](double Amount)
     {
         const auto R=O.Gate(Amount);
         auto W=O.Port.Advance(++O.Tick,O.Feed,O.Tail,R);
         REQUIRE(W.IsSet() && !O.Port.Advance(O.Tick,O.Feed,O.Tail,R).IsSet());
         REQUIRE(O.Feed.VolumeUL+O.Tail.VolumeUL==1000000000);
-        return W.GetValue();
+        Flow=W.GetValue();
+        return Flow;
     };
     auto Load=[&](const Transmission& T,double Angle,E::Key Op=781)
     {
-        return E::SawWork(V,T,{Op,O.Tick,12,Angle,25.},O.Port,O.Feed,O.Tail,502);
+        return E::SawWork(V,T,{Op,O.Tick,12,Angle,25.},O.Port,O.Feed,O.Tail,Flow);
     };
     REQUIRE(!Open(0.).SignedUL && !Load(Train,.5).Valid);
     const auto Jam=Open(.25);
@@ -129,6 +131,11 @@ inline void Run(const E::Visit& V,Batch& B,Outlet& O)
     const auto Staged=B.Plan();
     REQUIRE(Staged.Status==Q::CutStatus::Ready);
     const auto W=Open(1.);
+    Flow.SignedUL=-W.SignedUL;
+    REQUIRE(!Load(Train,1.).Valid);
+    Flow=W; --Flow.RevisionB;
+    REQUIRE(!Load(Train,1.).Valid && O.Port.RemainingJ(O.Tick)==W.AvailableJ);
+    Flow=W;
     const auto Worked=Load(Train,1.);
     if (V.Coupling.State!=E::Origin::Installed)
     {

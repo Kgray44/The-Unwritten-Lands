@@ -2,6 +2,9 @@
 #include "Fixture.h"
 #include "Headway/JournalRecord.h"
 #include "Works.h"
+#include "Echoes/PinnedSite.h"
+#include "Echoes/Interior.h"
+#include "Headway/ObservedMill.h"
 #include "Engineering/WaterDrive.h"
 
 namespace C=Continuum;
@@ -32,8 +35,7 @@ static void Look(bool Returning)
         E::Sighting S{91,500,6,I,E::JournalKey(900+I),Who.Owner.World,Who.Owner.Observer,7,1,E::Trace::Paving,true,true};
         auto See=[&]{
             return Book->Commit(Who,Book->Revision(),[&](H::Book& Draft){
-                return Draft.Observe(S.EventId,[&](const auto& Id,const auto& Owner)
-                    {return E::Observation<H::Observation>(E::Mill,S,Id,Owner);});
+                return Draft.Observe(S.EventId,H::ObservedMill{E::Mill,S});
             },[&](H::Word Before,const std::string& Bytes){
                 REQUIRE(!Returning && !Before);
                 Write(File,{reinterpret_cast<const C::Byte*>(Bytes.data()),Bytes.size()});
@@ -58,6 +60,7 @@ static void Look(bool Returning)
 struct Host
 {
     C::Buffer Original;
+    E::Site Pin{};
     E::Receipt Coupling;
     Works::Batch Stock;
     Works::Outlet Water;
@@ -83,6 +86,8 @@ struct Host
         if (!std::equal(Prefix.begin(),Prefix.end(),Original.begin(),Original.end()) ||
             In.Get()!=E::Mill.Cottage || In.Get()!=E::Mill.Machinery || In.Get()!=E::Mill.CouplingSlot ||
             In.Get()!=2 || In.Get()!=unsigned(Repaired)) return Result::Damaged;
+        const auto Site=E::ReadSite(In,E::Mill,300);
+        if (!Site || !Site->Past.Bay.Matches(R.Site)) return Result::Damaged;
         E::Receipt Link;
         if (Repaired && !Q::DecodeInstallationReceipt(In.Take(Q::InstallationReceiptBytes),91,Link)) return Result::Damaged;
         Q::PackGraph Graph;
@@ -96,6 +101,7 @@ struct Host
             Revision>Tick || Graph.World!=R.Site.World) return Result::Damaged;
         if (Restored)
         {
+            Restored->Pin=*Site;
             Restored->Coupling=Link;
             Restored->Stock.Graph=Graph; Restored->Stock.Claims=Claims;
             Restored->Water.Feed.VolumeUL=static_cast<int64>(A);
@@ -103,7 +109,7 @@ struct Host
             Restored->Water.Tick=Tick;
             Restored->Water.Feed.Revision=Restored->Water.Tail.Revision=Revision;
         }
-        else if (Link!=Coupling || Graph!=Stock.Graph || Claims!=Stock.Claims ||
+        else if (*Site!=Pin || Link!=Coupling || Graph!=Stock.Graph || Claims!=Stock.Claims ||
             A!=C::Key(Water.Feed.VolumeUL) || B!=C::Key(Water.Tail.VolumeUL) ||
             Tick!=Water.Tick || Revision!=Water.Feed.Revision ||
             Water.Feed.Revision!=Water.Tail.Revision) return Result::Damaged;
@@ -114,6 +120,7 @@ struct Host
         C::Writer W;
         W.Add(Original);
         for (C::Key V : std::array<C::Key,5>{E::Mill.Cottage,E::Mill.Machinery,E::Mill.CouplingSlot,2,Repaired}) W.Put(V);
+        E::WriteSite(W,Pin);
         if (Repaired) W.Add(Q::EncodeInstallationReceipt(Coupling));
         W.Add(Q::EncodePackGraph(Stock.Graph)); W.Add(Q::EncodeClaims(Stock.Claims));
         W.Put(Water.Feed.VolumeUL); W.Put(Water.Tail.VolumeUL); W.Put(Water.Tick); W.Put(Water.Feed.Revision);
@@ -186,12 +193,25 @@ int main(int argc,char** argv)
     };
     Open("1.visible",1);
     const auto Untouched=E::Revisit(E::Mill,G.Mill,{});
-    REQUIRE(Untouched && *Untouched==E::Visit{});
+    REQUIRE(Untouched && !Untouched->Beam.Operation && !Untouched->Coupling.Operation &&
+            Untouched->Site==500 && Untouched->DriveAssembly==502);
     Look(Returning);
     if (Fix) Open("2.visible",2);
     H.Original=G.Camp;
     if (!Returning)
     {
+        // Core dry fixture, the same local datum as Architect's (0,0,500) cm.
+        const auto Land=[](double X,double)
+        {
+            const bool Wet=X>=3.;
+            return E::Ground{Wet ? 4.2 : 4.96+std::max(0.,-X-4.)*.06,4.55,.06,true,Wet,false};
+        };
+        auto Start=E::Survey(E::Mill,3,Legacy.Land.Terrain,{17,0.,0.,60,61,true},Land);
+        REQUIRE(Start && E::FromBend(*Start,{-4.,17.,0.},Land));
+        H.Pin=*Start;
+        C::Writer Before;
+        E::WriteSite(Before,H.Pin);
+        Write("start.pin",Before.Data);
         if (Fix)
         {
             // Same unpowered drive on a disposable fault control. Never run
@@ -225,7 +245,15 @@ int main(int argc,char** argv)
         const auto Number=G.Number+1;
         Open("season.visible",Number);
         H.Restored=nullptr;
-        const auto V=E::Revisit(E::Mill,G.Mill,Loaded.Coupling);
+        C::Writer Back;
+        E::WriteSite(Back,Loaded.Pin);
+        REQUIRE(Back.Data==Fixture::ReadFile("start.pin"));
+        const auto SavedPin=E::Select(E::Region::Pinned,&Loaded.Pin,E::Mill,99,Legacy.Land.Terrain,{},
+            [](double,double)->E::Ground {REQUIRE(false);return {};});
+        REQUIRE(SavedPin && SavedPin->Recipe==3 && SavedPin->Floor.Z==5.);
+        C::Reader Short{C::Bytes(Back.Data).first(Back.Data.size()-1)};
+        REQUIRE(!E::ReadSite(Short,E::Mill,300));
+        const auto V=E::Revisit(SavedPin->Past,G.Mill,Loaded.Coupling);
         REQUIRE(Loaded.Water.Tick==(Fix ? 5u : 0u) && Loaded.Water.Tail.VolumeUL==(Fix ? 13125000 : 0));
         REQUIRE(Loaded.Water.Feed.Revision==(Fix ? 3u : 0u));
         if (Fix) H.Stock.Stage();
@@ -233,6 +261,8 @@ int main(int argc,char** argv)
         REQUIRE(Loaded.Stock.Graph==(Fix ? Expected.Graph : H.Stock.Graph));
         REQUIRE(Loaded.Stock.Claims==(Fix ? Expected.Claims : H.Stock.Claims));
         REQUIRE(V && V->Beam.Item==(Fix ? 100u : 0u) && V->Coupling.Item==(Fix ? 200u : 0u));
+        const auto Room=E::Interior(*SavedPin,*V);
+        REQUIRE(Room.Sleeve==Fix && !Room.Pieces.empty());
         REQUIRE(E::Original(E::Trace::Coupling)->Condition==E::Remains::Missing);
         REQUIRE(E::Original(E::Trace::SecondSpan)->Condition==E::Remains::Fractured);
         REQUIRE(E::Original(E::Trace::Cottage)->Condition==E::Remains::Fractured);

@@ -12,7 +12,7 @@ PINS = {
     "Quartermaster": "ee91a05885e0238bd2c63bb46975cfa1f7a25b72",
     "Architect": "533d3b256aa42f723a3ab380fc386ff9146e4b99",
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
-    "Headway": "f9ba4937eb4205a9f801deb5c5419553e3f00943",
+    "Headway": "01a7c92d801e54405e20f102d9ad4ea737d06514",
     "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
 }
 root = Path(__file__).resolve().parents[2]
@@ -32,6 +32,9 @@ def prepare():
         if owner == "WildwoodStudio":
             paths = [paths[0] / (name + ".h") for name in
                      ("StudioTerrain", "StudioRosewaterLayout", "StudioRockShelfRelief")]
+        elif owner == "Headway":
+            paths = [src / owner / name for name in ("Curiosities.h", "JournalRecord.h", "ObservedMill.h")]
+            paths.append(Path("Tests/Headway/Willowbend.cpp"))
         elif owner == "Architect":
             paths += [src / "Homestead/HomeSpan.h", Path("Tests/Architect/Return.cpp")]
         elif owner == "Artisan":
@@ -54,7 +57,7 @@ def run(*args, folder=stage):
 
 def build(unit, file, *options):
     run("cl.exe", "/nologo", "/std:c++20", "/EHsc", "/permissive-", "/fp:precise",
-        "/utf-8", "/Od", "/W4", "/WX", "/I", src, "/I", src / "Engineering",
+        "/utf-8", "/O2" if unit == "Rosewater" else "/Od", "/W4", "/WX", "/I", src, "/I", src / "Engineering",
         "/I", "Tests/Continuum", "/I", root / "Tests/Ingenuity/FiniteStore", *options,
         "/Fo" + unit + ".obj", "/Fe" + unit + ".exe", file,
         "/link", "/INCREMENTAL:NO", "/STACK:8388608")
@@ -88,8 +91,19 @@ def walks():
             raise AssertionError("a read changed a private generation")
 
 
+    for filename in ("start.pin", "1.visible", "a.private", "b.private"):
+        if (stage / "quiet" / filename).read_bytes() != (stage / "repair" / filename).read_bytes():
+            raise AssertionError("the two copies diverged before the repair")
+
+
 if __name__ == "__main__":
     prepare()
     os.environ["TMP"] = os.environ["TEMP"] = str(stage)
+    for case in ("Bay", "Interior", "Rosewater"):
+        build(case, root / ("Tests/Echoes/" + case + ".cpp"))
+        run(stage / (case + ".exe"))
     owners()
     walks()
+    build("Print", "Tests/Headway/Willowbend.cpp")
+    for action in ("ford", "mill", "return", "verify"):
+        run(stage / "Print.exe", action, "print.private")
