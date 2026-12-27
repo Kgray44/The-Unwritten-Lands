@@ -1,6 +1,7 @@
 #include "ExplorerExpression.h"
 #include "ExplorerCrouch.h"
 #include "ExplorerMotion.h"
+#include "../Traverse/TravellingGesture.h"
 #include "ExplorerHands.h"
 #include "ExplorerWardrobe.h"
 #include "ExplorerDynamics.h"
@@ -46,7 +47,7 @@ static double Time(const UWorld* World)
     return State ? State->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
 }
 
-static bool AtRest(const ACharacter* Walker)
+static bool ReadyForPose(const ACharacter* Walker, bool WalkingWave)
 {
     if (!IsValid(Walker) || Walker->IsActorBeingDestroyed() || ExplorerCrouch::Lowered(Walker)) return false;
     auto* Move = Walker->GetCharacterMovement();
@@ -55,10 +56,22 @@ static bool AtRest(const ACharacter* Walker)
     // On a simulated proxy UE can retain the last unit direction as an
     // animation hint even after velocity reaches zero. Only the authority
     // and the owning player have movement input that can veto a gesture.
-    return Move && Move->IsMovingOnGround() && Walker->GetVelocity().SizeSquared() < 16. &&
-        (Walker->GetLocalRole()==ROLE_SimulatedProxy || Move->GetCurrentAcceleration().IsNearlyZero()) &&
-        !Walker->IsPlayingRootMotion() &&
-        Anim && !Anim->IsAnyMontagePlaying() && !Mesh->IsSimulatingPhysics();
+    if (!Move || !Move->IsMovingOnGround() || Walker->IsPlayingRootMotion() ||
+        !Anim || Anim->IsAnyMontagePlaying() || Mesh->IsSimulatingPhysics()) return false;
+    if (WalkingWave)
+    {
+        if (Walker->GetAttachParentActor()) return false;
+        if (Walker->GetLocalRole()==ROLE_SimulatedProxy) return true;
+        const auto* Driver=Cast<AHorizonController>(Walker->GetController());
+        return Driver && Traverse::WalkPace(Walker->GetVelocity().Size2D(), Driver->WalkSpeed);
+    }
+    return Walker->GetVelocity().SizeSquared() < 16. &&
+        (Walker->GetLocalRole()==ROLE_SimulatedProxy || Move->GetCurrentAcceleration().IsNearlyZero());
+}
+
+static bool AtRest(const ACharacter* Walker)
+{
+    return ReadyForPose(Walker,false);
 }
 
 // Trace the physical walking shape and the visible support independently.
@@ -358,6 +371,41 @@ bool UExplorerExpression::SeatedFloor(double& OutZ) const
     return true;
 }
 
+uint8 UExplorerExpression::OccupiedHands() const
+{
+    const auto* Walker=Cast<ACharacter>(GetOwner());
+    if (!Walker) return 3;
+    const auto* PC=Cast<AHorizonController>(Walker->GetController());
+    if (PC && (PC->GrappleInHand() || PC->IsRefittingReel())) return 3;
+    const auto* Wing=Walker->FindComponentByClass<UKestrelPractice>();
+    if (Wing && (Wing->Armed() || Wing->OpenFraction()>0.)) return 3;
+#if UE_BUILD_DEVELOPMENT
+    if (Cutter || Spool) return 3;
+    const auto* Camera=Walker->FindComponentByClass<UFieldCamera>();
+    if (Camera && (Camera->CameraPhase()!=0 || Camera->ConsumesInspect())) return 3;
+#endif
+    uint8 Busy=QueryOccupiedHands.IsBound() ? QueryOccupiedHands.Execute() : 0;
+    if (const auto* Mesh=Walker->GetMesh())
+        for (const auto* Child : Mesh->GetAttachChildren())
+            if (IsValid(Child) && Child->IsRegistered())
+            {
+                const FName Socket=Child->GetAttachSocketName();
+                if (Socket==TEXT("hand_l")) Busy|=1;
+                if (Socket==TEXT("hand_r")) Busy|=2;
+            }
+    return Busy;
+}
+
+bool UExplorerExpression::CanWave(bool& OutLeft) const
+{
+    if (!HasBegunPlay() || Expression.Gesture!=EExplorerGesture::Idle ||
+        (GetNetMode()!=NM_DedicatedServer && !Layer.IsValid()) ||
+        !ExplorerExpression::ReadyForPose(Cast<ACharacter>(GetOwner()),true)) return false;
+    const auto Free=Traverse::WaveHand(Traverse::Hand(OccupiedHands()));
+    OutLeft=Free==Traverse::Hand::Left;
+    return Free!=Traverse::Hand::None;
+}
+
 bool UExplorerExpression::CanExpress() const
 {
     return HasBegunPlay() && Expression.Gesture == EExplorerGesture::Idle &&
@@ -463,7 +511,8 @@ void UExplorerExpression::Commit(const FExplorerGestureState& Next)
 
 bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorerGesture Gesture)
 {
-    if (!OwnsWalker(Requester) || !CanExpress()) return false;
+    bool Left=false;
+    if (!OwnsWalker(Requester) || !(Gesture==EExplorerGesture::Wave ? CanWave(Left) : CanExpress())) return false;
     double Length;
     switch (Gesture)
     {
@@ -478,6 +527,7 @@ bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorer
     const FRotator Aim = (Requester->GetControlRotation() - GetOwner()->GetActorRotation()).GetNormalized();
     FExplorerGestureState Next;
     Next.Gesture = Gesture;
+    Next.bWaveLeft = Left;
     Next.Ticket = FGuid::NewGuid();
     Next.StartSeconds = ExplorerExpression::Time(GetWorld());
     Next.EndSeconds = Next.StartSeconds + Length;
@@ -489,7 +539,7 @@ bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorer
         Next.AimYaw = Next.AimPitch = 0.f;
     if (Gesture == EExplorerGesture::Sit)
     {
-        if (!ExplorerExpression::SeatSupport(*CastChecked<ACharacter>(GetOwner()),Next,&Support)) return false;
+        if (OccupiedHands() || !ExplorerExpression::SeatSupport(*CastChecked<ACharacter>(GetOwner()),Next,&Support)) return false;
         Next.AimPitch=0.f;
         NextSeatProbe=Next.StartSeconds+ExplorerSeat::ProbeInterval;
     }
@@ -583,14 +633,20 @@ bool UExplorerExpression::Offer(APlayerController* Requester, ACharacter* Compan
 
 bool UExplorerExpression::StillValid(bool bOnTick) const
 {
-    if (!OwnsWalker(OwnerAtStart.Get()) || !ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner())) ||
-        ExplorerExpression::Time(GetWorld()) >= Expression.EndSeconds) return false;
     const auto Current = Expression.Gesture;
+    const bool Wave=Current==EExplorerGesture::Wave && Expression.Invitation==EExplorerInvitation::None;
+    if (!OwnsWalker(OwnerAtStart.Get()) || !ExplorerExpression::ReadyForPose(Cast<ACharacter>(GetOwner()),Wave) ||
+        ExplorerExpression::Time(GetWorld()) >= Expression.EndSeconds) return false;
+    if (Wave)
+    {
+        const auto Locked=Expression.bWaveLeft ? Traverse::Hand::Left : Traverse::Hand::Right;
+        return Traverse::WaveHand(Traverse::Hand(OccupiedHands()),Locked)==Locked;
+    }
     if (Current==EExplorerGesture::Sit)
     {
         const auto* Seated=CastChecked<ACharacter>(GetOwner());
         const auto& Floor=Seated->GetCharacterMovement()->CurrentFloor;
-        if (Expression.Invitation!=EExplorerInvitation::None || !Floor.IsWalkableFloor() ||
+        if (OccupiedHands() || Expression.Invitation!=EExplorerInvitation::None || !Floor.IsWalkableFloor() ||
             !Support.Floor.IsValid() || Support.Floor.Get()!=Floor.HitResult.GetComponent() ||
             Support.FloorItem!=Floor.HitResult.Item ||
             FVector::DistSquared(Seated->GetActorLocation(),Support.Standing)>2.*2. ||
@@ -1093,12 +1149,12 @@ struct FPose
         if (HandSide >= 0) Settle(Right, Find(TEXT("lowerarm_r")), Find(TEXT("hand_r")), Find(TEXT("middle_01_r")), 1.);
     }
 
-    void Palm(const FVector& Fingers, const FVector& Across, bool bPoint, double Grip = 0.)
+    void Palm(const FVector& Fingers, const FVector& Across, bool bPoint, double Grip = 0., bool Left = false)
     {
-        const int32 Hand = Find(TEXT("hand_r"));
-        const int32 Middle = Find(TEXT("middle_01_r"));
-        const int32 Pinky = Find(TEXT("pinky_01_r"));
-        const int32 Index = Find(TEXT("index_01_r"));
+        const int32 Hand = Find(Left ? TEXT("hand_l") : TEXT("hand_r"));
+        const int32 Middle = Find(Left ? TEXT("middle_01_l") : TEXT("middle_01_r"));
+        const int32 Pinky = Find(Left ? TEXT("pinky_01_l") : TEXT("pinky_01_r"));
+        const int32 Index = Find(Left ? TEXT("index_01_l") : TEXT("index_01_r"));
         if (Hand < 0 || Middle < 0 || Pinky < 0 || Index < 0) return;
         const FVector Length = Bones[Middle].GetLocation() - Bones[Hand].GetLocation();
         const FVector Span = Bones[Pinky].GetLocation() - Bones[Index].GetLocation();
@@ -1106,7 +1162,7 @@ struct FPose
         const FQuat From = FRotationMatrix::MakeFromZY(Length, Span).ToQuat();
         const FQuat To = FRotationMatrix::MakeFromZY(Fingers, Across).ToQuat();
         const FQuat Orient = ActorToMesh * To * From.Inverse();
-        const int32 Elbow = Find(TEXT("lowerarm_r"));
+        const int32 Elbow = Find(Left ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
         if (Elbow >= 0)
         {
             // Distribute pronation along Quinn's two forearm twist joints.
@@ -1117,7 +1173,7 @@ struct FPose
             {
                 const FVector Axis = Arm.GetSafeNormal();
                 const double Twist = FMath::Clamp(Orient.GetTwistAngle(Axis), -1.9, 1.9);
-                for (FName Joint : {FName(TEXT("lowerarm_twist_01_r")), FName(TEXT("lowerarm_twist_02_r"))})
+                for (FName Joint : {FName(Left ? TEXT("lowerarm_twist_01_l") : TEXT("lowerarm_twist_01_r")), FName(Left ? TEXT("lowerarm_twist_02_l") : TEXT("lowerarm_twist_02_r"))})
                 {
                     const int32 Bone = Find(Joint);
                     if (Bone < 0 || Skeleton.BoneIsChildOf(Hand, Bone)) continue;
@@ -1131,8 +1187,8 @@ struct FPose
 
         // Directional curl closes the three trailing fingers for a point.
         // The open hand keeps a small stagger and space between the fingers.
-        const FVector Ahead = To.GetAxisZ(), Side = To.GetAxisY(), Normal = To.GetAxisX();
-        if (Grip>0.)
+        const FVector Ahead = To.GetAxisZ(), Side = To.GetAxisY(), Normal = To.GetAxisX()*(Left ? -1. : 1.);
+        if (!Left && Grip>0.)
         {
             // The knuckles are already opposite the partner's wrist. Curl
             // mostly at the middle phalanges so the two palms stay apart.
@@ -1154,16 +1210,16 @@ struct FPose
             Close(TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"), .20, .90);
             return;
         }
-        Aim(TEXT("index_01_r"), TEXT("index_02_r"), Ahead - Side*(bPoint ? 0. : .12));
-        Aim(TEXT("index_02_r"), TEXT("index_03_r"), Ahead - Side*(bPoint ? 0. : .12));
+        Aim(Left ? TEXT("index_01_l") : TEXT("index_01_r"), Left ? TEXT("index_02_l") : TEXT("index_02_r"), Ahead - Side*(bPoint ? 0. : .12));
+        Aim(Left ? TEXT("index_02_l") : TEXT("index_02_r"), Left ? TEXT("index_03_l") : TEXT("index_03_r"), Ahead - Side*(bPoint ? 0. : .12));
         auto Finger = [&](FName A, FName B, FName C, double Spread)
         {
             Aim(A, B, bPoint ? .22*Ahead + Normal : Ahead + Spread*Side);
             Aim(B, C, bPoint ? -.89*Ahead + .46*Normal : Ahead + Spread*Side + .08*Normal);
         };
-        Finger(TEXT("middle_01_r"), TEXT("middle_02_r"), TEXT("middle_03_r"), .01);
-        Finger(TEXT("ring_01_r"), TEXT("ring_02_r"), TEXT("ring_03_r"), .09);
-        Finger(TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"), .2);
+        Finger(Left ? TEXT("middle_01_l") : TEXT("middle_01_r"), Left ? TEXT("middle_02_l") : TEXT("middle_02_r"), Left ? TEXT("middle_03_l") : TEXT("middle_03_r"), .01);
+        Finger(Left ? TEXT("ring_01_l") : TEXT("ring_01_r"), Left ? TEXT("ring_02_l") : TEXT("ring_02_r"), Left ? TEXT("ring_03_l") : TEXT("ring_03_r"), .09);
+        Finger(Left ? TEXT("pinky_01_l") : TEXT("pinky_01_r"), Left ? TEXT("pinky_02_l") : TEXT("pinky_02_r"), Left ? TEXT("pinky_03_l") : TEXT("pinky_03_r"), .2);
     }
 
     // Transfer weight through both bent knees while retaining the boot
@@ -1572,7 +1628,9 @@ struct FPose
             RestArms();
             return;
         }
-        Turn(TEXT("clavicle_r"), 0., -6., -8.);
+        const bool Left=Action==Gesture::Wave && State.bWaveLeft;
+        const double Side=Left ? -1. : 1.;
+        Turn(Left ? TEXT("clavicle_l") : TEXT("clavicle_r"), 0., -6.*Side, -8.*Side);
         if (Action == Gesture::Point)
         {
             const FRotator Direction(Pitch, Yaw, 0.);
@@ -1583,9 +1641,10 @@ struct FPose
         }
         const double Beat = FMath::Sin((T-.42)*8.5)*Ease((T-.34)/.36);
         const FRotator Reach(0., Paired ? Yaw*.62 : 0., 0.);
-        Aim(TEXT("upperarm_r"), TEXT("lowerarm_r"), Reach.RotateVector(FVector(.62, .72, -.22)));
-        Aim(TEXT("lowerarm_r"), TEXT("hand_r"), Reach.RotateVector(FVector(.16, .09 + .16*Beat, 1.)));
-        Palm(Reach.RotateVector(FVector(.05, .05 + .41*Beat, 1.)), Reach.RotateVector(FVector::RightVector), false);
+        const FName Elbow(Left ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
+        Aim(Left ? TEXT("upperarm_l") : TEXT("upperarm_r"), Elbow, Reach.RotateVector(FVector(.62, Side*.72, -.22)));
+        Aim(Elbow, Left ? TEXT("hand_l") : TEXT("hand_r"), Reach.RotateVector(FVector(.16, Side*(.09 + .16*Beat), 1.)));
+        Palm(Reach.RotateVector(FVector(.05, Side*(.05 + .41*Beat), 1.)), Reach.RotateVector(FVector::RightVector*Side), false, 0., Left);
     }
 };
 }
@@ -1947,7 +2006,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     }
     const bool Following = State.Gesture == Gesture::Look && State.Invitation == EExplorerInvitation::SharedView;
     const double Cue = State.StartSeconds + (Following ? .32 : 0.);
-    const bool Active = Quiet && State.Gesture != Gesture::Idle && State.Gesture != Gesture::Offered &&
+    const bool Wave=State.Gesture==Gesture::Wave && State.Invitation==EExplorerInvitation::None;
+    const bool Active = (Wave ? ReadyForPose(Walker,true) : Quiet) && State.Gesture != Gesture::Idle && State.Gesture != Gesture::Offered &&
         State.Gesture != Gesture::Invited && Now >= Cue && Now < State.EndSeconds;
     if (Active)
     {
@@ -1982,6 +2042,14 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             Now>=LastPose.EndSeconds,ContactReturn,ContactAlpha);
         // The last accepted point travels with this character only.
         LastPose.FocusPoint=Walker->GetActorTransform().TransformPosition(LocalContact);
+    }
+    // Never fade a wave through a newly occupied grip or over a jump.
+    if (LastPose.Gesture==Gesture::Wave && LastStrength>0.)
+    {
+        const auto Locked=LastPose.bWaveLeft ? Traverse::Hand::Left : Traverse::Hand::Right;
+        if (!ReadyForPose(Walker,true) ||
+            Traverse::WaveHand(Traverse::Hand(Component->OccupiedHands()),Locked)!=Locked)
+            LastStrength=0.;
     }
     const double Strength=LastStrength*(WasContact ? ContactAlpha : 1.-Ease((Now-LastSample)/.22));
 #if UE_BUILD_DEVELOPMENT

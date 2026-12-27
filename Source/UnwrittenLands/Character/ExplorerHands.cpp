@@ -1,4 +1,5 @@
 #include "ExplorerHands.h"
+#include "../Traverse/TravellingGesture.h"
 
 #include "../Horizon.h"
 #include "ExplorerExpression.h"
@@ -66,13 +67,21 @@ FText UExplorerHands::GestureIssue(EExplorerGesture Gesture) const
         return LOCTEXT("NoWalker","Return to your explorer to use gestures.");
     if (State->Expression.Gesture!=EExplorerGesture::Idle)
         return LOCTEXT("Busy","Finish the current gesture or invitation first.");
-    if (!State->CanExpress())
+    if (Gesture==EExplorerGesture::Wave)
+    {
+        bool Left=false;
+        if (!State->CanWave(Left))
+            return State->OccupiedHands()>=3 ? LOCTEXT("HandsFull","Free a hand to wave.") :
+                LOCTEXT("WaveFooting","Walk or stand on solid ground to wave.");
+    }
+    else if (!State->CanExpress())
         return LOCTEXT("Still","Stand still on solid ground.");
     if (GetWorld()->GetTimeSeconds()<NextLocalOffer)
         return LOCTEXT("Wait","Wait a moment before trying again.");
     switch (Gesture)
     {
     case EExplorerGesture::Sit:
+        if (State->OccupiedHands()) return LOCTEXT("SitHands","Free both hands before sitting down.");
         if (!State->HasSeatSupport())
             return LOCTEXT("Seat","Find dry ground with room for your hips and boots.");
         break;
@@ -90,7 +99,8 @@ FText UExplorerHands::GestureIssue(EExplorerGesture Gesture) const
 
 FText UExplorerHands::PairIssue(EExplorerInvitation Kind,ACharacter* Companion,FVector FocusPoint) const
 {
-    const FText Issue=GestureIssue(EExplorerGesture::Wave);
+    // Paired greetings still require a stationary stance.
+    const FText Issue=GestureIssue(EExplorerGesture::Look);
     if (!Issue.IsEmpty()) return Issue;
     if (!IsValid(Companion) || Companion==GetOwner() || Companion->GetWorld()!=GetWorld() ||
         !Companion->FindComponentByClass<UExplorerHands>())
@@ -136,6 +146,25 @@ bool UExplorerHands::RequestGesture(EExplorerGesture Gesture)
     if (!GestureIssue(Gesture).IsEmpty() || !BeginRequest()) return false;
     ServerGesture(Gesture);
     return true;
+}
+
+bool UExplorerHands::QuickSolo(EExplorerGesture Requested,FGuid Observed)
+{
+    using SoloAction=Traverse::Action;
+    const auto* State=GetOwner()->FindComponentByClass<UExplorerExpression>();
+    if (!State || State->Expression.Invitation!=EExplorerInvitation::None ||
+        State->Expression.Partner || State->Expression.Ticket!=Observed) return false;
+    const auto Current=State->Expression.Gesture;
+    const auto Kind=[](EExplorerGesture Gesture)
+    {
+        if (Gesture==EExplorerGesture::Wave) return SoloAction::Wave;
+        if (Gesture==EExplorerGesture::Sit) return SoloAction::Sit;
+        return SoloAction::None;
+    };
+    if (Current!=EExplorerGesture::Idle && Kind(Current)==SoloAction::None) return false;
+    const auto Edge=Requested==EExplorerGesture::Idle ? SoloAction::Cancel : Kind(Requested);
+    if (Edge==SoloAction::Sit && Current==EExplorerGesture::Idle && !GestureIssue(Requested).IsEmpty()) return false;
+    return Traverse::QuickExpression(*this,Edge,Kind(Current),Observed);
 }
 
 bool UExplorerHands::RequestPair(EExplorerInvitation Kind,ACharacter* Companion,FVector FocusPoint)

@@ -59,6 +59,10 @@ struct FExplorerGestureState
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     bool bContactLead = false;
 
+    // Locked on admission so observers never choose a hand from their own equipment.
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    bool bWaveLeft = false;
+
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     FGuid Ticket;
 
@@ -199,6 +203,12 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Expression")
     bool CanExpress() const;
+
+    // Local availability and authority both query the equipment owner. Bits 0/1
+    // denote left/right. No grip data is accepted from the requesting client.
+    TDelegate<uint8()> QueryOccupiedHands;
+    uint8 OccupiedHands() const;
+    bool CanWave(bool& OutLeft) const;
 
     UFUNCTION(BlueprintPure, Category="Expression")
     bool CanOfferGreeting(ACharacter* Companion) const;

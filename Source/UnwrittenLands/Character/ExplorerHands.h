@@ -31,6 +31,13 @@ public:
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool RequestGesture(EExplorerGesture Gesture);
 
+    bool RequestWave() { return RequestGesture(EExplorerGesture::Wave); }
+
+    // Compass can bind these to logical pressed edges without opening a modal.
+    // Quote the displayed ticket for a toggle or cancellation. No contextual Use.
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool QuickSolo(EExplorerGesture Requested, FGuid Observed);
+
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool RequestPair(EExplorerInvitation Kind, ACharacter* Companion, FVector FocusPoint);
 
