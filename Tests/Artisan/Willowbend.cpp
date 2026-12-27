@@ -1,0 +1,267 @@
+#include "../../Source/UnwrittenLands/Artisan/BeamReceipt.h"
+#include "../../Source/UnwrittenLands/Artisan/BankGather.h"
+#include "../../Source/UnwrittenLands/Artisan/BasketWeave.h"
+#include "../../Source/UnwrittenLands/Integration/MaterialPractice.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string_view>
+
+#ifdef ARTISAN_TEST_NEIGHBORS
+#include "Quartermaster/BeamDelivery.h"
+#include "Continuum/Repair.h"
+#include "Keystone/Adapters.h"
+#endif
+
+namespace Q=Quartermaster;
+using namespace Artisan;
+#define CHECK(...) do { if (!(__VA_ARGS__)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#__VA_ARGS__); std::exit(1); } } while(false)
+
+// Explicit owner fixture. No built-in world stock, source IDs or definitions.
+static BeamAuthority Survey()
+{
+    BeamAuthority A;
+    A.Survey.Wood={91,95,1,3780,80,80,11200,250000,true,{},2800};
+    A.Survey.Origin={91,1000,95,69,1,14,1020,7,Q::HistoryKind::Gathered};
+    A.Survey.Origin.Facts={Q::KnownMass|Q::KnownLength|Q::KnownMoisture|Q::KnownCondition,14000,3780,250000,930000};
+    A.Survey.DefinitionRevision=3;
+    A.Survey.ConditionPpm=930000;
+    A.Survey.HeadLoss=50; // checked end
+    A.Pattern={620,1,69,70,70,3,3240,80,80,4,250000,850000};
+    A.Focus={14,7,{true,true,true},true};
+    A.Rules=4; A.Assembly=501; A.Neighbor=12;
+    A.Site=500; A.SiteRevision=6; A.Bay=11; A.EventSequence=2;
+    A.Consume={91,3,2,500,42,Q::ClaimStep::Consume};
+    A.Product={100,1001}; A.Spare={103,1002};
+    A.HandsFree=A.LocalSupport=A.FreshIds=true;
+    return A;
+}
+
+static Q::PackGraph Landing(const BeamAuthority& A)
+{
+    const Q::PackLimits Limits{50000,100000,{4000,300,300},{4000,300,300}};
+    Q::PackGraph G{91,1,5};
+    G.Nodes[4]={15,0,{1,1,{1,1,1}},Limits,true};
+    G.Nodes[0]={13,0,{1,1,{1,1,1}},Limits,true};
+    G.Nodes[1]={14,0,{1,1,{1,1,1}},Limits,true};
+    G.Nodes[2]={95,13,{14000,24192,{3780,80,80}}};
+    G.Nodes[3]={96,13,{850,320,{120,70,45}}};
+    LooseSource Timber{91,1020,1,13,95,69,Family::Timber};
+    LooseSource Stone{91,1021,1,13,96,64,Family::Stone};
+    Q::ItemHistory Rock{91,1050,96,64,1,14,1021,7,Q::HistoryKind::Gathered};
+    Rock.Facts={Q::KnownMass,850};
+    GatherFocus F{7,14,true,true,true,true,true};
+    CHECK(InspectSource(Timber,F,G)==GatherCue::Timber && InspectSource(Stone,F,G)==GatherCue::Stone);
+    F.HandsFree=false;
+    CHECK(InspectSource(Timber,F,G)==GatherCue::Hands);
+    F.HandsFree=true;
+    const auto Gather=[&](LooseSource& S,const Q::ItemHistory& H,std::uint64_t Action) {
+        const GatherIntent I{S,G.Revision,Action,7,14};
+        const auto Publish=[&](const GatherIntent& Seen,const Q::PackGraph& Next,const Q::ItemHistory& Event) {
+            CHECK(Event==H && Seen.Seen==S);
+            S.Retired=true;
+            G=Next;
+            return true;
+        };
+        auto Wrong=H;
+        ++Wrong.NaturalSource;
+        CHECK(!CollectLoose(I,S,F,G,Wrong,Publish));
+        CHECK(CollectLoose(I,S,F,G,H,Publish));
+        CHECK(!CollectLoose(I,S,F,G,H,Publish));
+    };
+    Gather(Timber,A.Survey.Origin,776);
+    CHECK(InspectSource(Stone,F,G)==GatherCue::Stone);
+    Gather(Stone,Rock,777);
+    CHECK(InspectSource(Timber,F,G)==GatherCue::Taken && InspectSource(Stone,F,G)==GatherCue::Taken);
+    CHECK(G.Revision==3 && G.Nodes[2].Parent==14 && G.Nodes[3].Parent==14);
+    return G;
+}
+
+#ifdef ARTISAN_TEST_NEIGHBORS
+static void Transfer(const BeamReceipt& R,const Q::PackGraph& G)
+{
+    // These are views onto the same accepted member, not additional grants.
+    const auto& I=R.Intent;
+    const Q::BeamBay B{I.World,I.Rules,I.Site,I.SiteRevision,I.Assembly,I.Bay,I.Neighbor,14,15,90,7,8,R.Product.Material,R.Pattern.DefinitionRevision};
+    Q::MemberStack Rack{91,89,1,70,2}, Stock{91,90,7,70,2};
+    Rack.Members[0]={{R.Product.Item,R.Product.History}};
+    Rack.Members[1]={{R.Spare.Item,R.Spare.History}};
+    Stock.Members[0]={{101,1010}}; Stock.Members[1]={{102,1020}};
+    const Q::BeamOffer Offer{B,779,89,1,7,Rack.Members[0].Ref};
+    const Q::InstalledSet Frame{91,501,4};
+    Q::BeamDelivery H;
+    CHECK(Q::StageBeamDelivery(B,Rack,Stock,Frame,R.Product,Offer,{7,8,true,true,true,true,true},1003,3,H)==Q::Result::Applied);
+    CHECK(H.Rack.Count==1 && H.Rack.Members[0]==Rack.Members[1] && H.Stock.Count==3);
+    namespace K=Keystone;
+    const auto& W=R.Survey.Wood;
+    const auto& Mass=R.Yield.Product;
+    const K::Specimen Beam{I.World,0,R.Survey.Origin.NaturalSource,R.Product.Item,1,K::MillStock,K::Oak,
+        K::Grade::MillSurveyed,{I.Mark.Length*1000,W.WidthMm*1000,W.DepthMm*1000,0,0},
+        {std::uint64_t(Mass.Dry*1000),std::uint64_t(Mass.Water*1000),R.Product.Facts.MoisturePpm}};
+    const auto Source=K::ReadTimber(W,R.Survey.Origin,K::MillLog,K::Oak,K::Grade::MillSurveyed);
+    CHECK(Source && K::CheckInventory(Beam,R.Product)==K::Check::Ready);
+    const auto& Y=R.Yield;
+    CHECK(K::CheckProduct(*Source,R.Survey.Origin,Beam,R.Product,I.Recipe,
+        {std::uint64_t(Y.Spare.Dry+Y.Waste.Dry)*1000,std::uint64_t(Y.Spare.Water+Y.Waste.Water)*1000})==K::Check::Ready);
+    CHECK(K::CheckProduct(*Source,R.Survey.Origin,Beam,R.Product,I.Recipe,{0,0})==K::Check::Unbalanced);
+    CHECK(K::CheckFit(Beam,1,K::MillJoint)==K::Fit::Within);
+    for (auto U : {K::Unit::Inches,K::Unit::Metres})
+        CHECK(K::Display(Beam.Dimensions.Length,U)->Original==3240000);
+    const auto Move=Q::StageBeamLoad(G,H,R.Product,G.Revision,14,15,{7,8,true,true,true,true,true});
+    CHECK(Move.Status==Q::PackResult::Ready);
+    auto Claims=R.Cut.Claims;
+    Q::BeamHold Hold;
+    const Q::BeamFit Fit{B,780,8,8,4,Claims.Revision,{H.Delivered.Item,H.Delivered.History}};
+    const Q::StockPiece Piece{R.Product.Item,I.Mark.Length,{},false,true};
+    CHECK(Q::ReserveBeam(Claims,Hold,B,Fit,H.Stock,Frame,H.Delivered,Piece,8,10,30,true)==Q::Result::Applied);
+    Q::BeamInstallation Installed;
+    CHECK(Q::StageBeamInstall(B,Hold,Fit,Claims,Piece,H.Rack,H.Stock,Frame,H.Delivered,
+        {91,501,4,8,11,1004,4,15,8},{true,true,true,true},11,Installed)==Q::Result::Applied);
+    const auto Fitted=Q::StageFittedLoad(Move.Graph,Installed,Move.Graph.Revision,15,true);
+    CHECK(Fitted.Status==Q::PackResult::Ready && FindPack(Fitted.Graph,R.Product.Item)==Q::MaxPackNodes);
+    CHECK(Fitted.Graph.Nodes[FindPack(Fitted.Graph,103)]==G.Nodes[FindPack(G,103)]);
+    CHECK(Installed.Receipt.Stack.Count==2 && Installed.Receipt.Assembly.Count==1);
+    Continuum::Repair Mill{};
+    Mill.Site={91,4,500,6,501,11,12,14,15,90,7,8,70,3,{40},{41},{42},0,1};
+    Mill.Source=R.Survey.Origin; Mill.Shaped=R.Product; Mill.Offcut=R.Spare;
+    Mill.LossGrams=R.Yield.Waste.Total(); Mill.Stock=H.Stock;
+    // The shaped-chain schema carries the offcut as a separate event.
+    // QM retains its one rack location. Never duplicate it in Mill.Stock.
+    Mill.Installed=Frame; Mill.Delivered=H.Delivered;
+    CHECK(Continuum::Consistent(Mill));
+    Mill.Stock=Installed.Receipt.Stack; Mill.Installed=Installed.Receipt.Assembly;
+    Mill.Event=Installed.Receipt.Event; Mill.Accepted={780,4,8,100,1003,8,{43},{74}};
+    CHECK(Continuum::Consistent(Mill) && Mill.Receipt()==Installed.Receipt);
+    CHECK(Continuum::Rejoin(Mill,Mill.Site,Mill.Accepted,true).Status==Continuum::Result::Replay);
+    ++Mill.LossGrams;
+    CHECK(!Continuum::Consistent(Mill));
+    std::puts("PASS neighboring branches: prepared 100:1001 -> 100:1003 -> 100:1004, operations 779/780, rack retains 103 only");
+}
+#endif
+
+static BeamRecord Exercise()
+{
+    const auto A=Survey();
+    auto G=Landing(A);
+    const auto Stock=std::array<Q::StockPiece,1>{{{95,3780,{},false,true}}};
+    const std::array<std::uint64_t,5> Live{13,14,15,95,96};
+    auto C=Q::NewClaims(91);
+    CHECK(UpdateClaims(C,{91,1,0,500,42,Q::ClaimStep::Reserve,95,{0,3780}},Stock,true)==Q::ClaimResult::Applied);
+    CHECK(UpdateClaims(C,{91,2,1,500,42,Q::ClaimStep::Stage},Stock,true)==Q::ClaimResult::Applied);
+    const auto Default=SuggestBeam(A.Survey,A.Pattern);
+    const auto I=MarkBeam(A,778,G.Revision,Default);
+    const auto Y=MeasureBeam(A.Survey,A.Pattern,Default);
+    CHECK(Y.Fit==TimberFit::Ready && Y.Useful==3730 && Y.Beam==Q::Segment{50,3290} && Y.Offcut==Q::Segment{3294,3780});
+    CHECK(Y.Product==TimberMass{9600,2400} && Y.Spare==TimberMass{1440,360} && Y.Waste==TimberMass{160,40});
+    CHECK(!(BeamFacts(100,{321,10},930000).Known&Q::KnownMoisture));
+    auto Bad=A;
+    Bad.Survey.Wood.Defects[0]={70,95,0,42};
+    CHECK(SuggestBeam(Bad.Survey,A.Pattern).FromTail);
+    Bad.Survey.Wood.Defects[0]={700,795,0,42};
+    CHECK(MeasureBeam(Bad.Survey,A.Pattern,Default).Fit==TimberFit::Defect);
+    CHECK(PrepareBeam(Bad,I,C,G,Stock,Live).Status!=CutStatus::Ready);
+    Bad=A; Bad.Pattern.MaxMoisturePpm=120000;
+    CHECK(MeasureBeam(A.Survey,Bad.Pattern,Default).Fit==TimberFit::Wet);
+    Bad=A; Bad.Pattern.Width=81;
+    CHECK(MeasureBeam(A.Survey,Bad.Pattern,Default).Fit==TimberFit::Section);
+    Bad=A; Bad.HandsFree=false;
+    CHECK(PrepareBeam(Bad,I,C,G,Stock,Live).Status==CutStatus::Denied);
+    auto Lost=C;
+    CHECK(UpdateClaims(Lost,{91,3,2,500,42,Q::ClaimStep::Release},Stock,true)==Q::ClaimResult::Applied);
+    CHECK(PrepareBeam(A,I,Lost,G,Stock,Live).Status!=CutStatus::Ready);
+    for (auto Length : {-1,0,3239,3729,3731,INT32_MAX})
+        CHECK(PrepareBeam(A,MarkBeam(A,778,3,{Length,false}),C,G,Stock,Live).Status!=CutStatus::Ready);
+    auto Full=G;
+    while (Full.Count<Q::MaxPackNodes)
+    {
+        Full.Nodes[Full.Count]={4000+Full.Count,14,{1,1,{1,1,1}}};
+        ++Full.Count;
+    }
+    CHECK(ValidateGraph(Full)==Q::PackResult::Ready);
+    CHECK(PrepareBeam(A,I,C,Full,Stock,Live).Status==CutStatus::Unavailable);
+    auto NoSpare=A; NoSpare.Spare={};
+    const auto Whole=PrepareBeam(NoSpare,MarkBeam(A,778,3,{3730,false}),C,G,Stock,Live);
+    BeamReceipt Restored;
+    CHECK(Whole.Status==CutStatus::Ready && DecodeBeam(EncodeBeam(Whole.Receipt),91,Restored) && Restored==Whole.Receipt);
+    const auto Initial=G;
+    const auto Held=C;
+    BeamReceipt Saved,Read;
+    unsigned Writes=0;
+    bool Fail=true;
+    const auto Commit=[&](const PreparedBeam& Plan) {
+        if (Fail || Plan.Receipt.Intent.GraphRevision!=G.Revision || Writes) return false;
+        ++Writes;
+        Saved=Plan.Receipt; G=Plan.Graph; C=Saved.Cut.Claims;
+        return true;
+    };
+    CHECK(ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read)==BeamResult::PublicationFailed);
+    CHECK(G==Initial && C==Held && !Writes && Read==BeamReceipt{});
+    Fail=false;
+    CHECK(ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read)==BeamResult::Accepted);
+    CHECK(G.Count==6 && G.Revision==4 && FindPack(G,95)==Q::MaxPackNodes && FindPack(G,100)<G.Count &&
+        FindPack(G,103)<G.Count && G.Nodes[FindPack(G,96)]==Initial.Nodes[3]);
+    CHECK(Saved==Read && Saved.Yield==Y && C.Entries[0].Status==Q::ClaimStatus::Consumed);
+    CHECK(Saved.Product.Facts.MassGrams==12000 && Saved.Spare.Facts.MassGrams==1800);
+    CHECK(ConfirmBeam(A,I,C,G,{},{},&Saved,Commit,Read)==BeamResult::Replay && Read==Saved && Writes==1);
+    auto Other=I; ++Other.Mark.Length;
+    CHECK(ConfirmBeam(A,Other,C,G,{},{},&Saved,Commit,Read)==BeamResult::Conflict);
+    CHECK(ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read)==BeamResult::Refused);
+    Bad=A; Bad.Focus.Access.Authorized=false;
+    CHECK(ConfirmBeam(Bad,I,C,G,{},{},&Saved,Commit,Read)==BeamResult::Denied && Writes==1);
+    const auto Bytes=EncodeBeam(Saved);
+    CHECK(DecodeBeam(Bytes,91,Restored) && Restored==Saved);
+    auto Mixed=Bytes; Mixed.back()^=1;
+    CHECK(!DecodeBeam(Mixed,91,Restored) && !DecodeBeam(Bytes,92,Restored));
+    for (std::size_t N=0;N<Bytes.size();++N)
+        CHECK(!DecodeBeam(std::span(Bytes).first(N),91,Restored));
+    CHECK(Restored==Saved);
+#ifdef ARTISAN_TEST_NEIGHBORS
+    Transfer(Restored,G);
+#endif
+    std::printf("PASS W01-03 fixture: operations 776/777/778, beam 3240 mm, spare 486 mm, trim 50 + kerf 4 mm, receipt %zu bytes\n",Bytes.size());
+    return Bytes;
+}
+
+int main(int argc,char** argv)
+{
+    // Optional two-process test in an explicitly supplied private directory.
+    const bool Read=argc==3 && std::string_view(argv[1])=="read";
+    auto Tray=std::make_unique<FMaterialPracticeState>();
+    if (!Read)
+    {
+        const auto Beam=Exercise();
+        CHECK(Tray->ChooseMember(103,true));
+        CHECK(!Tray->CraftAtFieldBench(false,false,{203,209}) && !Tray->Next);
+        CHECK(Tray->CraftAtFieldBench(true,false,{209,203}));
+        const auto Basket=Tray->Encode();
+        CHECK(!Basket.empty());
+        if (argc==3 && std::string_view(argv[1])=="write")
+        {
+            std::ofstream File(argv[2],std::ios::binary);
+            File.write(reinterpret_cast<const char*>(Beam.data()),Beam.size());
+            File.write(reinterpret_cast<const char*>(Basket.data()),Basket.size());
+            File.close();
+            CHECK(File.good());
+        }
+    }
+    else
+    {
+        std::ifstream File(argv[2],std::ios::binary|std::ios::ate);
+        CHECK(File && File.tellg()==std::streamoff(BeamBytes+14+Q::ItemHistoryBytes));
+        File.seekg(0);
+        BeamRecord Bytes;
+        File.read(reinterpret_cast<char*>(Bytes.data()),Bytes.size());
+        BeamReceipt Loaded;
+        CHECK(DecodeBeam(Bytes,91,Loaded) && Loaded.Intent.Operation==778 && Loaded.Product.Item==100 &&
+            Loaded.Spare.Item==103 && Loaded.Survey.Origin.NaturalSource==1020);
+        const std::vector<std::uint8_t> Basket{std::istreambuf_iterator<char>(File),{}};
+        CHECK(FMaterialPracticeState::Decode(Basket,*Tray));
+    }
+    CHECK(Tray->Twigs.Count==99 && Tray->Fiber.Count==8 && Tray->Latest.Item==800 && Tray->Next==1);
+    CHECK(Tray->Latest.Parents[0]==Q::ItemRef{103,1003} && Tray->Latest.Parents[1].Item==203 &&
+        Tray->Latest.Parents[2].Item==209 && !Tray->MemberById(103));
+    const auto Visual=PresentBasket(Tray->Latest,{Tray->Archive.data(),Tray->Count});
+    CHECK(Visual.Valid && Visual.Source==4003 && Visual.Twig==103);
+    std::puts(Read ? "PASS cold beam + separate Field basket 800 / 103 + 203 + 209 / leftovers 99 + 8" :
+        "PASS Field basket, explicit selection, exact histories");
+}
