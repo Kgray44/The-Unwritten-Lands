@@ -70,9 +70,14 @@ struct FOwner {
         FMemory::Memcpy(Atlas.SourceDigest.data(),Bytes.GetData(),32);FMemory::Memcpy(Atlas.MaterialAtlasDigest.data(),Bytes.GetData()+32,32);
         FMemory::Memcpy(Atlas.HeightM.data(),Bytes.GetData()+64,sizeof(Atlas.HeightM));FMemory::Memcpy(Atlas.AlphaArea.data(),Bytes.GetData()+64+sizeof(Atlas.HeightM),sizeof(Atlas.AlphaArea));
         Atlas.ExactSourceProof=true;if(!Atlas.Valid()||!BytesToHex(Atlas.SourceDigest.data(),32).Equals(HanamiPetalAggregatePrivate::SourceSHA256,ESearchCase::IgnoreCase)||!BytesToHex(Atlas.MaterialAtlasDigest.data(),32).Equals(HanamiPetalAggregatePrivate::AtlasSHA256,ESearchCase::IgnoreCase))return false;
-        if(UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentFiles)<1||UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentFiles)!=UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentSHA1))return false;
-        TSet<FString> Seen;for(int32 I=0;I<int32(UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentFiles));++I){const FString File=HanamiPetalAggregatePrivate::ContentFiles[I];
-            if(!File.StartsWith(TEXT("Content/Foundry/StudioHanami/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,HanamiPetalAggregatePrivate::ContentSHA1[I]))return false;Seen.Add(File);}
+        if(UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentFiles)!=4||UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentSHA1)!=4)return false;
+        const TSet<FString> Allowed={
+            TEXT("Content/Foundry/StudioHanami/PetalAggregate/M_HanamiPetalAggregate.uasset"),
+            TEXT("Content/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositColorAlpha.uasset"),
+            TEXT("Content/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositNormal.uasset"),
+            TEXT("Content/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositRoughness.uasset")};
+        TSet<FString> Seen;for(int32 I=0;I<4;++I){const FString File=HanamiPetalAggregatePrivate::ContentFiles[I];
+            if(!Allowed.Contains(File)||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,HanamiPetalAggregatePrivate::ContentSHA1[I]))return false;Seen.Add(File);}
         auto* Mat=LoadObject<UMaterialInterface>(nullptr,HanamiPetalAggregatePrivate::MaterialObject);
         // This new private direct material is NOT a Megaplant foliage
         // instance. Read its own actual effective surface, not that

@@ -17,7 +17,7 @@ class AggregateNative(unittest.TestCase):
    self.assertNotIn('petalaggregatesurface',a.lower())
  def test_exact_private_material_lattice_and_final_terrain(self):
   s=(R/"StudioHanamiPetalAggregateNative.h").read_text()
-  for k in ('StudioHanamiPetalAggregatePrivate.h','LatticeSHA1','ReceiptSHA1','ContentSHA1','AtlasSHA256','SourceSHA256','Mat->GetMaterial()!=Base','Mat->GetShadingModels()','BLEND_Masked','ExpectedOpacityClip','ExpectedShadingMask','CellFaceOffsets()','CellExtraFaceOffsets()','M.Indices()','M.Vertices()','A::Build(P,Data,P.TerrainDigest,1','M.FineCells<Side*Side/3','MaxTrace>.15'):
+  for k in ('StudioHanamiPetalAggregatePrivate.h','LatticeSHA1','ReceiptSHA1','ContentSHA1','AtlasSHA256','SourceSHA256','Mat->GetMaterial()!=Base','Mat->GetShadingModels()','BLEND_Masked','ExpectedOpacityClip','ExpectedShadingMask','ContentFiles)!=4','T_PetalDepositColorAlpha.uasset','T_PetalDepositNormal.uasset','T_PetalDepositRoughness.uasset','CellFaceOffsets()','CellExtraFaceOffsets()','M.Indices()','M.Vertices()','A::Build(P,Data,P.TerrainDigest,1','M.FineCells<Side*Side/3','MaxTrace>.15'):
    self.assertIn(k,s)
   self.assertIn('Side=56,MaximumPatches=3',s)
   self.assertIn('MaximumTriangles=Side*Side*2',s)
