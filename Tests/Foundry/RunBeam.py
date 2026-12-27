@@ -1,4 +1,4 @@
-"""Run from repo root: python -B Tests/Foundry/RunBeam.py <private-build-directory>.
+"""Run from repo root: python -B Tests/Foundry/RunBeam.py <private-build-directory> --base <exclusive-base>.
 
 One portable target only. No Unreal, live submission, claim, worker or game save.
 """
@@ -26,7 +26,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def launch(exe, profile, cases, result, damaged=False):
+def launch(exe, profile, cases, result, rejection=None):
     check(digest(exe) == result["binary"], "binary changed")
     start = time.time_ns()
     with subprocess.Popen([exe, *cases], cwd=profile, stdout=subprocess.PIPE,
@@ -44,9 +44,9 @@ def launch(exe, profile, cases, result, damaged=False):
     record = dict(profile=profile.name, cases=cases, pid=child.pid, started_ns=start,
                   startup_ms=startup, exit=child.returncode, observations=lines[1:], error=err.strip())
     result["processes"].append(record)
-    if damaged:
-        check(child.returncode == 1 and err.strip() == "receipt.bin" and len(lines) == 1,
-              "truncated receipt was not rejected cleanly")
+    if rejection:
+        check(child.returncode == 1 and err.strip() == rejection and len(lines) == 1,
+              f"expected rejection {rejection!r}, got {record}")
     else:
         check(child.returncode == 0 and not err and [s.split()[0] for s in lines[1:]] == cases,
               f"missing, failed or reordered case: {record}")
@@ -72,12 +72,17 @@ def pair(exe, directory, order, grouped, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    output = parser.parse_args().output.resolve()
+    parser.add_argument("--base", required=True, help="exclusive parent of the submitted range")
+    args = parser.parse_args()
+    output = args.output.resolve()
     check(Path.cwd() == REPO and not output.is_relative_to(REPO) and
           not output.is_relative_to(Foundry.ROOT.resolve()), "use private output outside repo and queue")
     check(not Foundry.git("status", "--porcelain", "--", "Tests/Foundry", "Tools/Foundry.py",
                           "Source/UnwrittenLands/Quartermaster"), "commit portable inputs first")
     revision = Foundry.git("rev-parse", "HEAD")
+    base = Foundry.git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
+    delta = Foundry.delta(REPO, base, revision)
+    check(any(path.startswith("Tests/Foundry/") for path in delta), "range omits beam test")
     build = output / "build"
     subprocess.run(["cmake", "-S", "Tests/Foundry", "-B", build,
                     "-DBEAM_REVISION=" + revision], check=True)
@@ -87,14 +92,14 @@ def main():
     check(Foundry.git("rev-parse", "HEAD") == revision, "checkout changed during build")
     root = Path(tempfile.mkdtemp(prefix="beam-", dir=output))
     sample = Foundry.submit(argparse.Namespace(
-        project="Foundry", base="HEAD^", head=revision, sample=True,
+        project="Foundry", base=base, head=revision, sample=True,
         description="Prepared beam custody and installation", checks="Portable C++20 only",
         tests=["PreparedBeam"], assets=[], depends=[], expected="One original member after restart",
         route="Rack to site to assembly, cold read", rollback="Omit test target",
         compatibility="Portable offline only", profile="isolated"), root=root)
     directory = root / "Results" / sample.stem / "101"
     directory.mkdir(parents=True)
-    result = dict(submission=sample.stem, revision=revision, binary=digest(exe), object=101,
+    result = dict(submission=sample.stem, base=base, revision=revision, binary=digest(exe), object=101,
                   kind="portable-sample", profiles={}, processes=[], comparisons=[], complete=False)
     try:
         for n, order in enumerate((["fault", "write"], ["write", "fault"])):
@@ -111,7 +116,12 @@ def main():
         shutil.copytree(directory / "grouped0", damaged)
         receipt = damaged / "receipt.bin"
         receipt.write_bytes(receipt.read_bytes()[:-1])
-        launch(exe, damaged, ["read"], result, damaged=True)
+        launch(exe, damaged, ["read"], result, rejection="receipt.bin")
+        # A well-formed pre-install stack cannot confirm the later installation.
+        stale = directory / "stale"
+        shutil.copytree(directory / "grouped0", stale)
+        shutil.copyfile(stale / "delivered.bin", stale / "site.bin")
+        launch(exe, stale, ["read"], result, rejection="delivery chain broken")
         result["complete"] = True
     finally:
         Foundry.write(directory / "result.json", result)
