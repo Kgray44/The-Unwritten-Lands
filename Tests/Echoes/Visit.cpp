@@ -207,7 +207,15 @@ int main(int argc,char** argv)
     REQUIRE(Untouched && !Untouched->Beam.Operation && !Untouched->Coupling.Operation &&
             Untouched->Site==500 && Untouched->DriveAssembly==502);
     Look(Returning);
-    if (Fix) Open("2.visible",2);
+    if (Fix)
+    {
+        if (!Returning)
+        {
+            const auto Independent=E::Revisit(E::Mill,G.Mill,Works::FitCoupling(*Untouched));
+            REQUIRE(Independent && Independent->Coupling.Item==200 && !Independent->Beam.Operation);
+        }
+        Open("2.visible",2);
+    }
     H.Original=G.Camp;
     if (!Returning)
     {

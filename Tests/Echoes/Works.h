@@ -26,8 +26,23 @@ inline E::Receipt FitCoupling(const E::Visit& View)
     const Q::InstallationOrder Order{91,502,1,1,13,2002,5,15,8};
     const Q::InstallationAccess Allow{true,true,true,true};
     REQUIRE(Q::InstallMember(Stock,Set,Pick,Mark,Order,{}).Status==Q::PackResult::Denied);
-    const auto Plan=Q::InstallMember(Stock,Set,Pick,Mark,Order,Allow);
-    const auto Receipt=Q::MakeInstallationReceipt(Plan,Order,781,true);
+    const E::CouplingIntent Request{500,6,781,{200,2000},Order};
+    auto Stage=[&](const E::CouplingIntent& I,Q::InstallationAccess Access,E::Isolation State)
+    {
+        return E::StageCoupling(E::Mill,View,I,Stock,Set,Mark,Access,State);
+    };
+    REQUIRE(!Stage(Request,{},Safe) && !Stage(Request,Allow,{false,true,true,true}));
+    auto Wrong=Request; Wrong.Order.Slot=12;
+    REQUIRE(!Stage(Wrong,Allow,Safe));
+    Wrong=Request; Wrong.Selected.History++;
+    REQUIRE(!Stage(Wrong,Allow,Safe));
+    Wrong=Request; Wrong.SiteVersion++;
+    REQUIRE(!Stage(Wrong,Allow,Safe));
+    Wrong=Request; Wrong.Order.AssemblyRevision++;
+    REQUIRE(!Stage(Wrong,Allow,Safe));
+    const auto Candidate=Stage(Request,Allow,Safe);
+    REQUIRE(Candidate && Stock.Count==2 && Set.Count==0);
+    const auto& Receipt=*Candidate;
     REQUIRE(Q::ValidInstallationReceipt(Receipt) && Receipt.Stack.Count==1 &&
             Receipt.Stack.Members[0].Ref.Item==201 && Receipt.Assembly.Count==1);
     REQUIRE(Q::InstallMember(Receipt.Stack,Receipt.Assembly,Pick,Mark,Order,Allow).Status==Q::PackResult::Stale);

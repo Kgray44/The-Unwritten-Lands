@@ -16,6 +16,35 @@ inline bool CanPropose(const Visit& View,Isolation Live)
     return View.Coupling.State!=Origin::Installed && Live.Ready();
 }
 
+// No local operation counter or stock. Core resolves prior intents first,
+// supplies a fresh authenticated order and publishes the returned owner
+// receipt only with the matching physical installation and generation.
+struct CouplingIntent
+{
+    Key Site=0, SiteVersion=0, Operation=0;
+    Quartermaster::ItemRef Selected{};
+    Quartermaster::InstallationOrder Order{};
+};
+inline std::optional<Receipt> StageCoupling(const History& H,const Visit& V,const CouplingIntent& Intent,
+    const Quartermaster::MemberStack& Stock,const Quartermaster::InstalledSet& Assembly,
+    const Quartermaster::ItemHistory& Part,Quartermaster::InstallationAccess Access,Isolation Live)
+{
+    namespace Q=Quartermaster;
+    const auto& Order=Intent.Order;
+    if (!H.Valid() || V.World!=H.Bay.World || V.Site!=H.Bay.Site || V.DriveAssembly!=H.Machinery ||
+        Intent.Site!=V.Site || Intent.SiteVersion!=H.Bay.SiteVersion ||
+        !Intent.Operation || Intent.Operation==V.Beam.Operation || Intent.Operation==V.Coupling.Operation ||
+        Intent.Selected!=Q::ItemRef{Part.Item,Part.History} || Part.Item==V.Beam.Item ||
+        Order.World!=V.World || Order.Assembly!=H.Machinery || Order.Slot!=H.CouplingSlot ||
+        Order.Place!=H.Bay.SiteTile || !Access.Authorized || !CanPropose(V,Live)) return {};
+    const auto Pick=Q::PickMembers(Stock,{&Part.Item,1},Access.Authorized);
+    const auto Fit=Q::InstallMember(Stock,Assembly,Pick,Part,Order,Access);
+    if (Fit.Status!=Q::PackResult::Ready) return {};
+    const auto R=Q::MakeInstallationReceipt(Fit,Order,Intent.Operation,Access.Authorized);
+    if (!Q::ValidInstallationReceipt(R)) return {};
+    return R;
+}
+
 struct LoadInterval
 {
     Key Installation, Tick;
