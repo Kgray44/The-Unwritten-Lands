@@ -92,8 +92,17 @@ public:
         {
             return End.Along<I.Seen.Seats.Minimum || End.Across<I.Seen.Seats.MinWidth;
         };
-        Mark(P.Left,Bad(C.Left),TEXT("Align left"));
-        Mark(P.Right,Bad(C.Right),TEXT("Align right"));
+        const auto Label=[&](const HomeSpan::Contact& End)
+        {
+            if (C.Reason==HomeSpan::Block::Turn) return TEXT("Turn to align");
+            if (End.Along<I.Seen.Seats.Minimum) return TEXT("End too short");
+            return TEXT("Off centre");
+        };
+        if (C.Reason!=HomeSpan::Block::Aim && C.Reason!=HomeSpan::Block::Invalid)
+        {
+            Mark(P.Left,Bad(C.Left),Label(C.Left));
+            Mark(P.Right,Bad(C.Right),Label(C.Right));
+        }
         return Layer;
     }
 private:

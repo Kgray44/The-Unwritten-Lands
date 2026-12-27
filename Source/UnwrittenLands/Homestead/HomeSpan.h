@@ -27,7 +27,7 @@ struct Pose
     int X=0,Y=0,Turn=0; // relative to the socket in Homestead's 15 degree steps
     bool operator==(const Pose&) const = default;
 };
-enum class Block { Clear, Invalid, Post, Section, Turn, Left, Right, Collision, Passage, Stock, Cut, Datum, Stale, Rights };
+enum class Block { Clear, Invalid, Post, Section, Turn, Left, Right, Collision, Passage, Stock, Cut, Datum, Stale, Rights, Aim };
 struct Contact
 {
     double Along=0, Across=0, X=0, Y=0;

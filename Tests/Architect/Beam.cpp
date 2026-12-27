@@ -61,11 +61,25 @@ int main()
     {
         auto V=S; V.Datum.Turn=T;
         F.Select(V);
+        assert(F.Input(Action::ToggleFree));
+        const auto Target=V.Datum.Local(Edge+10,-1620,BearingHeight);
+        // First-person eye below the ledge and a trailing camera above it.
+        assert(F.Aim({Target.X-120,Target.Y,Target.Z-90},{.8,0,.6}));
+        const auto Seated=F.View();
+        assert(Seated.Draft.X==10 && Seated.Draft.Size.Length==3240);
+        assert(F.Aim({Target.X,Target.Y-240,Target.Z+180},{0,.8,-.6}) && F.View()==Seated);
+        assert(!F.Aim(Target,{1,0,0}) && !F.Aim(Target,{0,0,1}));
+        assert(!F.Aim({0,0,Target.Z+10},{0,0,1}) && !F.Aim({0,0,Target.Z-1300},{0,0,1}));
+        assert(F.View()==Seated);
+        const auto Mark=V.Datum.Local(Edge,-1450,BearingHeight);
+        assert(F.Aim({Mark.X,Mark.Y,Mark.Z-120},{0,0,1}));
+        assert(F.View().Draft.Size.Length==3070 && F.View().Draft.Y==85);
+        assert(F.Input(Action::Undo) && F.View()==Seated);
         const auto P=Inspect(F.View(),V,9,[](Pose){return Block::Clear;});
         assert(P.Fit.Ready() && std::abs(std::hypot(P.Left.X-P.Right.X,P.Left.Y-P.Right.Y)-312.)<1e-6);
     }
     Live=S;
     Live.Datum.Base.X=std::numeric_limits<double>::infinity();
     assert(!Inspect({Live,{Live.Stock}},Live,9,[](Pose){return Block::Clear;}).Fit.Ready());
-    std::puts("PASS mill 24 orientations, 120/120 mm seat contact, blocked, stale, cut, bypass, cancel and undo");
+    std::puts("PASS mill 24 orientations, upper/lower rays, 120/120 mm seat contact, blocked, stale, cut, bypass, cancel and undo");
 }

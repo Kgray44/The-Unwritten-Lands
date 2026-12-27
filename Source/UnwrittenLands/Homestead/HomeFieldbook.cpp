@@ -72,19 +72,17 @@ void UHomeBuilder::PreviewRepair()
         ++Session;
     }
     const auto& S=Latest.Site;
-    const auto* Base=L.Find(HomeRepair::Guid(S.Masonry));
-    const auto At=HomeRepair::Vector(S.Datum.Member({S.Stock}));
-    if (Tool.Book.Bypass() && !Tool.Manual && Base)
+    bool OnPlane=true;
+    if (Tool.Book.Bypass() && !Tool.Manual)
     {
-        const auto V=FRotator(0,15.*S.Datum.Turn,0).UnrotateVector(Draft.Aim-At);
-        if (!V.ContainsNaN() && V.GetAbsMax()<=500.)
-        {
-            // Pull the right end while keeping the left datum, then slide across.
-            const int32 Length=FMath::Clamp(FMath::RoundToInt(S.Stock.Length*.5-V.Y*10.),1,S.Stock.Length);
-            const auto Previous=Tool.Book.View().Draft;
-            Tool.Book.Drag(FMath::RoundToInt(V.X*10.),(S.Stock.Length-Length)/2,Length);
-            if (Tool.Book.View().Draft!=Previous) ++Session;
-        }
+        FVector Eye;
+        FRotator Look;
+        PC->GetPlayerViewPoint(Eye,Look);
+        Eye-=Tool.Origin;
+        const FVector Ray=Look.Vector();
+        const auto Previous=Tool.Book.View().Draft;
+        OnPlane=Tool.Book.Aim({Eye.X,Eye.Y,Eye.Z},{Ray.X,Ray.Y,Ray.Z});
+        if (Tool.Book.View().Draft!=Previous) ++Session;
     }
     const auto I=Tool.Book.View();
     const auto& Pose=I.Draft;
@@ -104,6 +102,7 @@ void UHomeBuilder::PreviewRepair()
         }
         return Why.IsEmpty() ? HomeSpan::Block::Clear : HomeSpan::Block::Collision;
     });
+    if (!OnPlane) Tool.View.Fit.Reason=HomeSpan::Block::Aim;
     Good=Tool.View.Fit.Ready() && Why.IsEmpty();
     const auto Reason=Tool.View.Fit.Reason;
     Guidance=Reason==HomeSpan::Block::Collision && !Why.IsEmpty() ? Why :

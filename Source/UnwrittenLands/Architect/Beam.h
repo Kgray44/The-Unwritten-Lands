@@ -89,6 +89,7 @@ inline const char* Reason(Block B)
     switch (B)
     {
     case Block::Clear: return "Both ends seated";
+    case Block::Aim: return "Aim at the right end on the level of the seats";
     case Block::Post: return "Restore both corner posts";
     case Block::Section: return "Choose a section that fits the seat";
     case Block::Turn: return "Turn the timber along the opening";
@@ -146,6 +147,25 @@ public:
         P.Y=Snap(Y,P.Y);
         Change(P);
         return true;
+    }
+    // Intersect the view ray with the horizontal bearing plane. Never use
+    // terrain behind the opening or let a miss commit the last valid aim.
+    // Both points and the survey are island-local cm. Ray is a unit direction.
+    bool Aim(Point Eye,Point Ray)
+    {
+        if (!Active || !Bypass() || Selected.Datum.Turn<0 || Selected.Datum.Turn>=24 ||
+            !Same(Eye,Eye) || !Same(Ray,Ray) || std::abs(Ray.Z)<1.e-6 ||
+            std::abs(Ray.X*Ray.X+Ray.Y*Ray.Y+Ray.Z*Ray.Z-1.)>.0001) return false;
+        const Point Origin=Selected.Datum.Member({Selected.Stock});
+        const double Distance=(Origin.Z-Eye.Z)/Ray.Z;
+        if (!(Distance>0. && Distance<=1200.)) return false;
+        const double A=Selected.Datum.Turn*3.14159265358979323846/12.;
+        const double U=Eye.X+Ray.X*Distance-Origin.X,V=Eye.Y+Ray.Y*Distance-Origin.Y;
+        const double X=10.*(U*std::cos(A)+V*std::sin(A));
+        const double Y=10.*(V*std::cos(A)-U*std::sin(A));
+        if (!(std::abs(X)<=5000. && std::abs(Y)<=5000.)) return false;
+        const int Length=std::clamp(int(std::lround(Selected.Stock.Length*.5-Y)),1,Selected.Stock.Length);
+        return Drag(int(std::lround(X)),(Selected.Stock.Length-Length)/2,Length);
     }
     bool Input(Action A,int Amount=1)
     {
