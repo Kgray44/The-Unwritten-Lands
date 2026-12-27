@@ -1,0 +1,210 @@
+"""Portable scheduler simulations. No live queue, worker, editor or native proof."""
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import FoundryScheduler as Q
+import FoundrySchedulerState as S
+from Foundry import FIELDS, git, submit
+from FoundryBatch import freeze
+
+BASE="a"*40
+def routine(**kw):
+    return dict(id="windward",baseline=BASE,profile="default",assets=[],cases=["Material","Quartermaster","Artisan"],max_batch=12,enabled=True,compatibility="Solo Windward",**kw)
+def record(root,i,depends=(),files=None,tests=("Material",),commit=None):
+    key=f"{i:032x}";p=root/"Pending"/(key+".json")
+    row=dict(id=key,repository="Kgray44/The-Unwritten-Lands",source=str(root/"checkout"),base=BASE,commit=commit or f"{i:040x}",files=files or [f"Source/{i}.cpp"],
+             sample=False,status="pending",profile="default",compatibility="Solo Windward",depends=list(depends),assets=[],tests=list(tests),project="simulated",expected="simulated")
+    S.atomic(p,row);return key,row
+
+class Fake:
+    """Deterministic stage outcomes, deliberately no native or process launch."""
+    def __init__(self,blocks=False):
+        self.calls=[];self.blocks=blocks;self.codes={};self.result_complete=True
+    def busy(self):return self.blocks
+    def run(self,stage,c,started,ad):
+        self.calls.append((stage,c["ids"]))
+        return self.codes.get(stage,0)
+    def batch(self,c):
+        return dict(batch="f"*32,combined="f"*40,ids=c["ids"])
+    def sessions(self,c):return set()
+    def results(self,c,before):
+        return dict(complete=self.result_complete,per_submission={k:dict(outcome="pass" if self.result_complete else "not_pass",tests={n:dict(outcome="pass" if self.result_complete else "not_run") for n in c["tests"][k]}) for k in c["accepted"]},evidence=[],simulated=True)
+
+class CoreTest(unittest.TestCase):
+    def setUp(self):
+        # Explicitly isolated D: temporary queue, never production ROOT.
+        self.tmp=tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parents[1]))
+        self.root=Path(self.tmp.name)/"Coordination"/"Integration"
+        for n in ("Pending","Active","Blocked","Archive","Results"):(self.root/n).mkdir(parents=True,exist_ok=True)
+        self.fake=Fake()
+    def tearDown(self):self.tmp.cleanup()
+    def register(self,**kw):
+        r=routine();r.update(kw);return S.register_routine(self.root,r,0)
+    def add(self,i,**kw):
+        pr=kw.pop("priority",0);key,row=record(self.root,i,**kw)
+        return S.admit(self.root,key,row["commit"],"windward",pr)
+    def tick(self,at=None):
+        return Q.run_once(self.root,self.fake,clock=(lambda:at) if at is not None else Q.now)
+    def only_claim(self):return next(iter(S.records(self.root,"Claims").values()))
+    def test_manual_bootstrap_and_configured_auto(self):
+        self.assertEqual(S.read_control(self.root)["mode"],"manual")
+        self.assertEqual(self.tick(),"manual");self.register()
+        self.assertEqual(S.read_control(self.root)["mode"],"auto")
+        self.add(1);self.assertEqual(self.tick(),"ready")
+        self.assertEqual(self.fake.calls[0][0],"freeze")
+        for x in ("prepare","build","test"):self.tick()
+        self.assertEqual([x[0] for x in self.fake.calls],["freeze","prepare","build","test"])
+        self.assertEqual(self.only_claim()["state"],"completed")
+        self.assertFalse(self.only_claim()["publication_authority"])
+    def test_explicit_manual_preserved_and_request(self):
+        S.set_control(self.root,"manual",0);self.register();self.assertEqual(S.read_control(self.root)["mode"],"manual")
+        g=self.add(1);self.assertEqual(self.tick(),"manual")
+        c=S.request_run(self.root,1,g["id"]);self.assertEqual(c["request"]["target"],g["id"])
+        with self.assertRaises(ValueError):S.request_run(self.root,1)
+        self.assertEqual(self.tick(),"ready");self.assertIsNone(S.read_control(self.root)["request"])
+    def test_registry_rejects_arbitrary_commands(self):
+        r=routine();r["command"]=["evil.exe"]
+        with self.assertRaises(ValueError):S.register_routine(self.root,r,0)
+        self.register();key,row=record(self.root,1,tests=["Fault"])
+        with self.assertRaises(ValueError):S.admit(self.root,key,row["commit"],"windward")
+        changed=routine();changed["baseline"]="b"*40
+        with self.assertRaises(ValueError):S.register_routine(self.root,changed,1)
+    def test_priority_aging_dependencies_and_conflict(self):
+        self.register();a=self.add(1,files=["Source/shared.cpp"],priority=-2)
+        b=self.add(2,depends=[a["id"]],files=["Source/shared.cpp"],priority=2)
+        c=self.add(3,files=["Source/shared.cpp"])
+        d=self.add(4,priority=1)
+        selected,reasons=Q.plan_candidates(self.root)
+        self.assertEqual([x[0]["id"] for x in selected][:2],[a["id"],b["id"]])
+        self.assertIn(d["id"],[x[0]["id"] for x in selected]);self.assertIn(c["id"],reasons)
+        old=dict(a,queued_at=a["queued_at"]-10000);S.atomic(S.grant_path(self.root,a["id"]),old)
+        selected,_=Q.plan_candidates(self.root);self.assertEqual(selected[0][0]["id"],a["id"])
+    def test_tampered_same_commit_and_missing_dependency(self):
+        self.register();a=self.add(1);self.add(2,depends=["a"*32]);c=self.add(3)
+        filename=self.root/"Pending"/(a["id"]+".json");row=S.load(filename);row["tests"]=["Artisan"];S.atomic(filename,row)
+        selected,reasons=Q.plan_candidates(self.root)
+        self.assertEqual([x[0]["id"] for x in selected],[c["id"]])
+        self.assertIn("bytes changed",reasons[a["id"]])
+        self.assertTrue(any("dependency" in x for x in reasons.values()))
+    def test_pause_drain_and_operator_cas(self):
+        self.register();a=self.add(1);b=self.add(2)
+        S.set_grant(self.root,b["id"],1,status="held")
+        with self.assertRaises(ValueError):S.set_grant(self.root,b["id"],1,priority=2)
+        self.tick();S.set_control(self.root,"paused",1);self.assertEqual(self.tick(),"paused")
+        S.set_control(self.root,"draining",2)
+        for _ in range(3):self.tick()
+        self.assertEqual(self.tick(),"drained");self.assertEqual(S.read_control(self.root)["mode"],"manual")
+        self.assertEqual(S.load(S.grant_path(self.root,b["id"]))["status"],"held")
+    def test_player_yield_bounded_retry(self):
+        self.register();self.add(1);self.fake.blocks=True
+        self.assertEqual(self.tick(),"player-or-native-busy");self.assertFalse(self.fake.calls)
+        self.fake.blocks=False;self.fake.codes["freeze"]=75
+        for i in range(Q.MAX_YIELDS):self.tick(1000+i*100)
+        c=self.only_claim();self.assertEqual(c["state"],"held")
+        self.assertEqual(len(self.fake.calls),Q.MAX_YIELDS)
+        S.retry(self.root,c["id"],c["attempt"]);self.fake.codes["freeze"]=0
+        self.assertEqual(self.tick(2000),"ready")
+    def test_failed_or_partial_result_never_complete(self):
+        self.register();self.add(1);self.fake.result_complete=False
+        for _ in range(4):self.tick()
+        c=self.only_claim();self.assertEqual(c["state"],"failed")
+        self.assertEqual(c["result"]["per_submission"][c["ids"][0]]["outcome"],"not_pass")
+        S.retry(self.root,c["id"],1);self.fake.result_complete=True
+        self.assertEqual(self.tick(),"completed")
+        self.assertEqual(len(list((S.directory(self.root)/"Attempts"/c["id"]).glob("*/exit.json"))),5)
+    def test_crash_receipt_recovery_hold(self):
+        self.register();g=self.add(1)
+        chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):
+            c=Q.begin_claim(self.root,chosen,100)
+            c.update(state="running",child=dict(pid=9999999,started=1),stage_runs=1)
+            Q.set_claim(self.root,c)
+        self.assertEqual(self.tick(),"recovery-hold")
+        c=self.only_claim();self.assertTrue(c["uncertain"]);self.assertFalse(self.fake.calls)
+        with self.assertRaises(ValueError):S.retry(self.root,c["id"],1)
+        S.reconcile(self.root,c["id"],1,reviewed_no_owned_process=True)
+        S.retry(self.root,c["id"],1);self.assertEqual(self.tick(),"ready")
+    def test_live_identity_not_reclaimed_and_claim_first_lock(self):
+        self.register();g=self.add(1);chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):
+            c=Q.begin_claim(self.root,chosen,100);c.update(state="running",child=Q.identity(os.getpid()))
+            Q.set_claim(self.root,c)
+        self.assertEqual(self.tick(),"in-flight-recovery-wait");self.assertFalse(self.fake.calls)
+        with self.assertRaises(ValueError):S.set_grant(self.root,g["id"],2,status="cancelled")
+    def test_actual_gaming_marker_blocks_even_fake_runner(self):
+        self.register();self.add(1)
+        (self.root.parent.parent/"gaming-mode.gate").write_text("test")
+        self.assertEqual(self.tick(),"gaming");self.assertFalse(self.fake.calls)
+        self.assertEqual(S.records(self.root,"Claims"),{})
+    def test_durable_stage_exit_restart_replays_only_next_stage(self):
+        self.register();self.add(1);chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):
+            c=Q.begin_claim(self.root,chosen,100);c.update(state="running",child=dict(pid=9999999,started=1),stage_runs=1,attempt_runs=1)
+            Q.set_claim(self.root,c)
+        d=S.directory(self.root)/"Attempts"/c["id"]/"001-freeze"
+        S.atomic(d/"start.json",dict(stage="freeze",claim=c["id"],attempt=1,before_sessions=[]))
+        S.atomic(d/"exit.json",dict(code=0,finished=101))
+        self.assertEqual(self.tick(102),"ready");self.assertEqual([x[0] for x in self.fake.calls],["prepare"])
+        self.assertEqual(self.only_claim()["stage"],"build")
+    def test_native_receipt_pair_rejects_stale_or_mismatched_case(self):
+        # Exercise real metadata validator, not native. Older same-batch
+        # files are explicitly outside this attempt.
+        self.register();g=self.add(1);c=dict(batch="f"*32,combined="e"*40,ids=[g["id"]],accepted=[g["id"]],pins={g["id"]:g["commit"]},tests={g["id"]:["Material"]})
+        runner=object.__new__(Q.ProductionRunner);runner.root=self.root
+        result=self.root/"Results"/c["batch"]
+        (result/"stale").mkdir(parents=True)
+        for sid,phase,pid in (("write","Write",101),("read","Read",102)):
+            from FoundryResults import outcomes
+            log=result/sid/"Unreal.log";log.parent.mkdir(parents=True)
+            text=f"FOUNDRY_BEGIN pid={pid} index=0 case=Material world=1 clean=1\nFOUNDRY_RESULT pid={pid} index=0 case=Material phase={phase} outcome=pass seconds=0.03 detail=synthetic\nFOUNDRY_END pid={pid} count=1\nLogExit: Exiting."
+            log.write_text(text)
+            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair="paired",pid=pid,dll="d"*64,phase=phase,exit=0,results=outcomes(text,pid,["Material"],phase,0),evidence=[str(log)])
+            S.atomic(result/sid/"session.json",q)
+            S.atomic(result/sid/(g["id"]+".json"),dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name="Material",outcome="pass")]))
+        proof=runner.results(c,["stale"]);self.assertTrue(proof["complete"]);self.assertEqual(len(proof["evidence"]),6)
+        f=result/"read"/(g["id"]+".json");x=S.load(f);x["pid"]=101;S.atomic(f,x)
+        with self.assertRaisesRegex(ValueError,"per-submission"):runner.results(c,["stale"])
+    def test_blocked_run_now_does_not_starve_auto_independent(self):
+        self.register();g=self.add(1,depends=["b"*32]);ind=self.add(2)
+        S.request_run(self.root,1,g["id"])
+        self.assertEqual(self.tick(),"ready")
+        self.assertEqual(self.only_claim()["ids"],[ind["id"]])
+        self.assertEqual(S.read_control(self.root)["request"]["target"],g["id"])
+    def test_unknown_freeze_terminal_blocks_next_cohort(self):
+        self.register(max_batch=1);self.add(1);self.add(2)
+        self.fake.codes["freeze"]=1
+        self.assertEqual(self.tick(),"recovery_hold")
+        self.assertEqual(self.tick(),"recovery-hold")
+        self.assertEqual(len(self.fake.calls),1)
+    def test_held_terminal_grant_cannot_be_revived(self):
+        self.register();g=self.add(1)
+        S.set_grant(self.root,g["id"],1,status="skipped")
+        with self.assertRaises(ValueError):S.set_grant(self.root,g["id"],2,status="ready")
+        self.assertEqual(self.tick(),"no-eligible-work")
+
+class AtomicClaimTest(unittest.TestCase):
+    def test_tamper_after_review_same_commit_blocks_no_ref(self):
+        with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parents[1])) as folder,contextlib.chdir(folder):
+            repo=Path.cwd();root=repo/"queue";git("init","-q")
+            git("remote","add","origin","https://github.com/Kgray44/The-Unwritten-Lands.git")
+            git("config","user.email","local@example.invalid");git("config","user.name","Local test");git("config","commit.gpgsign","false")
+            git("commit","-q","--allow-empty","-m","base");base=git("rev-parse","HEAD")
+            Path("a.cpp").write_text("a");git("add","a.cpp");git("commit","-qm","change")
+            args=argparse.Namespace(**dict.fromkeys(FIELDS,"default"),base=base,head="HEAD",depends=[],assets=[],tests=["Material"],sample=False)
+            path=submit(args,root);original=hashlib.sha256(path.read_bytes()).hexdigest();row=json.loads(path.read_bytes())
+            row["tests"]=["Artisan"];S.atomic(path,row)
+            with self.assertRaisesRegex(ValueError,"No compatible contributions"):
+                freeze(base,[row["id"]+":"+row["commit"]],"default",set(),repo,root,record_hashes={row["id"]:original})
+            self.assertEqual(git("for-each-ref","refs/foundry"),"")
+            reason=S.load(root/"Blocked"/(row["id"]+".reason.json"));self.assertIn("changed after review",reason["reason"])
+            self.assertFalse((root/"Pending"/path.name).exists())
+            self.assertEqual(git("rev-parse","HEAD"),row["commit"])
+
+if __name__=="__main__":unittest.main()

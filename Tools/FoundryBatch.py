@@ -1,5 +1,6 @@
 """Freeze explicitly reviewed submissions, one local commit per contribution."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -83,18 +84,23 @@ def integrate(repo, tip, row, accepted, profile, assets):
                      f"Foundry {row['id']} from {head}")
 
 
-def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
+def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=None):
     origin(repo)
     require(SHA.fullmatch(baseline) and git("rev-parse", baseline+"^{commit}", cwd=repo)
             == baseline, "supply exact known-good baseline")
+    for pin in pins:
+        key, _, sha = pin.partition(":")
+        require(ID.fullmatch(key) and SHA.fullmatch(sha), "use id:fullSHA")
+    keys=[pin.split(":",1)[0] for pin in pins]
+    require(len(keys)==len(set(keys)),"unique reviewed IDs")
+    if record_hashes is not None:
+        require(set(record_hashes)==set(keys) and all(re.fullmatch("[a-f0-9]{64}",h) for h in record_hashes.values()),
+                "exact reviewed record SHA256 for every ID")
     batch = uuid.uuid4().hex
     folder = root/"Active"/batch
     folder.mkdir()
     tip = baseline
     accepted = {}
-    for pin in pins:
-        key, _, sha = pin.partition(":")
-        require(ID.fullmatch(key) and SHA.fullmatch(sha), "use id:fullSHA")
     for pin in pins:
         key, _, sha = pin.partition(":")
         file = folder/(key+".json")
@@ -105,7 +111,11 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
             continue
         try:
             require(file.stat().st_size <= 65536, "oversize")
-            row = json.loads(file.read_bytes())
+            raw = file.read_bytes()
+            if record_hashes is not None:
+                require(hashlib.sha256(raw).hexdigest()==record_hashes[key],
+                        "claimed pending record changed after review")
+            row = json.loads(raw)
             require(row["repository"] == REPO and row["id"] == key and row["commit"] == sha
                     and row["sample"] is False and row["status"] == "pending", "invalid pin or sample")
             require(not any(r["commit"] == sha for r in accepted.values()), "duplicate revision")
@@ -137,8 +147,14 @@ if __name__ == "__main__":
     parser.add_argument("pins", nargs="+", help="reviewed ID:SHA, dependencies first")
     parser.add_argument("--profile", default="default")
     parser.add_argument("--asset", action="append", default=[])
+    parser.add_argument("--record-sha", action="append", help="reviewed ID:SHA256 of exact pending JSON")
     args = parser.parse_args()
     from UnrealLease import reserve
     require(len(args.pins) <= 12, "split batch")
     reserve(128 << 20, 512 << 20)
-    freeze(args.baseline, args.pins, args.profile, set(args.asset))
+    hashes=None
+    if args.record_sha is not None:
+        pairs=[x.split(":",1) for x in args.record_sha]
+        require(all(len(x)==2 for x in pairs) and len({x[0] for x in pairs})==len(pairs),"unique ID:SHA256")
+        hashes=dict(pairs)
+    freeze(args.baseline, args.pins, args.profile, set(args.asset), record_hashes=hashes)

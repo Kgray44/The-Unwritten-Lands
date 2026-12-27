@@ -12,7 +12,7 @@ python -B D:\UnwrittenLands\IntegrationTools\Tools\Foundry.py submit --base HEAD
 
 The command resolves the repository, base, HEAD and changed paths. Use --head for another revision. Repeat --depends with submission IDs, --assets with local requirements and --tests with check names. Describe other checks in plain language for separate routing. Use --tests none for docs. --sample writes only to Archive.
 
-Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. There is no polling service. The root is D:\UnwrittenLands\Coordination\Integration. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
+Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. No service is installed. The separately reviewed [local automation](Automation.md) can admit eligible handoffs within a Core-approved standing checkout/domain policy and dispatch trusted exact requests automatically; handoffs remain data, not commands. The root is D:\UnwrittenLands\Coordination\Integration. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
 
 ## Core operator
 

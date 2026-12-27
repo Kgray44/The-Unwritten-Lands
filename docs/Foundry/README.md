@@ -8,6 +8,10 @@ Combine compatible changes from several projects into one playable revision. Bui
 
 **Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. All three checks then passed, including recovery in a fresh process and a repeat in reverse order after a deliberate failure. [Native trial notes](../STATUS.md#foundry).
 
+## Local automation candidate (F05–F08)
+
+The new [local automation](Automation.md) and [operator controls](Operator.md) build on the established F01–F04 pilot. Source/portable checks only: actual host scheduler and native qualification remain NOT RUN. No service or publication is enabled by these documents.
+
 ## First useful delivery
 
 | Phase | Deliverable | Evidence required |

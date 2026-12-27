@@ -39,7 +39,7 @@ def external_player():
 
 
 def busy():
-    return external_player() or lease.busy(profiling=True)
+    return lease.gaming_requested() or external_player() or lease.busy(profiling=True)
 
 
 def verified(key, prepare=False):
@@ -49,6 +49,7 @@ def verified(key, prepare=False):
     rev = git("rev-parse", "refs/foundry/"+key, cwd=HERE)
     require(batch["combined"] == rev and batch["batch"] == key, "revision mismatch")
     if prepare:
+        require(not lease.gaming_requested(), "owner gaming gate")
         lease.reserve(2 << 30, 4 << 30)
         with host.lock("worker"), host.lock("registry"):
             require(not busy(), "busy")
@@ -89,7 +90,7 @@ def build(batch, folder):
            "Win64", "Development", "-Project="+str(PROJECT), "-MaxParallelActions=2",
            "-NoUBA", "-NoHotReloadFromIDE", "-Log="+str(log)]
     print(log, flush=True)
-    code = lease.run("core", "FoundryBuild-"+batch["batch"], 16 << 30, 32 << 30, cmd, wait=15)
+    code = lease.run("core", "FoundryBuild-"+batch["batch"], 16 << 30, 32 << 30, cmd, wait=15, extra_owner=external_player)
     if code == 0:
         verified(batch["batch"])
         write(proof, dict(combined=batch["combined"], dll=fingerprint()))
@@ -97,6 +98,8 @@ def build(batch, folder):
 
 
 def launch(key, session, pair, phase, cases):
+    if lease.gaming_requested():
+        return 75
     # The lease watches this wrapper and exempts only its own offscreen child.
     require(ID.fullmatch(pair) and ID.fullmatch(session), "invalid session")
     require(os.environ.get("UNWRITTEN_REVIEW_YIELD"), "lease required")
@@ -115,7 +118,7 @@ def launch(key, session, pair, phase, cases):
             "-WayfinderSkipFront", "-GenesisPackageSmoke", "-ExecCmds=t.MaxFPS 60",
             "-UserDir="+str(profile), "-abslog="+str(log), "-FoundryPhase="+phase,
             "-FoundryCases="+"+".join(cases)]
-    if external_player():
+    if lease.gaming_requested() or external_player():
         return 75
     with (target/"process.log").open("xb") as out:
         with sp.Popen(args, stdout=out, stderr=sp.STDOUT) as child:
@@ -128,7 +131,7 @@ def launch(key, session, pair, phase, cases):
                     try:
                         return child.wait(timeout=2)
                     except sp.TimeoutExpired:
-                        if signal.exists() or external_player():
+                        if signal.exists() or lease.gaming_requested() or external_player():
                             return 75
                 return 124
             finally:
@@ -153,7 +156,7 @@ def session(batch, folder, pair, phase, cases, rows):
     start = time.monotonic()
     code = 75
     if cases and not busy():
-        code = lease.run("core", "Foundry-"+sid, 12 << 30, 8 << 30, cmd, wait=10)
+        code = lease.run("core", "Foundry-"+sid, 12 << 30, 8 << 30, cmd, wait=10, extra_owner=external_player)
     elapsed = round(time.monotonic()-start, 3)
     process = load(target/"pid.json") if (target/"pid.json").exists() else {}
     pid = process.get("pid")
@@ -191,6 +194,9 @@ def main():
     parser.add_argument("--session")
     parser.add_argument("--phase", choices=["Write", "Read"])
     a = parser.parse_args()
+    if lease.gaming_requested():
+        print("Deferred by owner gaming gate")
+        return 75
     batch, folder = verified(a.batch, a.action == "prepare")
     os.chdir(NATIVE)
     if a.action == "prepare":
