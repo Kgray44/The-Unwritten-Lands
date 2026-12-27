@@ -1,0 +1,5 @@
+#include "../../Source/UnwrittenLands/WildwoodStudio/HanamiFallenTwigFit.h"
+#include <cassert>
+#include <cstdio>
+namespace T=WildwoodStudio::HanamiFallenTwig;
+int main(){T::Source S;S.Form=0;S.ExactSource=true;S.Vertices={{-.1,-.06,.02},{.1,-.06,.02},{0,.06,.02},{0,0,.009}};S.TubeVertices={0,1,2};T::Parent P;P.Id=47;P.Flowering=true;P.RootRadius=.2;P.CrownRadius=2.;const auto Flat=[](double,double){T::TerrainPoint Q;Q.Valid=Q.Dry=true;Q.Moisture=.5;Q.Exposure=.2;return Q;};const auto Clear=[](double,double){return true;};auto R=T::Fit(S,P,{.8,0,0},0.,Flat,Clear,false);assert(R.Accepted&&R.Contacts==3&&R.MaxCardBury<=.015);assert(!T::Fit(S,P,{.8,0,0},0.,Flat,Clear,true).Accepted);P.ActualRegistered=true;S.OpaqueWoodUVVerified=true;assert(T::Fit(S,P,{.8,0,0},0.,Flat,Clear,true).Accepted);S.Vertices[3].Z=0.;assert(!T::Fit(S,P,{.8,0,0},0.,Flat,Clear,true).Accepted);S.Vertices[3].Z=.009;const auto Wet=[&](double X,double Y){auto Q=Flat(X,Y);Q.Dry=false;return Q;};assert(!T::Fit(S,P,{.8,0,0},0.,Wet,Clear,true).Accepted);assert(!T::Fit(S,P,{.1,0,0},0.,Flat,Clear,true).Accepted);std::puts("FALLEN_TWIG_RIGID_CONTACT_POLICY_PASS_SYNTHETIC_ONLY");}
