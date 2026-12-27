@@ -35,3 +35,45 @@ Portable fixture Tests/Quartermaster/WorldGatherProposal.cpp tests the proposal
 API against accepted and refused identities/revisions, physical evidence,
 reach, duplicate histories/source and exact wet mass. Fixture source is prepared;
 compiler and native outcomes remain NOT_RUN until an authorized slot.
+
+## Authoritative gather-phase domain image
+
+`WorldGatherInventory.h` owns a bounded immutable baseline and accepted gather
+receipts. The current member stack, gathered histories and consumed-world-source
+overlay derive from these receipts; no parallel mutable inventory or duplicate
+physical object is stored. Exact retry of a recorded transaction returns Replay,
+including after decoding a snapshot; reuse of a transaction for different
+inputs conflicts. Failed validation leaves the entire input state unchanged.
+Current source existence is not assumed from absence of a tombstone; an
+invalid state is distinct from a valid non-retired source and must hold.
+
+The baseline is an authoritative supplied world stock, not fabricated seeded
+stock. It admits at most 64 prior history records and 24 additional gathering
+transactions for this *bounded first qualification*. Full stock/segmented paging
+and later craft/transport mutation are not yet implemented here. Existing
+`EncodeMemberStack`, `EncodeItemHistory` and Quartermaster little-endian
+`RecordDetail` codecs are used. The versioned image encodes the baseline and
+exact source/intent receipts, reconstructs and validates all transitions on
+decode, requires canonical unused bytes, and rejects wrong world identity.
+No filesystem I/O or independent save service is introduced.
+
+The actual Continuum/Waymark native owner is `UWaymark` in Horizon.h and
+`Capture`/`Store`/`AHorizonController::SaveWaymark` in Waymark.cpp.
+`Store` uses a unique slot and SaveGameToMemory, limits the *entire* image to
+65,536 bytes, writes via SaveDataToSlot, and rereads for exact-byte validation.
+Existing fields include full FGuid world identity, terrain/recipe, view, reel,
+and HomeData. It currently has no authoritative material inventory field.
+The new bounded material image is individually under that ceiling, **not**
+proof that it fits beside actual HomeData. A future reviewed schema migration
+must bind the existing 64-bit Quartermaster world ID to the complete FGuid
+without lossy hashing; verify the aggregate size; validate all material,
+terrain and home data before applying; publish the resulting source tombstones
+before any pickable objects appear; preserve old waymarks with no invented
+material stock; and require the existing unique-slot durable write, reread,
+actual process exit and cold recovery. No production save changes are made.
+
+The strict portable fixture `Tests/Quartermaster/WorldGatherInventory.cpp`
+covers atomic apply, duplicate transaction replay and conflict, source retirement,
+stale/denied modification, exact encode/decode and retry from recovered state,
+malformed/trailing bytes, wrong world and invalid history lineage. No compiler
+or native run was authorized for this source-only preparation.
