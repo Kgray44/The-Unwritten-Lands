@@ -18,6 +18,7 @@ bool HanamiPreview02ArtCarpetBankScope();
 bool HanamiPreview02ArtCarpetBankApronScope();
 // 0 = absent/old recipe; 1 = exact reference; 2 = exact candidate. No owner arm.
 int32 HanamiPreview02WaterPacketFramesArm();
+bool HanamiPreview02WideLowGrass();
 inline bool HanamiPreview02Scope(){return HanamiPreview02Mask()!=HanamiPreview02::Off;}
 inline bool HanamiPreview02Has(HanamiPreview02::Feature Id){return HanamiPreview02::Has(HanamiPreview02Mask(),Id);}
 enum class EPreview02Survey{None,Forest,Field};
