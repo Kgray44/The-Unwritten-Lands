@@ -99,7 +99,19 @@ def studio_command_operation(args):
         try:
             if any(not x.is_file() or x.resolve()!=x or x.is_symlink() for x in (plan,receipt)):return PACKAGE
             plan_bytes=plan.read_bytes();p=json.loads(plan_bytes);r=json.loads(receipt.read_bytes());src=p["source"]
-            if (not re.fullmatch("[a-f0-9]{40}",src) or root.name!=src[:12] or p["status"]!="EXACT_OWNER05_PRIVATE_CLONE_NATIVE_PLAN" or p["root"]!=str(root) or p["project"]!=str(project.parent) or p["content_count"]!=1738 or len(p["private_headers"])!=39 or p["owner_activated"] or p["release"] or r["source"]!=src or r["project"]!=str(project.parent) or not r["clone"]["no_previous_player_data"] or r["clone"]["manifest_sha256"]!=hashlib.sha256(plan_bytes).hexdigest() or r["native_evolution"]["owner05_decision_sha256"]!=p["decision_sha256"]):return PACKAGE
+            if (not re.fullmatch("[a-f0-9]{40}",src) or root.name!=src[:12] or p["status"]!="EXACT_OWNER05_PRIVATE_CLONE_NATIVE_PLAN" or p["root"]!=str(root) or p["project"]!=str(project.parent) or p["content_count"]!=1738 or len(p["private_headers"])!=39 or p["owner_activated"] or p["release"] or r["project"]!=str(project.parent) or not r["clone"]["no_previous_player_data"] or r["clone"]["manifest_sha256"]!=hashlib.sha256(plan_bytes).hexdigest()):return PACKAGE
+            if r["source"]==src:
+                if r["native_evolution"]["owner05_decision_sha256"]!=p["decision_sha256"]:return PACKAGE
+            else:
+                # Exact failed Owner05 cold clone, and no general source/path override.
+                repair=root/"owner05-repair-plan.json"
+                if root!=base/"HanamiPrivatePreview05Runtime/cc5e29667769" or src!="cc5e29667769e5cdf03caedc63b0cc6a01ea0c6b" or root.resolve()!=root or root.is_symlink() or not repair.is_file() or repair.resolve()!=repair or repair.is_symlink():return PACKAGE
+                rb=repair.read_bytes();q=json.loads(rb);e=r["native_evolution"]
+                original=Path(q["original_copy_receipt_path"])
+                if not original.is_relative_to(root) or original==receipt or not original.is_file() or original.resolve()!=original or original.is_symlink():return PACKAGE
+                original_bytes=original.read_bytes();before=json.loads(original_bytes)
+                if (q["status"]!="EXACT_OWNER05_INCREMENTAL_REPAIR_PLAN" or q["root"]!=str(root) or q["project"]!=str(project.parent) or not re.fullmatch("[a-f0-9]{40}",q["source"]) or q["source"]==src or r["source"]!=q["source"] or q["owner_activated"] or q["release"] or q["content_count"]!=1738 or len(q["private_headers"])!=39 or not re.fullmatch("[a-f0-9]{64}",q["decision_sha256"]) or q["original_clone_plan_sha256"]!=hashlib.sha256(plan_bytes).hexdigest() or q["original_copy_receipt_sha256"]!=hashlib.sha256(original_bytes).hexdigest() or before["source"]!=src or before["project"]!=str(project.parent) or before["clone"]!=r["clone"] or before["native_evolution"]["owner05_decision_sha256"]!=p["decision_sha256"] or e["review_plan_sha256"]!=hashlib.sha256(rb).hexdigest() or e["owner05_decision_sha256"]!=q["decision_sha256"] or e["current_private_header_seals"]!=q["private_headers"]):return PACKAGE
+                if not (project.parent/"Intermediate/Build").is_dir():return PACKAGE
         except (OSError,ValueError,KeyError,TypeError):return PACKAGE
         if op==STUDIO_CACHED_COMPILE:return STUDIO_OWNER05_COMPILE
         if op==STUDIO_RENDER and not any(x.startswith("-studiohanamipreview05") for x in switches) and (project.parent/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll").is_file():return STUDIO_OWNER05_ORDINARY

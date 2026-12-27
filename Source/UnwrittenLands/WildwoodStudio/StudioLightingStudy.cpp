@@ -598,7 +598,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
         if(Owner04Live?!Owner04SourceValid(PhotometricSolarSourceLux):!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
-        if(Owner04Live){if(HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}
+        if(Owner04Live){if(HanamiPreview05Owner()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}else {UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}}
         if(HanamiPreview02CompositeSpectrumArm())
         {
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_SPECTRUM arm=%d actual_source_lux=%.6f actual_source_kelvin=%.2f cache_ev=%.6f same_source_lux=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0"),HanamiPreview02CompositeSpectrumArm(),Sun->Intensity,Sun->Temperature,CVar(PhotometricCacheCVar));
@@ -873,7 +873,7 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
             const float After=Cache?Cache->GetFloat():0.f;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RELEASE arm=2 owned=%d prior_ev=%.6f actual_ev=%.6f original_restored=%d release=0"),int32(CacheOwned),PhotometricLease.OriginalCacheEV,After,int32(Cache&&FMath::IsNearlyEqual(After,PhotometricLease.OriginalCacheEV,.0001f)));
         }
-        if(PhotometricLease.Owner04Live){if(HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));}
+        if(PhotometricLease.Owner04Live){if(HanamiPreview05Owner()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));}else {UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT_RELEASE owned=%d base_restored=%d live_climate=1 fixture_ev=0 release=0"),int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));}}
         PhotometricLease=FPhotometricLease{};
     }
     if(AerosolStudy.Lease==this&&IsInGameThread())
