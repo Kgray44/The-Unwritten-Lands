@@ -3572,7 +3572,7 @@ static void LogAstraUnderstoryScreen(const AIsland& Site,const FWildwoodStudioRu
         for(double D=0.;D<=Screen::Reach;D+=.25){const auto* T=Run.NearTiles.Find(TileAt(FVector2D(LocalM.X+DX*D,LocalM.Y+DY*D)));if(!T||!T->IsValid()){Loaded=FMath::Max(0.,D-.25);break;}}
         FHitResult Hit,WorldHit;double Land=Screen::Reach,Solid=Screen::Reach;
         if(Terrain.LineTraceComponent(Hit,Start,End,FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==&Terrain)Land=FVector::Dist(Start,Hit.ImpactPoint)*.01;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(AstraScreenSolid),true);if(const auto* PC=Site.GetWorld()->GetFirstPlayerController())if(const auto* Pawn=PC->GetPawn())Params.AddIgnoredActor(Pawn);if(Site.GetWorld()->LineTraceSingleByChannel(WorldHit,Start,End,ECC_Visibility,Params)&&WorldHit.bBlockingHit)Solid=FVector::Dist(Start,WorldHit.ImpactPoint)*.01;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(AstraScreenSolid),true);if(const auto* PC=Site.GetWorld()->GetFirstPlayerController())if(const auto* Pawn=PC->GetPawn().Get())Params.AddIgnoredActor(Pawn);if(Site.GetWorld()->LineTraceSingleByChannel(WorldHit,Start,End,ECC_Visibility,Params)&&WorldHit.bBlockingHit)Solid=FVector::Dist(Start,WorldHit.ImpactPoint)*.01;
         Screen::Hit First;
         const double Known=std::min({Loaded,Land,Screen::Reach});
         if(Known>0.)for(const auto& B:Bounds)Screen::Nearest(First,Screen::Intersect(B,LocalM.X,LocalM.Y,Z,DX,DY,Known));
