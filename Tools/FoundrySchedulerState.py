@@ -110,6 +110,11 @@ def registry(root):
     return load(directory(root)/"Registry.json",dict(version=1,generation=0,routines={}))
 
 def valid_routine(r):
+    from FoundryPortableBeam import specialist,validate_routine as portable
+    if specialist(r):
+        portable(r)
+        require(ROUTINE.fullmatch(r["id"]) and SHA.fullmatch(r["baseline"]) and type(r["enabled"]) is bool,"Exact portable routine identity")
+        return r
     require(set(r)=={"id","baseline","profile","assets","cases","max_batch","enabled","compatibility"},"Exact routine schema; arbitrary commands forbidden")
     require(ROUTINE.fullmatch(r["id"]) and SHA.fullmatch(r["baseline"]) and r["profile"]=="default","Exact named trusted routine and base")
     require(type(r["enabled"]) is bool and type(r["max_batch"]) is int and 1<=r["max_batch"]<=12,"Invalid routine admission limits")
@@ -132,7 +137,10 @@ def enabled_routines(reg):
     for key,r in reg["routines"].items():
         require(type(r) is dict and type(key) is str and ROUTINE.fullmatch(key)
                 and r.get("id")==key, "Routine key mismatch")
-        if "kind" in r:
+        from FoundryPortableBeam import specialist
+        if specialist(r):
+            if valid_routine(r)["enabled"]:enabled[key]=r
+        elif "kind" in r:
             from FoundryFirstValleyReview import KIND, CASE, COMPATIBILITY
             require(set(r)=={"id","baseline","profile","assets","cases","max_batch",
                              "enabled","compatibility","kind","reviewed_source"}
@@ -182,6 +190,8 @@ def validate_pending(r,routine):
     # Reject non-finite values in all submitted metadata as well as native fields.
     semantic_digest(r)
     valid_routine(routine)
+    from FoundryPortableBeam import specialist,validate_pending as portable_pending
+    if specialist(routine):portable_pending(r,routine)
     require(routine["enabled"],"Trusted routine paused")
     require(r["profile"]==routine["profile"] and r["compatibility"]==routine["compatibility"],"Different startup profile or compatibility")
     require(type(r["depends"]) is list and len(r["depends"])<=12 and all(ID.fullmatch(x) for x in r["depends"]) and r["id"] not in r["depends"] and len(set(r["depends"]))==len(r["depends"]),"Invalid dependencies")

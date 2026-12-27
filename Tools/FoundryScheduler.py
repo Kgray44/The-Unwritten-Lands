@@ -216,6 +216,9 @@ class ProductionRunner:
             for a in r["assets"]:args+=["--asset",a]
             for key in c["ids"]:args+=["--record-sha",key+":"+c["record_sha256"][key]]
             args+=["--scheduler-claim",c["id"]]
+        elif c["routine"].get("kind")=="foundry_portable_beam_v1":
+            S.require(stage=="test","Portable adapter never enters native prepare/build")
+            args=[sys.executable,"-B",str(self.repo/"Tools/FoundryPortableDispatch.py"),c["id"],uuid.uuid4().hex]
         else:
             S.require(stage in ("prepare","build","test") and S.ID.fullmatch(c["batch"] or ""),"Invalid native stage or batch")
             args=[sys.executable,"-B",str(self.repo/"Tools/FoundryNative.py"),c["batch"],stage]
@@ -233,15 +236,21 @@ class ProductionRunner:
         if b:S.require(git("rev-parse","refs/foundry/"+b["batch"],cwd=self.repo)==b["combined"],"Exact Core frozen source ref changed")
         return b
     def test_snapshot(self,c):
+        from FoundryPortableBeam import specialist,proof
+        if specialist(c.get("routine",{})):return proof(self.root,self.repo,c)
         p=self.root/"Active"/c["batch"]/"build.json"
         build=S.load(p)
         S.require(isinstance(build,dict) and set(build)=={"combined","dll"} and build["combined"]==c["combined"] and isinstance(build["dll"],str) and re.fullmatch(r"[a-f0-9]{64}",build["dll"]),"Exact frozen build proof before native dispatch")
         return digest(p)
     def sessions(self,c):
+        from FoundryPortableBeam import specialist,sessions
+        if specialist(c.get("routine",{})):return sessions(self.root,c)
         d=self.root/"Results"/c["batch"]
         return {p.name for p in d.iterdir() if p.is_dir()} if d.exists() else set()
     def results(self,c,before):
         """Bind only new paired Write/Read session and per-contribution receipts."""
+        from FoundryPortableBeam import specialist,results
+        if specialist(c.get("routine",{})):return results(self.root,c,before)
         d=self.root/"Results"/c["batch"];new=self.sessions(c)-set(before);sessions=[]
         if not new:return dict(complete=False,per_submission={},evidence=[])
         proof=self.root/"Active"/c["batch"]/"build.json"
@@ -346,12 +355,12 @@ def finish_stage(root,c,runner,code,before,at):
             c.update(state="held" if blocked and not b else "recovery_hold",
                      reason="actual freeze incomplete; inspect Pending/Active/Blocked",
                      uncertain=not(blocked and not b));return
-        c.update(batch=b["batch"],combined=b["combined"],accepted=b["ids"],stage="prepare",state="ready",reason="actual frozen batch")
+        c.update(batch=b["batch"],combined=b["combined"],accepted=b["ids"],stage="test" if c["routine"].get("kind")=="foundry_portable_beam_v1" else "prepare",state="ready",reason="actual frozen batch")
         mark_grants(root,c,{k:"blocked" for k in c["ids"] if k not in c["accepted"]})
     elif c["stage"]=="test":
         result=runner.results(c,before);c["result"]=result
         if code==0 and result["complete"]:
-            c.update(state="completed",reason="actual fresh paired native receipts; no publication")
+            c.update(state="completed",reason="actual portable Beam receipts; native not run; no publication" if c["routine"].get("kind")=="foundry_portable_beam_v1" else "actual fresh paired native receipts; no publication")
             mark_grants(root,c,{k:"completed" if k in c["accepted"] else "blocked" for k in c["ids"]})
         else:
             c.update(state="failed",reason="actual native terminal without complete proof; preserve per-case results")
