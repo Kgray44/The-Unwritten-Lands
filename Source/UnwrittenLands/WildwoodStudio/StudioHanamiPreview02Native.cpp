@@ -14,7 +14,7 @@ namespace WildwoodStudio::HanamiPreview04Private { inline constexpr TCHAR Decisi
 #if __has_include("StudioHanamiPreview05OwnerPrivate.h")
 #include "StudioHanamiPreview05OwnerPrivate.h"
 #else
-namespace WildwoodStudio::HanamiPreview05Private { inline constexpr bool Approved=false; inline constexpr TCHAR Recipe[]=TEXT(""); inline constexpr TCHAR FixtureSource[]=TEXT(""); inline constexpr TCHAR FixtureResultSHA256[]=TEXT(""); inline constexpr TCHAR FixtureLogSHA256[]=TEXT(""); inline constexpr TCHAR DecisionSHA1[]=TEXT(""); inline constexpr uint32 GeometryDigest=0; inline constexpr uint32 OptionalSurfaceMask=0; inline constexpr bool BrackenD=false; }
+namespace WildwoodStudio::HanamiPreview05Private { inline constexpr TCHAR RuntimeRoot[]=TEXT(""); inline constexpr bool Approved=false; inline constexpr TCHAR Recipe[]=TEXT(""); inline constexpr TCHAR FixtureSource[]=TEXT(""); inline constexpr TCHAR FixtureResultSHA256[]=TEXT(""); inline constexpr TCHAR FixtureLogSHA256[]=TEXT(""); inline constexpr TCHAR DecisionSHA1[]=TEXT(""); inline constexpr uint32 GeometryDigest=0; inline constexpr uint32 OptionalSurfaceMask=0; inline constexpr bool BrackenD=false; }
 #endif
 namespace WildwoodStudio {
 namespace {
@@ -79,7 +79,8 @@ bool ReadPreview05Owner(){
  if(!FPaths::IsSamePath(Dir,Root/TEXT("StudioHanamiResearchProfiles/Hanami-PrivatePreview05-Owner"))||
     !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Reject(TEXT("isolated_profile"));
  FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());FPaths::NormalizeDirectoryName(Project);
- if(!FPaths::IsSamePath(Project,Root/TEXT("HanamiPrivatePreview05Runtime")/FString(Genesis::RunningBuild::Revision).Left(12)/TEXT("Project")))return Reject(TEXT("exact_frozen_runtime"));
+ const FString ReviewedRuntime=Root/TEXT("HanamiPrivatePreview05Runtime/cc5e29667769");
+ if(!FPaths::IsSamePath(HanamiPreview05Private::RuntimeRoot,ReviewedRuntime)||!FPaths::IsSamePath(Project,ReviewedRuntime/TEXT("Project")))return Reject(TEXT("exact_frozen_runtime"));
  const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview05"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
  const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("StudioHanamiPreview05Smoke")};
  const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview05ManifestSHA1")};

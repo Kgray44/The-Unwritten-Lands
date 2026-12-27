@@ -33,12 +33,18 @@ def inspect(a):
  req(a.approval.is_relative_to(E) and a.approval.resolve()==a.approval,"Exact private root review")
  o=j(pin(a.approval,a.approval_sha));req(o["status"]=="ROOT_REVIEWED_HANAMI_PREVIEW05_OWNER_BUILD" and o["scope"]=="PRIVATE_FEEDBACK_ONLY" and o["mask"]==2447 and o["optional_surface_mask"]==31 and o["no_save"] and o["live_climate"] and o["calibrated_live"] and o["tall_grass"] and o["carpet"] and o["detached_air"] and not o["old_atlas"] and o["natural_inlet"] and o["meadow_relief"] and o["rock_moss"] and all(o[k] for k in ("natural_landforms","crown_fall","freshwater_scattering","leaf_color","pn_infill","open_area","canopy_passage","dielectric_water")) and not o["release_eligible"] and not o["publication_authority"],"Exact fixed feedback recipe")
  src=o["source"];req(re.fullmatch("[a-f0-9]{40}",src),"Final exact native revision")
- C=R/"HanamiPrivatePreview05Runtime"/src[:12];W=C/"Project"
+ # This corrective lineage deliberately reuses the already reviewed isolated clone
+ # (including UBT caches). The repaired source remains independently attested below.
+ reviewed_root=R/"HanamiPrivatePreview05Runtime"/"cc5e29667769"
+ req(o.get("runtime_root")==str(reviewed_root),"Exact approved existing Owner05 corrective runtime root")
+ C=Path(o["runtime_root"]);W=C/"Project"
+ req(C.is_dir() and C.resolve()==C and not C.is_symlink() and W.is_dir() and W.resolve()==W and not W.is_symlink(),"Exact non-redirected Owner05 clone")
  c=j(pin(C/"studio-copy.json",o["copy_sha256"]));req(c["source"]==src and c["project"]==str(W) and not c.get("package_built",False),"Exact frozen distinct runtime")
  dll=pin(W/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll",o["dll_sha256"])
  pin(W/"UnwrittenLands.uproject",c["project_sha256"]);pin(W/"Config/DefaultEngine.ini",c["private_renderer_sha256"])
  header=pin(W/"Source/UnwrittenLands/WildwoodStudio/StudioHanamiPreview05OwnerPrivate.h",o["private_header_sha256"])
  decision=evidence(o["research_decision"]);d=j(decision);dh=sha(decision,"sha1")
+ req(d.get("runtime_root")==str(C) and ('TEXT("'+C.as_posix()+'")').encode() in header.read_bytes(),"Exact compiled corrective runtime root and reviewed decision")
  req(('TEXT("'+dh+'")').encode() in header.read_bytes(),"Exact compiled owner05 decision")
  req(d["status"]=="ROOT_REVIEWED_HANAMI_PREVIEW05_ART_FEEDBACK" and d["feedback_access_reviewed"] and re.fullmatch("[a-f0-9]{8}",d["geometry_digest"]) and int(d["geometry_digest"],16)!=0 and d["water_source_sha1"].lower()=="8046efc16f3318839311557750bf0bf2f3032dd5" and d["mask"]==2447 and d["recipe"]=="ART-SURFACE-RIPARIAN-V1" and d["optional_surface_mask"]==31 and d["actual_required_features"] and d["bracken_d"]==o["bracken_d"] and not d["release_eligible"] and not d["publication_authority"] and not d["final_visual_accepted"] and not d["final_frame_pacing_accepted"],"Actual reviewed art feedback only")
  fixture=j(pin(Path(d["fixture_path"]),d["fixture_sha256"]));req(fixture["source"]==d["fixture_source"] and fixture["status"]=="HOLD_ACTUAL_COHESIVE_ART_TECHNICAL" and fixture["source"]=="83bf7087778001665674c9f37f0c4f276c982088" and d["fixture_sha256"]=="0975a156f2d5e9f3be0c123a99f1a8d95036a1b040b342cc6468adc450d0e805" and set(fixture["actual"]["independent_feature_holds"])=={"actual_bank_crown_over_water_optical"} and len(fixture["actual"]["independent_feature_evidence"])==69 and fixture["actual"]["independent_feature_holds"]==d["disclosed_diagnostic_holds"] and not fixture["actual"]["actual_bank_optical_observation"]["actual_crown_over_water"] and d["woody_branch_material_hold"] and fixture["actual_game_exit"]==0 and fixture["retention_before"]==fixture["retention_after"] and not fixture["release_eligible"],"Actual exact independent art terminal")

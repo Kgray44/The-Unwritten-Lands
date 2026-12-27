@@ -1375,7 +1375,7 @@ bool AIsland::BuildStudio()
             WildwoodStudio::HanamiOwnerProductionFlag(TEXT("StudioHanamiRiparianNomination"))&&
             (WildwoodStudio::HanamiPreview05Owner()?WildwoodStudio::HanamiPreview02ForestSoilMicrorelief():FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief")))&&
             Run.Crowns.HanamiWoodlandExpansion&&Run.Crowns.HanamiCoherentGeology;
-        if(Run.Crowns.HanamiRiparianNomination){if(WildwoodStudio::HanamiPreview05Owner())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER05_RIPARIAN_NOMINATION enabled=1 reviewed_owner_recipe=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));else UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RIPARIAN_NOMINATION_SCOPE enabled=1 exact_compact_optional=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));}
+        if(Run.Crowns.HanamiRiparianNomination){if(WildwoodStudio::HanamiPreview05Owner()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER05_RIPARIAN_NOMINATION enabled=1 reviewed_owner_recipe=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));}else {UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RIPARIAN_NOMINATION_SCOPE enabled=1 exact_compact_optional=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));}}
         if(Run.Crowns.HanamiCoherentGeology){
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
@@ -1542,7 +1542,7 @@ bool AIsland::BuildStudio()
     const bool LivingMeadowContinuity=WildwoodStudio::HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02LivingMeadowContinuity"));
     if(LivingMeadowContinuity&&(!CoherentOpen||!WildwoodStudio::HanamiArtOpenSubstrateNative::LivingRequested()))return false;
     int32 LivingMeadowGains=0;double LivingMeadowPrior=0.,LivingMeadowNext=0.;
-    const bool VertexLivingMeadow=HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02VertexLivingMeadow"));
+    const bool VertexLivingMeadow=WildwoodStudio::HanamiOwnerProductionFlag(TEXT("StudioHanamiPreview02VertexLivingMeadow"));
     if(VertexLivingMeadow&&!LivingMeadowContinuity)return false;
     TArray<uint8> VertexMeadowMappedDry;
     int32 VertexMeadowEligible=0,VertexMeadowGains=0;double VertexMeadowPriorSum=0.,VertexMeadowNextSum=0.;
