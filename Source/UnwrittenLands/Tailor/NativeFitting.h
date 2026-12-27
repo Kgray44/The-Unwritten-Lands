@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Engine/SkeletalMesh.h"
 #include "Return.h"
 #include "../Identity/CreatorFitting.h"
 #include "../Character/ExplorerTunicPattern.h"

@@ -6,6 +6,7 @@
 #include "Keystone/Definitions.h"
 #include "Hearth/Curtain.h"
 #include "Hearth/ArrangementRecord.h"
+#include "Fellowship/Visit.h"
 #endif
 #include <cassert>
 #include <cstdio>
@@ -281,7 +282,20 @@ struct RoomRead
     Key Item;
     const Drape& Cloth;
     const Window& Frame;
+    bool Blocked=false;
     bool Matches(const Hearth::Links<Hearth::Guid>& R) const { return R==Links; }
+    Hearth::Access Paths(const Hearth::Links<Hearth::Guid>& R) const
+    {
+        if (!Matches(R)) return {};
+        const auto Seat=[](double X,double Y,double Angle)
+        {
+            return Hearth::Box{X,Y,27.,27.,std::cos(Angle),std::sin(Angle)};
+        };
+        const Hearth::Corner Corner{{511,360,9,161,1,0},{26,0,62,40,1,0},{235,0,58,58,1,0},
+            {Seat(-87,-76,-.261799),Seat(-84,75,.261799)}, {},42.,85.,true};
+        return Hearth::Inspect(Corner,[&](Hearth::Point,Hearth::Point){return !Blocked;},
+            [](int,Hearth::Point){return true;});
+    }
     bool Resolve(Hearth::Guid G,Hearth::Byte Socket,Hearth::Surface& S) const
     {
         if (G!=Links.Window || Socket!=9) return false;
@@ -300,30 +314,98 @@ struct RoomRead
 };
 #endif
 
-void WindowReturn(const Tag& T)
+#ifdef TAILOR_NEIGHBORS
+constexpr Hearth::Links<Guid> Room{{71},{2},{3},{4},{5},{6},{{{7},{8}}}};
+
+// Only the original fitting process may edit the arrangement. Cold readers
+// must use this record, including the player's chosen draw and socket.
+Hearth::Record Attach(const Tag& T,Hearth::Byte Draw)
+{
+    Ledger House;
+    const auto D=Hang(T,Room,House,4,Rail,true,0.,false);
+    assert(D);
+    const auto Links=Hearth::RecordLinks(Room);
+    Hearth::Arrangement Before{Links}, Fitted;
+    RoomRead Owner{Links,T.Made.Item,*D,House.Frame};
+    const Hearth::Setting Choice{T.Made.Item,0,Links.Window,9,Hearth::Mount::Rod,{},0.,Draw};
+    Owner.Blocked=true;
+    assert(Hearth::Edit(Before,Choice,Owner,Fitted).Why==Hearth::Fit::Passage);
+    Owner.Blocked=false;
+    assert(Hearth::Edit(Before,Choice,Owner,Fitted).Ready());
+    Hearth::Record Saved;
+    assert(Hearth::Encode(Fitted,Saved));
+    return Saved;
+}
+
+// Real per-principal admission with a fixture island and owner grants.
+// Only project the host's approved public curtain. A delayed disconnect
+// or previous incarnation must never authorize a fresh observation.
+void VisitorReturn(const Tag& T,const Ledger& House)
+{
+    namespace F=Fellowship;
+    F::Descriptor Live{{Hearth::ToGuid(House.World),7,153},T.World,4,5,6,11};
+    F::Grant Grant{World,42,6,2,true,true,false,false,false};
+    F::Visit Session(12,42);
+    const F::Link Previous{11,5,42}, First{12,1,42}, Rejoined{12,2,42};
+    const auto Project=[&](F::Link From)
+    {
+        const bool Allowed=Session.Allows(From,Live,Grant,F::Right::Observe,2);
+        return Hang(T,Room,House,4,Rail,Allowed,5.,false);
+    };
+    assert(!Project(Previous));
+    assert(Session.Begin(First,Live,Grant,1,30)==F::Admission::Waiting && !Project(First));
+    assert(Session.Finish(First,Live,Live,Grant,2,true)==F::Admission::Ready);
+    assert(Project(First) && Session.End(First,[](auto){}));
+    assert(!Project(First));
+    ++Live.Generation;
+    assert(Session.Begin(Rejoined,Live,Grant,4,30)==F::Admission::Waiting);
+    assert(Session.Finish(Rejoined,Live,Live,Grant,5,false)==F::Admission::Waiting && !Project(Rejoined));
+    assert(Session.Finish(Rejoined,Live,Live,Grant,6,true)==F::Admission::Ready);
+    assert(!Session.End(First,[](auto){}) && !Project(First));
+    assert(!Session.Allows(Rejoined,Live,Grant,F::Right::Fit,2));
+    const auto Current=Project(Rejoined);
+    assert(Current && Current->Shape==T.Shape && Current->ReverseFace==T.Hung.ReverseFace);
+    Grant.Observe=false;
+    assert(!Project(Rejoined));
+    assert(Session.End(Rejoined,[](auto){}));
+    puts("Fellowship fixture: previous host, terrain wait, reconnect, late logout, read-only and revocation passed");
+}
+#else
+struct FixtureLinks
+{
+    Guid World{71}, Site{2}, Window{5};
+    bool Valid() const { return true; }
+};
+constexpr FixtureLinks Room{};
+#endif
+
+void WindowReturn(const Tag& T,std::ifstream& In,bool Visiting)
 {
 #ifdef TAILOR_NEIGHBORS
-    Hearth::Links<Guid> Room{{71},{2},{3},{4},{5},{6},{{{7},{8}}}};
+    Hearth::Record Saved;
+    In.read(reinterpret_cast<char*>(Saved.data()),Saved.size());
+    assert(In.good());
 #else
-    struct FixtureLinks
-    {
-        Guid World{71}, Site{2}, Window{5};
-        bool Valid() const { return true; }
-    } Room;
+    (void)In;
+    (void)Visiting;
 #endif
     Ledger House;
     const auto A=Hang(T,Room,House,4,Rail,true,0.,false);
     assert(A && A->ReverseFace && A->Shape.Down==Grain::WeftDown);
     const auto First=A->Point(House.Frame,.5,1.);
-    assert(std::abs(First.X-22)<1e-6 && First.Z==76);
+    const double Bottom=Rail.HeightCm-T.Shape.Length/10.;
+    assert(std::abs(First.X-22)<1e-6 && First.Z==Bottom);
 #ifdef TAILOR_NEIGHBORS
     const auto Links=Hearth::RecordLinks(Room);
-    Hearth::Arrangement Before{Links}, Fitted;
+    Hearth::Arrangement Before;
     RoomRead Owner{Links,T.Made.Item,*A,House.Frame};
-    const Hearth::Setting Drawn{T.Made.Item,0,Links.Window,9,Hearth::Mount::Rod,{},0.,50};
-    assert(Hearth::Edit(Before,Drawn,Owner,Fitted).Ready());
-    Hearth::Record Saved;
-    assert(Hearth::Encode(Fitted,Saved));
+    assert(Hearth::Restore(Saved,Links,Owner,Before).Ready());
+    assert(Before.Count==1 && Before.Items[0].Item==T.Made.Item && Before.Items[0].Socket==9);
+    Hearth::Display Old;
+    Hearth::Panel Previous;
+    assert(Hearth::Arrange(Before,Owner,Old).Ready());
+    assert(Hearth::Weave(*A,T,Room,House,Before.Items[0],Old[0],Previous));
+    assert(Previous.Current(Room,House,Before.Items[0]));
 #endif
     House.Frame.At={200,300,100};
     House.Frame.Turn=6;
@@ -332,21 +414,31 @@ void WindowReturn(const Tag& T)
     assert(Guest);
     const auto Hem=Guest->Point(House.Frame,.5,1.);
     const auto Top=Guest->Point(House.Frame,.5,0.);
-    assert(std::abs(Hem.Y-319)<1e-6 && Hem.Z==176 && std::abs(Top.Y-312)<1e-6);
+    assert(std::abs(Hem.Y-319)<1e-6 && Hem.Z==Bottom+100. && std::abs(Top.Y-312)<1e-6);
 #ifdef TAILOR_NEIGHBORS
     RoomRead Visitor{Links,T.Made.Item,*Guest,House.Frame};
     Hearth::Arrangement Rejoined;
-    assert(Hearth::Restore(Saved,Links,Visitor,Rejoined).Ready() && Rejoined==Fitted);
+    if (Visiting) VisitorReturn(T,House);
+    assert(!Previous.Current(Room,House,Before.Items[0]));
+    assert(Hearth::Restore(Saved,Links,Visitor,Rejoined).Ready() && Rejoined==Before);
+    Hearth::Record Again;
+    assert(Hearth::Encode(Rejoined,Again) && Again==Saved);
     Hearth::Display Display;
     assert(Hearth::Arrange(Rejoined,Visitor,Display).Ready());
     Hearth::Panel Surface;
-    assert(Hearth::Weave(*Guest,T,House.Frame,Rejoined.Items[0],Display[0],Surface));
-    assert(Surface.front().U==1. && Surface.back().U==0.);
-    assert(std::abs(Surface.back().X-19.)<.001 && std::abs(Surface.back().Z-76.)<.001);
-    assert(std::abs(Surface.back().Y-Surface.front().Y-64.)<.001);
+    const auto& Drawn=Rejoined.Items[0];
+    assert(!Hearth::Weave(*Guest,T,Room,House,Drawn,Old[0],Surface));
+    assert(Hearth::Weave(*Guest,T,Room,House,Drawn,Display[0],Surface));
+    assert(Surface.Current(Room,House,Drawn));
+    const auto& Points=Surface.Samples;
+    assert(Points.front().U==1. && Points.back().U==0.);
+    assert(std::abs(Points.back().X-19.)<.001 && std::abs(Points.back().Z-Bottom)<.001);
+    const double Width=110.-.92*Drawn.Draw;
+    assert(std::abs(Points.back().Y-Points.front().Y-Width)<.001);
     auto Wrong=Drawn; Wrong.Item=T.Cloth.Item;
-    assert(!Hearth::Weave(*Guest,T,House.Frame,Wrong,Display[0],Surface));
-    puts("neighbor readback: Hearth edit, restore, 50% draw to 64 cm and reversed UV passed");
+    assert(!Hearth::Weave(*Guest,T,Room,House,Wrong,Display[0],Surface));
+    std::printf("Hearth cold record: %zu bytes, draw %u%% to %.2f cm, stale pose rejected, reversed UV passed\n",
+        Saved.size(),unsigned(Drawn.Draw),Width);
 #endif
     const auto Still=Hang(T,Room,House,4,Rail,true,5.,true);
     assert(Still && Still->DeflectionCm==0);
@@ -358,7 +450,7 @@ void WindowReturn(const Tag& T)
     assert(!Hang(T,Room,House,4,Rail,true,5.,false));
     puts("guest projection, moved + turned window, 7 cm breeze, motion reduction and access checks passed");
 }
-void Outbound(const char* Path)
+void Outbound(const char* Path,bool Alternate)
 {
     Geometry();
     Interactions();
@@ -378,7 +470,9 @@ void Outbound(const char* Path)
 
     MillBench M;
     const auto Stock=M.Stock, Dyes=M.Dyes;
-    const auto J=Order(false), C=Order(true);
+    const auto J=Order(false);
+    auto C=Order(true);
+    if (Alternate) C.Style.Shape.Length=1330;
     Fitting();
     assert(M.Make(J,true)==Problem::Changed);
     auto Bad=J;
@@ -399,6 +493,14 @@ void Outbound(const char* Path)
     assert(M.Make(J)==Problem::Changed);
     Bad=C; Bad.Source=J.Source;
     assert(M.Make(Bad)==Problem::Access);
+    // A stale container may have restored the original members alongside
+    // a fresh history. They remain spent, even under new output IDs.
+    auto Torn=M;
+    Torn.Stock=Stock; Torn.Stock.Revision=C.BoltRevision;
+    Torn.Dyes=Dyes; Torn.Dyes.Revision=C.DyeRevision;
+    assert(Torn.Make(Bad)==Problem::Changed);
+    Bad=C; Bad.Sachet=J.Sachet;
+    assert(Torn.Make(Bad)==Problem::Changed && Torn.Writes==1);
     Bad=C; Bad.Target.ReverseFace=false;
     assert(M.Make(C,false,true,false,Problem::None,true,true,&Bad)==Problem::Changed);
     Bad=C; ++Bad.SupportRevision;
@@ -407,15 +509,24 @@ void Outbound(const char* Path)
     assert(M.Jacket.Cloth!=M.Curtain.Cloth && M.Stock.Count==5 && M.Dyes.Count==0);
     std::ofstream Out(Path,std::ios::binary);
     auto Put=[&](const auto& Bytes){ Out.write(reinterpret_cast<const char*>(Bytes.data()),Bytes.size()); };
+    // The fixture bench has two fixed recipes and pins. Carry its selected
+    // measurement and bindings independently of the garment tag.
+    QM::RecordDetail::Writer<40> Receipt;
+    for (auto V:{M.Jacket.Made.Item,M.Jacket.Made.History,M.Curtain.Made.Item,M.Curtain.Made.History,
+        Key(C.Style.Shape.Length)}) Receipt.Put(V);
+    Put(Receipt.Finish());
     Put(Encode(M.Jacket)); Put(Encode(M.Curtain));
     Put(QM::EncodeMemberStack(M.Stock)); Put(QM::EncodeMemberStack(M.Dyes));
     for (const auto& H:M.Archive) Put(QM::EncodeItemHistory(H));
+#ifdef TAILOR_NEIGHBORS
+    Put(Attach(M.Curtain,Alternate ? 25 : 50));
+#endif
     Out.close();
     assert(Out.good());
     puts("interruption, reserved, replay, insufficient, reuse and two independent cuts passed");
 }
 
-void Inbound(const char* Path)
+void Inbound(const char* Path,bool Visiting)
 {
     std::ifstream In(Path,std::ios::binary);
     auto Get=[&](auto& Bytes)
@@ -423,6 +534,13 @@ void Inbound(const char* Path)
         In.read(reinterpret_cast<char*>(Bytes.data()),Bytes.size());
         assert(In.good());
     };
+    std::array<std::uint8_t,40> Receipt;
+    Get(Receipt);
+    QM::RecordDetail::Reader Read{Receipt};
+    const Ref Worn{Read.Get(),Read.Get()}, Hung{Read.Get(),Read.Get()};
+    auto Original=Order(true);
+    Original.Style.Shape.Length=Read.Nonnegative<int>();
+    assert(Read.Finish());
     TagBytes A,B; Get(A); Get(B);
     QM::MemberStackRecord Members;
     QM::MemberStack Stock,Dyes;
@@ -434,29 +552,38 @@ void Inbound(const char* Path)
         QM::ItemHistoryRecord Bytes; Get(Bytes);
         assert(QM::DecodeItemHistory(Bytes,World,H));
     }
-    assert(In.peek()==std::char_traits<char>::eof());
     const auto& J=Archive[4];
     const auto& C=Archive[9];
-    const auto Jacket=Restore(A,World,Order(false),J,{});
-    const auto Curtain=Restore(B,World,Order(true),C,Mill);
+    auto Shuffled=Archive;
+    std::reverse(Shuffled.begin(),Shuffled.end());
+    const auto Jacket=RecoverCut(A,World,Worn,Order(false),Shuffled,{});
+    const auto Curtain=RecoverCut(B,World,Hung,Original,Shuffled,Mill);
+    assert(!RecoverCut(B,World,Worn,Original,Shuffled,Mill));
+    assert(!RecoverCut(B,World,Hung,Original,std::span(Archive).first(10),Mill));
+    auto Corrupted=Archive;
+    Corrupted[1].Material=12345;
+    assert(!RecoverCut(B,World,Hung,Original,Corrupted,Mill));
+    auto DoubleSpend=std::vector<QM::ItemHistory>(Archive.begin(),Archive.end());
+    auto Extra=C;
+    Extra.Item=901; Extra.History=902;
+    DoubleSpend.push_back(Extra);
+    assert(!RecoverCut(B,World,Hung,Original,DoubleSpend,Mill));
     assert(Jacket && Curtain && Jacket->Rgb==Indigo.Rgb && Curtain->Rgb==Madder.Rgb);
     assert(QM::TraceOrigins(J,Archive,true).Count==2 && QM::TraceOrigins(C,Archive,true).Count==2);
-    assert(!Restore(B,World+1,Order(true),C,Mill));
-    assert(!Restore(B,World,Order(true),J,Mill));
-    assert(!Restore(B,World,Order(true),C,{}));
+    assert(!Restore(B,World+1,Original,C,Mill));
+    assert(!Restore(B,World,Original,J,Mill));
+    assert(!Restore(B,World,Original,C,{}));
     for (std::size_t I=0;I<B.size();++I)
     {
         auto Corrupt=B; Corrupt[I]^=1;
-        assert(!Restore(Corrupt,World,Order(true),C,Mill));
+        assert(!Restore(Corrupt,World,Original,C,Mill));
     }
-    auto Shuffled=Archive;
-    std::reverse(Shuffled.begin(),Shuffled.end());
     Key Usable=0;
     for (std::size_t I=0;I<Stock.Count;++I)
     {
         const auto Id=Stock.Members[I].Ref;
         const auto A1=Offcut(*Jacket,Order(false),J,Shuffled,Id);
-        const auto B1=Offcut(*Curtain,Order(true),C,Shuffled,Id);
+        const auto B1=Offcut(*Curtain,Original,C,Shuffled,Id);
         assert(bool(A1)!=bool(B1));
         const auto& Piece=A1 ? *A1 : *B1;
         Usable+=Key(Piece.Width)*Piece.Length;
@@ -467,7 +594,8 @@ void Inbound(const char* Path)
     assert(Scraps && Cut(Small,Scraps->Width,Scraps->Length).Error==Problem::None);
     assert(!Offcut(*Jacket,Order(false),J,std::span(Archive).first(8),Stock.Members[0].Ref));
     assert(!Offcut(*Jacket,Order(false),J,Archive,Jacket->Cloth));
-    WindowReturn(*Curtain);
+    WindowReturn(*Curtain,In,Visiting);
+    assert(In.peek()==std::char_traits<char>::eof());
     puts("cold fixture return: 2 tags, 11 histories, 5 remnants, 176 corruptions rejected");
 }
 
@@ -477,7 +605,8 @@ int main(int Argc,char** Argv)
 {
     using namespace MillTrial;
     if (Argc!=3) return 2;
-    if (std::string(Argv[1])=="make") Outbound(Argv[2]);
-    else if (std::string(Argv[1])=="return") Inbound(Argv[2]);
+    const std::string Mode=Argv[1];
+    if (Mode=="make" || Mode=="make-short") Outbound(Argv[2],Mode=="make-short");
+    else if (Mode=="return" || Mode=="guest") Inbound(Argv[2],Mode=="guest");
     else return 2;
 }

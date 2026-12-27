@@ -109,6 +109,50 @@ inline std::optional<Tag> Restore(std::span<const std::uint8_t> Bytes,Key World,
     return T;
 }
 
+// Cold host path. Resolve the product by identity rather than archive
+// position. The owner supplies its original receipt and authorized history
+// closure, including each byproduct. Never re-cut to repair missing records.
+inline std::optional<Tag> RecoverCut(std::span<const std::uint8_t> Bytes,Key World,Ref Product,
+    const Quote& Original,std::span<const Quartermaster::ItemHistory> History,const Mount& Binding)
+{
+    using namespace Quartermaster;
+    if (!World || History.size()>4096 || !ValidRef(Product)) return {};
+    const auto Find=[&](Ref Id)->const ItemHistory*
+    {
+        for (const auto& H:History)
+            if (H.World==World && H.Item==Id.Item && H.History==Id.History) return &H;
+        return nullptr;
+    };
+    const auto* H=Find(Product);
+    const auto* S=Find(Original.Source.Id);
+    const auto* D=Find(Original.Sachet);
+    if (!H || !S || !D || S->Material!=Original.Source.Cloth.Material ||
+        D->Material!=Original.Style.Color.Material || S->Material==D->Material ||
+        TraceOrigins(*H,History,true).Status!=HistoryStatus::Complete) return {};
+    const auto T=Restore(Bytes,World,Original,*H,Binding);
+    if (!T) return {};
+    const auto Plan=Cut(T->Shape,Original.Source.Width,Original.Source.Length);
+    int Count=0;
+    Ref First{};
+    for (const auto& Event:History)
+    {
+        if (Event.World!=World || Event.Kind!=HistoryKind::Crafted || &Event==H) continue;
+        if (!ValidItemHistory(Event) || Event.Item==Product.Item) return {};
+        for (std::size_t I=0; I<Event.Count; ++I)
+        {
+            const Ref Parent=Event.Parents[I];
+            if (Parent.Item==T->Dye.Item) return {};
+            if (Parent.Item!=T->Cloth.Item) continue;
+            if (Parent!=T->Cloth || Event.Material!=T->FabricMaterial || ++Count>Plan.Returned) return {};
+            First={Event.Item,Event.History};
+        }
+    }
+    // Offcut validates the entire sorted set, including the matching cut,
+    // sequence, source, length, actor and uniqueness, in a single lookup.
+    if (Count!=Plan.Returned || (Count && !Offcut(*T,Original,*H,History,First))) return {};
+    return T;
+}
+
 struct Drape
 {
     Rod Rail;

@@ -130,6 +130,17 @@ Problem Confirm(const Quote& Seen,const Quote& Fresh,const Bench& B,Problem Comp
     const auto Dose=PickMembers(B.Dyes,{&Fresh.Sachet.Item,1},B.CanUseDye);
     if (!Cloth.Count || !Dose.Count || Cloth.Items[0]!=S.Id || Dose.Items[0]!=Fresh.Sachet)
         return Problem::Access;
+    // A stale restored stack may still list a previously cut member. Reject
+    // that inconsistency even if its stack revision and local grants match.
+    if (B.Archive.size()>4096) return Problem::Stock;
+    for (const auto& H:B.Archive)
+    {
+        if (H.World!=Fresh.World || H.Kind!=HistoryKind::Crafted) continue;
+        if (!ValidItemHistory(H)) return Problem::Stock;
+        for (std::size_t I=0;I<H.Count;++I)
+            if (H.Parents[I].Item==S.Id.Item || H.Parents[I].Item==Fresh.Sachet.Item)
+                return Problem::Changed;
+    }
     const Artisan::RecipeSpec Recipe{Fresh.World,Fresh.Recipe,Fresh.OutputMaterial,2,
         {{{S.Cloth.Material,1},{Dye.Material,1}}}};
     const std::array Inputs{Artisan::CraftStackInput{&B.Stock,Cloth,B.CanUseCloth},
