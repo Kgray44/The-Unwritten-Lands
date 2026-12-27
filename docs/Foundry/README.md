@@ -1,6 +1,6 @@
 # Project Foundry · Shared builds and Unreal sessions
 
-**Registered 26 December 2026 · F01–F04 local pilot · F05–F10 design · Owner: Genesis Core**
+**27 December 2026 · F01–F04 local pilot · F05–F08 controlled AUTO qualification · F09–F10 expansion · Owner: Genesis Core**
 
 [Project tracker](../PROJECTS.md#foundations) · [Submit a contribution](Handoff.md) · [Build pipeline](../16-BUILD-PIPELINE.md) · [Resource coordination](../17-RESOURCE-COORDINATION.md) · [Shared playtests](../SHARED-PLAYTESTS.md)
 
@@ -10,7 +10,7 @@ Combine compatible changes from several projects into one playable revision. Bui
 
 ## What happens after submission
 
-**Today** · [PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) supplies the queue, batch builder, Windward runner and per-submission results. Core must explicitly process each batch. Material, Quartermaster and Artisan are the supported gameplay checks. A pending file does not launch Unreal.
+**Today** · [PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) supplies the queue, batch builder, Windward runner and per-submission results. The original pilot used explicit processing. [#167](https://github.com/Kgray44/The-Unwritten-Lands/pull/167) merges managed automation and queue controls: 116 portable tests and one controlled native AUTO Write/fresh Read passed with no duplicate execution. The prior pilot was restored. Standing AUTO requires configured trusted scope and actual host rollout; a pending file alone is not launch authority.
 
 **Target** · A trusted contribution should progress from a single submission to evidence automatically. KG can observe, pause, hold, prioritize or cancel from a lightweight development control panel. The visual interface is required alongside the CLI. The worker must yield to play and resume eligible work without requiring an active chat.
 
@@ -23,11 +23,11 @@ Combine compatible changes from several projects into one playable revision. Bui
 | F09 | [Expanded native coverage](Qualification.md) | A real additional adapter proves isolation and reports unsupported coverage honestly. Prioritize active Hanami and Verdant needs. |
 | F10 | [Continuous integrated journeys](Qualification.md#f10--one-object-across-systems) | One identifiable object moves across gameplay systems and survives a real restart. |
 
-Use the [commissioning sequence and 25 queue tests](Acceptance.md) before enabling routine automation. Keep existing development moving through the current handoff. The planned worker, modes and visual panel are not installed by this documentation.
+Use the [commissioning sequence and 25 queue tests](Acceptance.md) before enabling routine automation. Keep existing development moving through the current handoff. The controlled worker proof does not install a standing host service. A local dashboard is installed; dynamic gate/interactive acceptance remain separate.
 
 ## Local automation candidate (F05–F08)
 
-The [implementation candidate](Automation.md#current-implementation-candidate-source-only-evidence) and [operator CLI](Operator.md) extend the F01–F04 native pilot. Portable tests only; no production worker installation, live dispatch, visual control panel or native qualification is established by this candidate.
+The [implementation candidate](Automation.md#current-implementation-candidate-source-only-evidence) and [operator CLI](Operator.md) extend the F01–F04 native pilot. This was the historical source-only stage. The subsequent [controlled native qualification](../returns/Development-20261227.md#development-infrastructure-foundry) is positive; standing operation and attended panel acceptance are not established by the one-use test.
 
 ## First useful delivery
 
