@@ -4,6 +4,8 @@
 #include "Works.h"
 #include "Echoes/PinnedSite.h"
 #include "Echoes/Observer.h"
+#include "Echoes/RestoredBay.h"
+#include "Artisan/BeamReceipt.h"
 #include <limits>
 #include "Headway/ObservedMill.h"
 #include "Engineering/WaterDrive.h"
@@ -145,6 +147,19 @@ static void Look(bool Returning,const E::Site& Pin,const E::Visit& State,const C
 struct Host
 {
     C::Buffer Original;
+    Artisan::BeamReceipt Cut{};
+    // The forward owner fixture uses the confirmed centred placement.
+    // Reuse the original cut dimensions and the admitted Homestead datum.
+    Architect::Survey Survey(const C::Repair& R) const
+    {
+        const auto& B=R.Site;
+        const auto& W=Cut.Survey.Wood;
+        return {B.World,B.Rules,B.Site,B.SiteVersion,B.Assembly,B.Slot,B.Neighbor,
+            B.StockTile,B.SiteTile,B.Stack,B.StockOwner,B.Owner,B.Material,B.DefinitionVersion,
+            Fixture::Fit.StockRevision,Fixture::Fit.SiteRevision,1,1,{R.Delivered.Item,R.Delivered.History},
+            {int(Cut.Intent.Mark.Length),int(W.WidthMm),int(W.DepthMm)},
+            {{},{},80,60,100,100},{{0,0,500},0},B.Socket,B.OpenSocket,B.Masonry,B.Left,B.Right};
+    }
     E::Site Pin{};
     E::Receipt Coupling;
     Works::Batch Stock;
@@ -154,9 +169,10 @@ struct Host
     Host* Restored=nullptr;
 
     Result ReadMark(C::Bytes B,C::Mark& M) const {return Fixture::ReadMark(B,M);}
-    Result ValidateCamp(C::Bytes Payload,const C::Repair& R,std::span<const C::Piece>) const
+    Result ValidateCamp(C::Bytes Payload,const C::Repair& R,std::span<const C::Piece> Homes) const
     {
         if (!E::Willowbend.Matches(R.Site)) return Result::DifferentWorld;
+        if (Cut.Survey.Origin!=R.Source || Cut.Product!=R.Shaped || Cut.Spare!=R.Offcut) return Result::Damaged;
         if (Original.empty())
         {
             Q::PackGraph Pack;
@@ -191,7 +207,7 @@ struct Host
         if (!Q::DecodePackGraph(In.Take(Q::PackGraphRecordSize),91,Graph) ||
             !Q::DecodeClaims(In.Take(Q::ClaimRecordSize),91,Claims)) return Result::Damaged;
         const auto A=In.Get(),B=In.Get(),Tick=In.Get(),Revision=In.Get();
-        const auto View=E::Revisit(E::Mill,R,Link);
+        const auto View=E::RestoredBay(*Site,R,Link,Homes,Survey(R),0);
         if (!In.End() || !View || View->Beam.Operation!=(Repaired ? 780u : 0u) ||
             View->Coupling.Operation!=(Repaired ? 781u : 0u) || A>1000000000 || B!=1000000000-A ||
             Revision>Tick || Graph.World!=R.Site.World) return Result::Damaged;
@@ -272,7 +288,7 @@ static void CoastDown()
 
 int main(int argc,char** argv)
 {
-    REQUIRE(argc==3);
+    REQUIRE(argc==3 || argc==4);
     const bool Returning=std::string_view(argv[1])=="return";
     const bool Fix=std::string_view(argv[2])=="repair";
     static_assert(E::Willowbend.Matches(Fixture::Site));
@@ -282,6 +298,9 @@ int main(int argc,char** argv)
     REQUIRE(Fixture::ReadMark(Fixture::ReadFile("legacy.sav"),Legacy)==Result::Ready);
     Host H;
     H.Repaired=Fix;
+    const auto Source=Fixture::ReadFile("cut.bin");
+    REQUIRE(Source.size()>=Artisan::BeamBytes &&
+            Artisan::DecodeBeam(C::Bytes(Source).first(Artisan::BeamBytes),Fixture::Site.World,H.Cut));
     C::Generation G;
     auto Open=[&](const char* File,C::Key Number)
     {
@@ -357,7 +376,12 @@ int main(int argc,char** argv)
         REQUIRE(SavedPin && SavedPin->Recipe==3 && SavedPin->Floor.Z==5.);
         C::Reader Short{C::Bytes(Back.Data).first(Back.Data.size()-1)};
         REQUIRE(!E::ReadSite(Short,E::Mill,300));
-        const auto V=E::Revisit(SavedPin->Past,G.Mill,Loaded.Coupling);
+        C::Mark World;
+        std::vector<C::Piece> Homes;
+        REQUIRE(Fixture::ReadMark(G.Waymark,World)==Result::Ready && C::ReadHomes(World,Homes)==Result::Ready);
+        const auto Survey=H.Survey(G.Mill);
+        const auto V=E::RestoredBay(*SavedPin,G.Mill,Loaded.Coupling,Homes,Survey,0);
+        REQUIRE(V);
         REQUIRE(Loaded.Water.Tick==(Fix ? 5u : 0u) && Loaded.Water.Tail.VolumeUL==(Fix ? 13125000 : 0));
         REQUIRE(Loaded.Water.Feed.Revision==(Fix ? 3u : 0u));
         if (Fix) H.Stock.Stage();
@@ -374,6 +398,34 @@ int main(int argc,char** argv)
         if (Fix)
         {
             REQUIRE(C::Rejoin(G.Mill,Fixture::Site,Fixture::Fit,true).Status==Result::Replay);
+            auto Contact=Survey;
+            REQUIRE(Architect::ReadSeats(*SavedPin,Room,Contact));
+            const auto Fit=Architect::Bearing(Contact.Seats,{Contact.Stock},15,0);
+            REQUIRE(Fit.Ready() && Fit.Left.Along==120. && Fit.Right.Along==120.);
+            REQUIRE(Contact.Seats.Left.Top==2560 && Contact.Seats.Right.Top==2560);
+            REQUIRE(Homes.back().Id==Fixture::Fit.PieceId && Homes.back().At[2]==756.);
+            Host Probe;
+            H.Restored=&Probe;
+            REQUIRE(H.ValidateCamp(G.Camp,G.Mill,Homes)==Result::Ready);
+            auto Floating=Homes;
+            Floating.back().At[2]=760.;
+            REQUIRE(C::MatchesBay(G.Mill,Floating));
+            REQUIRE(H.ValidateCamp(G.Camp,G.Mill,Floating)==Result::Damaged);
+            auto Shifted=Homes;
+            for (auto& P : Shifted) if (P.Id==Fixture::Site.Left) P.At[0]+=.1;
+            REQUIRE(H.ValidateCamp(G.Camp,G.Mill,Shifted)==Result::Damaged);
+            REQUIRE(!E::RestoredBay(*SavedPin,G.Mill,Loaded.Coupling,Homes,Survey,1));
+            if (argc==4)
+            {
+                // Optional historical private image, opened read-only. It
+                // carries the same IDs but used the earlier post-top datum.
+                const auto Prior=G;
+                REQUIRE(C::Open(Fixture::ReadFile(argv[3]),Number,Legacy.Land,Fixture::Site,H,G)==Result::Damaged);
+                REQUIRE(G==Prior);
+                std::puts("PASS previous unseated generation rejected without replacing current image");
+            }
+            H.Restored=nullptr;
+            std::puts("PASS cold member 43, two 120 mm contacts at 2560 mm, 40 mm gap and shifted support refused");
             REQUIRE(Loaded.Stock.Plan().Status!=Q::CutStatus::Ready);
             REQUIRE(Loaded.Coupling.Stack.Count==1 && Loaded.Coupling.Stack.Members[0].Ref.Item==201);
         }

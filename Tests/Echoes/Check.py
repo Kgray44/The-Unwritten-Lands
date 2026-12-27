@@ -10,8 +10,8 @@ PINS = {
     "Artisan": "245d0cd83d51c46bff0d52fa5ef1e60636b46a3a",
     "Keystone": "54d58418dbbeea64bd359be54dad680cbc92ed12",
     "Quartermaster": "9fa6802055443c91cf886a10176a6ae312e79b79",
-    "Architect": "eacc388d331fc31b2874b8a61e09b8126ec0a0b4",
-    "Fellowship": "2a33a8c798da9d605930fbcb376ebde8d6d9972b",
+    "Architect": "050708f47cb96ed6e7f801eaf72f01a0ce042eae",
+    "Fellowship": "c1be75a741c4a35a07679e5408b493e70b6d7b8f",
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
     "Headway": "931382ba9f09815f260de4fefaf8d32a334aaf6c",
     "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
@@ -86,7 +86,7 @@ def walks():
     for choice in ("quiet", "repair"):
         trial = stage / choice
         trial.mkdir()
-        for name in ("legacy.sav", "1.visible"):
+        for name in ("legacy.sav", "1.visible", "cut.bin"):
             shutil.copyfile(stage / name, trial / name)
         if choice == "repair":
             shutil.copyfile(stage / "2.visible", trial / "2.visible")
@@ -97,7 +97,7 @@ def walks():
             raise AssertionError("a read changed a private generation")
 
 
-    for filename in ("start.pin", "1.visible", "a.private", "b.private"):
+    for filename in ("start.pin", "1.visible", "cut.bin", "a.private", "b.private"):
         if (stage / "quiet" / filename).read_bytes() != (stage / "repair" / filename).read_bytes():
             raise AssertionError("the two copies diverged before the repair")
 
