@@ -17,7 +17,7 @@ def fixture():
   "world_revision":2,"custodian":owner,"source_counts":[1,0],"custody_count":1,"tx":11,"process":write,"ordinary_action":True},
  {"stack_id":20,"before":[[100,1000],[104,1004]],"after":[[100,1000],twig,[104,1004]],
   "selected":twig,"metric_ref":twig,"imperial_ref":twig,"selected_masses_mg":[1000,250],"split_ref":twig,"remaining_after_split":[[100,1000],[104,1004]],"split_member_count":1,"ordinary_controls":True,"tx":12},
- {"recipe":50,"inputs":[{"ref":twig,"masses_mg":[1000,250],"counts":[1,0]},
+ {"recipe":50,"available_inputs_before":[twig,fiber],"inputs":[{"ref":twig,"masses_mg":[1000,250],"counts":[1,0]},
                         {"ref":fiber,"masses_mg":[500,50],"counts":[1,0]}],
   "output":output,"output_masses_mg":[1400,220],"residue_masses_mg":[100,30],
   "evaporated_water_mg":50,"parents":[twig,fiber],"stock_before":stock,"stock_after":stock,"tx":13,"ordinary_bench":True},
@@ -71,6 +71,25 @@ class Journey(unittest.TestCase):
   self.mutate(2,"evaporated_water_mg",49);self.mutate(2,"stock_after","f"*64)
   f=fixture();f["steps"][2]["observed"]["inputs"][1]["ref"]=[103,1003]
   with self.assertRaises(ValueError):check_record(f)
+ def test_reassigned_history_and_changed_item_history(self):
+  for replacement in ([205,1000],[100,2005],[100,1000]):
+   with self.subTest(replacement=replacement):
+    f=copy.deepcopy(fixture());o=f["steps"][2]["observed"]
+    o["inputs"][1]["ref"]=replacement;o["parents"][1]=replacement
+    with self.assertRaises(ValueError):check_record(f)
+ def test_history_cannot_be_rebound_even_with_bench_stock_observation(self):
+  for replacement in ([205,1000],[100,2005],[100,1000]):
+   with self.subTest(replacement=replacement):
+    f=copy.deepcopy(fixture());o=f["steps"][2]["observed"]
+    o["inputs"][1]["ref"]=replacement;o["parents"][1]=replacement
+    o["available_inputs_before"]=[o["inputs"][0]["ref"],replacement]
+    with self.assertRaises(ValueError):check_record(f)
+ def test_new_prior_input_requires_matching_bench_custody(self):
+  f=copy.deepcopy(fixture());o=f["steps"][2]["observed"]
+  o["inputs"][1]["ref"]=[206,2006];o["parents"][1]=[206,2006]
+  with self.assertRaises(ValueError):check_record(f)
+  o["available_inputs_before"]=[o["inputs"][0]["ref"],[206,2006]]
+  self.assertEqual(check_record(f)["portable_contract"],"COMPLETE")
  def test_transport_and_install(self):
   self.mutate(3,"item",[801,901]);self.mutate(3,"to_support",30);self.mutate(3,"source_counts",[1,1])
   self.mutate(3,"item",[800,2005]);self.mutate(4,"item",[800,901])

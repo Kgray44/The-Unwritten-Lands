@@ -112,7 +112,18 @@ def check_record(record):
     equal(record["observation_scope"],"portable_fixture","native evidence adapter NOT_RUN")
     ctx=context(record["context"]);steps=record["steps"]
     require(type(steps)is list and len(steps)==len(STEPS),"Every planned step must be explicit")
-    first_gap=None;completed=[];seen=set();known_histories=set()
+    first_gap=None;completed=[];seen=set();history_owner={};item_current={}
+    # An old history remains bound to its original item forever. A new history
+    # for an existing item is allowed only at a named observed transition.
+    def observe(r, where, previous=None):
+        item,history=r
+        require(history not in history_owner or history_owner[history]==item,
+                "History cannot be reassigned to another item: "+where)
+        if item in item_current and item_current[item]!=history:
+            require(previous==(item,item_current[item]) and history not in history_owner,
+                    "Changed item history without observed exact lineage: "+where)
+        history_owner[history]=item
+        item_current[item]=history
     twig=None;current=None;craft_ref=None;write_process=None;stock_hash=None
     install_tx=None;place_mm=None;slot=None;structure=None;carrier=None;durable=None;provenance=None
     for expected,step in zip(STEPS,steps):
@@ -130,7 +141,7 @@ def check_record(record):
         o=step["observed"]
         if expected=="gather":
             exact(o,"item source_tree source_species source_state wet_patch material masses_mg condition_ppm world_revision custodian source_counts custody_count tx process ordinary_action","gather")
-            twig=ref(o["item"],"gathered twig");uint(o["source_tree"],"source tree")
+            twig=ref(o["item"],"gathered twig");observe(twig,"gather");uint(o["source_tree"],"source tree")
             equal(o["source_species"],"oak","Fallen oak source");equal(o["source_state"],"fallen","Fallen twig")
             truth(o["wet_patch"],"wet source habitat")
             uint(o["material"],"material");twig_mass=masses(o["masses_mg"],"wet twig")
@@ -149,6 +160,8 @@ def check_record(record):
             require(twig[0] not in {x[0]for x in before} and twig[1] not in {x[1]for x in before},
                     "No previous duplicate twig")
             equal(set(after),set(before)|{twig},"Storage must add only exact gathered item")
+            for r in before:observe(r,"original stack")
+            for r in after:observe(r,"stored stack")
             require([x[0]for x in after]==sorted(x[0]for x in after),"Stable member order")
             for field in ("selected","metric_ref","imperial_ref","split_ref"):
                 equal(ref(o[field],field),twig,"Same exact selected twig across display units")
@@ -158,22 +171,30 @@ def check_record(record):
             truth(o["ordinary_controls"],"ordinary inventory controls")
             transaction(o["tx"],"store transaction",seen)
         elif expected=="craft":
-            exact(o,"recipe inputs output output_masses_mg residue_masses_mg evaporated_water_mg parents stock_before stock_after tx ordinary_bench","craft")
+            exact(o,"recipe available_inputs_before inputs output output_masses_mg residue_masses_mg evaporated_water_mg parents stock_before stock_after tx ordinary_bench","craft")
             uint(o["recipe"],"recipe")
             ins=o["inputs"];require(type(ins)is list and 1<=len(ins)<=16,"Bounded actual inputs")
+            available=refs(o["available_inputs_before"],"observed pre-commit bench custody",16)
+            require(twig in available,"Pre-commit bench custody retains selected twig")
+            require(not {r[0]for r in available}&{r[0]for r in before},
+                    "Original unselected stack members must remain unrelated stock")
+            for r in available:observe(r,"pre-commit bench custody")
             used=[];dry=water=0
             for i in ins:
                 exact(i,"ref masses_mg counts","craft input");r=ref(i["ref"],"input")
                 m=masses(i["masses_mg"],"input");require(m[0]+m[1]>0,"Nonempty physical input");counts(i["counts"],"single consumption",[1,0])
+                require(r in available,"Craft input must match observed pre-commit bench custody")
+                observe(r,"craft consumption")
                 if r==twig:equal(m,twig_mass,"Same wet twig material facts")
                 used.append(r);dry+=m[0];water+=m[1]
             require(len({r[0]for r in used})==len(used) and len({r[1]for r in used})==len(used)
                     and used.count(twig)==1,"Exactly one original twig, unique inputs")
+            equal(set(available),set(used),"Exact observed consumed custody set")
             equal(refs(o["parents"],"output provenance",16),used,"Output provenance exact consumed identity order")
             craft_ref=ref(o["output"],"crafted output");current=craft_ref
             require(craft_ref[0] not in {r[0] for r in used+after} and craft_ref[1] not in {r[1] for r in used+after},
                     "Output must have new item and history identity")
-            known_histories={r[1]for r in used+after+[craft_ref]}
+            observe(craft_ref,"new crafted output")
             require(dry<=U64 and water<=U64,"Native mass total bounds")
             od,ow=masses(o["output_masses_mg"],"output");rd,rw=masses(o["residue_masses_mg"],"residue")
             require(od>0,"Nonempty crafted output")
@@ -185,9 +206,7 @@ def check_record(record):
             exact(o,"previous item from_support to_support owner source_counts destination_counts manifest tx physical_carry","carry")
             equal(ref(o["previous"],"carried previous"),current,"Carry must use crafted object")
             next_ref=ref(o["item"],"carried object");equal(next_ref[0],current[0],"Carry item identity preserved")
-            if next_ref[1]!=current[1]:
-                require(next_ref[1] not in known_histories,"Carry cannot reuse older history")
-                known_histories.add(next_ref[1])
+            observe(next_ref,"carry",current)
             current=next_ref
             source=uint(o["from_support"],"from support");carrier=uint(o["to_support"],"to support")
             require(source!=carrier,"Actual support transfer");equal(o["owner"],ctx["owner"],"Carry owner")
@@ -199,8 +218,8 @@ def check_record(record):
             equal(ref(o["previous"],"installation parent"),current,"Placement parent exact carried object")
             placed=ref(o["item"],"installed item")
             equal(placed[0],current[0],"Installation retains crafted item identity")
-            require(placed[1] not in known_histories,"Installation requires new history event")
-            known_histories.add(placed[1]);current=placed;structure=uint(o["structure"],"structure");slot=uint(o["slot"],"structure slot")
+            require(placed[1] not in history_owner,"Installation requires new history event")
+            observe(placed,"installation",current);current=placed;structure=uint(o["structure"],"structure");slot=uint(o["slot"],"structure slot")
             place_mm=position(o["position_mm"]);equal(o["owner"],ctx["owner"],"Install owner")
             equal(o["from_support"],carrier,"Install from exact transport support")
             require(type(o["installed_count"])is int and o["installed_count"]==1 and type(o["loose_count"])is int and o["loose_count"]==0,"One installed item, no loose duplicate")
