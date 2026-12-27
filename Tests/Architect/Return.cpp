@@ -63,6 +63,7 @@ Buffer Payload(const Q::MemberStack& Rack,const Q::MaterialClaims& Claims,const 
 struct Host
 {
     A::Survey Survey;
+    int AcrossMm;
     Result ReadMark(C::Bytes B,C::Mark& M) const {return Fixture::ReadMark(B,M);}
     Result ValidateCamp(C::Bytes B,const C::Repair& R,std::span<const C::Piece> Homes) const
     {
@@ -79,7 +80,7 @@ struct Host
             !Q::DecodeMemberStack(B.first(Q::MemberStackBytes),R.Site.World,Rack) ||
             !Q::DecodeClaims(B.subspan(Q::MemberStackBytes),R.Site.World,Claims) ||
             Rack.Count!=1 || Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History} ||
-            A::Anchors(Survey,Homes,R.Accepted.PieceId)!=A::Block::Clear) return Result::Damaged;
+            A::Anchors(Survey,Homes,R.Accepted.PieceId,AcrossMm)!=A::Block::Clear) return Result::Damaged;
         if (R.Accepted.Operation && (Claims.Last.Step!=Q::ClaimStep::Consume ||
             Claims.Last.Id!=R.Accepted.Operation)) return Result::Damaged;
         return Result::Ready;
@@ -154,7 +155,8 @@ int main(int argc,char** argv)
     Q::PackGraph Original;
     REQUIRE(Product.size()>=Artisan::BeamBytes+Q::PackGraphRecordSize &&
         Q::DecodePackGraph(C::Bytes(Product).subspan(Artisan::BeamBytes,Q::PackGraphRecordSize),91,Original));
-    Host Authority{S};
+    const int Offset=Reverse ? 10 : 0; // independent host pin for the accepted pose
+    Host Authority{S,Offset};
     Store Disk{argv[3],argv[4]};
     C::Generation G;
     if (Mode=="prepare")
@@ -188,7 +190,7 @@ int main(int argc,char** argv)
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
     if (Mode=="roof" || Mode=="cover")
     {
-        REQUIRE(R.Receipt().Transaction==780 && A::Anchors(S,Homes,Fit.PieceId)==A::Block::Clear);
+        REQUIRE(R.Receipt().Transaction==780 && A::Anchors(S,Homes,Fit.PieceId,Offset)==A::Block::Clear);
         const auto Mask=[&]()
         {
             unsigned Posts=0;
@@ -235,6 +237,7 @@ int main(int argc,char** argv)
         REQUIRE(C::Rejoin(R,B,Fit,false).Status==Result::Denied);
         auto Other=Fit; ++Other.Item;
         REQUIRE(C::Rejoin(R,B,Other,true).Status==Result::Conflict);
+        REQUIRE(A::Same(A::Position(Homes.back()),{171.+Offset*.1,0,760}));
         REQUIRE(Homes.size()==6 && R.Stock.Count==2 && R.Installed.Count==1 && R.Offcut.Item==103 &&
             R.Offcut.Facts.MassGrams==1800 && R.LossGrams==200 && R.Event.Actor==B.Owner &&
             R.Stock.Members[0].Ref.Item==101 && R.Stock.Members[1].Ref.Item==102);
@@ -263,6 +266,11 @@ int main(int argc,char** argv)
     Book.Input(A::Action::Cancel);
     REQUIRE(Check(Homes)==A::Block::Stale && R.Stock.Count==3);
     Book.Select(S);
+    if (Reverse)
+    {
+        REQUIRE(Book.Input(A::Action::ToggleFree) && Book.Drag(Offset,0,S.Stock.Length));
+        REQUIRE(Book.View().Draft.X==Offset);
+    }
     REQUIRE(Check(Homes,Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site))==A::Block::Clear);
     C::Mark After;
     const auto Proposed=A::Inspect(Book.View(),S,9,[](auto){return A::Block::Clear;});
@@ -280,9 +288,10 @@ int main(int argc,char** argv)
     const auto Cutout=Shape::Mortise(Member,Wood,{{20,0,20},{60,50,60}},1,16);
     REQUIRE(Cutout && Cutout->Volume()==42*42*50 && Member[0].Shape.Volume()==20736000);
     REQUIRE(Fixture::ReadMark(Next,After)==Result::Ready && C::ReadHomes(After,Changed)==Result::Ready);
-    REQUIRE(A::Appended(S,Fit,Homes,Changed) && Check(Changed)==A::Block::Stale);
+    REQUIRE(A::Appended(S,Fit,Homes,Changed,Offset) && Check(Changed)==A::Block::Stale);
+    REQUIRE(!A::Appended(S,Fit,Homes,Changed,Offset+1));
     Changed.back().At[2]+=.25;
-    REQUIRE(!A::Appended(S,Fit,Homes,Changed));
+    REQUIRE(!A::Appended(S,Fit,Homes,Changed,Offset));
     Q::PackGraph Pack;
     REQUIRE(Q::DecodePackGraph(C::Bytes(G.Camp).first(Q::PackGraphRecordSize),91,Pack));
     Q::BeamArrival Arrival{R.Delivered,Offer};

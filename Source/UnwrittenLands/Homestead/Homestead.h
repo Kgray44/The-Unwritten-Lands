@@ -46,6 +46,7 @@ struct FHomePiece
     UPROPERTY() uint8 Finish = 0;
     // Derived from the matching durable repair, never a new stock source.
     UPROPERTY() FIntVector MemberMm = FIntVector::ZeroValue; // width, length, depth
+    UPROPERTY() int32 AcrossMm = 0;
     UPROPERTY() int32 CurbMm = 0; // integral roof bearing pads
     bool Fitted() const { return Kind==EHomeKind::Beam && MemberMm.Y>0; }
     FRotator Facing() const { return FRotator(0.,15.*Turn,0.); }

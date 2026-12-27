@@ -30,6 +30,7 @@ int main()
     F.Input(Action::Align);
     assert(F.Drag(19,-18,3240) && Show().Fit.Ready());
     assert(F.Input(Action::HoldFree) && F.Drag(10,9,3240) && Show().Fit.Reason==Block::Datum);
+    assert(F.Drag(10,0,3240) && Show().Fit.Ready() && Same(Show().Centre,{172,0,760}));
     F.Input(Action::HoldFree,0);
     F.Input(Action::ToggleFree);
     assert(F.Drag(31,0,3240) && Show().Fit.Left.Across==59 && Show().Fit.Right.Across==59 && !Show().Fit.Ready());

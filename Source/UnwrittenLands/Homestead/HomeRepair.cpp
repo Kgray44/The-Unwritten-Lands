@@ -20,6 +20,7 @@ FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& O
     Out.Base=HomeRepair::Guid(Offer.Site.Masonry);
     Out.MemberMm=HomeRepair::Size(Offer.Site.Stock);
     Out.Socket=uint8(Offer.Site.Socket);
+    Out.AcrossMm=Offer.AcrossMm;
     return CheckPlacement(PC,Out);
 }
 

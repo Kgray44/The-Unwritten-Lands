@@ -9,7 +9,7 @@ template<class Piece>
 Point Position(const Piece& P) { return {P.At[0],P.At[1],P.At[2]}; }
 
 template<class Pieces>
-Block Anchors(const Survey& S,const Pieces& Homes,Id Installed={})
+Block Anchors(const Survey& S,const Pieces& Homes,Id Installed={},int AcrossMm=0)
 {
     if (S.Socket>=4 || S.OpenSocket>=4 || S.OpenSocket==S.Socket) return Block::Stale;
     unsigned Posts=0;
@@ -35,7 +35,7 @@ Block Anchors(const Survey& S,const Pieces& Homes,Id Installed={})
         if (P.Socket==S.OpenSocket) return Block::Stale;
         if (P.Socket!=S.Socket) continue;
         if (Beam || Installed==Id{} || P.Id!=Installed) return Block::Collision;
-        if (P.Turn!=S.Datum.Turn || P.Active || !Same(Position(P),S.Datum.Member({S.Stock})))
+        if (P.Turn!=S.Datum.Turn || P.Active || !Same(Position(P),S.Datum.Member({S.Stock,AcrossMm})))
             return Block::Stale;
         Beam=true;
     }
@@ -82,10 +82,13 @@ Block Review(const Intent& I,const Survey& Live,const Repair& R,const Command& A
 // Validate the exact staged bytes after Homestead has accepted the proposal.
 // Only an append is permitted, including across a retry or a lost acknowledgement.
 template<class Pieces,class Command>
-bool Appended(const Survey& S,const Command& A,const Pieces& Before,const Pieces& After)
+bool Appended(const Survey& S,const Command& A,const Pieces& Before,const Pieces& After,int AcrossMm=0)
 {
-    return After.size()==Before.size()+1 && std::equal(Before.begin(),Before.end(),After.begin()) &&
+    const Pose Actual{S.Stock,AcrossMm};
+    return Inspect({S,Actual},S,15,[](Pose){return Block::Clear;}).Fit.Ready() &&
+        A.PieceId!=Id{} && A.Builder!=Id{} && Anchors(S,Before)==Block::Clear &&
+        After.size()==Before.size()+1 && std::equal(Before.begin(),Before.end(),After.begin()) &&
         After.back().Id==A.PieceId && After.back().Builder==A.Builder &&
-        Anchors(S,After,A.PieceId)==Block::Clear;
+        Anchors(S,After,A.PieceId,AcrossMm)==Block::Clear;
 }
 }

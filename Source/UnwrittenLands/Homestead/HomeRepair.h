@@ -10,6 +10,7 @@ struct FHomeOffer
     FGuid World,Piece,Builder;
     uint64 Operation=0;
     Architect::Survey Site{};
+    int32 AcrossMm=0; // bind this to the operation and admitted HomeData on publish
     bool operator==(const FHomeOffer&) const = default;
 };
 
@@ -70,7 +71,7 @@ inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bo
         S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=0 ||
         S.Stock.Width<=0 || S.Stock.Width>180 || S.Stock.Depth<=0 || S.Stock.Depth>200 ||
         !HomeSpan::Same(S.Datum.Base,S.Datum.Base) || S.Datum.Turn<0 || S.Datum.Turn>=24 ||
-        (!Preview && !Architect::Inspect({S,{S.Stock}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready()))
+        (!Preview && !Architect::Inspect({S,{S.Stock,Offer.AcrossMm}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready()))
         return false;
     if (Preview) return true; // display an authorized diagnostic even if the socket is blocked
     TArray<Projection,TInlineAllocator<HomePhysics::MaxPieces>> Parts;
@@ -80,6 +81,6 @@ inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bo
         if (P.Id==Offer.Piece && (!Installed || P.Builder!=Offer.Builder)) return false;
         Parts.Add(Projection{Words(P.Id),Words(P.Base),{P.At.X,P.At.Y,P.At.Z},int(P.Kind),P.Turn,P.Socket,P.Active});
     }
-    return Architect::Anchors(S,Parts,Installed ? Words(Offer.Piece) : Architect::Id{})==HomeSpan::Block::Clear;
+    return Architect::Anchors(S,Parts,Installed ? Words(Offer.Piece) : Architect::Id{},Offer.AcrossMm)==HomeSpan::Block::Clear;
 }
 }

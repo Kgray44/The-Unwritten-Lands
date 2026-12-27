@@ -350,7 +350,9 @@ FHomeReply UHomeBuilder::ConfirmPlacement(const FHomePreview& Seen)
     {
         if (!Domain.IsValid() || !Mill->Book.Open() || Mill->Source.Pin()!=Domain->Repair)
             return HomeIntent::Deny(EHomeBlock::Stale);
-        const auto Why=Domain->FitRepair(*CastChecked<AHorizonController>(GetOwner()),Mill->Offer,Mill->Candidate);
+        auto Confirmed=Mill->Offer;
+        Confirmed.AcrossMm=Mill->Book.View().Draft.X;
+        const auto Why=Domain->FitRepair(*CastChecked<AHorizonController>(GetOwner()),Confirmed,Mill->Candidate);
         if (!Why.IsEmpty()) return {EHomeOutcome::Rejected,EHomeBlock::HostRejected,Why};
         Cancel();
         return HomeIntent::Accept();

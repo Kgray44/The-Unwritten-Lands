@@ -412,7 +412,11 @@ bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer
     {
         if (!HomeRepair::Check(Next,*Binding,true)) return false;
         for (auto& Item : Next.Pieces)
-            if (Item.Id==Binding->Piece) Item.MemberMm=HomeRepair::Size(Binding->Site.Stock);
+            if (Item.Id==Binding->Piece)
+            {
+                Item.MemberMm=HomeRepair::Size(Binding->Site.Stock);
+                Item.AcrossMm=Binding->AcrossMm;
+            }
         for (auto& Item : Next.Pieces)
             if (Item.Kind==EHomeKind::Roof) Item.CurbMm=HomeRules::Curb(Next,Item.Base);
     }

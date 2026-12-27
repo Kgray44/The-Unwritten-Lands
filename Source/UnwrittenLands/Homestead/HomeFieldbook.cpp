@@ -81,15 +81,27 @@ void UHomeBuilder::PreviewRepair()
         {
             // Pull the right end while keeping the left datum, then slide across.
             const int32 Length=FMath::Clamp(FMath::RoundToInt(S.Stock.Length*.5-V.Y*10.),1,S.Stock.Length);
+            const auto Previous=Tool.Book.View().Draft;
             Tool.Book.Drag(FMath::RoundToInt(V.X*10.),(S.Stock.Length-Length)/2,Length);
+            if (Tool.Book.View().Draft!=Previous) ++Session;
         }
     }
     const auto I=Tool.Book.View();
     const auto& Pose=I.Draft;
-    const auto Why=H->CheckRepair(*PC,Latest,Tool.Candidate);
+    auto Requested=Latest;
+    Requested.AcrossMm=Pose.X;
+    const auto Why=H->CheckRepair(*PC,Requested,Tool.Candidate);
     Tool.View=Architect::Inspect(I,S,15,[&](HomeSpan::Pose P)
     {
-        if (P.X || P.Y || P.Size!=S.Stock) return HomeSpan::Block::Clear;
+        if (P.Y || P.Size!=S.Stock) return HomeSpan::Block::Clear;
+        if (P.X!=Pose.X)
+        {
+            FHomePiece Alternative;
+            auto Centred=Latest;
+            Centred.AcrossMm=0;
+            return H->CheckRepair(*PC,Centred,Alternative).IsEmpty() ?
+                HomeSpan::Block::Clear : HomeSpan::Block::Collision;
+        }
         return Why.IsEmpty() ? HomeSpan::Block::Clear : HomeSpan::Block::Collision;
     });
     Good=Tool.View.Fit.Ready() && Why.IsEmpty();

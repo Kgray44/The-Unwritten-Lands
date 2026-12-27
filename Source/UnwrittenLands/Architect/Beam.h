@@ -71,9 +71,10 @@ Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&&
             C.Reason=Block::Stock;
         if (C.Ready()) C.Reason=Test(P);
         if (C.Ready() && P.Size.Length!=S.Stock.Length) C.Reason=Block::Cut;
-        // V1 serializes the fixed socket only. Do not commit a preview that
-        // would jump back to the datum on a reload.
-        if (C.Ready() && (P.X || P.Y)) C.Reason=Block::Datum;
+        // Free transverse scribing is stored in the existing island-local
+        // position. Keep the ends out of the roof's corner pads.
+        if (C.Ready() && std::abs(double(P.Y))+P.Size.Length*.5>ClearLength*.5)
+            C.Reason=Block::Datum;
         return C;
     };
     const auto C=Evaluate(I.Draft);

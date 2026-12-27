@@ -171,7 +171,7 @@ inline void Attach(FHomePiece& P,const FHomePiece& Base)
     P.Turn=(Base.Turn+P.Socket*6)%24;
     const double D=Extension(V) ? 360. : V==K::Stairs ? 270. : V==K::Roof ? 0. : HomeSpan::Edge*.1;
     const double Z=V==K::Roof || V==K::Beam ? HomeSpan::BearingHeight*.1 : 0.;
-    P.At=Base.At+P.Facing().RotateVector({D,V==K::Column ? HomeSpan::Edge*.1 : 0.,Z});
+    P.At=Base.At+P.Facing().RotateVector({D+P.AcrossMm*.1,V==K::Column ? HomeSpan::Edge*.1 : 0.,Z});
     if (V==K::Floor || V==K::Deck) P.Turn=Base.Turn; // common grain and equipment datum
 }
 
