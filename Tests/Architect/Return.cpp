@@ -4,6 +4,8 @@
 #include "Artisan/BeamReceipt.h"
 #include "Quartermaster/BeamDelivery.h"
 #include "Fixture.h"
+#include "Echoes/Willowbend.h"
+#include "Fellowship/Visit.h"
 #include <io.h>
 
 namespace A=Architect;
@@ -51,10 +53,10 @@ struct Store
 // Continuum's shaped-chain v1 excludes the offcut from its staging stack.
 // Retain the actual Quartermaster rack and consumed claims in the optional
 // fixture payload under the same publication barrier, never a second save.
-Buffer Payload(const Q::MemberStack& Rack,const Q::MaterialClaims& Claims)
+Buffer Payload(const Q::MemberStack& Rack,const Q::MaterialClaims& Claims,const Q::PackGraph& Pack)
 {
     C::Writer W;
-    W.Add(Q::EncodeMemberStack(Rack)); W.Add(Q::EncodeClaims(Claims));
+    W.Add(Q::EncodePackGraph(Pack)); W.Add(Q::EncodeMemberStack(Rack)); W.Add(Q::EncodeClaims(Claims));
     return W.Data;
 }
 struct Host
@@ -65,7 +67,14 @@ struct Host
     {
         Q::MemberStack Rack;
         Q::MaterialClaims Claims;
-        if (B.size()<Q::MemberStackBytes ||
+        Q::PackGraph Pack;
+        if (B.size()<Q::PackGraphRecordSize+Q::MemberStackBytes ||
+            !Q::DecodePackGraph(B.first(Q::PackGraphRecordSize),R.Site.World,Pack)) return Result::Damaged;
+        B=B.subspan(Q::PackGraphRecordSize);
+        const auto At=Q::FindPack(Pack,R.Delivered.Item);
+        const auto Spare=Q::FindPack(Pack,R.Offcut.Item);
+        if (Spare==Q::MaxPackNodes || Pack.Nodes[Spare].Parent!=R.Site.StockTile ||
+            (R.Accepted.Operation ? At!=Q::MaxPackNodes : At==Q::MaxPackNodes || Pack.Nodes[At].Parent!=R.Site.SiteTile) ||
             !Q::DecodeMemberStack(B.first(Q::MemberStackBytes),R.Site.World,Rack) ||
             !Q::DecodeClaims(B.subspan(Q::MemberStackBytes),R.Site.World,Claims) ||
             Rack.Count!=1 || Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History} ||
@@ -109,7 +118,18 @@ int main(int argc,char** argv)
         {int(D.Length/1000),int(D.Width/1000),int(D.Depth/1000)},
         {{1500,1620,0,100,2600},{1500,1620,0,100,2600},80,60,100,100},
         {{0,0,500},0},B.Socket,B.OpenSocket,B.Masonry,B.Left,B.Right};
-    REQUIRE(A::SameBay(S,B));
+    REQUIRE(A::SameBay(S,B) && Echoes::Willowbend.Matches(B) && Echoes::Willowbend.Matches(S));
+    namespace F=Fellowship;
+    const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,1};
+    F::Grant Grant{S.World,Fit.Actor,S.Rules,S.Site,true,true,false,true,true};
+    F::Visit Peer(10,Fit.Actor);
+    const F::Link Link{10,1,Fit.Actor};
+    REQUIRE(Peer.Begin(Link,Live,Grant,1,10)==F::Admission::Waiting);
+    REQUIRE(Peer.Finish(Link,Live,Live,Grant,2,true)==F::Admission::Ready);
+    const Q::BeamOffer Offer{Bay,779,89,1,7,{100,1001}}; // pinned accepted delivery in this fixture
+    Q::PackGraph Original;
+    REQUIRE(Product.size()>=Artisan::BeamBytes+Q::PackGraphRecordSize &&
+        Q::DecodePackGraph(C::Bytes(Product).subspan(Artisan::BeamBytes,Q::PackGraphRecordSize),91,Original));
     Host Authority{S};
     Store Disk{argv[3],argv[4]};
     C::Generation G;
@@ -124,11 +144,14 @@ int main(int argc,char** argv)
         Rack.Members[0]={{100,1001}}; Rack.Members[1]={{103,1002}};
         Stock.Members[0]={{101,1010}}; Stock.Members[1]={{102,1020}};
         Q::BeamDelivery Transfer;
-        const Q::BeamOffer Offer{Bay,779,89,1,7,Rack.Members[0].Ref};
+        REQUIRE(Rack.Members[0].Ref==Offer.Prepared);
         REQUIRE(Q::StageBeamDelivery(Bay,Rack,Stock,R.Installed,R.Shaped,Offer,
             {B.StockOwner,B.Owner,true,true,true,true,true},1003,3,Transfer)==Q::Result::Applied);
         R.Delivered=Transfer.Delivered; R.Stock=Transfer.Stock;
-        G.Camp=Payload(Transfer.Rack,Cut.Cut.Claims);
+        const auto Move=Q::StageBeamLoad(Original,Transfer,R.Shaped,Original.Revision,B.StockTile,B.SiteTile,
+            {B.StockOwner,B.Owner,true,true,true,true,true});
+        REQUIRE(Move.Status==Q::PackResult::Ready);
+        G.Camp=Payload(Transfer.Rack,Cut.Cut.Claims,Move.Graph);
         REQUIRE(C::Publish(G,0,Land.Land,B,Authority,Disk)==Result::Ready);
         return 0;
     }
@@ -140,7 +163,9 @@ int main(int argc,char** argv)
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
     if (Read)
     {
-        const auto Reply=C::Rejoin(R,B,Fit,true);
+        const auto Reply=C::Rejoin(R,B,Fit,Peer.Allows(Link,Live,Grant,F::Right::Observe,B.Site));
+        REQUIRE(Peer.End(Link,[](F::Link){}));
+        REQUIRE(!Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site));
         REQUIRE(Reply.Status==Result::Replay && Reply.Item==100 && Reply.Event==1004 &&
             Reply.Operation==780 && Reply.PieceId==Fit.PieceId && Reply.Remaining==2);
         REQUIRE(C::Rejoin(R,B,Fit,false).Status==Result::Denied);
@@ -160,7 +185,10 @@ int main(int argc,char** argv)
     {
         return A::Review(Book.View(),S,R,Fit,Pieces,Allow,[&](A::Pose){return State;});
     };
-    REQUIRE(Check(Homes,false)==A::Block::Rights && Check(Homes,true,A::Block::Passage)==A::Block::Passage);
+    Grant.Fit=false;
+    REQUIRE(Check(Homes,Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site))==A::Block::Rights);
+    Grant.Fit=true;
+    REQUIRE(Check(Homes,true,A::Block::Passage)==A::Block::Passage);
     auto Changed=Homes;
     Changed[1].At[0]+=.5;
     REQUIRE(Check(Changed)==A::Block::Stale);
@@ -171,29 +199,36 @@ int main(int argc,char** argv)
     Book.Input(A::Action::Cancel);
     REQUIRE(Check(Homes)==A::Block::Stale && R.Stock.Count==3);
     Book.Select(S);
-    REQUIRE(Check(Homes)==A::Block::Clear);
+    REQUIRE(Check(Homes,Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site))==A::Block::Clear);
     C::Mark After;
     auto Next=Fixture::BuildMark(Legacy,B,Fit,true);
     REQUIRE(Fixture::ReadMark(Next,After)==Result::Ready && C::ReadHomes(After,Changed)==Result::Ready);
     REQUIRE(A::Appended(S,Fit,Homes,Changed) && Check(Changed)==A::Block::Stale);
     Changed.back().At[2]+=.25;
     REQUIRE(!A::Appended(S,Fit,Homes,Changed));
-    auto Claims=Cut.Cut.Claims;
+    Q::PackGraph Pack;
+    REQUIRE(Q::DecodePackGraph(C::Bytes(G.Camp).first(Q::PackGraphRecordSize),91,Pack));
+    Q::BeamArrival Arrival{R.Delivered,Offer};
+    Q::MaterialClaims Claims;
+    REQUIRE(Q::DecodeClaims(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize+Q::MemberStackBytes),91,Claims));
     Q::BeamHold Hold,Second;
     const Q::BeamFit Request{Bay,Fit.Operation,Fit.Actor,Fit.StockRevision,Fit.SiteRevision,Claims.Revision,S.Delivered};
     Q::StockPiece Piece{Fit.Item,S.Stock.Length,{},false,true};
-    REQUIRE(Q::ReserveBeam(Claims,Hold,Bay,Request,R.Stock,R.Installed,R.Delivered,Piece,Fit.Actor,10,30,true)==Q::Result::Applied);
+    REQUIRE(Q::ReserveBeam(Claims,Hold,Bay,Request,R.Stock,R.Installed,Arrival,Piece,Fit.Actor,10,30,true)==Q::Result::Applied);
     auto Rival=Request; ++Rival.Operation; Rival.ClaimRevision=Claims.Revision;
-    REQUIRE(Q::ReserveBeam(Claims,Second,Bay,Rival,R.Stock,R.Installed,R.Delivered,Piece,Fit.Actor,11,30,true)==Q::Result::Blocked);
+    REQUIRE(Q::ReserveBeam(Claims,Second,Bay,Rival,R.Stock,R.Installed,Arrival,Piece,Fit.Actor,11,30,true)==Q::Result::Blocked);
     Q::MemberStack Rack;
-    REQUIRE(Q::DecodeMemberStack(C::Bytes(G.Camp).first(Q::MemberStackBytes),91,Rack));
+    REQUIRE(Q::DecodeMemberStack(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize,Q::MemberStackBytes),91,Rack));
     Q::BeamInstallation Stage;
-    REQUIRE(Q::StageBeamInstall(Bay,Hold,Request,Claims,Piece,Rack,R.Stock,R.Installed,R.Delivered,
+    REQUIRE(Q::StageBeamInstall(Bay,Hold,Request,Claims,Piece,Rack,R.Stock,R.Installed,Arrival,
         {91,501,4,8,11,1004,4,15,Fit.Actor},{true,true,true,true},12,Stage)==Q::Result::Applied);
     R.Stock=Stage.Receipt.Stack; R.Installed=Stage.Receipt.Assembly;
     R.Event=Stage.Receipt.Event; R.Accepted=Fit;
     REQUIRE(C::Consistent(R) && R.Receipt()==Stage.Receipt);
-    G.Number=2; G.Waymark=Next; G.Camp=Payload(Rack,Stage.Claims);
+    const auto Installed=Q::StageFittedLoad(Pack,Stage,Pack.Revision,B.SiteTile,true);
+    REQUIRE(Installed.Status==Q::PackResult::Ready);
+    REQUIRE(Installed.Graph.Nodes[Q::FindPack(Installed.Graph,103)]==Original.Nodes[Q::FindPack(Original,103)]);
+    G.Number=2; G.Waymark=Next; G.Camp=Payload(Rack,Stage.Claims,Installed.Graph);
     const auto Code=C::Publish(G,1,Land.Land,B,Authority,Disk);
     if (Disk.Fault=="damage") {REQUIRE(Code==Result::Damaged); return 0;}
     if (Code==Result::Stale) return 42;
