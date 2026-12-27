@@ -126,6 +126,7 @@ struct FInitialGroundOwner
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOURCE variant=%u mesh=%s material=%s native_maximum_cm=%.6f rendered_maximum_cm=%.6f scale=%.6f blend=%d two_sided=%d approved_source_geometry=1 exact_material_slot=1 migrated_runtime_parent_readback=1 material_parent=%s shading_mask=%u opacity_clip=%.8f"),I,*Mesh->GetPathName(),*Mat->GetPathName(),NativeSpan,RenderedSpan,IndividualPetalScale,SurfaceProof.Blend,SurfaceProof.TwoSided,*SurfaceProof.ParentPath,SurfaceProof.ShadingMask,SurfaceProof.OpacityMaskClip);
         }
         if(!Carpet.Begin(CarpetArt))return false;
+        Carpet.SupportPlaneFit=PhysicalMantle&&WildwoodStudio::HanamiPreview02ArtCarpetBankApronScope();
         Active=true;if(BloomTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BLOOM_POCKETS admitted=1 candidate=%d actual_source_forms=3 botanical_scale=%.6f reserve_per_tree=%u legacy_tile_cap=%u candidate_tile_cap=%u resident_parent_cap=%u async=1 same_ground_contact_owner=1 initial_game_prior=1 measured_shedding=0 carpet_source=0 release=0"),int32(BloomCandidate),IndividualPetalScale,InitialSeasonReserve,TileVisualCap,Bloom::TileCap,Bloom::ResidentCap);return true;
 #else
         return false; // no native petal material/mesh admission; no placeholder

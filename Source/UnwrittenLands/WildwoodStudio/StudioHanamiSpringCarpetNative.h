@@ -1,5 +1,6 @@
 #pragma once
 #include "HanamiSpringCarpetPlan.h"
+#include "HanamiPetalSupportFit.h"
 #include "StudioHanamiThe8FloorSources.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -22,16 +23,16 @@ struct FNative {
     using Group=UHierarchicalInstancedStaticMeshComponent;
     TStrongObjectPtr<UStaticMesh> Meshes[3];
     struct Work{
-        Plan Source;std::vector<GroupToken> Accepted;unsigned Index=0,BackupIndex=0,CommitIndex=0,Actual=0,Triangles=0,Components=0,Rejected=0,Supports=0,SeatCount=0,SeatTriangles=0,BudgetSkipped=0,BackupSeated=0;
+        Plan Source;std::vector<GroupToken> Accepted;unsigned Index=0,BackupIndex=0,CommitIndex=0,Actual=0,Triangles=0,Components=0,Rejected=0,Supports=0,SeatCount=0,SeatTriangles=0,BudgetSkipped=0,BackupSeated=0,FitProposed=0,FitSeated=0;
         double MaxGap=0.,MaxBury=0.;uint64 Digest=0;TArray<FTransform> Poses[3];TArray<TWeakObjectPtr<Group>> Groups;
     };
     struct Resident{TArray<TWeakObjectPtr<Group>> Groups;unsigned Actual=0,Triangles=0;};
     TMap<FIntPoint,Resident> Tiles;
-    bool Active=false,CaptureDepositSeats=false;
+    bool Active=false,CaptureDepositSeats=false,SupportPlaneFit=false;
     static void Destroy(Group* G){if(G){if(auto* Owner=G->GetOwner())Owner->RemoveInstanceComponent(G);G->DestroyComponent();}}
     void Drop(Work& W){for(const auto& P:W.Groups)Destroy(P.Get());W.Groups.Reset();}
     void Retire(FIntPoint Key){if(auto* R=Tiles.Find(Key))for(const auto& G:R->Groups)Destroy(G.Get());Tiles.Remove(Key);}
-    void End(){for(auto& R:Tiles)for(const auto& G:R.Value.Groups)Destroy(G.Get());Tiles.Reset();for(auto& M:Meshes)M.Reset();Active=false;CaptureDepositSeats=false;}
+    void End(){for(auto& R:Tiles)for(const auto& G:R.Value.Groups)Destroy(G.Get());Tiles.Reset();for(auto& M:Meshes)M.Reset();Active=false;CaptureDepositSeats=false;SupportPlaneFit=false;}
     bool Begin(bool Requested){
         if(!Requested)return true;
 #if STUDIO_HANAMI_CARPET_PIN
@@ -49,13 +50,32 @@ struct FNative {
         return false;
 #endif
     }
-    template<class Sample> bool Seat(UPrimitiveComponent& S,const Sample& Query,const GroupToken& G,FTransform& Out,double& Gap,double& Bury,const AActor* Walker)const{
+    template<class Sample> bool Seat(UPrimitiveComponent& S,const Sample& Query,const GroupToken& G,FTransform& Out,double& Gap,double& Bury,const AActor* Walker,bool& Tilted)const{
         const auto* Src=WildwoodStudio::HanamiThe8FloorNative::Source(int32(G.Variant+5));if(!Src||!S.IsRegistered()||!S.IsQueryCollisionEnabled()||S.GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return false;
         const auto Frame=S.GetComponentTransform();if(!Frame.GetScale3D().Equals(FVector(1.),.0001)||!Frame.GetRotation().GetAxisZ().Equals(FVector::UpVector,.0001))return false;
         const auto H=Query(G.X,G.Y);if(!Bloom::Dry(H))return false;const FVector Expected=Frame.TransformPosition(FVector(G.X*100.,G.Y*100.,H.HeightM*100.));FHitResult Hit;
         if(!S.LineTraceComponent(Hit,Expected+FVector(0,0,12),Expected-FVector(0,0,12),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&S||FVector::Dist(Expected,Hit.ImpactPoint)>1.5||Hit.ImpactNormal.Z<.90)return false;
         const auto Normal=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();const FVector Aim(FMath::Cos(G.Yaw),FMath::Sin(G.Yaw),0.);
-        const auto Q=FRotationMatrix::MakeFromZX(Normal,Aim).ToQuat();
+        auto Q=FRotationMatrix::MakeFromZX(Normal,Aim).ToQuat();
+        Tilted=false;
+        if(SupportPlaneFit){
+            const FVector Center=Frame.InverseTransformPosition(Hit.ImpactPoint);
+            const FTransform Initial(Q,Center-Q.RotateVector(FVector(0,0,Src->RootPlaneCm*Src->Scale)),FVector(Src->Scale));
+            std::array<SupportFitSample,64> Samples{};bool Valid=Src->SupportCount>0&&Src->SupportCount<=int32(Samples.size());
+            for(int32 i=0;i<Src->SupportCount&&Valid;++i){
+                const FVector P=Initial.TransformPosition(Src->Support[i]);const auto H0=Query(P.X*.01,P.Y*.01);
+                if(!Bloom::Dry(H0)){Valid=false;break;}
+                Samples[i]={P.X-Center.X,P.Y-Center.Y,H0.HeightM*100.-P.Z};
+            }
+            if(Valid){
+                const auto Fit=FitPetalSupportPlane({Samples.data(),std::size_t(Src->SupportCount)});
+                if(Fit.Valid&&Fit.UseTilt){
+                    const FVector Tilt=(Normal-FVector(Normal.Z*Fit.GradientX,Normal.Z*Fit.GradientY,0.)).GetSafeNormal();
+                    // Never substitute a tilted normal that itself breaks the original dry normal gate.
+                    if(Tilt.Z>=.90){Q=FRotationMatrix::MakeFromZX(Tilt,Aim).ToQuat();Tilted=true;}
+                }
+            }
+        }
         FCollisionQueryParams Obstacles(SCENE_QUERY_STAT(HanamiCarpetClearance),false);Obstacles.AddIgnoredComponent(&S);if(Walker)Obstacles.AddIgnoredActor(Walker);
         const FVector E=Src->Max-Src->Min;const float Radius=float(.5*FMath::Sqrt(E.X*E.X+E.Y*E.Y)*Src->Scale);
         if(!S.GetWorld()||S.GetWorld()->OverlapBlockingTestByChannel(Hit.ImpactPoint+Hit.ImpactNormal*2.,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(Radius),Obstacles))return false;
@@ -82,8 +102,8 @@ struct FNative {
                 const auto& G=Backup?W.Source.Backup[W.BackupIndex++]:W.Source.Groups[W.Index++];
                 if(G.Variant>=3){++W.Rejected;continue;}
                 if(!CanAdmitSeat(W.SeatCount,W.SeatTriangles,G.Variant)){++W.BudgetSkipped;continue;}
-                FTransform P;double Gap=0.,Bury=0.;
-                if(!Seat(Surface,Query,G,P,Gap,Bury,Walker)){++W.Rejected;continue;}
+                FTransform P;double Gap=0.,Bury=0.;bool Tilted=false;
+                if(!Seat(Surface,Query,G,P,Gap,Bury,Walker,Tilted)){W.FitProposed+=Tilted;++W.Rejected;continue;}W.FitProposed+=Tilted;W.FitSeated+=Tilted;
                 ++W.SeatCount;W.SeatTriangles+=NativeTriangles[G.Variant];if(Backup)++W.BackupSeated;
                 W.Poses[G.Variant].Add(P);if(CaptureDepositSeats)W.Accepted.push_back(G);W.Digest=WildwoodStudio::Mix64(W.Digest^G.Id);W.MaxGap=FMath::Max(W.MaxGap,Gap);W.MaxBury=FMath::Max(W.MaxBury,Bury);W.Supports+=SourcePetals[G.Variant];
             }
@@ -100,6 +120,8 @@ struct FNative {
             W.Actual!=W.SeatCount||W.Triangles!=W.SeatTriangles||W.Actual>GroupCap||W.Triangles>TriangleCap||W.Supports!=W.Components||Tiles.Contains(Key)||Tiles.Num()>=int32(ResidentCap))return false;
         if(!W.Source.Backup.empty())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_CARPET_BACKFILL tile=%d,%d primary=%u backup=%u attempted=%u budget_skipped=%u backup_seated=%u actual=%u actual_supports=%u actual_triangles=%u same_group_cap=1 same_triangle_cap=1 probes_per_slice=4 release=0"),
             Key.X,Key.Y,unsigned(W.Source.Groups.size()),unsigned(W.Source.Backup.size()),unsigned(W.Source.Groups.size()+W.Source.Backup.size())-W.BudgetSkipped,W.BudgetSkipped,W.BackupSeated,W.Actual,W.Supports,W.Triangles);
+        if(SupportPlaneFit)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SUPPORT_FIT tile=%d,%d proposed=%u native_seated=%u total_seated=%u actual_support_rays=%u max_gap_cm=%.6f max_bury_cm=%.6f same_caps=1 same_physical_gate=1 release=0"),
+            Key.X,Key.Y,W.FitProposed,W.FitSeated,W.Actual,W.Supports,W.MaxGap,W.MaxBury);
         for(const auto& G:W.Groups)if(auto* Batch=G.Get())Batch->SetVisibility(true);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_CARPET_TILE tile=%d,%d planned_drift=%u planned_groups=%llu actual_groups=%u rejected=%u actual_source_components=%u actual_source_triangles=%u actual_supports=%u max_gap_cm=%.6f max_bury_cm=%.6f ids=%016llx group_cap=%u triangle_cap=%u visual_cohort_only=1 biological_stock=0 harvestable=0 optical_pending=1 release=0"),
             Key.X,Key.Y,W.Source.Drifts,static_cast<unsigned long long>(W.Source.Groups.size()+W.Source.Backup.size()-W.BudgetSkipped),W.Actual,W.Rejected,W.Components,W.Triangles,W.Supports,W.MaxGap,W.MaxBury,static_cast<unsigned long long>(W.Digest),GroupCap,TriangleCap);
