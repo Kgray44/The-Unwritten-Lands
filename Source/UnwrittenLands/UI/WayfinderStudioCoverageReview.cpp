@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "StudioClovirenLifecycleWitness.h"
 #include "StudioHanamiFrameAttribution.h"
+#include "StudioAstraShadowWitness.h"
 #include "../WildwoodStudio/StudioMixedWalkDiagnostics.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
@@ -961,6 +962,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static TWeakObjectPtr<UMaterialInstanceDynamic> TerrainRoleMID;static uint64 TerrainRoleSetFrame=0,TerrainRoleRequestFrame=0;
     FString TerrainRoleUnused;const bool TerrainRoleScope=FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))&&FParse::Value(Args,TEXT("StudioHanamiPreview02AntiRepeat3m="),TerrainRoleUnused);
     const bool TerrainRawScope=WildwoodStudio::HanamiPreview02RichVisual()&&FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"));
+    const bool AstraShadowScope=WildwoodStudio::HanamiPreview02ArtCarpetBankApronScope()&&FParse::Param(Args,TEXT("StudioAstraShadowWitness"))&&FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-AstraShadow-r01"),ESearchCase::CaseSensitive);
+    static StudioShadowWitness::FState AstraShadowState;
     const bool GeoFrameWitnessScope=WildwoodStudio::HanamiPreview02GroupedScope();
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
     static FKey SideKey=EKeys::D;
@@ -977,7 +980,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool ShrubPopulationWitness=FParse::Param(Args,TEXT("StudioShrubPopulationTrial"));
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
-        if(TerrainRawScope)Radiance::HanamiTerrainRaw::Cancel();
+        if(TerrainRawScope||AstraShadowScope)Radiance::HanamiTerrainRaw::Cancel();
         if(auto* RoleMID=TerrainRoleMID.Get())RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
@@ -990,6 +993,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(const auto* Refused=Session->Island();Refused&&Refused->StudioWorld&&!Refused->Ready)return Fail(TEXT("actual Studio admission refused"));
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return Now<ReviewAt+180.?true:Fail(TEXT("real player unavailable"));
     auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
+    const auto AstraShadow=[&](uint32 Id,const TCHAR* Scene){auto* Camera=PC->PlayerCameraManager.Get();return Camera?StudioShadowWitness::Capture(AstraShadowState,*Camera,*GetWorld(),Id,Scene):StudioShadowWitness::EState::Failed;};
     if(!Walker||!Site||!Site->StudioWorld||PC->LocalWalkState().bWaymarks||Menu)return Fail(TEXT("incorrect private studio owner"));
     // The actual isolated Development game viewport owns diagnostic display.
     // No user settings, lighting controls or normal routes are modified.
@@ -3317,6 +3321,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         if(!ExplorerCrouch::Lowered(Walker)||!IsCaptureReady(TEXT("Ground")))return true;
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
+        if(AstraShadowScope&&Region==4){const auto S=AstraShadow(0x53480402u,TEXT("OfftrailGround"));if(S==StudioShadowWitness::EState::Pending)return true;if(S!=StudioShadowWitness::EState::Complete)return Fail(TEXT("actual Astra Offtrail Ground witness"));}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
         if(MatchedMaterial)MatchedLowHalf=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Ground"),5);
@@ -3354,6 +3359,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 6:
     {
         GameKey(SideKey,false);if(!IsCaptureReady(TEXT("GroundShifted")))return true;
+        if(AstraShadowScope&&Region==4){const auto S=AstraShadow(0x53480403u,TEXT("OfftrailGroundShifted"));if(S==StudioShadowWitness::EState::Pending)return true;if(S!=StudioShadowWitness::EState::Complete)return Fail(TEXT("actual Astra Offtrail shifted witness"));}
         if(MatchedMaterial&&MatchedNeighborStage>0){
             auto* Move=Walker->GetCharacterMovement();const auto* Capsule=Walker->GetCapsuleComponent();
             const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
@@ -3438,6 +3444,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             return Fail(TEXT("local real walk obstructed or not grounded"));
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_WALK scene=%s actual_cm=%.2f"),Names[Region],Distance);
+        if(AstraShadowScope&&Region==1){const auto S=AstraShadow(0x53480401u,TEXT("BankWalked"));if(S==StudioShadowWitness::EState::Pending)return true;if(S!=StudioShadowWitness::EState::Complete)return Fail(TEXT("actual Astra Bank walked witness"));}
         Shot(TEXT("Walked"));Next(.7);break;
     }
     case 10:
