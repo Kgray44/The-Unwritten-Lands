@@ -58,11 +58,15 @@ python -B Tests/Headway/cold_return.py "$Out/Outing.exe" "$Out/Willowbend.exe"
 cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /MD /I"$B3/c" /Fo"$Out/Media.obj" /Fe"$Out/Media.exe" Tests/Headway/Media.cpp "$B3/lib/Win64/Release/BLAKE3.lib"
 cl.exe /nologo /std:c++20 /EHsc /utf-8 /ISource/UnwrittenLands/UI/WayfinderII /Fo"$Out/PrintGuard.obj" /Fe"$Out/PrintGuard.exe" Tests/WayfinderII/PrintGuard.cpp
 python -B Tests/Headway/media_loss.py "$Out/Media.exe" "$Out/PrintGuard.exe"
+# Optional Field Camera method test with the pinned Meridian archive types.
+python -B Tests/Headway/lens_return.py "$Out" "$B3"
 # Optional joint route with the local Git objects listed in visit.py.
 python -B Tests/Headway/visit.py "$Out"
 ```
 
 **PASS, isolated.** Six processes cover saved associations, identity failures, stale drafts, out-of-order events, repeat visits, comparison, Unicode and size limits. A four-process paired test uses Echoes’ validator with synthetic sightlines. A separate four-process test uses two synthetic PNGs, the installed BLAKE3 library and Wayfinder’s print guard. The image check uses fixture IDs and does not exercise the live .lens decoder. The joint test does not establish a physical walk or real co-op.
+
+**PASS, portable lens records.** [lens_return.py](../../../Tests/Headway/lens_return.py) ran ten processes with two distinct shutter IDs over identical synthetic PNG bytes. It uses the unchanged Field Camera PackDetails, ReadDetails and JournalCaption methods, Wayfinder's bounded read and Headway's Reference and Resolve methods. The first record reopened, accepted a second line, then rejected a different ID under the same filename and digest, a different world, another leaf, damage, truncation, excess size and loss. Both replacement records still resolved under their own identities. Restoring the original restored access. The second receipt stayed valid throughout. The test uses Meridian's portable types at b4ab7483f3899390f515b501d2e23c3f9a10c952 with test extensions for stills, fixed ASCII filenames, repeated-byte GUIDs, lower-case digests and no wildlife tail. This checks the method logic only. Native serialization, field capture, image decoding, rendering and world return still need the game.
 
 **PASS, optional paired trial.** Seven processes, four for the original ford record and three for invitation, visit and rejoin. The last three checked 58, 33 and 31 conditions. The guest had zero pages throughout and 0, 1, 1 sightings. This includes failure before a private write, successful redelivery, a second route, an edited page, denied access, a third reader, decline, timeout, withdrawal, replacement connection and renewed consent. The original author's record stayed byte-identical. No peer transport or in-game disclosure was exercised.
 
