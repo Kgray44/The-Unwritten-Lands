@@ -2,6 +2,7 @@
 #include "HomeFrame.h"
 #include "HomePose.h"
 #include "HomeRules.h"
+#include "HomeRepair.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerExpression.h"
 #include "Engine/World.h"
@@ -108,6 +109,7 @@ EHomeBlock UHomeBuilder::LocalAccess(bool Browsing) const
 FHomeTarget UHomeBuilder::Inspect() const
 {
     FHomeTarget Out;
+    if (Mill) return Out;
     const auto Access=LocalAccess();
     Out.UseBlock=Out.EditBlock=Access;
     if (Access!=EHomeBlock::None) return Out;
@@ -257,6 +259,7 @@ FHomeReply UHomeBuilder::Interact(const FHomeTarget& Seen)
 
 bool UHomeBuilder::Allows(EHomeKind Kind,EHomeAlignment Mode)
 {
+    if (Kind==EHomeKind::Beam && DeliveredOnly()) return Mode<=EHomeAlignment::Socket;
     return Offers(Kind) && HomeIntent::Allows(HomeRules::Snap(Kind),Kind==EHomeKind::Deck,Mode);
 }
 
@@ -292,7 +295,7 @@ FHomePreview UHomeBuilder::Placement() const
     Out.Support=PreviewSupport;
     Out.Socket=PreviewSocket;
     Out.Turn=Draft.Turn;
-    Out.Snapped=Good && HomeRules::Snap(Choice) && PreviewSupport.IsValid();
+    Out.Snapped=Good && Alignment!=EHomeAlignment::Free && HomeRules::Snap(Choice) && PreviewSupport.IsValid();
     Out.HasGhost=Ghost.IsValid();
     if (Out.HasGhost) Out.Transform=Ghost->GetActorTransform();
     if (!Good)
@@ -301,7 +304,7 @@ FHomePreview UHomeBuilder::Placement() const
         Out.Reason=Guidance;
     }
     else if (!Out.HasGhost) Out.Block=EHomeBlock::Unavailable;
-    else if (Out.Snapped)
+    else if (Out.Snapped && !Mill)
         Out.SupportPoint=HomeIntent::SupportPoint(Out,L,H->Parts.FindRef(Out.Support).Get(),H->Island().GetActorLocation());
     return Out;
 }
@@ -315,6 +318,18 @@ EHomeBlock UHomeBuilder::Adjust(const FHomePreview& Seen,EHomeAlignment Mode,int
     if (!Allows(Choice,Mode) || Delta<-1 || Delta>1) return EHomeBlock::Unsupported;
     ++Session;
     Confirm.Invalidate();
+    if (Mill)
+    {
+        Mill->Manual=false;
+        if (Delta) Mill->Book.Input(Architect::Action::Turn,Delta);
+        if (Alignment!=Mode)
+        {
+            if (Alignment==EHomeAlignment::Free || Mode==EHomeAlignment::Free)
+                Mill->Book.Input(Architect::Action::ToggleFree);
+            if (Mode==EHomeAlignment::Socket && !Mill->Book.AlignChecked(Mill->View))
+                Mill->Book.Input(Architect::Action::Align);
+        }
+    }
     Alignment=Mode;
     Angle=uint8((int32(Angle)+24+Delta)%24);
     UpdatePreview();
@@ -332,6 +347,17 @@ FHomeReply UHomeBuilder::ConfirmPlacement(const FHomePreview& Seen)
     const auto Now=Placement();
     if (Now.Block!=EHomeBlock::None) return {EHomeOutcome::Rejected,Now.Block,Now.Reason};
     if (!HomeIntent::SamePreview(Seen,Now)) return HomeIntent::Deny(EHomeBlock::Stale);
+    if (Mill)
+    {
+        if (!Domain.IsValid() || !Mill->Book.Open() || Mill->Source.Pin()!=Domain->Repair)
+            return HomeIntent::Deny(EHomeBlock::Stale);
+        auto Confirmed=Mill->Offer;
+        Confirmed.AcrossMm=Mill->Book.View().Draft.X;
+        const auto Why=Domain->FitRepair(*CastChecked<AHorizonController>(GetOwner()),Confirmed,Mill->Candidate);
+        if (!Why.IsEmpty()) return {EHomeOutcome::Rejected,EHomeBlock::HostRejected,Why};
+        Cancel();
+        return HomeIntent::Accept();
+    }
     auto Reply=CommitLocal(Draft,Alignment);
     if (Reply.Outcome==EHomeOutcome::Accepted) Cancel();
     return Reply;
