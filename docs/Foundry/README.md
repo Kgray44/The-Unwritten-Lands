@@ -1,6 +1,6 @@
 # Project Foundry · Shared builds and Unreal sessions
 
-**Registered 26 December 2026 · Local trial · F01–F04 · Owner: Genesis Core**
+**Registered 26 December 2026 · F01–F04 local pilot · F05–F10 design · Owner: Genesis Core**
 
 [Project tracker](../PROJECTS.md#foundations) · [Submit a contribution](Handoff.md) · [Build pipeline](../16-BUILD-PIPELINE.md) · [Resource coordination](../17-RESOURCE-COORDINATION.md) · [Shared playtests](../SHARED-PLAYTESTS.md)
 
@@ -8,9 +8,26 @@ Combine compatible changes from several projects into one playable revision. Bui
 
 **Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. All three checks then passed, including recovery in a fresh process and a repeat in reverse order after a deliberate failure. [Native trial notes](../STATUS.md#foundry).
 
+## What happens after submission
+
+**Today** · [PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) supplies the queue, batch builder, Windward runner and per-submission results. Core must explicitly process each batch. Material, Quartermaster and Artisan are the supported gameplay checks. A pending file does not launch Unreal.
+
+**Target** · A trusted contribution should progress from a single submission to evidence automatically. KG can observe, pause, hold, prioritize or cancel from a lightweight development control panel. The visual interface is required alongside the CLI. The worker must yield to play and resume eligible work without requiring an active chat.
+
+| Phase | Planned delivery | What proves it |
+| --- | --- | --- |
+| F05 | [Automatic intake and dispatch](Automation.md) | A trusted submission reaches a result once without a manual dispatch. |
+| F06 | [Intelligent batching](Automation.md#f06--batch-selection) | Compatible work shares a build. Late arrivals, conflicts and dependencies remain correctly ordered. |
+| F07 | [Development control panel](Control-Panel.md) | KG operates the live queue visually. CLI and panel agree through pause, play, cancellation and restart. |
+| F08 | [Recovery and evidence distribution](Automation.md#f08--recovery-and-results) | Interrupted work reconciles safely and the contributor finds the right result by ID and revision. |
+| F09 | [Expanded native coverage](Qualification.md) | A real additional adapter proves isolation and reports unsupported coverage honestly. Prioritize active Hanami and Verdant needs. |
+| F10 | [Continuous integrated journeys](Qualification.md#f10--one-object-across-systems) | One identifiable object moves across gameplay systems and survives a real restart. |
+
+Use the [commissioning sequence and 25 queue tests](Acceptance.md) before enabling routine automation. Keep existing development moving through the current handoff. The planned worker, modes and visual panel are not installed by this documentation.
+
 ## Local automation candidate (F05–F08)
 
-The new [local automation](Automation.md) and [operator controls](Operator.md) build on the established F01–F04 pilot. Source/portable checks only: actual host scheduler and native qualification remain NOT RUN. No service or publication is enabled by these documents.
+The [implementation candidate](Automation.md#current-implementation-candidate-source-only-evidence) and [operator CLI](Operator.md) extend the F01–F04 native pilot. Portable tests only; no production worker installation, live dispatch, visual control panel or native qualification is established by this candidate.
 
 ## First useful delivery
 

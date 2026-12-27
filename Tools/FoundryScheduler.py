@@ -53,6 +53,7 @@ def plan_candidates(root,at=None,target=None):
         if g["status"]!="ready" or g["claim"] or key in claimed:
             reasons[key]="already claimed" if g["claim"] or key in claimed else g["status"];continue
         try:
+            S.require(S.grant_policy_enabled(root,g),"Standing policy disabled or absent; unused grant excluded")
             r,h=S.pending(root,key);routine=reg.get(g["routine"])
             S.require(routine is not None,"trusted routine absent")
             S.require(r["commit"]==g["commit"] and h==g["record_sha256"],"reviewed pending bytes changed")

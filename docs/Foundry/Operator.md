@@ -101,7 +101,7 @@ These report actual scheduler status, exact retained records and latest
 evaluation. History includes active claims and does not infer a terminal
 failure from a missing result.
 
-Retry an exact safely held attempt only after the scheduler's reconciliation
+Retry an exact safely held attempt only when no other claim is active and after the scheduler's reconciliation
 and processing gates:
 
     python -B Tools/FoundryOperator.py retry CLAIM_ID --attempt 2 --apply

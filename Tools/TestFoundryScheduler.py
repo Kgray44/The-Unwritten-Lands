@@ -119,6 +119,32 @@ class CoreTest(unittest.TestCase):
         S.retry(self.root,c["id"],1);self.fake.result_complete=True
         self.assertEqual(self.tick(),"completed")
         self.assertEqual(len(list((S.directory(self.root)/"Attempts"/c["id"]).glob("*/exit.json"))),5)
+    def test_retry_cannot_create_second_active_claim(self):
+        self.register(max_batch=1);a=self.add(1);self.fake.codes["prepare"]=1
+        self.tick();self.tick();failed=self.only_claim()
+        self.assertEqual(failed["state"],"failed")
+        b=self.add(2);self.fake.codes["prepare"]=0;self.tick()
+        with self.assertRaisesRegex(ValueError,"Another active claim"):S.retry(self.root,failed["id"],1)
+        self.assertEqual(S.load(S.claim_path(self.root,failed["id"]))["attempt"],1)
+        for _ in range(3):self.tick()
+        S.retry(self.root,failed["id"],1)
+        self.assertEqual(self.tick(),"ready")
+    def test_subset_exit_zero_and_write_only_no_full_pass(self):
+        self.register();a=self.add(1,tests=["Material","Artisan"]);b=self.add(2,tests=["Material"])
+        c=dict(batch="f"*32,combined="e"*40,ids=[a["id"],b["id"]],accepted=[a["id"],b["id"]],pins={g["id"]:g["commit"] for g in (a,b)},tests={a["id"]:["Material","Artisan"],b["id"]:["Material"]})
+        runner=object.__new__(Q.ProductionRunner);runner.root=self.root
+        from FoundryResults import outcomes
+        for sid,phase,pid in (("write","Write",101),("read","Read",102)):
+            path=self.root/"Results"/c["batch"]/sid
+            log=path/"Unreal.log";path.mkdir(parents=True)
+            txt=f"FOUNDRY_BEGIN pid={pid} index=0 case=Material world=1 clean=1\nFOUNDRY_RESULT pid={pid} index=0 case=Material phase={phase} outcome=pass seconds=0.03 detail=synthetic\nFOUNDRY_END pid={pid} count=1\nLogExit: Exiting."
+            log.write_text(txt)
+            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair="pair",pid=pid,dll="d"*64,phase=phase,exit=0,results=outcomes(txt,pid,["Material"],phase,0),evidence=[str(log)])
+            S.atomic(path/"session.json",q)
+            for g in (a,b):S.atomic(path/(g["id"]+".json"),dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name=n,outcome="pass" if n=="Material" else "skipped") for n in c["tests"][g["id"]]]))
+            proof=runner.results(c,[])
+            self.assertFalse(proof["complete"]);self.assertEqual(proof["per_submission"][a["id"]]["outcome"],"not_pass")
+            self.assertEqual(proof["per_submission"][b["id"]]["outcome"],"pass" if phase=="Read" else "not_pass")
     def test_crash_receipt_recovery_hold(self):
         self.register();g=self.add(1)
         chosen,_=Q.plan_candidates(self.root)

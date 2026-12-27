@@ -4,6 +4,10 @@
 
 **Proposed cross-project checks · NOT RUN as a combined suite.** Run the smallest relevant part of an outing. A missing downstream feature limits that claim only. Report the last successful action and the first unavailable or failed one. Keep [The First Week](Living-World/First-Week.md) and [First snow](Stories.md#first-snow) as longer journeys.
 
+## Foundry coverage
+
+The [Windward pilot](STATUS.md#foundry) grouped independent cases with fresh worlds. For the [planned continuous test](Foundry/Qualification.md#f10--one-object-across-systems), follow the chosen twig into one crafted item, transport and place it, exit and verify its identity on return. Preserve only declared state. Stop dependent claims at the first missing action. Require real peers for a shared-world claim.
+
 ## Waypoint 01 · The First Homestead
 
 [The First Homestead](Waypoints/01-The-First-Homestead.md) connects these smaller checks in one generated valley. Start with [one repaired beam](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam). Reuse the [material handoff](#start-with-one-wet-twig), [ridge flight](#walk-up-and-fly-home) and [shared reading](#sit-down-with-a-book) checks at the same mill. Preserve the pair’s world through the outing and [compare it after restart](Waypoints/01-The-First-Homestead.md#the-next-morning). Record each partial result independently.

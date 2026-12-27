@@ -164,6 +164,12 @@ def admit(root,submission_id,commit,routine_id,priority=0):
                queued_at=time.time(),revision=1,status="ready",claim=None)
         atomic(p,g);return g
 
+def grant_policy_enabled(root,g):
+    """Unused standing grants follow current immutable standing policy identity."""
+    if g.get("admitted_by")!="standing_policy":return True
+    policy=load(directory(root)/"AutoPolicy.json",dict(version=1,generation=0,policies={}))["policies"].get(g.get("policy_id"))
+    return bool(policy and policy["enabled"] and policy["routine"]==g["routine"])
+
 def set_grant(root,submission_id,expected_revision,*,status=None,priority=None):
     with mutex(root):
         p=grant_path(root,submission_id);g=load(p);require(g is not None and g["revision"]==expected_revision,"Stale or absent grant")
@@ -181,6 +187,7 @@ def request_run(root,expected_generation,target=None):
         require(c["generation"]==expected_generation and c["mode"] in ("manual","auto") and c["request"] is None,"Current mode or request does not permit run")
         if target is not None:
             g=load(grant_path(root,target));require(g and g["status"]=="ready" and g["claim"] is None and not any(target in c["ids"] for c in records(root,"Claims").values()),"Run-now target must be an admitted unused ready ID")
+        if target is not None:require(grant_policy_enabled(root,g),"Standing policy disabled; target is not eligible")
         c["request"]={"target":target,"requested_at":time.time()};c["generation"]+=1
         atomic(directory(root)/"Control.json",c);return c
 
@@ -188,6 +195,7 @@ def retry(root,claim_id,expected_attempt):
     with mutex(root):
         p=claim_path(root,claim_id);c=load(p)
         require(c and c["attempt"]==expected_attempt and c["state"] in ("failed","held","recovery_hold"),"Exact held claim required")
+        require(not any(k!=claim_id and other["state"] in ("ready","running","deferred") for k,other in records(root,"Claims").items()),"Another active claim owns scheduler slot; retry when it finishes")
         require(c.get("child") is None and not c.get("uncertain"),"Recovery requires independent reconciliation; do not replay uncertain phase")
         if c["stage"]=="freeze":
             require(not c.get("batch") and all(pending(root,k)[1]==c["record_sha256"][k] for k in c["ids"]),"Deferred freeze requires every exact original Pending record")

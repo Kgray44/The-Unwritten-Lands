@@ -100,6 +100,15 @@ class AutoTest(unittest.TestCase):
         q=dict(self.policy,enabled=False);A.configure(self.root,q,1)
         self.assertEqual(A.scan(self.root,100),[])
         self.assertEqual(S.records(self.root,"Grants"),{})
+    def test_disable_excludes_existing_unused_auto_grant_and_target(self):
+        p,row=self.change();g=A.scan(self.root,100)[0]
+        A.configure(self.root,dict(self.policy,enabled=False),1)
+        chosen,reasons=Q.plan_candidates(self.root)
+        self.assertEqual(chosen,[]);self.assertIn("Standing policy disabled",reasons[g["id"]])
+        with self.assertRaisesRegex(ValueError,"Standing policy disabled"):S.request_run(self.root,1,g["id"])
+        A.configure(self.root,self.policy,2)
+        self.assertEqual(A.scan(self.root,101),[])
+        self.assertEqual(Q.plan_candidates(self.root)[0][0][0]["id"],g["id"])
     def test_current_head_and_exact_git_delta(self):
         p,row=self.change();row["files"]=["Source/UnwrittenLands/MaterialPractice/forged.cpp"];S.atomic(p,row)
         self.assertEqual(A.scan(self.root,100),[])
