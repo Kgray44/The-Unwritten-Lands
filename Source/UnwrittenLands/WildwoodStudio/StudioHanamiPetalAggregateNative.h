@@ -3,7 +3,7 @@
 #include "StudioAdaptiveMesh.h"
 #include "HanamiCrownFallFloor.h"
 #include "HanamiSpringHabitatV8.h"
-#include "StudioHanamiMaterialEvidence.h"
+#include "Materials/Material.h"
 #include "CoreMinimal.h"
 #include "Async/Async.h"
 #include "CollisionQueryParams.h"
@@ -74,10 +74,15 @@ struct FOwner {
         TSet<FString> Seen;for(int32 I=0;I<int32(UE_ARRAY_COUNT(HanamiPetalAggregatePrivate::ContentFiles));++I){const FString File=HanamiPetalAggregatePrivate::ContentFiles[I];
             if(!File.StartsWith(TEXT("Content/Foundry/StudioHanami/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,HanamiPetalAggregatePrivate::ContentSHA1[I]))return false;Seen.Add(File);}
         auto* Mat=LoadObject<UMaterialInterface>(nullptr,HanamiPetalAggregatePrivate::MaterialObject);
-        WildwoodStudio::HanamiMaterialEvidence::FSurface Proof;
-        if(!Mat||Mat->GetPathName()!=HanamiPetalAggregatePrivate::MaterialObject||!Mat->GetPathName().StartsWith(TEXT("/Game/Foundry/StudioHanami/PetalAggregate/"))||
-           !WildwoodStudio::HanamiMaterialEvidence::ReadRuntimeSurface(Mat,Proof)||Proof.ParentPath!=HanamiPetalAggregatePrivate::MaterialParent||
-           Proof.Blend!=HanamiPetalAggregatePrivate::ExpectedBlend||Proof.Blend!=int32(BLEND_Masked)||Proof.TwoSided!=1||Proof.ShadingMask!=HanamiPetalAggregatePrivate::ExpectedShadingMask||!FMath::IsNearlyEqual(Proof.OpacityMaskClip,HanamiPetalAggregatePrivate::ExpectedOpacityClip,.000001))return false;
+        // This new private direct material is NOT a Megaplant foliage
+        // instance. Read its own actual effective surface, not that
+        // unrelated runtime-parent-only helper.
+        const auto* Base=Cast<UMaterial>(Mat);
+        if(!Mat||!Base||Mat->GetMaterial()!=Base||Mat->GetPathName()!=HanamiPetalAggregatePrivate::MaterialObject||Base->GetPathName()!=HanamiPetalAggregatePrivate::MaterialParent||
+           !Mat->GetPathName().StartsWith(TEXT("/Game/Foundry/StudioHanami/PetalAggregate/")))return false;
+        const auto Shading=Mat->GetShadingModels();const double Clip=Mat->GetOpacityMaskClipValue();
+        if(!Shading.IsValid()||int32(Mat->GetBlendMode())!=HanamiPetalAggregatePrivate::ExpectedBlend||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||
+           uint32(Shading.GetShadingModelField())!=HanamiPetalAggregatePrivate::ExpectedShadingMask||!FMath::IsFinite(Clip)||!FMath::IsNearlyEqual(Clip,HanamiPetalAggregatePrivate::ExpectedOpacityClip,.000001))return false;
         const double Heading=FMath::DegreesToRadians(Yaw);
         Route={RoutePoint{Spawn.X,Spawn.Y},RoutePoint{Spawn.X+12.*FMath::Cos(Heading),Spawn.Y+12.*FMath::Sin(Heading)},Approach,Grove,Bank};
         const auto Tile=[](double X,double Y){return FIntPoint(FMath::FloorToInt(X/16.),FMath::FloorToInt(Y/16.));};
