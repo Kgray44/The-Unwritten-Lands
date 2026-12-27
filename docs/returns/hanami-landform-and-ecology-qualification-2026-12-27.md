@@ -59,3 +59,24 @@ The exact new floor package completed five actual portable compiler/test cases: 
 A licensed private RiverRock companion audit returned eight actual geometry/material forms, 27 successful texture exports and ten verified Engine dependencies. One source flower exceeded the fixed model complexity cap. Independent source review identified that one grass variation binds another variation's pivot textures; its own source textures improved heel alignment but native fallback and actual rooted wind motion remain unqualified. No licensed model, texture, material, or private screenshot is included here.
 
 The Compass native test reached genuine Stage-button interaction and then rejected the entire scene draft. A narrow dependency fix allows explicitly disabling a reviewed Boolean feature together with its prerequisite while keeping enable, authority, capability and unknown-state checks strict. The native scene-review UI offers separately selecting immediate changes when a preset contains restart-required settings. All ten portable Compass regression cases passed; native application and restart evidence remain pending. The combined native candidate preserves the exact feature source closures of both groups.
+
+## Actual three-arm forest and Compass results
+
+The corrected integrated native candidate compiled successfully, passed its ordinary real movement/travel/return/re-entry regression, and completed all three focused private floor arms using the same DLL. An initial focused run caught a real native foliage ownership discrepancy; the corrected candidate subsequently registered that same ground tile with 24 placements and 10 assemblies, without altering original stock.
+
+Independent paired comparison verified identical signed terrain, all ten fixed sample locations, all ten selected fixed-render camera/climate pairs, and four primary-depth pairs in the meadow-only comparison. The figures below are additive source-stock observations over the sampled disks, including repeated locations, not unique objects, visible screen coverage, or actual GPU triangle submissions.
+
+| Observation | Control | Meadow | Full ecology |
+|---|---:|---:|---:|
+| Forest tall-grass units | 225 | 243 | 243 |
+| Forest source-projected area (m²) | 10.024 | 10.886 | 10.886 |
+| Forest source triangles | 1,388,400 | 1,504,620 | 1,504,620 |
+| Field tall-grass units | 998 | 1,023 | 1,023 |
+| Field source-projected area (m²) | 48.281 | 49.368 | 49.368 |
+| Field source triangles | 6,535,360 | 6,678,620 | 6,678,620 |
+
+The full ecology arm did not establish additional tall-grass density, and its fixed-location low-sward coverage still needs a dedicated measurement. These results are not a visual acceptance: the actual screenshots still show excessive sparse floor coverage, and each of the ten flower stations remained without that newly evaluated species within six meters. A separate camera diagnostic verified that all 24 candidate paths were physically blocked at the pivot; it measured 6,893 body pixels, 4,119 visible and 2,774 occluded, without modifying the camera or hiding vegetation. The next approach will examine alternate physically checked boom anchors, rather than permit collision clipping.
+
+Compass completed all 37 genuine owner-interface checks and five fresh-process gesture persistence checks. Its prior 31-step general navigation qualification remains valid historical evidence. The native scene preset transaction stages, discards and applies actual selected immediate settings; saved hardware and scene state across a fresh restart is still a separate unverified qualification. No production settings were changed by these disposable tests.
+
+A separate upper-terrain experiment has now exported a verified 751,025-vertex, 1.5-million-triangle mesh and immutable route geometry, with the original wet and physical traversal checks preserved; licensed asset copies remain private. Native visual qualification is underway in a new isolated workspace, not the existing destination. Mineral and art acceptance remain separate holds. The next scalable petal and dense near-grass experiments preserve the old profile, introduce bounded source-backed physical growth, and require actual frame-cost and rendered semantic checks before qualification.
