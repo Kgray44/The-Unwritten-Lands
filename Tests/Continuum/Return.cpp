@@ -1,4 +1,4 @@
-#include "Fixture.h"
+#include "CampFixture.h"
 #ifdef _WIN32
 #include <io.h>
 #else
@@ -11,9 +11,10 @@ namespace fs=std::filesystem;
 struct Host
 {
     Result ReadMark(Bytes Data,Mark& Out) const { return Fixture::ReadMark(Data,Out); }
-    Result ValidateCamp(Bytes Data,const Repair&,std::span<const Piece>) const
+    Result ValidateCamp(Bytes Data,const Repair& R,std::span<const Piece> Homes) const
     {
-        return Data.empty() ? Result::Ready : Result::Future;
+        Camp C;
+        return Data.empty() ? Result::Ready : OpenCamp(Data,R,Homes,Inspect,C);
     }
 };
 
@@ -24,13 +25,22 @@ static fs::path Slot(Key Number) { return std::to_string(Number)+".published"; }
 struct PrivateStore
 {
     std::string Fault;
+    std::string Temp;
+
+    explicit PrivateStore(std::string Failure) : Fault(std::move(Failure))
+    {
+        // A crashed process may have left the staged name as a second link
+        // to the committed image. Never truncate, reuse or promote that file.
+        unsigned N=0;
+        do { Temp="candidate-"+std::to_string(++N)+".tmp"; } while (fs::exists(Temp));
+    }
     bool StageAndFlush(Bytes Image) const
     {
 #ifdef _WIN32
         FILE* F=nullptr;
-        if (fopen_s(&F,"candidate.tmp","wbx")) return false;
+        if (fopen_s(&F,Temp.c_str(),"wbx")) return false;
 #else
-        FILE* F=std::fopen("candidate.tmp","wbx");
+        FILE* F=std::fopen(Temp.c_str(),"wbx");
         if (!F) return false;
 #endif
         const auto Target=Fault=="full" ? Image.size()/2 : Image.size();
@@ -44,7 +54,7 @@ struct PrivateStore
     }
     bool ReadStaged(Buffer& Out) const
     {
-        Out=ReadFile("candidate.tmp");
+        Out=ReadFile(Temp.c_str());
         if (Fault=="bad-readback") Out.back()^=1;
         return true;
     }
@@ -53,10 +63,10 @@ struct PrivateStore
         if (Fault=="before") std::_Exit(71);
         if ((Previous && !fs::exists(Slot(Previous))) || fs::exists(Slot(Number))) return Result::Stale;
         std::error_code Error;
-        fs::create_hard_link("candidate.tmp",Slot(Number),Error);
+        fs::create_hard_link(Temp.c_str(),Slot(Number),Error);
         if (Error) return Result::Full;
         if (Fault=="after") std::_Exit(72);
-        fs::remove("candidate.tmp");
+        fs::remove(Temp.c_str());
         return Result::Ready;
     }
 };
@@ -153,10 +163,92 @@ static void Controls(const Buffer& Legacy,const Identity& Land)
     std::puts("PASS stale, denied, replay, collision, identity, truncation, mixed generations, provenance, homes, practice isolation");
 }
 
+static std::vector<Piece> HomesOf(const Generation& G)
+{
+    Mark M;
+    std::vector<Piece> Pieces;
+    REQUIRE(ReadMark(G.Waymark,M)==Result::Ready && ReadHomes(M,Pieces)==Result::Ready);
+    return Pieces;
+}
+
+static Generation AddCamp(const Generation& G,bool Travel)
+{
+    auto New=G;
+    const auto Homes=HomesOf(G);
+    Camp C;
+    if (Travel)
+    {
+        REQUIRE(G.Number==3 && OpenCamp(G.Camp,G.Mill,Homes,Inspect,C)==Result::Ready);
+        REQUIRE(Settle(C.Mill,Trip(C.Mill,900,7200),C.Rules,true,C.Mill)==Result::Ready);
+    }
+    else
+    {
+        REQUIRE(G.Number==2 && G.Camp.empty());
+        C=Outing();
+    }
+    ++New.Number;
+    REQUIRE(PackCamp(C,G.Mill,Homes,New.Camp)==Result::Ready);
+    return New;
+}
+
+static void CampControls(const Generation& G)
+{
+    const auto Before=AddCamp(G,false);
+    const auto Homes=HomesOf(G);
+    Camp C;
+    REQUIRE(OpenCamp(Before.Camp,G.Mill,Homes,Inspect,C)==Result::Ready);
+    CheckTime(C);
+    auto Load=C.Delivery.Last;
+    --Load.GraphRevision;
+    REQUIRE(QM::AdvanceCargo(C.Delivery,C.Inventory,Load,{true,true,true}).Status==QM::CargoResult::Conflict);
+    ++Load.Sequence;
+    REQUIRE(QM::AdvanceCargo(C.Delivery,C.Inventory,Load,{true,true,true}).Status==QM::CargoResult::Stale);
+    auto Broken=C;
+    Broken.Inventory.Nodes[3].Parent=301;
+    Buffer Scratch;
+    REQUIRE(PackCamp(Broken,G.Mill,Homes,Scratch)==Result::Conflict);
+    Broken=C; Broken.Craft={62};
+    REQUIRE(PackCamp(Broken,G.Mill,Homes,Scratch)==Result::Ready);
+    Camp Out;
+    REQUIRE(OpenCamp(Scratch,G.Mill,Homes,Inspect,Out)==Result::MissingContent && Out==Camp{});
+    Scratch=Before.Camp;
+    Scratch.back()^=1;
+    REQUIRE(OpenCamp(Scratch,G.Mill,Homes,Inspect,Out)==Result::Damaged && Out==Camp{});
+    Scratch[0]=2;
+    REQUIRE(OpenCamp(Scratch,G.Mill,Homes,Inspect,Out)==Result::Future && Out==Camp{});
+    REQUIRE(SharedHistory(G.Mill,C.Mill,false)==Milestones{});
+    std::puts("PASS missing craft, stale cargo, machine damage, elapsed limits, history denial");
+}
+
 static void Compare(const Generation& G,const Buffer& Legacy)
 {
-    const auto Expected=Initial(Legacy);
-    REQUIRE(G==(G.Number==1 ? Expected : Install(Expected,Legacy)));
+    auto Expected=Initial(Legacy);
+    if (G.Number>=2) Expected=Install(Expected,Legacy);
+    if (G.Number>=3) Expected=AddCamp(Expected,false);
+    if (G.Number>=4) Expected=AddCamp(Expected,true);
+    REQUIRE(G==Expected);
+    if (G.Number>=3)
+    {
+        Camp C;
+        REQUIRE(OpenCamp(G.Camp,G.Mill,HomesOf(G),Inspect,C)==Result::Ready);
+        const auto Replay=QM::AdvanceCargo(C.Delivery,C.Inventory,C.Delivery.Last,{true,true,true});
+        REQUIRE(Replay.Status==QM::CargoResult::Replay && Replay.Graph==C.Inventory &&
+                C.Inventory.Nodes[3].Parent==303 && C.Inventory.Nodes[4].Parent==304);
+        const auto Events=SharedHistory(G.Mill,C.Mill,true);
+        REQUIRE(Events.RepairOperation==780 && Events.FirstUsefulLoad==(G.Number==4 ? 900 : 0));
+        if (G.Number==4)
+        {
+            auto W=C.Mill;
+            REQUIRE(Settle(W,W.Last,C.Rules,true,W)==Result::Replay && W==C.Mill);
+            REQUIRE(W.Logs==3 && W.Rack==7 && W.WorkingSeconds==5400 && W.Through==7800);
+        }
+        double Stored=0;
+        REQUIRE(InspectMachine(C,&Stored)==Result::Ready);
+        std::printf("tent=44 fire=45 canoe=60 mooring=61 hold=303 crate=304 cargo=305 wires=6 cell_J=%.6f "
+                    "logs=%llu rack=%llu worked_s=%llu first_load=%llu\n",Stored,
+                    static_cast<unsigned long long>(C.Mill.Logs),static_cast<unsigned long long>(C.Mill.Rack),
+                    static_cast<unsigned long long>(C.Mill.WorkingSeconds),static_cast<unsigned long long>(C.Mill.FirstLoad));
+    }
     const auto& R=G.Mill;
     std::printf("generation=%llu masonry=40 bearings=41,42 bay=11 neighbor=12:open item=100 stock=",
                 static_cast<unsigned long long>(G.Number));
@@ -187,7 +279,8 @@ int main(int argc,char** argv)
         REQUIRE(Publish(Initial(Legacy),0,Land,Site,Host{},Store)==Result::Ready);
         return 0;
     }
-    const Key Current=fs::exists(Slot(2)) ? 2 : 1;
+    Key Current=1;
+    while (Current<4 && fs::exists(Slot(Current+1))) ++Current;
     const auto Image=ReadFile(Slot(Current));
     const auto Previous=Current>1 ? ReadFile(Slot(Current-1)) : Buffer{};
     Generation G;
@@ -203,9 +296,10 @@ int main(int argc,char** argv)
         return 0;
     }
     REQUIRE(Code==Result::Ready);
-    if (Mode=="install")
+    if (Mode=="camp-controls") { CampControls(G); return 0; }
+    if (Mode=="install" || Mode=="camp" || Mode=="away")
     {
-        const auto Proposed=Install(G,Legacy);
+        const auto Proposed=Mode=="install" ? Install(G,Legacy) : AddCamp(G,Mode=="away");
         auto Status=Publish(Proposed,G.Number,Land,Site,Host{},Store);
         if (Store.Fault=="full" || Store.Fault=="bad-readback")
         {

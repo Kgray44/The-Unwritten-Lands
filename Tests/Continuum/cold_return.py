@@ -91,7 +91,15 @@ def run(exe, root, legacy):
             old = snapshot(folder)
             check(step(folder, "join").endswith(committed), "lost acknowledgement")
             check(old == snapshot(folder), "retry wrote a second result")
-        print(f"PASS {fault} exit={code}", found.split()[0], message)
+        # A leftover temp may still be linked to a published file. Another
+        # commit must leave every earlier file intact, even after an abrupt exit.
+        kept = snapshot(folder)
+        step(folder, "camp" if fault == "after" else "install")
+        check(kept.items() <= snapshot(folder).items(), "resumption damaged an older image")
+        following = step(folder, "read")
+        check(("generation=3 " if fault == "after" else "generation=2 ") in following,
+              "stale temporary blocked a later save")
+        print(f"PASS {fault} exit={code}", found.split()[0], "resumed", message)
     for case in ("recover", "future", "damaged"):
         folder = setup(case)
         for number in (1, 2):
@@ -108,6 +116,31 @@ def run(exe, root, legacy):
         if case == "recover":
             check(result.endswith(prior), "wrong fallback")
         print(f"PASS {case}", result.splitlines()[0])
+    print(step(primary, "camp-controls"))
+    step(primary, "camp")
+    start = step(primary, "read")
+    check("generation=3 " in start and "logs=9 rack=1 worked_s=0" in start, "wrong camp")
+    print(start)
+    for fault, code in (("before", 71), ("after", 72)):
+        folder = setup("outing-" + fault)
+        for n in (1, 2, 3):
+            slot = f"{n}.published"
+            (folder / slot).write_bytes((primary / slot).read_bytes())
+        step(folder, "away", fault, exit_code=code)
+        read = step(folder, "read")
+        if fault == "before":
+            check(read == start, "worked before publication")
+        else:
+            check("generation=4 " in read and "logs=3 rack=7 worked_s=5400" in read, "work lost")
+            old = snapshot(folder)
+            check(step(folder, "join").endswith(read), "rejoin lost the completed job")
+            check(old == snapshot(folder), "catch-up repeated")
+        print(f"PASS outing {fault} exit={code}", read.splitlines()[0])
+    step(primary, "away")
+    check(step(primary, "read") == read, "cold trip differs from the committed unacknowledged trip")
+    check((primary / "4.published").read_bytes() == (folder / "4.published").read_bytes(),
+          "trip changed serialized identity")
+    print("camp bytes", (primary / "4.published").stat().st_size)
     for saved in root.glob("*/legacy.sav"):
         check(sha256(saved.read_bytes()).digest() == digest, "fixture source changed")
     if legacy:
