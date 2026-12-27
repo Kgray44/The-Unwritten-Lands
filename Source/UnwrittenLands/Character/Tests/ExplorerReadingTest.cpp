@@ -2,6 +2,7 @@
 // These measurements are not skin contact, camera footage or native cost.
 #if defined(EXPLORER_TEST_MAIN)
 #include "../ExplorerReading.h"
+#include "../ExplorerChairRise.h"
 #include "../ExplorerSupport.h"
 #include <cassert>
 #include <chrono>
@@ -56,10 +57,28 @@ static Point Mounted(const Book& b,Point palm,int part)
                                       y,mark.X*std::sin(b.Pitch)+z*std::cos(b.Pitch)};
 }
 
+// Compare the palm witness with both solids from ExplorerBook::Build.
+// The cover and paper rectangles share the hinge but not their extent.
+static int Hits(const Book& b)
+{
+    const Point p=b.Palm[1]-b.Spine;
+    const double x=p.X*std::cos(b.Pitch)+p.Z*std::sin(b.Pitch);
+    const double up=-p.X*std::sin(b.Pitch)+p.Z*std::cos(b.Pitch);
+    int hits=0;
+    for (double s:{-1.,1.})
+    {
+        const double y=s*p.Y*std::cos(b.Cover)+up*std::sin(b.Cover);
+        const double z=up*std::cos(b.Cover)-s*p.Y*std::sin(b.Cover);
+        if (std::abs(x)<9. && y>.00001 && y<11.99999 && z>-1.34999 && z<-1.01001) ++hits;
+        if (std::abs(x)<8.73 && y>.14 && y<11.86 && z>-1.01999 && z<-.06001) ++hits;
+    }
+    return hits;
+}
+
 static void Interruptions(Cue c)
 {
     double bound=0.,step=0.,worst=0.;
-    int attempts=0,holds=0;
+    int attempts=0,holds=0,hits=0;
     double earlyPeak=0.;
     Cue early=c;
     early.Turn=c.Begin+ReachTime;
@@ -98,6 +117,7 @@ static void Interruptions(Cue c)
             assert(f.Reach<=previous.Reach+1.e-8 && f.Spread<=previous.Spread+1.e-8);
             if (!f.Visible()) break;
             const Book book(f,49.,25.);
+            if (f.Reach==1.) hits+=Hits(book);
             // A moving binding hand in the support frame, even at partial reach.
             const Point palm{14.+t*4.,-19.+f.Reach*8.,23.+5.*std::sin(t)};
             bound=std::max(bound,(Mounted(book,palm,0)-palm).Length());
@@ -118,7 +138,51 @@ static void Interruptions(Cue c)
     }
     std::printf("cancellations=%d closing_holds=%d left_mount_cm=%.9f right_step_cm=%.3f cancelled_at=%.3f\n",attempts,holds,bound,step,worst);
     std::fflush(stdout);
-    assert(holds>0 && bound<1.e-6 && step<6.);
+    std::printf("interrupted solid crossings=%d\n",hits);
+    assert(holds>0 && bound<1.e-6 && step<6. && !hits);
+}
+
+static void Stand(Cue c)
+{
+    int exits=0;
+    // A cue may begin while lowering. Reaching the first nonzero cover
+    // angle cannot switch the hand blend to another weight law.
+    for (double w:{.3,.58,.86})
+    {
+        const double t=c.Begin+ReachTime;
+        const auto at=Supported(Evaluate(c,t,12.-t),w);
+        const auto after=Supported(Evaluate(c,t+.0001,12.-t-.0001),w);
+        assert(std::abs(at.Reach-after.Reach)<1.e-6);
+    }
+    for (double age:{2.04,2.67,3.2,4.35,5.35})
+    for (double duration:{ExplorerSeat::Stop,.28,ExplorerChair::FRise::Duration})
+    {
+        const auto at=Evaluate(c,age,12.-age);
+        assert(at.Visible());
+        Frame last=at;
+        ExplorerChair::FRise chair;
+        chair.Sit(0.,1.);
+        bool closed=false;
+        for (int i=0;i<=13;++i)
+        {
+            const double t=i/24.;
+            const double w=duration==ExplorerChair::FRise::Duration ?
+                chair.Advance(t,0.,0.,true,1./24.) :
+                ExplorerSeat::Ease(ExplorerSeat::ReturnPhase(0.,12.,age,age+t,duration==ExplorerSeat::Stop));
+            const auto f=Supported(at,w);
+            assert(f.Reach<=last.Reach && f.Spread<=last.Spread && f.Lift<=last.Lift);
+            if (f.Visible())
+            {
+                assert(f.Page==at.Page);
+                if (f.Spread>0.) assert(f.Reach==1. && Hits(Book(f,49.,25.))==0);
+                else closed=true;
+            }
+            last=f;
+        }
+        assert(closed && !last.Visible() && !last.Lift && !last.Spread);
+        ++exits;
+    }
+    std::printf("stand up at 24 Hz: %d chair, ground and walking exits closed before release\n",exits);
 }
 
 int main()
@@ -157,13 +221,14 @@ int main()
     assert(!Fits(2.,26.,23.) && !Fits(30.,30.,61.) && !Fits(32.,20.,8.));
     assert(!Evaluate(c,3.,0.).Visible());
     Interruptions(c);
+    Stand(c);
     Cue stopped=c;
     stopped.Cancel=2.04;
     assert(Evaluate(stopped,2.04,9.96).Reach==Evaluate(c,2.04,9.96).Reach);
     assert(!Evaluate(stopped,2.61,9.39).Visible());
     assert(!Evaluate(stopped,5.,7.).Visible());
     double gap=0.,paperGap=0.;
-    int loose=0,freePage=0,opening=0,moving=0;
+    int loose=0,freePage=0,opening=0,moving=0,hits=0;
     double separation=100.;
     double residual=0.,peak=0.,turnPeak=0.,hold=0.,maxCancel=0.;
     int contacts=0,refused=0;
@@ -181,6 +246,7 @@ int main()
             const double t=double(i)/fps;
             auto frame=Evaluate(c,t,12.-t);
             const Book book(frame,49.*scale,knee);
+            if (frame.Reach==1.) hits+=Hits(book);
             if (frame.Reach==1. && frame.Lift==0.)
                 assert((Mounted(book,book.Palm[0],1)-book.Palm[1]).Length()<1.e-6);
             if (frame.Page>0. && frame.Page<1.)
@@ -243,7 +309,8 @@ int main()
     std::printf("moving covers ungripped=%d/%d wrist_gap_cm=%.4f moving leaf detached=%d/%d corner_gap_cm=%.4f\n",
         loose,opening,gap,freePage,moving,paperGap);
     std::fflush(stdout);
-    assert(opening>0 && moving>0 && !loose && !freePage);
+    std::printf("scheduled solid crossings=%d\n",hits);
+    assert(opening>0 && moving>0 && !loose && !freePage && !hits);
     assert(contacts>10000 && !refused && residual<1.e-6 && hold<1.e-6);
     std::printf("minimum palm spacing on turn %.3f cm\n",separation);
     assert(separation>8.);

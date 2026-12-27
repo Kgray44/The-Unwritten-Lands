@@ -75,6 +75,22 @@ inline Frame Evaluate(const Cue& C,double Age,double Remaining)
     return F;
 }
 
+// A stand can interrupt a page independently of a book cancellation.
+// The chair and ground use different exit clocks. Consume their actual
+// remaining pose weight and never extend a seat to finish the gesture.
+inline Frame Supported(Frame F,double Weight)
+{
+    if (!(Weight>.001) || !std::isfinite(Weight)) return {};
+    if (Weight>=1.) return F;
+    F.Eyes*=Weight;
+    F.Look*=Weight;
+    const double Fold=ExplorerSeat::Ease((Weight-.54)/.46);
+    F.Spread*=Fold;
+    F.Lift*=Fold;
+    F.Reach*=std::min(1.,Weight/.54);
+    return F;
+}
+
 // Called only after matching the live ticket and start. Touchstone sends
 // a cleared cue (including Begin) when a hand or the live seat is lost.
 // Hide immediately. Reject delayed pre-turn samples for the same reach.
@@ -113,7 +129,10 @@ struct Book
     Point Spine, Palm[2];
     double Pitch=0., Cover=0., Leaf=0., Roll=0.;
     // Cover-local contact, independent of the fitted body's proportions.
-    static constexpr Point Hold(int Side) { return {-3.,(Side ? 1. : -1.)*(Width-1.),-1.35}; }
+    static constexpr Point Hold(int Side)
+    {
+        return Side ? Point{-3.,Width,-1.18} : Point{-3.,1.-Width,-1.35};
+    }
     static constexpr Point Corner() { return {5.,Width-3.,0.}; }
     // Anatomical frame from wrist toward the middle knuckle, index to
     // pinky and inward. Keep the same palm calibration as the paddle.
@@ -150,8 +169,10 @@ struct Book
         Palm[0]=On(-Cover,Hold(0));
         Palm[1]=On(Cover,Hold(1));
         const Point Tip=On(Leaf,Corner())+Point{-std::sin(Pitch)*.24,0.,std::cos(Pitch)*.24};
-        // Retract over the top of the paper, clear of the spine.
-        Palm[1]=Palm[1]+(Tip-Palm[1])*F.Lift;
+        // The right palm cradles the outer edge. Lift past the thickness
+        // before moving inboard. Traverse the same clearance on return.
+        const double Across=std::max(0.,(F.Lift-.08)/.92);
+        Palm[1]=Palm[1]+(Tip-Palm[1])*Across;
         Palm[1].Z+=4.*F.Lift*(1.-F.Lift)*6.;
     }
 };

@@ -1588,7 +1588,11 @@ struct FPose
             const FVector Inside=((At(Fit.Pinky[S])-At(Fit.Index[S]))^Length).GetSafeNormal()*(S ? 1. : -1.);
             return At(Wrist)+.78*Length+2.35*Inside;
         };
-        if (!S) Fit.Prop->Place(Fit.Plane,PalmCentre(),Fit.Shape.GetValue(),Fit.Blend,Fit.Page);
+        if (!S)
+        {
+            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererBookPlacement);
+            Fit.Prop->Place(Fit.Plane,PalmCentre(),Fit.Shape.GetValue(),Fit.Blend,Fit.Page);
+        }
 #if WITH_EDITOR
         static const bool Probe=FParse::Param(FCommandLine::Get(),TEXT("ReadingProbe"));
         if (Probe)
@@ -2100,11 +2104,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         if ((Driver && Driver->GrappleInHand()) || Component->Cutter || Component->Spool)
             return ExplorerReading::Frame{};
 #endif
-        auto Sample=ExplorerReading::Evaluate(Book->Cue,Age,Remaining);
-        Sample.Reach*=Weight;
-        Sample.Look*=Weight;
-        Sample.Eyes*=Weight;
-        return Sample;
+        return ExplorerReading::Supported(ExplorerReading::Evaluate(Book->Cue,Age,Remaining),Weight);
     };
 
     // Homestead owns use, occupancy, direction, duration and exit. Read the
