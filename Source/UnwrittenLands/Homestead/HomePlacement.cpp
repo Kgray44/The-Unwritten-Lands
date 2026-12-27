@@ -20,7 +20,7 @@ namespace HomeRules
 bool Reaches(const AHorizonController& PC,const UHomestead& Home,const FHomePiece& P)
 {
     const FVector Eye=PC.GetPawn()->GetPawnViewLocation();
-    const auto B=Bounds(P.Kind);
+    const auto B=Bounds(P);
     const FVector Origin=Home.Island().GetActorLocation();
     const FVector V=P.Local(Eye-Origin);
     const FVector End=Origin+P.Point(FMath::Clamp(V.X,-B.X,B.X),FMath::Clamp(V.Y,-B.Y,B.Y),
@@ -91,11 +91,11 @@ bool HasLocalPrint(const AHorizonController& Viewer,FGuid Frame)
 }
 }
 
-FString UHomestead::Fit(FHomePiece& P,bool Loading) const
+FString UHomestead::Fit(FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction) const
 {
     using namespace HomeRules;
     const auto V=P.Kind;
-    const auto B=Bounds(V);
+    const auto B=Bounds(P);
     const auto* Support=Ledger.Find(P.Base);
     if (P.Base.IsValid() && (!Support || P.Base==P.Id)) return TEXT("Support missing");
     if (Packed(P))
@@ -122,6 +122,14 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
             if (!Parent || Parent->Kind==K::Dock || !Post(Parent->Kind)) return TEXT("Pier needs a shore footing");
         }
         Attach(P,*Support);
+        if (V==K::Roof)
+        {
+            P.CurbMm=Curb(Ledger,P.Base);
+            if (P.CurbMm && Ledger.Pieces.ContainsByPredicate([&](const FHomePiece& Beam)
+                {return Beam.Fitted() && Beam.Base==P.Base && Beam.Socket!=P.Socket;}))
+                return TEXT("Turn the patch to follow the fitted timber");
+        }
+        if (P.CurbMm && !Braced(Ledger,P)) return TEXT("Support the roof above the beam with four corner posts");
         if (!Braced(Ledger,P)) return V==K::Roof ? TEXT("Add opposite walls or four posts") : TEXT("Add both corner posts first");
     }
     else if (Support)
@@ -169,39 +177,77 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
     }
     if (P.At.Size2D()+FMath::Sqrt(B.X*B.X+B.Y*B.Y)>Island().Recipe.Radius*98.) return TEXT("Outside the island");
     for (const auto& Other : Ledger.Pieces)
-        if (Conflict(P,Other)) return TEXT("Space already in use");
+        if (Conflict(P,Other))
+        {
+            if (Obstruction)
+            {
+                const auto Box=Bounds(Other);
+                const auto Near=Other.Local(P.Point(0.,0.,(B.Low+B.High)*.5));
+                *Obstruction=Other.Point(FMath::Clamp(Near.X,-Box.X,Box.X),
+                    FMath::Clamp(Near.Y,-Box.Y,Box.Y),FMath::Clamp(Near.Z,Box.Low,Box.High));
+            }
+            return TEXT("Space already in use");
+        }
     return {};
 }
 
-bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
+bool UHomestead::Clear(const FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction) const
 {
     using namespace HomeRules;
-    const auto B=Bounds(P.Kind);
+    const auto B=Bounds(P);
     if (Packed(P)) return true;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HomesteadClear),false);
     TArray<FOverlapResult> Hits;
     const FVector Origin=Island().GetActorLocation();
     const double TopZ=Deck(P.Kind) ? 195. : B.High;
     const double LowZ=Post(P.Kind) ? ((P.Kind==K::Dock || P.Kind==K::Deck) ? -235. : P.Kind==K::Platform ? -180. : -80.) : B.Low;
-    GetWorld()->OverlapMultiByChannel(Hits,Origin+P.Point(0,0,(LowZ+TopZ)*.5),P.Facing().Quaternion(),
-        ECC_Pawn,FCollisionShape::MakeBox(FVector{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2}),Query);
-    for (const auto& H : Hits)
+    const FQuat Facing=P.Facing().Quaternion();
+    auto Room=[&](FVector Centre,FVector Half,FQuat Rotation)
     {
-        if (!H.bBlockingHit || Cast<UGenesisTerrain>(H.GetComponent()) || Cast<AHomeAssembly>(H.GetActor())) continue;
-        if (Loading && Cast<APawn>(H.GetActor())) continue; // landing capsule is validated after realization
-        return false;
+        Hits.Reset();
+        GetWorld()->OverlapMultiByChannel(Hits,Origin+Centre,Rotation,
+            ECC_Pawn,FCollisionShape::MakeBox(Half),Query);
+        for (const auto& H : Hits)
+        {
+            if (!H.bBlockingHit || Cast<UGenesisTerrain>(H.GetComponent()) || Cast<AHomeAssembly>(H.GetActor())) continue;
+            if (Loading && Cast<APawn>(H.GetActor())) continue; // landing capsule is validated after realization
+            if (Obstruction && H.GetComponent())
+            {
+                FVector Point=Origin+Centre;
+                const auto Gap=H.GetComponent()->GetClosestPointOnCollision(Origin+Centre,Point);
+                if (Gap>=0.f && !Point.ContainsNaN()) *Obstruction=Point-Origin;
+            }
+            return false;
+        }
+        return true;
+    };
+    if (P.Kind==K::Roof && P.CurbMm)
+    {
+        // Conservatively bound each piece in socket coordinates. Preserve
+        // the lower roof between the ties, including its original collision.
+        for (const auto& Part : HomeSpan::Patch(P.CurbMm))
+        {
+            const double Margin=Part.Slope>0. ? 2. : 0.;
+            const double Height=Part.Slope>0. ? Part.Depth*.5 : Part.HalfZ();
+            const FQuat Rotation=Part.Slope>0. ?
+                Facing*FRotator(0.,0.,-FMath::RadiansToDegrees(FMath::Atan(Part.Slope))).Quaternion() : Facing;
+            if (!Room(P.Point(Part.X,Part.Y,Part.Z),
+                {Part.Width*.5-.2,Part.Length*.5+Margin-.2,FMath::Max(.02,Height+Margin-.2)},Rotation)) return false;
+        }
+        return true;
     }
-    return true;
+    return Room(P.Point(0,0,(LowZ+TopZ)*.5),{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2},Facing);
 }
 
 bool UHomestead::CanChange(const FHomePiece& P) const
 {
+    if (P.Fitted()) return false; // dismantling requires current custody and dependency checks
     if (Uses.ContainsByPredicate([&](const auto& Use){return Use.Id==P.Id;})) return false;
     if (InUse.IsBound() && InUse.Execute(P.Id)) return false;
     for (const auto& Child : Ledger.Pieces)
         if (Child.Base==P.Id || !HomeRules::Braced(Ledger,Child,P.Id)) return false;
     if (HomeRules::Packed(P)) return true;
-    const auto B=HomeRules::Bounds(P.Kind);
+    const auto B=HomeRules::Bounds(P);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HomesteadOccupied),false);
     TArray<FOverlapResult> Hits;
     GetWorld()->OverlapMultiByObjectType(Hits,Island().GetActorLocation()+P.Point(0,0,B.High*.5+45.),
@@ -213,6 +259,7 @@ bool UHomestead::CanChange(const FHomePiece& P) const
 FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,FHomePiece& Out,EHomeAlignment Mode) const
 {
     using namespace HomeRules;
+    if (R.Kind==K::Beam && UHomeBuilder::DeliveredOnly()) return TEXT("Select delivered timber in Build");
     if (!UHomeBuilder::Allows(R.Kind,Mode)) return TEXT("This piece is unavailable here");
     if (!PC.GetPawn() || R.Turn>=24 || R.Aim.ContainsNaN() ||
         FVector::DistSquared2D(R.Aim+Island().GetActorLocation(),PC.GetPawn()->GetActorLocation())>550.*550.)
@@ -253,7 +300,13 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
     }
     if (Mode==EHomeAlignment::Socket && !Out.Base.IsValid()) return TEXT("Point at a footing or deck");
     if (Snap(R.Kind) && Out.Base.IsValid()) Out.Socket=R.Turn%4;
-    if (auto Reason=Fit(Out,false); !Reason.IsEmpty()) return Reason;
+    return CheckPlacement(PC,Out);
+}
+
+FString UHomestead::CheckPlacement(const AHorizonController& PC,FHomePiece& Out,TOptional<FVector>* Obstruction) const
+{
+    using namespace HomeRules;
+    if (auto Reason=Fit(Out,false,Obstruction); !Reason.IsEmpty()) return Reason;
     if (!Supported(Ledger,&Out)) return TEXT("Add an independently supported bay");
     if (InUse.IsBound())
     {
@@ -265,7 +318,7 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
             Bay=&Anchor;
         }
     }
-    if (!Clear(Out,false)) return TEXT("Clear the footprint first");
+    if (!Clear(Out,false,Obstruction)) return TEXT("Clear the footprint first");
     if (!Reaches(PC,*this,Out)) return TEXT("Move closer or walk around");
     return {};
 }
@@ -290,6 +343,7 @@ FString UHomestead::Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Aut
     // Consult the authoritative target even if the client's selected tool is allowed.
     if (Target && R.Action!=EHomeAction::Share && !UHomeBuilder::Offers(Target->Kind))
         return TEXT("This piece is unavailable here");
+    if (Target && Target->Fitted()) return TEXT("Inspect the repair before dismantling it");
     if (R.Container.IsValid())
     {
         auto* Chest=Next.Pieces.FindByPredicate([&](const auto& P){return P.Id==R.Container;});

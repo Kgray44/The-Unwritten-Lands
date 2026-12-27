@@ -19,6 +19,10 @@ class UExplorerHands : public UActorComponent
 
 public:
     UExplorerHands();
+#if UE_BUILD_DEVELOPMENT
+    virtual void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+#endif
 
     // Local availability for Wayfinder. An empty reason permits a request.
     // Authority checks again at dispatch, consent and throughout the action.
@@ -30,6 +34,13 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool RequestGesture(EExplorerGesture Gesture);
+
+    bool RequestWave() { return RequestGesture(EExplorerGesture::Wave); }
+
+    // Compass can bind these to logical pressed edges without opening a modal.
+    // Quote the displayed ticket for a toggle or cancellation. No contextual Use.
+    UFUNCTION(BlueprintCallable, Category="Expression")
+    bool QuickSolo(EExplorerGesture Requested, FGuid Observed);
 
     UFUNCTION(BlueprintCallable, Category="Expression")
     bool RequestPair(EExplorerInvitation Kind, ACharacter* Companion, FVector FocusPoint);
@@ -85,6 +96,9 @@ private:
     UFUNCTION(Server, Reliable)
     void ServerGesture(EExplorerGesture Gesture);
 
+#if UE_BUILD_DEVELOPMENT
+    TSharedPtr<struct FTraverseFieldTrial> TraverseTrial;
+#endif
     FGuid SentAgreement;
     FGuid SentEnd;
     double NextLocalOffer = -1.;

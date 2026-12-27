@@ -1,5 +1,6 @@
 #include "Homestead.h"
 #include "HomeRules.h"
+#include "HomeRepair.h"
 #include "HomeFrame.h"
 #include "../Horizon.h"
 #include "../Equipment/FieldCamera.h"
@@ -8,6 +9,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
 #include "GameFramework/Character.h"
 
 UHomeBuilder::UHomeBuilder()
@@ -48,8 +50,27 @@ bool UHomeBuilder::ControlsEnabled()
     return true;
 }
 
+bool UHomeBuilder::DeliveredOnly()
+{
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest"))) return false;
+#endif
+    return true;
+}
+
 bool UHomeBuilder::Offers(EHomeKind Kind)
 {
+    // A delivered beam has its own checked proposal path. It may never
+    // enter the ordinary free-stock Apply path, even with a crafted request.
+    if (Kind==EHomeKind::Beam && DeliveredOnly())
+    {
+        // Static catalog hint only. Begin also checks the player's island.
+        if (!ControlsEnabled() || !IsInGameThread()) return false;
+        for (TObjectIterator<UHomestead> H;H;++H)
+            if (H->IsRegistered() && H->Repair && H->CollisionReady()) return true;
+        return false;
+    }
     bool Camp=true;
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
@@ -81,10 +102,12 @@ bool UHomeBuilder::Begin(EHomeKind Kind)
 {
     FString Why;
     if (!Offers(Kind) || !CanBegin(Why) || !Available()) return false;
+    if (Kind==EHomeKind::Beam && DeliveredOnly() && !Homes()->Repair) return false;
     Cancel();
     Domain=Homes();
     PreviewWalker=CastChecked<AHorizonController>(GetOwner())->GetCharacter();
     Choice=Kind;
+    if (Choice==EHomeKind::Beam && DeliveredOnly()) Mill=MakeShared<FHomeRepairTool>();
     Angle=0;
     LastWorld=Domain->State().World;
     Open=true;
@@ -169,6 +192,7 @@ void UHomeBuilder::Command(EHomeInput Action)
         return;
     }
     if (!Open || LastWorld!=Domain->State().World) return;
+    if (Mill) return; // the repair uses the ordinary Build actions, never the trial RPC
     const double Now=GetWorld()->GetTimeSeconds();
     NotifyUntil=0.;
     if (Action!=EHomeInput::Remove) Confirm.Invalidate();
@@ -280,6 +304,7 @@ void UHomeBuilder::HideGhost()
 
 void UHomeBuilder::Cancel()
 {
+    if (Mill) { Mill->Close(); Mill.Reset(); }
     ++Session;
     PreviewWalker.Reset();
     Alignment=EHomeAlignment::Auto;
@@ -311,6 +336,7 @@ void UHomeBuilder::TickComponent(float Dt,ELevelTick Tick,FActorComponentTickFun
 
 void UHomeBuilder::UpdatePreview()
 {
+    if (Mill) { PreviewRepair(); return; }
     auto* PC=CastChecked<AHorizonController>(GetOwner());
     auto* H=Homes();
     if (!H || !PC->GetPawn()) return;

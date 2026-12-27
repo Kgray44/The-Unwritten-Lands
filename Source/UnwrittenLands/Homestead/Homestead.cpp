@@ -1,5 +1,6 @@
 #include "Homestead.h"
 #include "HomeRules.h"
+#include "HomeRepair.h"
 #include "HomePose.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerState.h"
@@ -260,7 +261,7 @@ void UHomestead::IndexCover(const FHomePiece& P)
     const auto Position=Island().GetActorLocation()+P.At;
     const auto Lo=HomeCover::Cell(Position-FVector(270.));
     const auto Hi=HomeCover::Cell(Position+FVector(270.));
-    const FShade Shade{Position,P.Facing().Vector(),P.Kind==EHomeKind::Tent};
+    const FShade Shade{Position,P.Facing().Vector(),P.Kind==EHomeKind::Tent,P.CurbMm>0};
     for (int X=Lo.X;X<=Hi.X;++X)
         for (int Y=Lo.Y;Y<=Hi.Y;++Y)
             ShelterCells.FindOrAdd(FIntPoint(X,Y)).Add(Shade);
@@ -281,7 +282,7 @@ float UHomestead::CoverAt(FVector WorldPoint) const
         {
             if (HomePhysics::TentInterior(X,Y,V.Z)) Cover=.8f;
         }
-        else if (V.Z>=-450. && V.Z<=0. && FMath::Abs(X)<179. && FMath::Abs(Y)<179.) return 1.f;
+        else if (HomeSpan::UnderRoof(X,Y,V.Z,S.Patched)) return 1.f;
     }
     return Cover;
 }
@@ -342,22 +343,53 @@ void Record(FArchive& Ar,FHomePiece& P)
 
 bool UHomestead::Store(TArray<uint8>& Data) const
 {
+    // HomeSave v1 alone cannot distinguish fitted timber from a legacy beam.
     Data.Reset();
-    if (!GetOwner()->HasAuthority() || !Ledger.World.IsValid() || Ledger.World!=Island().WorldId ||
-        !HomeRules::Supported(Ledger)) return false;
-    if (Ledger.Pieces.IsEmpty()) return true;
+    if (Ledger.Pieces.ContainsByPredicate([](const auto& P){return P.Fitted();})) return false;
+    return EncodeHome(Ledger,Data);
+}
+
+bool UHomestead::StoreWithRepair(TArray<uint8>& Data) const
+{
+    Data.Reset();
+    if (!IsInGameThread() || !Repair || !GetOwner()->HasAuthority()) return false;
+    FHomeOffer Binding;
+    TArray<uint8> Encoded;
+    if (!Repair->CurrentBinding(Ledger.World,Binding) ||
+        !HomeRepair::Check(Ledger,Binding,HomeRepair::EPhase::Installed) || !EncodeHome(Ledger,Encoded))
+        return false;
+    Data=MoveTemp(Encoded);
+    return true;
+}
+
+bool UHomestead::EncodeHome(const FHomeLedger& From,TArray<uint8>& Data) const
+{
+    Data.Reset();
+    if (!GetOwner()->HasAuthority() || !From.World.IsValid() || From.World!=Island().WorldId ||
+        !HomeRules::Supported(From)) return false;
+    if (From.Pieces.IsEmpty()) return true;
     FMemoryWriter Ar(Data);
     uint32 Version=HomeSave::Version;
-    FGuid World=Ledger.World;
-    uint8 Count=uint8(Ledger.Pieces.Num());
+    FGuid World=From.World;
+    uint8 Count=uint8(From.Pieces.Num());
     Ar << Version << World << Count;
-    for (auto P : Ledger.Pieces) HomeSave::Record(Ar,P);
+    for (auto P : From.Pieces) HomeSave::Record(Ar,P);
     uint32 Check=FCrc::MemCrc32(Data.GetData(),Data.Num());
     Ar << Check;
     return !Ar.IsError() && Data.Num()<=8192;
 }
 
 bool UHomestead::Restore(FGuid World,const TArray<uint8>& Data)
+{
+    return ReadHome(World,Data,nullptr);
+}
+
+bool UHomestead::RestoreWithRepair(FGuid World,const TArray<uint8>& Data,const FHomeOffer& Binding)
+{
+    return IsInGameThread() && Repair && Repair->MatchesReceipt(Binding,Data) && ReadHome(World,Data,&Binding);
+}
+
+bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer* Binding)
 {
     if (!GetOwner()->HasAuthority() || InUse.IsBound() || !World.IsValid() || World!=Island().WorldId) return false;
     FHomeLedger Next;
@@ -382,6 +414,20 @@ bool UHomestead::Restore(FGuid World,const TArray<uint8>& Data)
         }
         Ar << Check;
         if (Ar.IsError() || Check!=FCrc::MemCrc32(Data.GetData(),Data.Num()-4)) return false;
+    }
+    if (Binding)
+    {
+        if (!HomeRepair::Check(Next,*Binding,HomeRepair::EPhase::IncomingV1)) return false;
+        for (auto& Item : Next.Pieces)
+            if (Item.Id==Binding->Piece)
+            {
+                Item.MemberMm=HomeRepair::Size(Binding->Site.Stock);
+                Item.AcrossMm=Binding->AcrossMm;
+                Item.SeatDropMm=HomeSpan::BearingHeight-Binding->Site.Seats.Left.Top;
+            }
+        for (auto& Item : Next.Pieces)
+            if (Item.Kind==EHomeKind::Roof) Item.CurbMm=HomeRules::Curb(Next,Item.Base);
+        if (!HomeRepair::Check(Next,*Binding,HomeRepair::EPhase::Installed)) return false;
     }
     if (!HomeRules::Supported(Next)) return false;
     int32 ActiveLights=0;

@@ -135,6 +135,8 @@ struct Frame
     float Flutter = 1.f;
     bool Aerodynamics = true;
     bool Pack = false;
+    bool Chair=false;
+    float ChairX=0.f, ChairSlope=0.f;
     RailContact Rail;
     const Tunic* Shirt = nullptr;
     float Separation = 1.f;
@@ -241,6 +243,29 @@ struct Frame
     }
 };
 
+// A fitting decision needs the current arm capsules in the tunic's
+// shoulder frame. The last cape solve can lag a rendered turn and can
+// deliberately use the runner's or boat's heading instead. Inputs are
+// world-axis offsets from neck_01 in cm, with world translation removed.
+inline bool FitShoulders(const Frame::Arms& offsets,Frame& pose,Point& forward)
+{
+    pose=Frame{};
+    forward={};
+    for (const auto& joint:offsets)
+        if (!std::isfinite(joint.Square())) return false;
+    const Point across=offsets[3]-offsets[0];
+    const float width=std::hypot(across.x,across.y);
+    if (!(width>1.f)) return false;
+    for (int i:{0,1,3,4})
+        if ((offsets[i+1]-offsets[i]).Square()<1.f) return false;
+    forward={across.y/width,-across.x/width,0.f};
+    Frame::Arms local;
+    for (int i=0;i<6;++i) local[i]=offsets[i].Turn(forward.x,forward.y);
+    pose.ShoulderTilt=std::clamp(across.z*.42f,-4.f,4.f);
+    pose.FitSleeves(local,local,1.f);
+    return true;
+}
+
 // Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
 // time. The top edge is sewn inside the mantle. The sides and hem are free.
 struct Cloth
@@ -251,7 +276,7 @@ struct Cloth
     std::array<Point,N> Position{}, Previous{}, Rest{};
     std::array<float,N> Moisture{}, Tether{};
     std::array<Point,N> Wave{}, AirLoad{};
-    float TravelPhase=0.f, EddyPhase=0.f;
+    float TravelPhase=0.f, EddyPhase=0.f, UnloadTime=0.f;
     std::array<Thread,6*N> Threads{};
     int Count = 0;
     std::array<double,W> PinWeights{};
@@ -294,7 +319,7 @@ struct Cloth
         Reset();
     }
 
-    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=0.f; }
+    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=UnloadTime=0.f; }
 
     void AirPressure(const Frame& f,float c,float s)
     {
@@ -426,12 +451,21 @@ struct Cloth
         return true;
     }
 
-    // A loaded pack can push a point forward again after separation.
-    // Keep depth between the layers without lowering a point into a
-    // different sleeve or boot contact.
-    static void ClearPackFold(Point& p,Point upper)
+    // Under the pack the free direction is down the panel, not back into
+    // the leather. Recheck the new height against the sleeve and shirt.
+    static void ClearPackFold(Point& p,Point upper,const Frame& f,float bound,float depth,bool display)
     {
-        const float excess=Height(p)-Height(upper)+Gap;
+        float excess=Height(p)-Height(upper)+Gap;
+        if (excess<=0.f) return;
+        if (display && depth<75.f && p.z>f.Hips.z+2.f && std::abs(p.y)<18.f)
+        {
+            for (int pass=0;pass<2 && excess>0.f;++pass)
+            {
+                p.z=std::max(f.Floor+2.f,p.z-excess);
+                Project(p,f,bound,depth);
+                excess=Height(p)-Height(upper)+Gap;
+            }
+        }
         if (excess>0.f) p.x-=excess/Slope;
     }
 
@@ -566,6 +600,12 @@ struct Cloth
                 p=pin+(p-pin).Limit(Tether[k]);
                 Project(p,f,bound,-Rest[k].z);
             }
+            else if (f.Pack && p.z>f.Hips.z+2.f && std::abs(p.y)<18.f)
+            {
+                // Equip can arrive on a zero-step render. Project the same
+                // loaded panel without touching the Verlet history.
+                Project(p,f,bound,-Rest[k].z);
+            }
             else
             {
                 p.x=std::min(p.x,f.BackLimit(p.y,p.z));
@@ -580,7 +620,32 @@ struct Cloth
         }
         if (f.Rail.Active) Tuck(surface,nullptr,f,bound);
         if ((changed || f.Rail.Active) && f.Aerodynamics)
-            SeparateLayers(surface,nullptr,f,bound);
+            SeparateLayers(surface,nullptr,f,bound,!moving && f.Pack);
+        if (f.Chair) ClearChair(surface,nullptr,f);
+    }
+
+    // Stack the free hem above the cushion on contact. Clip both Verlet
+    // samples so leaving the chair cannot launch a compressed fold. A
+    // conflicting fitted shirt takes precedence over the backrest.
+    static void ClearChair(Grid& surface,Point* prior,const Frame& f)
+    {
+        for (int k=W;k<N;++k)
+        {
+            Point& p=surface[k];
+            const float above=std::max(0.f,p.z-f.Floor-52.f);
+            const float wall=f.ChairX+f.ChairSlope*p.y-above*above*.16f;
+            if (p.x>=wall) continue;
+            const Point before=p;
+            p.z=std::max(p.z,f.Floor+2.f+.66f*(H-1-k/W));
+            p.x=std::min(wall,f.BackLimit(p.y,p.z));
+            if (prior)
+            {
+                Point v=before-prior[k];
+                const Point n{1.f,-f.ChairSlope,0.f};
+                v=v-n*(std::min(0.f,v.Dot(n))/n.Square());
+                prior[k]=p-v.Limit(3.f)*.48f;
+            }
+        }
     }
 
     // Imposing the pack constraint is a change in available space.
@@ -653,7 +718,7 @@ struct Cloth
         }
     }
 
-    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
+    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack,bool staticPack=false) const
     {
         const float load=TurnLoad(f);
         // Project each strip only where a triangle threatens to go
@@ -667,7 +732,7 @@ struct Cloth
             {
                 row[i].z=std::max(row[i].z,f.Floor+2.f);
                 if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack,-Rest[base+i].z);
-                if (f.Pack) ClearPackFold(row[i],upper[i]);
+                if (f.Pack) ClearPackFold(row[i],upper[i],f,sleeveBack,-Rest[base+i].z,staticPack);
             }
             if (load>0.f) EaseEdge(surface,prior,f,sleeveBack,base,load);
             for (int pass=0;pass<3;++pass)
@@ -693,7 +758,7 @@ struct Cloth
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack,-Rest[base+i].z);
-                    if (f.Pack) ClearPackFold(p,upper[i]);
+                    if (f.Pack) ClearPackFold(p,upper[i],f,sleeveBack,-Rest[base+i].z,staticPack);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
             }
@@ -718,6 +783,14 @@ struct Cloth
         }
         for (int i=0;i<W;++i) Position[i]=Seam(i,f,PinWeights[i]);
         if (f.Aerodynamics) AirPressure(f,c,s);
+        // Once the wearer stops, ease displaced pleats toward their cut
+        // depth. A squat can otherwise leave the skirt folded onto itself
+        // long after the load comes off. Fade out under airflow or movement.
+        if (f.Pack) UnloadTime=3.f;
+        else if (UnloadTime>0.f) UnloadTime=std::max(0.f,UnloadTime-Step);
+        const float calm=f.Aerodynamics && UnloadTime>0.f && !f.Pack && !f.Chair && !f.Rail.Active ?
+            std::min(1.f,UnloadTime)*
+            std::max(0.f,1.f-(f.Wind.Square()+f.Velocity.Square())/(90.f*90.f)-std::abs(f.YawRate)) : 0.f;
         for (int k=W;k<N;++k)
         {
             const float v=float(k/W)/(H-1);
@@ -741,7 +814,8 @@ struct Cloth
             const float collar=std::max(0.f,1.f-3.5f*v);
             const float quiet=std::max(0.f,1.f-slip.Square()/(f.Aerodynamics ? 112000.f : 160000.f));
             const float recovery=f.Aerodynamics ? 34.f*collar*collar+52.f*quiet*quiet : 10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet;
-            const Point fold=(Rest[k]-p)*recovery;
+            Point fold=(Rest[k]-p)*recovery;
+            fold.x+=calm*quiet*quiet*(Rest[k].x-p.x)*52.f*v*(1.f-underwater);
             const Point gravity={0,0,-980.f+1090.f*underwater};
             const float friction=f.Aerodynamics ? 1.95f-.87f*v : 2.65f;
             Point damping=(f.Velocity-velocity)*(friction+1.55f*wet+(f.Aerodynamics ? 5.3f : 4.f)*quiet*quiet);
@@ -828,6 +902,7 @@ struct Cloth
         }
         if (f.Rail.Active) Tuck(Position,Previous.data(),f,sleeveBack);
         if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
+        if (f.Chair) ClearChair(Position,Previous.data(),f);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.
         if (initialFit) Previous=Position;

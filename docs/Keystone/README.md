@@ -1,6 +1,8 @@
 # Project Keystone · Materials and physical standards
 
-**Foundation · 22 December 2026 · Design · KS01–KS10**
+**Foundation · 22 December 2026 · KS01–KS10**
+
+**27 December · Local C++20 trial.** [Wet oak and Willowbend](../../Tests/Keystone/README.md) covers a versioned lookup, exact wet mass, measured fits and a repair receipt. The trial uses synthetic observations. Ordinary gameplay, a qualified oak source, network peers and player acceptance remain open.
 
 [Project tracker](../PROJECTS.md) · [Architecture](../07-ARCHITECTURE.md) · [Shared contracts](../43-EXPANSION-INTEGRATION.md) · [First test](Field-Tests.md)
 
@@ -40,4 +42,4 @@ Begin with a small offline fixture, then put the same transaction into ordinary 
 5. Keep the simulation proportional to the decision. A remote forest does not need a physics actor per twig.
 6. Make revisions reproducible. A material correction needs an impact review and an explicit policy for existing worlds.
 
-This package specifies intended behavior. It ships no catalogue, menu, new check, UE asset or simulation. Examples are design fixtures. Existing work and proposed integrations are distinguished in [Integration](Integration.md).
+The [portable contract](../../Source/UnwrittenLands/Keystone/Definitions.h) covers the small trial above. The larger catalogue, settings, inspection and laboratory remain designs. See [Integration](Integration.md) for ownership.

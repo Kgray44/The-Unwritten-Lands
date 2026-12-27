@@ -1,12 +1,17 @@
 #include "../../Source/UnwrittenLands/Artisan/SawTransaction.h"
 #include "../../Source/UnwrittenLands/Artisan/PhysicalCraftHistory.h"
 #include "../../Source/UnwrittenLands/Quartermaster/WorldRecords.h"
+#include "PaddleVoyage.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Artisan;
 using namespace Quartermaster;
 static void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
-int main(){
+int main(int argc,char** argv){
+    if(argc==3 && std::string_view(argv[1])=="read"){
+        PaddleTrial::Read(argv[2]);
+        return 0;
+    }
     TimberStock source{1,20,4,4600,3500000000LL,1750000,350000,3,{{{0,1100,750,true},{2300,1150,800,true},{4600,1100,750,true}}}};
     SawRequest shape{1,20,4,21,22,4600,1000,600,5};
     const auto p=PlanSawStock(source,shape,true,true);
@@ -90,6 +95,9 @@ int main(){
     const std::array<ItemHistory,3> ancestors{{trunk,sawHistory.History.Events[0],hullHistory.History.Events[1]}};
     auto forest=TraceHistory(paddleHistory.History.Events[0],ancestors,true);
     Check(forest.Status==HistoryStatus::Complete&&forest.Events.size()==4&&forest.Events[0].NaturalSource==4000&&forest.Events[2].Item==24,"final canoe paddle knows original tree and every material transformation");
+    const auto trip=PaddleTrial::Travel(finished.Craft,finished.Graph,
+        {ancestors[0],ancestors[1],ancestors[2],paddleHistory.History.Events[0],paddleHistory.History.Events[1]});
+    if(argc==3 && std::string_view(argv[1])=="write") PaddleTrial::Write(trip,argv[2]);
     auto wrong=paddleHist;wrong[0].Item=27;
     Check(!BindPhysicalCraftHistory(finished,delivered.Graph,hullHistory.History.Events[1],{1,502,4,3,9},wrong,true,true).Ready,"invalid lineage prevents joint physical commit");
     PackGraph reload;MaterialClaims ledger;

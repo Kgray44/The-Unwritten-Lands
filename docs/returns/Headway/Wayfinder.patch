@@ -1,0 +1,81 @@
+--- a/Source/UnwrittenLands/UI/WayfinderMenu.h
++++ b/Source/UnwrittenLands/UI/WayfinderMenu.h
+@@ -10,4 +10,5 @@
+ #include "Widgets/SCompoundWidget.h"
+ #include <atomic>
++#include "../Headway/JournalRoute.h"
+
+ enum class EFieldPage : uint8
+@@ -106,4 +107,6 @@
+     TSharedPtr<FWayfinderSession> Session;
+ private:
++    friend struct Headway::FJournal;
++    TSharedPtr<Headway::FJournalState> Curiosity;
+     FString Title, Detail, Kicker;
+     FString Question, Accept, Receipt;
+--- a/Source/UnwrittenLands/UI/WayfinderMenu.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderMenu.cpp
+@@ -43,4 +43,9 @@
+     if (LiveFitting || ChartOpen) return FReply::Unhandled();
+     const FKey Key = Event.GetKey();
++    if (Curiosity)
++    {
++        if (Headway::FJournal::Preview(*this,Event)) return FReply::Handled();
++        if (HasFocusedDescendants()) return FReply::Unhandled();
++    }
+     if ((Page==EFieldPage::Notes || Page==EFieldPage::Album) && BrowseCount>0)
+     {
+@@ -158,4 +163,9 @@
+ {
+     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
++    if (Curiosity && Next!=EFieldPage::Read && Next!=EFieldPage::Write)
++    {
++        Curiosity.Reset();
++        DraftNote.Reset();
++    }
+     Building = true;
+     WoodlandPreview.Reset();
+@@ -470,4 +480,5 @@
+         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
+         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
++        Headway::FJournal::OfferIndex(*this);
+         OfferChart();
+         if (!Session->FrontDoor && Session->Solo() && Session->IsReady())
+@@ -530,5 +541,6 @@
+     case EFieldPage::Write:
+     case EFieldPage::Read:
+-        Notes();
++        if (Curiosity) Headway::FJournal::Build(*this);
++        else Notes();
+         break;
+     case EFieldPage::Settings:
+@@ -717,4 +729,5 @@
+     RequestTimer.Reset();
+     Pending = nullptr;
++    if (Curiosity) { Headway::FJournal::Back(*this); return; }
+     if (Fitting) { WardrobeBack(); return; }
+     if (Page==EFieldPage::Controls && !BindingGroup.IsEmpty())
+--- a/Source/UnwrittenLands/UI/WayfinderStyle.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderStyle.cpp
+@@ -286,4 +286,5 @@
+     ChangeStatus.Reset();
+     SettingsKeys.Reset();
++    if (Curiosity) { Headway::FJournal::Compose(*this); return; }
+     if (Page==EFieldPage::FieldInventory||Page==EFieldPage::FieldCrafting){ComposeGameplayMaterials();return;}
+     if (InSettings()) { ComposeSettings(); return; }
+--- a/Source/UnwrittenLands/UI/WayfinderAlbum.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderAlbum.cpp
+@@ -255,4 +255,7 @@
+     }
+ };
++
++#include "../Headway/JournalRoute.inl"
++#include "../Headway/Spread.inl"
+
+ void SWayfinderMenu::ReadPrintInfo(const FBlake3Hash& Hash,const TArray<uint8>& Packed)
+@@ -498,4 +501,5 @@
+                 Choose(0);
+             });
++            if (Book.Print) Headway::FJournal::OfferPrint(*this,*Book.Print);
+             if (Book.Writable)
+             {

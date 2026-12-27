@@ -4,6 +4,8 @@
 #include "Engine/NetSerialization.h"
 #include "Animation/AnimInstance.h"
 #include "Components/ActorComponent.h"
+#include "ExplorerChairRise.h"
+#include "ExplorerReading.h"
 #include "ExplorerExpression.generated.h"
 
 class ACharacter;
@@ -58,6 +60,10 @@ struct FExplorerGestureState
     // same role even if they missed the invitation.
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     bool bContactLead = false;
+
+    // Locked on admission so observers never choose a hand from their own equipment.
+    UPROPERTY(BlueprintReadOnly, Category="Expression")
+    bool bWaveLeft = false;
 
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     FGuid Ticket;
@@ -128,10 +134,17 @@ public:
     double SeatDrop = 0.;
     double SeatFloorZ = 0.;
     FGuid GroundTicket;
+    double ChairWeight=0.;
+    FTransform ChairSurface=FTransform::Identity;
+    bool bChairRelease=false;
     FVector2D IdleEyes = FVector2D::ZeroVector;
 
 private:
     FExplorerSoleContact Soles[2];
+    TWeakObjectPtr<class AActor> LastBoat;
+    double LastStrokeTime=-1., LastBench=0.;
+    FVector BenchElbow[2]{FVector::ZeroVector,FVector::ZeroVector};
+    bool TrackElbow[2]{};
     FVector PreviousOrigin=FVector::ZeroVector;
     double PreviousFitTime=-1., PelvisDrop=0.;
     // Only populated for a quiet pose with a stationary movement base.
@@ -146,6 +159,11 @@ private:
     FVector LocalContact = FVector::ZeroVector;
     double ContactReturn = 0.;
     double ContactAlpha = 1.;
+    ExplorerChair::FRise ChairRise;
+    FTransform ChairRelative=FTransform::Identity;
+    FVector ChairOrigin=FVector::ZeroVector;
+    TWeakObjectPtr<class USkeletalMesh> ChairAsset;
+    double ChairDrop=0., ChairStart=-1., NextChair=0., LastChairAge=0., LastChairRemaining=0.;
     double LastSit = 0.;
     double PreviousSeatPhase = 0.;
     double IdleSeconds = 0.;
@@ -195,10 +213,27 @@ public:
     // No eye or cloak offsets are transmitted.
     UFUNCTION(BlueprintPure, Category="Expression")
     float SeatedAmount() const;
+    float SeatedWeight() const;
+    bool OccupiedChair(FTransform& Out) const;
+
+    // Presentation only. Use the current Sit ticket, or an invalid GUID
+    // and the exact Home use start for a chair. No text, account or page ID.
+    bool PresentReading(FGuid Ticket,double SeatStart,const ExplorerReading::Cue& Cue);
+    UFUNCTION(BlueprintCallable, Category="Expression", meta=(DevelopmentOnly))
+    bool PreviewReading(bool CancelReach=false);
+    UFUNCTION(BlueprintPure, Category="Expression")
+    float ReadingTurn() const;
+    double ReadingReach() const;
     bool SeatedFloor(double& OutZ) const;
 
     UFUNCTION(BlueprintPure, Category="Expression")
     bool CanExpress() const;
+
+    // Local availability and authority both query the equipment owner. Bits 0/1
+    // denote left/right. No grip data is accepted from the requesting client.
+    TDelegate<uint8()> QueryOccupiedHands;
+    uint8 OccupiedHands() const;
+    bool CanWave(bool& OutLeft) const;
 
     UFUNCTION(BlueprintPure, Category="Expression")
     bool CanOfferGreeting(ACharacter* Companion) const;
@@ -264,6 +299,7 @@ private:
     bool Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus);
     bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
     friend class UExplorerPoseLayer;
+    TSharedPtr<struct FExplorerBook> Reading;
 #if UE_BUILD_DEVELOPMENT
     friend struct FExplorerCutterRig;
     TSharedPtr<struct FExplorerCutterRig> Cutter;

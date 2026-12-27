@@ -13,6 +13,7 @@ class UProceduralMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UTexture2D;
+namespace ExplorerDrape { struct Frame; }
 struct FExplorerMantle;
 struct FExplorerHair;
 struct FIslandSample;
@@ -223,6 +224,11 @@ public:
 
     void ApplyFitting(const FExplorerFitting& Fitting);
     void ApplyClothes(uint8 Worn);
+    // Sample on the game thread after this wearer's bones finalize.
+    // Only the shoulder basis, tilt and four sleeves are fitting inputs.
+    // Resample on confirmation. No cape state or ownership is transferred.
+    bool ReadFittingPose(const USkeletalMeshComponent& Wearer,FTransform& Shoulder,
+                         ExplorerDrape::Frame& Pose) const;
     void RefreshTrailPack();
     UFUNCTION(BlueprintPure, Category="Cloak")
     bool HasPackContact() const;

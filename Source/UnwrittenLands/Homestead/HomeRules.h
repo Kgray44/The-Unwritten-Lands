@@ -1,6 +1,7 @@
 #pragma once
 #include "Homestead.h"
 #include "HomePhysics.h"
+#include "HomeSpan.h"
 
 namespace HomeRules
 {
@@ -81,6 +82,21 @@ inline FBounds Bounds(K V)
     default: return {14,14,0,50};
     }
 }
+inline FBounds Bounds(const FHomePiece& P)
+{
+    if (P.Fitted()) return {P.MemberMm.X*.05,P.MemberMm.Y*.05,0.,P.MemberMm.Z*.1};
+    auto Box=Bounds(P.Kind);
+    if (P.Kind==K::Roof) Box.High+=P.CurbMm*.1;
+    return Box;
+}
+
+inline int32 Curb(const FHomeLedger& L,FGuid Base)
+{
+    int32 Height=0;
+    for (const auto& Other : L.Pieces)
+        if (Other.Base==Base && Other.Fitted()) Height=FMath::Max(Height,Other.MemberMm.Z-Other.SeatDropMm);
+    return Height;
+}
 // Deliberately coarse material classes. One unsupported floor can carry
 // furnishings, but a second full storey needs an independently bearing bay.
 inline HomePhysics::FBearing Bearing(K Kind)
@@ -145,7 +161,7 @@ inline bool Braced(const FHomeLedger& L,const FHomePiece& P,FGuid Ignore={})
         if (Panel(Other.Kind)) Panels|=1u<<Other.Socket;
         if (Other.Kind==K::Column) Posts|=1u<<Other.Socket;
     }
-    if (P.Kind==K::Roof) return HomePhysics::RoofBearing(Panels,Posts);
+    if (P.Kind==K::Roof) return HomeSpan::RoofHolds(Panels,Posts,P.CurbMm);
     return HomePhysics::BeamBearing(Posts,P.Socket);
 }
 
@@ -153,9 +169,9 @@ inline void Attach(FHomePiece& P,const FHomePiece& Base)
 {
     const K V=P.Kind;
     P.Turn=(Base.Turn+P.Socket*6)%24;
-    const double D=Extension(V) ? 360. : V==K::Stairs ? 270. : V==K::Roof ? 0. : 171.;
-    const double Z=V==K::Roof || V==K::Beam ? 260. : 0.;
-    P.At=Base.At+P.Facing().RotateVector({D,V==K::Column ? 171. : 0.,Z});
+    const double D=Extension(V) ? 360. : V==K::Stairs ? 270. : V==K::Roof ? 0. : HomeSpan::Edge*.1;
+    const double Z=V==K::Roof || V==K::Beam ? (HomeSpan::BearingHeight-P.SeatDropMm)*.1 : 0.;
+    P.At=Base.At+P.Facing().RotateVector({D+P.AcrossMm*.1,V==K::Column ? HomeSpan::Edge*.1 : 0.,Z});
     if (V==K::Floor || V==K::Deck) P.Turn=Base.Turn; // common grain and equipment datum
 }
 
@@ -165,7 +181,7 @@ inline bool IntersectsRig(const FHomePiece& P,const FHomePiece& A,const FHomePie
 {
     if (P.Id==A.Id || P.Id==B.Id || Packed(P)) return false;
     const auto Centre=(A.At+B.At)*.5;
-    const auto D=Bounds(P.Kind);
+    const auto D=Bounds(P);
     const double Bottom=Post(P.Kind) ? -235. : D.Low;
     if (P.At.Z+Bottom>=Centre.Z+HomePhysics::RigHeight || P.At.Z+D.High<=Centre.Z) return false;
     const auto X=A.Facing().Vector(),Y=P.Facing().Vector();
@@ -180,11 +196,15 @@ inline bool Conflict(const FHomePiece& P,const FHomePiece& Other)
     if (P.Base.IsValid() && P.Base==Other.Base)
     {
         if (P.Kind==K::Roof && Other.Kind==K::Roof) return true;
+        // The four corner pads stop at the post edges. Only the surveyed
+        // member in this bay can occupy the recess below this roof.
+        if ((P.Kind==K::Roof && Other.Fitted() && P.CurbMm>=Other.MemberMm.Z-Other.SeatDropMm) ||
+            (Other.Kind==K::Roof && P.Fitted() && Other.CurbMm>=P.MemberMm.Z-P.SeatDropMm)) return false;
         if (P.Socket==Other.Socket && ((Edge(P.Kind) && Edge(Other.Kind)) || (P.Kind==K::Column && Other.Kind==K::Column) ||
             (P.Kind==K::Beam && Other.Kind==K::Beam))) return true;
     }
     // Reserve the full door travel and stairwell even while open.
-    auto A=Bounds(P.Kind), B=Bounds(Other.Kind);
+    auto A=Bounds(P), B=Bounds(Other);
     // Pier volume below a platform is reserved. Never bury a camp or another
     // structure even where a visual post is narrower than the deck.
     if (Post(P.Kind)) A.Low=(P.Kind==K::Dock || P.Kind==K::Deck) ? -235. : P.Kind==K::Platform ? -180. : -80.;

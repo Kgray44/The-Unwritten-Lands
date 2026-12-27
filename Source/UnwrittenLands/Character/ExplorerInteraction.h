@@ -4,6 +4,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "ExplorerSeat.h"
+#include "ExplorerPaddle.h"
 
 // Transient game-thread targets. All calculations take place on the
 // evaluated pose. The owner of the object supplies anchors and timing.
@@ -12,7 +13,7 @@ namespace ExplorerInteraction
 struct FSeat
 {
     FTransform Surface=FTransform::Identity; // world cm, top under pelvis
-    double FloorDepth=27.;
+    double FloorDepth=27., Weight=1.;
     double Lean=5., Turn=0., Roll=0.;
     bool bNarrowBow=false;
     bool bPaddle=false;
@@ -29,7 +30,7 @@ struct FHandle
 template<class Pose>
 bool SitOn(Pose& Rig,USkeletalMeshComponent& Body,const FSeat& Seat)
 {
-    if (!Seat.Surface.IsValid() || !FMath::IsFinite(Seat.FloorDepth+Seat.Lean+Seat.Turn+Seat.Roll)) return false;
+    if (!Seat.Surface.IsValid() || !FMath::IsFinite(Seat.Weight+Seat.FloorDepth+Seat.Lean+Seat.Turn+Seat.Roll)) return false;
     const int32 Pelvis=Rig.Find(TEXT("pelvis"));
     const int32 Hips[]={Rig.Find(TEXT("thigh_l")),Rig.Find(TEXT("thigh_r"))};
     const int32 Knees[]={Rig.Find(TEXT("calf_l")),Rig.Find(TEXT("calf_r"))};
@@ -46,12 +47,15 @@ bool SitOn(Pose& Rig,USkeletalMeshComponent& Body,const FSeat& Seat)
     const FQuat Bench=Mesh.GetRotation().Inverse()*Seat.Surface.GetRotation();
     const FVector Origin=Mesh.InverseTransformPosition(Seat.Surface.GetLocation());
     const FVector Ahead=Bench.GetAxisX(),Right=Bench.GetAxisY(),Up=Bench.GetAxisZ();
-    const FVector Shift=Origin+14.5*Up-Rig.Bones[Pelvis].GetLocation();
+    const double Blend=FMath::Clamp(Seat.Weight,0.,1.);
+    const FVector Original=Rig.Bones[Pelvis].GetLocation();
+    const FVector Shift=(Origin+14.5*Up-Original)*Blend;
     if (Shift.ContainsNaN() || Shift.SizeSquared()>120.*120.) return false;
     for (FBoneIndexType Index:Rig.Required.GetBoneIndicesArray())
         if (Index==Pelvis || Rig.Skeleton.BoneIsChildOf(Index,Pelvis))
             Rig.Bones[Index].AddToTranslation(Shift);
-    Rig.Rotate(Pelvis,(Bench*Rig.ActorToMesh.Inverse()).GetNormalized());
+    const FQuat Tilt=FQuat::Slerp(FQuat::Identity,(Bench*Rig.ActorToMesh.Inverse()).GetNormalized(),Blend);
+    Rig.Rotate(Pelvis,Tilt);
 
     // The heel and ball reference points are the same fitted boot as
     // the ground seat. Solve both legs against the local floor plane.
@@ -68,11 +72,22 @@ bool SitOn(Pose& Rig,USkeletalMeshComponent& Body,const FSeat& Seat)
         const FVector Tread=Bind(Toes[S],FVector(-Sign*16.49,13.14,.07));
         const FVector Across=Bind(A,FVector(-Sign*14.2+1.,-3.04,-.04))-Heel;
         const FQuat From=FRotationMatrix::MakeFromXZ(Tread-Heel,Across^(Tread-Heel)).ToQuat();
-        const FQuat Foot=Bench*FRotator(0.,Seat.bNarrowBow ? 0.:Sign*6.,0.).Quaternion()*From.Inverse();
+        const FQuat Plant=Bench*FRotator(0.,Seat.bNarrowBow ? 0.:Sign*6.,0.).Quaternion()*From.Inverse();
+        const FQuat Foot=Blend>=1. ? Plant : FQuat::Slerp(Tilt.Inverse(),Plant,Blend);
         const FQuat Goal=(Foot*Rig.Bones[A].GetRotation()).GetNormalized();
         const FVector HeelTarget=Origin+Ahead*(50.-.57*(Depth-27.)+Sign*3.)+Right*(Sign*(Seat.bNarrowBow ? 9.5:15.))-Up*(Depth-.35);
-        const FVector AnkleTarget=HeelTarget+Foot.RotateVector(Rig.Bones[A].GetLocation()-Heel);
-        Rig.ReachFor(Hips[S],Knees[S],A,AnkleTarget,Ahead+Up*.95+Right*(.13*Sign));
+        FVector Target=HeelTarget, Pole=Ahead+Up*.95+Right*(.13*Sign);
+        if (Blend<1.) // Chair approach only. Preserve the paddle solve at full weight.
+        {
+            const FVector Start=Original+Tilt.UnrotateVector(Heel-Original-Shift);
+            Target=FMath::Lerp(Start,HeelTarget,Blend);
+            const FVector Hip=Rig.Bones[Hips[S]].GetLocation();
+            const FVector Axis=(Rig.Bones[A].GetLocation()-Hip).GetSafeNormal();
+            const FVector Bent=Rig.Bones[Knees[S]].GetLocation()-Hip;
+            Pole=FMath::Lerp((Bent-Axis*(Bent|Axis)).GetSafeNormal(),Pole,Blend);
+        }
+        const FVector AnkleTarget=Target+Foot.RotateVector(Rig.Bones[A].GetLocation()-Heel);
+        Rig.ReachFor(Hips[S],Knees[S],A,AnkleTarget,Pole);
         Rig.Rotate(A,(Goal*Rig.Bones[A].GetRotation().Inverse()).GetNormalized());
     }
     if (Seat.bPaddle)
@@ -103,9 +118,9 @@ bool SitOn(Pose& Rig,USkeletalMeshComponent& Body,const FSeat& Seat)
             }
         }
     }
-    const double Lean=FMath::Clamp(Seat.Lean,-10.,24.);
-    const double Turn=FMath::Clamp(Seat.Turn,-28.,28.);
-    const double Roll=FMath::Clamp(Seat.Roll,-12.,12.);
+    const double Lean=FMath::Clamp(Seat.Lean,-10.,24.)*Blend;
+    const double Turn=FMath::Clamp(Seat.Turn,-28.,28.)*Blend;
+    const double Roll=FMath::Clamp(Seat.Roll,-12.,12.)*Blend;
     Rig.Turn(TEXT("spine_01"),-Lean*.48,Turn*.41,Roll*.51);
     Rig.Turn(TEXT("spine_03"),-Lean*.52,Turn*.59,Roll*.49);
     Rig.Turn(TEXT("neck_01"),Lean*.66,-Turn*.56,-Roll*.59);
@@ -118,6 +133,8 @@ struct FPaddleArm
 {
     FVector Pole;
     double Lower;
+    FVector LastJoint=FVector::ZeroVector;
+    double Delta=0.;
 };
 
 // Both hands use the same solve and the evaluated forearm lengths.
@@ -171,7 +188,9 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
             const FVector Hanging=Rig.ActorToMesh.RotateVector(FVector(0.,Sign*(.32-.22*Close),-1.));
             Pole=FMath::Lerp(Pole,Hanging,Fold);
             const FVector Line=Preview.GetSafeNormal();
-            const FVector Plane=(Pole-Line*(Pole|Line)).GetSafeNormal();
+            const FVector PreviewPole=Paddle->Delta>0. ?
+                ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Preview,Upper,LowerArm,Paddle->Delta,Sign) : Pole;
+            const FVector Plane=(PreviewPole-Line*(PreviewPole|Line)).GetSafeNormal();
             const FVector Fore=(Preview-Line*Arc.Along-Plane*Arc.Height).GetSafeNormal();
             const FVector Axis=-Across;
             const double Limit=FMath::Lerp(1.15,.92,Paddle->Lower);
@@ -193,6 +212,9 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
     const FVector Target=FMath::Lerp(Rest,Destination,Weight);
     const FVector Ray=(Rest-Root).GetSafeNormal();
     const FVector Bend=(Old-Ray*(Old|Ray)).GetSafeNormal();
+    if (Paddle && Paddle->Delta>0.)
+        Pole=ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Target-Root,Old.Size(),
+            (Rest-Root-Old).Size(),Paddle->Delta,Sign);
     Rig.ReachFor(Shoulder,Elbow,Wrist,Target,FMath::Lerp(Bend,Pole,Weight));
 
     auto Orient=[&](int32 Bone,const FQuat& Rotation)
