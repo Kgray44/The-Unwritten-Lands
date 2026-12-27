@@ -61,7 +61,9 @@ def valid_policy(p,root,check_checkout=False):
     if Path(root)==F.ROOT:S.require(source.drive.upper()==F.ROOT.drive.upper() and source.is_relative_to(F.ROOT.parent.parent),"Approved checkout on the queue volume required")
     S.require(type(p["allowed_prefixes"]) is list and 1<=len(p["allowed_prefixes"])<=12 and len(set(p["allowed_prefixes"]))==len(p["allowed_prefixes"]),"Exact bounded domain prefixes")
     for pref in p["allowed_prefixes"]:prefix_valid(pref)
-    S.require(p["routine"] in S.registry(root)["routines"],"Install trusted routine first")
+    routines=S.registry(root)["routines"]
+    S.require(p["routine"] in routines,"Install trusted routine first")
+    S.require("kind" not in routines[p["routine"]],"Specialist exact source requires explicit admission; no standing executable grant")
     if check_checkout:S.require(origin(regular_checkout(source))==p["origin"],"Configured checkout origin differs")
     return p
 

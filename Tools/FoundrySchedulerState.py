@@ -58,7 +58,22 @@ def atomic(path,data):
     try:
         with tmp.open("xb") as f:
             f.write(raw);f.flush();os.fsync(f.fileno())
-        os.replace(tmp,path)
+        # Windows readers (including the worker and dashboard) may briefly
+        # deny delete sharing. Keep the same fsynced payload and the caller's
+        # state mutex; do not overwrite the target in place or recycle a
+        # generation. Permanent denial still fails closed.
+        deadline=time.monotonic()+1.0
+        delay=.02
+        while True:
+            try:
+                os.replace(tmp,path)
+                break
+            except PermissionError as exc:
+                remaining=deadline-time.monotonic()
+                if os.name!="nt" or getattr(exc,"winerror",None) not in (5,32,33) or remaining<=0:
+                    raise
+                time.sleep(min(delay,remaining))
+                delay=min(.08,delay*2)
     finally:
         if tmp.exists():tmp.unlink()
 
@@ -110,6 +125,11 @@ def registry(root):
     return load(directory(root)/"Registry.json",dict(version=1,generation=0,routines={}))
 
 def valid_routine(r):
+    from FoundryPortableBeam import specialist,validate_routine as portable
+    if specialist(r):
+        portable(r)
+        require(ROUTINE.fullmatch(r["id"]) and SHA.fullmatch(r["baseline"]) and type(r["enabled"]) is bool,"Exact portable routine identity")
+        return r
     require(set(r)=={"id","baseline","profile","assets","cases","max_batch","enabled","compatibility"},"Exact routine schema; arbitrary commands forbidden")
     require(ROUTINE.fullmatch(r["id"]) and SHA.fullmatch(r["baseline"]) and r["profile"]=="default","Exact named trusted routine and base")
     require(type(r["enabled"]) is bool and type(r["max_batch"]) is int and 1<=r["max_batch"]<=12,"Invalid routine admission limits")
@@ -132,7 +152,10 @@ def enabled_routines(reg):
     for key,r in reg["routines"].items():
         require(type(r) is dict and type(key) is str and ROUTINE.fullmatch(key)
                 and r.get("id")==key, "Routine key mismatch")
-        if "kind" in r:
+        from FoundryPortableBeam import specialist
+        if specialist(r):
+            if valid_routine(r)["enabled"]:enabled[key]=r
+        elif "kind" in r:
             from FoundryFirstValleyReview import KIND, CASE, COMPATIBILITY
             require(set(r)=={"id","baseline","profile","assets","cases","max_batch",
                              "enabled","compatibility","kind","reviewed_source"}
@@ -182,6 +205,8 @@ def validate_pending(r,routine):
     # Reject non-finite values in all submitted metadata as well as native fields.
     semantic_digest(r)
     valid_routine(routine)
+    from FoundryPortableBeam import specialist,validate_pending as portable_pending
+    if specialist(routine):portable_pending(r,routine)
     require(routine["enabled"],"Trusted routine paused")
     require(r["profile"]==routine["profile"] and r["compatibility"]==routine["compatibility"],"Different startup profile or compatibility")
     require(type(r["depends"]) is list and len(r["depends"])<=12 and all(ID.fullmatch(x) for x in r["depends"]) and r["id"] not in r["depends"] and len(set(r["depends"]))==len(r["depends"]),"Invalid dependencies")

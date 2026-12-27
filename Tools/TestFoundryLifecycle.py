@@ -1,4 +1,4 @@
-"""Lifecycle simulations and exact local queue stage boundary, no worker launch."""
+"""Isolated lifecycle and stage tests. No production worker or native launch."""
 import tempfile
 from pathlib import Path
 import unittest
@@ -10,6 +10,23 @@ import FoundrySchedulerState as S
 import FoundryScheduler as Q
 import FoundryOperator as O
 from TestFoundryScheduler import Fake,routine,record
+
+def lifecycle_fixture(root, token, pipe):
+    """A bounded identity/lock witness. Never runs the dispatcher or a stage."""
+    with pipe, S.mutex(root, "daemon", wait=0):
+        L.enter(root, token, trust=lambda _: None)
+        pipe.send(L.identity())
+        if not pipe.poll(15):
+            raise TimeoutError("No fixture command")
+        if pipe.recv() == "lost":
+            return  # Deliberately omit finish() so the next observation must be stale.
+        if not L.should_stop(root, token):
+            raise RuntimeError("Stop was not received")
+        L.finish(root, token, clean=True)
+        pipe.send("acknowledged")
+        if not pipe.poll(15) or pipe.recv() != "exit":
+            raise TimeoutError("Exit not confirmed")
+
 
 class LifecycleTest(unittest.TestCase):
     def setUp(self):
@@ -70,6 +87,73 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(Q.run_once(self.root,self.fake,lifecycle_token=resumed["token"]),"ready")
         self.assertEqual([x[0] for x in self.fake.calls],["freeze","prepare"])
         self.assertEqual(len(self.spawned),2)
+    def test_real_exit_restart_and_stale_identity(self):
+        import multiprocessing
+        import psutil
+        import FoundryPanelModel as panel
+
+        paused = S.set_control(self.root, "paused", 1)
+        ctx = multiprocessing.get_context("spawn")
+        children = []
+
+        def spawn(root, repo, token):
+            parent, child = ctx.Pipe()
+            process = ctx.Process(target=lifecycle_fixture, args=(root, token, child))
+            process.start()
+            child.close()
+            children.append((process, parent))
+            return dict(pid=process.pid, started=psutil.Process(process.pid).create_time())
+
+        def start():
+            return L.start(self.root, L.read(self.root)["generation"],
+                           trust=lambda root: Path(self.tmp.name), spawn=spawn)
+
+        def observe(expected):
+            snapshot = panel.read_snapshot(self.root, S, self.root.parent.parent)
+            self.assertEqual(snapshot.raw["lifecycle"]["effective"], expected)
+            self.assertIn("Worker lifecycle: " + expected, panel.summary(snapshot))
+            self.assertEqual(snapshot.raw["control"], paused)
+
+        try:
+            for command in ("stop", "lost"):
+                request = start()
+                process, pipe = children[-1]
+                self.assertTrue(pipe.poll(15))
+                self.assertEqual(pipe.recv(), request["worker"])
+                observe("running")
+                self.assertFalse(L.daemon_free(self.root))
+                if command == "stop":
+                    L.stop(self.root, L.read(self.root)["generation"], restart=True)
+                    observe("stop_requested")
+                    pipe.send(command)
+                    self.assertTrue(pipe.poll(15))
+                    self.assertEqual(pipe.recv(), "acknowledged")
+                    observe("stopping")
+                    with self.assertRaises(ValueError):
+                        start()
+                    pipe.send("exit")
+                else:
+                    pipe.send(command)
+                process.join(15)
+                self.assertEqual(process.exitcode, 0)
+                self.assertTrue(L.daemon_free(self.root))
+                self.assertEqual(L.process_state(request["worker"]), "absent")
+                if command == "lost":
+                    observe("stale")
+                    with self.assertRaises(ValueError):
+                        start()
+                    L.stop(self.root, L.read(self.root)["generation"])
+                else:
+                    self.assertTrue(L.read(self.root)["restart_requires_explicit_start"])
+                observe("stopped")
+            self.assertEqual(len(children), 2)
+            self.assertEqual(S.records(self.root, "Claims"), {})
+        finally:
+            for process, pipe in children:
+                pipe.close()
+                process.join(16)
+                process.close()
+
     def test_start_refuses_unmanaged_daemon_and_owned_child(self):
         self.free=False
         with self.assertRaisesRegex(ValueError,"Existing daemon"):self.start(0)
