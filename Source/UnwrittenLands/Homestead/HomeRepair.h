@@ -44,6 +44,7 @@ struct FHomeRepairTool
     TOptional<FVector> Obstruction; // island-local point supplied by Homestead
     FVector Origin=FVector::ZeroVector;
     bool Manual=false;
+    bool LeftVisible=false,RightVisible=false;
     TWeakPtr<IHomeRepair> Source;
     TSharedPtr<class SMillFieldbook> Page;
     TWeakObjectPtr<class UGameViewportClient> Viewport;

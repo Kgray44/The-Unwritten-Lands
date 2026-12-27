@@ -103,8 +103,8 @@ public:
         };
         if (C.Reason!=HomeSpan::Block::Aim && C.Reason!=HomeSpan::Block::Invalid)
         {
-            Mark(P.Left,Bad(C.Left),Label(C.Left));
-            Mark(P.Right,Bad(C.Right),Label(C.Right));
+            if (Tool->LeftVisible) Mark(P.Left,Bad(C.Left),Label(C.Left));
+            if (Tool->RightVisible) Mark(P.Right,Bad(C.Right),Label(C.Right));
             if (C.Reason==HomeSpan::Block::Collision && Tool->Obstruction.IsSet())
             {
                 const FVector Here=Tool->Obstruction.GetValue();

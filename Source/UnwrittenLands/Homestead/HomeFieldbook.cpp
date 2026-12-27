@@ -4,6 +4,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Engine/HitResult.h"
+#include "GameFramework/Pawn.h"
 
 void FHomeRepairTool::Close()
 {
@@ -111,7 +113,34 @@ void UHomeBuilder::PreviewRepair()
     const auto Reason=Tool.View.Fit.Reason;
     Guidance=Reason==HomeSpan::Block::Collision && !Why.IsEmpty() ? Why :
         FString(UTF8_TO_TCHAR(Architect::Reason(Reason)));
-    Tool.Message=Guidance;
+    // Resolve sight on the game thread, never during Slate paint. The
+    // shoulder camera cannot see through a wall on the walker's behalf.
+    FVector Camera;
+    FRotator ViewAngle;
+    PC->GetPlayerViewPoint(Camera,ViewAngle);
+    const auto Body=PC->GetPawn()->GetPawnViewLocation();
+    const auto Local=Camera-Tool.Origin;
+    const HomeSpan::Point View{Local.X,Local.Y,Local.Z};
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(HomeSeatSight),false,PC->GetPawn());
+    const auto Exposed=[&](FVector Point)
+    {
+        const FVector End=Tool.Origin+Point;
+        const auto Clear=[&](FVector From)
+        {
+            if (From.ContainsNaN() || End.ContainsNaN()) return false;
+            FHitResult Hit;
+            return !GetWorld()->LineTraceSingleByChannel(Hit,From,End,ECC_Visibility,Params) ||
+                (!Hit.bStartPenetrating && Hit.Distance+.25>=FVector::Dist(From,End));
+        };
+        return Clear(Camera) && (Body.Equals(Camera,.1) || Clear(Body));
+    };
+    Tool.View.Left=S.Datum.Lip(View,S.Seats.Left,1,Tool.View.Fit.Left);
+    Tool.View.Right=S.Datum.Lip(View,S.Seats.Right,-1,Tool.View.Fit.Right);
+    Tool.LeftVisible=Exposed(HomeRepair::Vector(Tool.View.Left));
+    Tool.RightVisible=Exposed(HomeRepair::Vector(Tool.View.Right));
+    if (Tool.Obstruction.IsSet() && !Exposed(Tool.Obstruction.GetValue())) Tool.Obstruction.Reset();
+    Tool.Message=Good && (!Tool.LeftVisible || !Tool.RightVisible) ?
+        FString(TEXT("Both ends seated    ·    Step around to see the contact")) : Guidance;
     FHomePiece Show=Tool.Candidate;
     Show.Kind=EHomeKind::Beam;
     Show.At=HomeRepair::Vector(Tool.View.Centre);

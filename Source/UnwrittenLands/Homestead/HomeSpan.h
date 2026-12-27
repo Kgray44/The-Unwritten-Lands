@@ -100,6 +100,19 @@ struct Frame
     }
     Point Member(const Pose& P,int Top=BearingHeight) const { return Local(Edge+double(P.X),P.Y,Top); }
     Point Mark(Contact C,int Top=BearingHeight) const { return Local(Edge+C.X,C.Y,Top); }
+    // A viewer below a ledge sees its near lip, not the surface through
+    // solid timber. Keep the actual overlap and pose independent of camera.
+    Point Lip(Point Eye,const Seat& S,int Sign,Contact C) const
+    {
+        if (!Valid(S) || Eye.Z>=Base.Z+S.Top*.1) return Mark(C,S.Top);
+        const double A=Turn*3.14159265358979323846/12.;
+        const double U=10.*(Eye.X-Base.X),V=10.*(Eye.Y-Base.Y);
+        const double X=U*std::cos(A)+V*std::sin(A)-Edge;
+        const double Y=Sign*(V*std::cos(A)-U*std::sin(A));
+        C.X=std::clamp(X,S.CentreX-.5*S.Width,S.CentreX+.5*S.Width);
+        C.Y=Sign*std::clamp(Y,double(S.Inner),double(S.Outer));
+        return Mark(C,S.Top);
+    }
 };
 inline bool Same(Point A,Point B)
 {

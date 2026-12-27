@@ -8,6 +8,7 @@
 #include "Quartermaster/BeamDelivery.h"
 #include "Fixture.h"
 #include "Echoes/Willowbend.h"
+#include "Approach.h"
 #include "Fellowship/Visit.h"
 #include <io.h>
 
@@ -230,6 +231,8 @@ int main(int argc,char** argv)
     C::Mark Before;
     std::vector<C::Piece> Homes;
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
+    REQUIRE(Approach::CheckRoute(Room,S,Homes));
+    if (Mode=="cover") std::puts("PASS level 320 cm west lane, both lip views clear, lintel and blocked lane refused");
     if (Read || Mode=="cover")
     {
         // Same-generation recovery through the actual owner channel. The
