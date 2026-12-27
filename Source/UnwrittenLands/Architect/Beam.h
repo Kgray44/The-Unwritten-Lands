@@ -1,0 +1,169 @@
+#pragma once
+#include "../Homestead/HomeSpan.h"
+#include "../Quartermaster/InstallationReceipt.h"
+
+namespace Architect
+{
+namespace QM=Quartermaster;
+using Key=std::uint64_t;
+using namespace HomeSpan;
+
+// Read-only projection supplied by Keystone, the site and the current host.
+// Pins on a proposal are compared in full, never used as grants.
+using Id=std::array<std::uint32_t,4>;
+struct Survey
+{
+    Key World=0, Rules=0, Site=0, SiteVersion=0, Assembly=0, Slot=0, Neighbor=0;
+    Key StockTile=0, SiteTile=0, Stack=0, StockOwner=0, Owner=0, Material=0, DefinitionVersion=0;
+    Key StockRevision=0, SiteRevision=0, HomeSerial=0, SpecimenRevision=0;
+    QM::ItemRef Delivered{};
+    Timber Stock{};
+    Opening Seats{};
+    Frame Datum{};
+    unsigned Socket=0,OpenSocket=0;
+    Id Masonry{},Left{},Right{};
+    bool operator==(const Survey&) const = default;
+};
+template<class Bay>
+bool SameBay(const Survey& S,const Bay& B)
+{
+    return S.World && S.World==B.World && S.Rules && S.Rules==B.Rules &&
+        S.Site && S.Site==B.Site && S.SiteVersion && S.SiteVersion==B.SiteVersion &&
+        S.Assembly && S.Assembly==B.Assembly && S.Slot && S.Slot==B.Slot &&
+        S.Neighbor && S.Neighbor==B.Neighbor && S.Slot!=S.Neighbor &&
+        S.StockTile && S.StockTile==B.StockTile && S.SiteTile && S.SiteTile==B.SiteTile &&
+        S.Stack && S.Stack==B.Stack && S.StockOwner && S.StockOwner==B.StockOwner &&
+        S.Owner && S.Owner==B.Owner && S.Material && S.Material==B.Material &&
+        S.DefinitionVersion && S.DefinitionVersion==B.DefinitionVersion &&
+        S.Masonry==B.Masonry && S.Left==B.Left && S.Right==B.Right &&
+        S.Socket==B.Socket && S.OpenSocket==B.OpenSocket;
+}
+struct Intent
+{
+    Survey Seen{};
+    Pose Draft{};
+    bool operator==(const Intent&) const = default;
+};
+struct Preview
+{
+    Check Fit{};
+    Point Centre{},Left{},Right{};
+    Pose Alternative{};
+    bool CanAlign=false;
+};
+
+// Homestead supplies the actual clearance and walkable exit test. A cut is a
+// request to Artisan, never a consume or a shortened copy of a delivered item.
+template<class Clearance>
+Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&& Test)
+{
+    const auto& S=I.Seen;
+    if (S!=Current) return {{Block::Stale}};
+    if (!SameBay(S,S) || !S.SpecimenRevision || S.Masonry==Id{} || S.Left==Id{} || S.Right==Id{} ||
+        S.Masonry==S.Left || S.Left==S.Right || S.Masonry==S.Right || !S.StockRevision || !S.SiteRevision || !S.HomeSerial ||
+        !S.Delivered.Item || !S.Delivered.History || S.Socket>=4 || S.OpenSocket>=4 ||
+        S.Socket==S.OpenSocket || S.Datum.Turn<0 || S.Datum.Turn>=24 ||
+        !Same(S.Datum.Base,S.Datum.Base)) return {};
+    const auto Evaluate=[&](Pose P)
+    {
+        Check C=Bearing(S.Seats,P,Posts,S.Socket);
+        if (P.Size.Width!=S.Stock.Width || P.Size.Depth!=S.Stock.Depth || P.Size.Length>S.Stock.Length)
+            C.Reason=Block::Stock;
+        if (C.Ready()) C.Reason=Test(P);
+        if (C.Ready() && P.Size.Length!=S.Stock.Length) C.Reason=Block::Cut;
+        // V1 serializes the fixed socket only. Do not commit a preview that
+        // would jump back to the datum on a reload.
+        if (C.Ready() && (P.X || P.Y)) C.Reason=Block::Datum;
+        return C;
+    };
+    const auto C=Evaluate(I.Draft);
+    Preview P{C,S.Datum.Member(I.Draft),S.Datum.Mark(C.Left),S.Datum.Mark(C.Right),{S.Stock}};
+    P.CanAlign=!C.Ready() && P.Alternative!=I.Draft && Evaluate(P.Alternative).Ready();
+    return P;
+}
+
+inline const char* Reason(Block B)
+{
+    switch (B)
+    {
+    case Block::Clear: return "Both ends seated";
+    case Block::Post: return "Restore both corner posts";
+    case Block::Section: return "Choose a section that fits the seat";
+    case Block::Turn: return "Turn the timber along the opening";
+    case Block::Left: return "Too little timber on the left seat";
+    case Block::Right: return "Too little timber on the right seat";
+    case Block::Collision: return "Clear the occupied span";
+    case Block::Passage: return "Keep a clear way through";
+    case Block::Stock: return "Choose a longer or matching timber";
+    case Block::Cut: return "Mark this cut at the bench first";
+    case Block::Datum: return "Centre the beam on both sockets";
+    case Block::Stale: return "The bay changed. Inspect it again";
+    case Block::Rights: return "Ask for permission to repair this bay";
+    default: return "Survey the bearing faces first";
+    }
+}
+
+enum class Action { Turn,Length,Across,Along,ToggleFree,HoldFree,Align,Undo,Redo,Cancel };
+class Fieldbook
+{
+    std::array<Pose,32> Steps{};
+    int Cursor=0,Last=0;
+    Survey Selected{};
+    bool Active=false,Free=false,Held=false;
+    void Change(Pose P)
+    {
+        if (P==Steps[Cursor]) return;
+        if (Cursor==int(Steps.size())-1)
+        {
+            std::move(Steps.begin()+1,Steps.end(),Steps.begin());
+            --Cursor;
+        }
+        Steps[++Cursor]=P;
+        Last=Cursor;
+    }
+public:
+    void Select(const Survey& S)
+    {
+        *this={};
+        Selected=S;
+        Active=S.Stock.Length>0 && S.Stock.Length<=5000;
+        Steps[0]={S.Stock};
+    }
+    bool Open() const { return Active; }
+    bool Bypass() const { return Free || Held; }
+    Intent View() const { return Active ? Intent{Selected,Steps[Cursor]} : Intent{}; }
+    // Stick, pointer and exact dimensions all refer to the same local datum.
+    bool Drag(int X,int Y,int Length)
+    {
+        if (!Active || Length<=0 || Length>Selected.Stock.Length ||
+            X<-5000 || X>5000 || Y<-5000 || Y>5000) return false;
+        auto P=Steps[Cursor];
+        P.Size.Length=Length;
+        auto Snap=[&](int V,int Previous){return !Bypass() && std::abs(V)<=(Previous ? 10 : 20) ? 0 : V;};
+        P.X=Snap(X,P.X);
+        P.Y=Snap(Y,P.Y);
+        Change(P);
+        return true;
+    }
+    bool Input(Action A,int Amount=1)
+    {
+        if (!Active || Amount < -5000 || Amount>5000) return false;
+        auto P=Steps[Cursor];
+        switch (A)
+        {
+        case Action::Turn: P.Turn=(P.Turn+Amount%24+24)%24; Change(P); break;
+        case Action::Length: return Drag(P.X,P.Y,P.Size.Length+Amount);
+        case Action::Across: return Drag(P.X+Amount,P.Y,P.Size.Length);
+        case Action::Along: return Drag(P.X,P.Y+Amount,P.Size.Length);
+        case Action::ToggleFree: Free=!Free; break;
+        case Action::HoldFree: Held=Amount!=0; break;
+        case Action::Align: Change({Selected.Stock}); break;
+        case Action::Undo: if (!Cursor) return false; --Cursor; break;
+        case Action::Redo: if (Cursor>=Last) return false; ++Cursor; break;
+        case Action::Cancel: *this={}; break;
+        default: return false;
+        }
+        return true;
+    }
+};
+}
