@@ -4,7 +4,7 @@
 
 ## Reproduce
 
-Run from this checkout with VS 2022 x64 developer PowerShell and Python 3.12. Set `$out` to a new empty private directory outside Git and the queue. Check both volume reserves first. Allow 64 MiB on C and 128 MiB on D for this small build with scratch on D. The first executable needs only main and Fellowship. The joined fixture needs the local owner commits pinned in [prepare.py](prepare.py). That script reads their Git objects without switching anyone's checkout. Keep the projection outside the game and use the header order shown.
+Run from this checkout with VS 2022 x64 developer PowerShell and Python 3.12. Set `$out` to a new empty private directory outside Git and the queue. Check both volume reserves first. Allow 64 MiB on C and 128 MiB on D for this small build with scratch on D. Admission and Channel need only main and Fellowship. The joined fixture needs the local owner commits pinned in [prepare.py](prepare.py). That script reads their Git objects without switching anyone's checkout. Keep the projection outside the game and use the header order shown.
 
 ```powershell
 $env:TEMP = $out
@@ -15,6 +15,8 @@ function Build-FellowshipTest([string]$unit, [string]$target) {
 }
 Build-FellowshipTest Tests/Fellowship/Admission.cpp Admission
 & "$out\Admission.exe"
+Build-FellowshipTest Tests/Fellowship/Channel.cpp Channel
+& "$out\Channel.exe"
 python -B Tests/Fellowship/prepare.py "$out"
 Build-FellowshipTest "$out\Union\Tests\Artisan\Willowbend.cpp" Cut
 & "$out\Cut.exe" write "$out\cut.bin"
@@ -35,6 +37,15 @@ The Python driver connects separate scripted guest processes over private socket
 | Second cold open | Generation 3 retains source 95, history 1000 → 1001 → 1003 → 1004, offcut 103 and 200 g loss. Both endpoints read the same result even on a late retry of 779. |
 
 The trace's `view` fields are generation, site, bay, untouched opening, transfer, fit, item, source item, shaped history, delivered history, installed history, stock revision, assembly revision and the fixture piece alias. A ready read requires Continuum validation, matching Homestead anchors and Quartermaster custody. Unrelated stock, private questions, albums, personal settings and hidden chart data have no fields in this projection.
+
+## Controller channel
+
+[UFellowshipChannel](../../Source/UnwrittenLands/Fellowship/FellowshipChannel.h) is an unattached, replicated controller component. It sends fixed fields only to the owning connection. No global registration or listener is installed. [ControllerVisit](../../Source/UnwrittenLands/Fellowship/ControllerVisit.h) uses the actual controller, network connection, island and paired expression. [Channel](../../Source/UnwrittenLands/Fellowship/Channel.h) is also exercised by the portable route. The local MSVC syntax check uses existing UE 5.9 generated project includes. The separate method-body check substitutes ordinary declarations for reflection. Neither generates this component's reflected code. Core must run UHT, build, link and qualify both peers.
+
+- Core can create `UFellowshipChannel` as a default subobject in the existing controller constructor. Enable only for the private listen test. Supply `IVisitHost` on authority. Resolve the persistent builder and authenticated actor separately from the ephemeral network connection. Use unique host incarnations and non-recycled connection serials. Call `BindVisit` once per controller with the retained principal's Visit and a bounded deadline in the host clock.
+- Gate guest spawn on `MaySpawn()` in the opt-in route. Keep the ordinary offline branch. After First Companion sends ServerReady and the local channel status is Waiting, present the locally checked descriptor. On success `IVisitHost::Admit` re-enters the existing safe landing path. If terrain is still pending, retry on actual readiness. End the pending visit on the host's timeout. A denied guest must leave via Core's connection cleanup.
+- Call `Send` with an existing owner-issued operation reference. One command can be outstanding. The same intent resends with the original sequence. A later attempt after reconnect must use Recover. `IVisitHost::Read` can call `Fellowship::ReadMessage` with the matching sealed generation. `Execute` must resolve the exact host-bound intent and actor, compare live reach, rights and versions, and check for an existing receipt before any mutation. Never infer item ownership from a request. Use the accepted operation when notifying each participant.
+- Call `CancelVisit` on local cancellation and `EndVisit` on the host before unpossessing, revoking or travelling. EndPlay provides a fallback. `Depart` releases the owner's exact temporary claims and consent. On rejoin discard pending presentation and ask again. Shared pawn, builder, profile, UI and build sources remain with their owners.
 
 ## Core integration request
 

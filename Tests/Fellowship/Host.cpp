@@ -46,6 +46,19 @@ struct Player
     F::Grant Rights;
     F::Guid Builder;
     bool Joined=false;
+    F::Inbox Channel;
+    Key Sequence=0;
+
+    F::Request Dispatch(const F::Descriptor& Live,F::Action What,Key Op=0,Key Item=0,Key History=0)
+    {
+        const F::Request Message{What,++Sequence,Live.Generation,500,11,Item,History,Op};
+        const auto Stamp=F::AddressOf(Connection);
+        auto Check=[&]{return Channel.Route(Session,Connection,Stamp,Live,Rights,Message);};
+        const bool Read=What==F::Action::Observe;
+        REQUIRE(Check()==(Read ? F::Path::Inspect : What==F::Action::Recover ? F::Path::Recover : F::Path::Execute));
+        REQUIRE(Check()==(Read ? F::Path::Inspect : F::Path::Recover));
+        return Message;
+    }
 
     Player(Key Epoch,Key Actor,const C::Bay& B)
         : Session(Epoch,Actor),Connection{Epoch,0,Actor},
@@ -76,6 +89,7 @@ struct Player
 
     void Begin(const F::Descriptor& Live)
     {
+        Channel={}; Sequence=0;
         ++Connection.Serial;
         REQUIRE(Session.Begin(Connection,Live,Rights,1,10)==F::Admission::Waiting);
     }
@@ -134,9 +148,15 @@ struct Route : Mill
             std::cout<<"recoverable-before";
             return;
         }
+        const auto Message=Action=="observe" ? P.Dispatch(Live,F::Action::Observe) :
+            Action=="fit-retry" ? P.Dispatch(Live,F::Action::Recover,Fit.Operation,Fit.Item,Fit.History) :
+            P.Dispatch(Live,F::Action::Recover,Offer.Operation,Offer.Prepared.Item,Offer.Prepared.History);
         const auto Reply=View(P,Action=="delivery-retry" ? &Offer : nullptr,Action=="fit-retry" ? &Fit : nullptr);
         REQUIRE(Reply.Status==(Action=="observe" ? Result::Ready : Result::Replay));
-        const auto& V=Reply.View;
+        const auto Answer=F::ReadMessage(P.Current(Live),Live,Mark.Land,Published,Site,*this,Goods.Rack,
+            Goods.Transfer,R.Accepted.Operation ? Order(Goods.ClaimRevision) : Q::BeamFit{},Message);
+        REQUIRE(Answer.Status==F::Outcome::Committed && Answer.View==Reply.View);
+        const auto& V=Answer.View;
         REQUIRE(V==View(Host).View && V.Generation==Live.Generation);
         REQUIRE(R.Stock.Count==(V.Operation ? 2 : 3) && R.Installed.Count==(V.Operation ? 1 : 0));
         REQUIRE(R.Offcut.Item==103 && R.LossGrams==200 && R.Delivered.Actor==Site.StockOwner);
@@ -176,6 +196,7 @@ struct Route : Mill
         else if (Action=="offer")
         {
             REQUIRE(&P==&Sender && Live.Generation==1);
+            P.Dispatch(Live,F::Action::Offer,Offer.Operation,Offer.Prepared.Item,Offer.Prepared.History);
             auto Send=[&]{return Pending.Offer(Live,P.Current(Live),Receiver.Current(Live),F::Address(Site),Offer,3,10);};
             REQUIRE(Send()==Q::Result::Applied && Send()==Q::Result::Replay);
             std::cout<<"offered";
@@ -183,6 +204,7 @@ struct Route : Mill
         else if (Action=="accept" || Action=="late")
         {
             REQUIRE(&P==&Receiver);
+            P.Dispatch(Live,F::Action::Accept,Offer.Operation,Offer.Prepared.Item,Offer.Prepared.History);
             const auto Consent=Pending.Accept(Live,Sender.Current(Live),P.Current(Live),F::Address(Site),Offer,4,true,true,true);
             if (Action=="late") { REQUIRE(!Consent.Authorized); std::cout<<"denied"; return; }
             REQUIRE(Consent.Authorized);
@@ -192,6 +214,7 @@ struct Route : Mill
         else if (Action=="reserve")
         {
             REQUIRE(&P==&Receiver && Live.Generation==2);
+            P.Dispatch(Live,F::Action::Reserve,Fit.Operation,Fit.Item,Fit.History);
             Binding=Order(Goods.Claims.Revision);
             auto Moved=Goods.Transfer;
             ++Moved.Bay.Slot;
@@ -247,6 +270,7 @@ struct Route : Mill
         }
         else if (Action=="install" || Action=="damage")
         {
+            P.Dispatch(Live,F::Action::Fit,Fit.Operation,Fit.Item,Fit.History);
             auto Claim=Hold.Confirm(P.Current(Live),Live,Site,Goods.Transfer,Fit,Binding,12);
             REQUIRE(Claim);
             auto Status=Install(P.Current(Live),*Claim,Binding,Action=="damage");

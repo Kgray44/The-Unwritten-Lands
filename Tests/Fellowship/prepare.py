@@ -29,7 +29,7 @@ def main():
     # Architect's combined gate includes this sibling by relative path.
     visit = Path("Source/UnwrittenLands/Fellowship/Visit.h")
     (out / visit).parent.mkdir(parents=True)
-    (out / visit).write_bytes((root / visit).read_bytes())
+    (out / visit).write_text('#include "' + (root / visit).as_posix() + '"' + chr(10), encoding="utf8")
     written = (out / visit).stat().st_size
     for rev, paths in [(BASE, [""]), *PINS.items()]:
         names = [p if p.startswith("Tests/") else "Source/UnwrittenLands/" + p for p in paths]

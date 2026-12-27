@@ -1,5 +1,5 @@
 #pragma once
-#include "Fellowship/Visit.h"
+#include "Channel.h"
 #include "Quartermaster/BeamDelivery.h"
 #include "Continuum/Generation.h"
 
@@ -141,16 +141,6 @@ public:
     }
 };
 
-// An authorized view of one public repair. No Waymark bytes, unrelated
-// inventory, coordinates, user profile, photo or relationship payload.
-struct Observation
-{
-    Key Generation=0, Site=0, Slot=0, Neighbor=0, Transfer=0, Operation=0, Item=0;
-    Key Origin=0, Shaped=0, Delivered=0, Installed=0, StockRevision=0, AssemblyRevision=0;
-    Guid Piece{};
-    bool operator==(const Observation&) const = default;
-};
-
 struct Readback
 {
     C::Result Status=C::Result::Denied;
@@ -183,10 +173,7 @@ public:
         if (Message.Status!=C::Result::Ready && Message.Status!=C::Result::Replay) return Message.Status;
         const auto& V=Message.View;
         if (V.Generation<Floor) return C::Result::Stale;
-        if (!V.Generation || !V.Transfer || !V.Item || !V.Origin || !V.Shaped || !V.Delivered ||
-            V.Site!=Site || V.Slot!=Slot || V.Neighbor!=Neighbor || Slot==Neighbor ||
-            !V.StockRevision || !V.AssemblyRevision || V.Operation==V.Transfer ||
-            bool(V.Operation)!=bool(V.Installed) || bool(V.Operation)!=(V.Piece!=Guid{}))
+        if (!WellFormed(V) || V.Site!=Site || V.Slot!=Slot || V.Neighbor!=Neighbor)
             return C::Result::Conflict;
         if (V.Generation==Last.Generation)
             return V==Last ? C::Result::Replay : C::Result::Conflict;
@@ -231,5 +218,29 @@ Readback Inspect(const Participant& P,const Descriptor& Live,const C::Identity& 
             {G.Number,B.Site,B.Slot,B.Neighbor,Original.Operation,R.Accepted.Operation,R.Delivered.Item,
              R.Source.Item,R.Shaped.History,R.Delivered.History,R.Event.History,R.Stock.Revision,
              R.Installed.Revision,R.Accepted.PieceId}};
+}
+
+// IVisitHost::Read adapter. Resolve a compact wire reference against the
+// same published owner records. Never reconstruct an intent from the client
+// or pass a previous inventory snapshot back to the gameplay writer.
+template<class Adapter>
+Answer ReadMessage(const Participant& P,const Descriptor& Live,const C::Identity& Land,
+                   const C::Generation& G,const C::Bay& Site,const Adapter& Host,
+                   const Q::MemberStack& Rack,const Q::BeamOffer& Original,const Q::BeamFit& Accepted,
+                   const Request& Message)
+{
+    if (!P.May(Live,Address(Site),Right::Observe) || Message.Site!=Site.Site || Message.Slot!=Site.Slot)
+        return {};
+    const bool Look=Message.What==Action::Observe;
+    const bool Delivery=!Look && Original.Operation==Message.Operation;
+    const auto& Installed=G.Mill.Accepted;
+    if (!Look && !Delivery && (!Installed.Operation || Message.Operation!=Installed.Operation))
+        return {Outcome::Refresh};
+    const auto Checked=Inspect(P,Live,Land,G,Site,Host,Rack,Original,Accepted,
+                               Delivery ? &Original : nullptr,Look || Delivery ? nullptr : &Installed);
+    if (Checked.Status==C::Result::Denied) return {};
+    if (Checked.Status!=C::Result::Ready && Checked.Status!=C::Result::Replay)
+        return {Outcome::Conflict};
+    return ProjectAnswer(P.Session,P.From,Live,P.Current,Message,{Outcome::Committed,Checked.View});
 }
 }
