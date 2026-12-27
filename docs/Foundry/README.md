@@ -6,7 +6,7 @@
 
 Combine compatible changes from several projects into one playable revision. Build it once, open Unreal once for each compatible group of checks and give each contributor a result they can reproduce.
 
-**Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. The first retest yielded to a player. [Native trial notes](../STATUS.md#foundry).
+**Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. All three checks then passed, including recovery in a fresh process and a repeat in reverse order after a deliberate failure. [Native trial notes](../STATUS.md#foundry).
 
 ## First useful delivery
 
@@ -17,7 +17,9 @@ Combine compatible changes from several projects into one playable revision. Bui
 | F03 | Shared Unreal session | Run at least three real gameplay checks across two or more projects in one game process. Prove independent cases still pass in a different order. |
 | F04 | Results and recovery | Save a result per case. Inject a controlled failure, block its dependents and demonstrate a clean unrelated check. Preserve completed results across interruption and compare elapsed time with equivalent separate runs. |
 
-Start taking real contributions as soon as F01 works. Make a combined build available for manual review at F02 while the automated runner is in development. No dashboard, service or migration of every test is needed for the pilot.
+## Try the development build
+
+Run the [play command](Handoff.md#core-operator) for the installed batch. In solo Windward, press F10 after entering the world. Choose **Field inventory** or **Field crafting** to work with individual materials and a physical bench. Under **Settings → Developer**, open **Material history workshop** or **Quartermaster delivery bank**. On level dry ground, use E to move the crate, build the rail, hang the coil and store the fitting. Practice data stays in the development profile.
 
 ## How a batch works
 
