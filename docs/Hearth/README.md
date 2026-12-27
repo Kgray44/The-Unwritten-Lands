@@ -16,7 +16,7 @@ Use an x64 Visual Studio developer shell from the checkout. The first command ru
 
 ```powershell
 python -B Tests/Hearth/Run.py
-python -B Tests/Hearth/Run.py --touchstone 102592ad --continuum ca305e8e --tailor 3c99755d --keepsake c87b516c --embodiment e661977b
+python -B Tests/Hearth/Run.py --touchstone 102592ad --continuum ca305e8e --tailor caf631bb --keepsake c87b516c --embodiment 5775fdee --fellowship 70b1f454 --echoes 63d1fbed
 ```
 
 | Trial | Observation |
@@ -24,11 +24,19 @@ python -B Tests/Hearth/Run.py --touchstone 102592ad --continuum ca305e8e --tailo
 | Mill | Two simultaneous requests for one chair yield one claim. A reserved seat, stale ghost, blocked door, lost hand reach and blocked aisle all prevent unsafe edits. An ordinary chair lacks a recline offer. |
 | Return | A quarter turn left only 22 cm at a 42 cm radius stand and was refused. A half turn with a small move carried the book from (−13, −18) to (66, 29) cm. The 38 cm album failed a 29 cm gap until the owner chose another shelf. |
 | Revisit | Two fresh processes read the same synthetic HomeSave v1 through Continuum. Both restored nine placements and identical 841-byte Hearth data, including a −1.5° setting and 16% curtain gather. Each started unseated. Missing porch support prevented both claims. Closing the door allowed Stand and blocked a new Sit. The same bytes restored after reopening. |
+| Working mill | The dry Echoes fixture exposed collisions between table and gear, and chair and saw. One proposed 360 cm bay upstream retained the west approach and both 42 cm radius routes to a north landing. Taking out that landing blocked access. Moving the fire from 255 to 240 cm put its eastern edge at 298 cm, just inside this fixture's 300 cm wet line. |
+| Separate visitor | With Fellowship and Continuum, a host read the synthetic save and sent eight display updates by pipe to a second process with an empty working directory. Nine placements agreed on reconnect. Removing access to a supporting book withheld its two dependents. A closed door preserved the visible contents and occupied chair. A revoked visit, departed player or old connection received an empty view. |
 | Window | Tailor measured the cloth and supplied the folds. The test checked reduced motion, a different rod, loss of visibility and stale window or gather data. |
 | Company | Touchstone ran both perspectives with a Use key and a controller key in four simulated contexts. Focus loss and cancellation prevented entry. Keepsake released the selected print only after acceptance. Other pages, subjects, tickets and snapshots failed. A withheld print got a neutral mount. The reader kept reading after the visitor stood. |
 | Supper | Quartermaster moved 600 g of stock and served one existing 220 g portion exactly once. Supplied interval data balanced 600 to 510 g in 300 ticks, rejected an 89 g debit and kept the paused amount unchanged. No live burn, heat, cooking or elapsed game time was measured. |
 
-The case inputs substitute for the room, authority, physical probes, clock and network. MSVC also passed `/TP /Zs` on [NativeSyntax.inl](../../Tests/Hearth/NativeSyntax.inl) with the editor module's UE 5.9 definitions and generated includes, including Touchstone's optional `HEARTH_TOUCHSTONE` field route. This checks types only. No game build or playthrough is implied.
+The case inputs substitute for the room, authority, physical probes, clock and network. MSVC also passed `/TP /Zs` on [NativeSyntax.inl](../../Tests/Hearth/NativeSyntax.inl) with the editor module's UE 5.9 definitions and generated includes, including Touchstone's optional `HEARTH_TOUCHSTONE` field route and Fellowship's `HEARTH_FELLOWSHIP` controller and island types. This checks types only. No game build or playthrough is implied.
+
+### Site and guest admission
+
+[WorkingMill.inl](../../Tests/Hearth/WorkingMill.inl) tests a proposed support layout against the Echoes dry reach. It reuses local settings on a copy. It never moves the existing bay or persists an extension. The proposal assumes new floors, a west window and a north exit. The machine room keeps both its gear and its weathered upstream opening. The first mapped seed failed Echoes' site checks on both tested terrain exports. Core needs an admitted reach or explicit dry fixture and fresh checks of the whole footprint, protected paths, actual fuel and fire clearances, shore, structure and machinery before placing anything.
+
+[VisitMill](../../Source/UnwrittenLands/Hearth/NativeVisitors.h) needs Fellowship's authenticated controller, connection and current host grant. Resolve the site mapping, world generation, Homestead serial and public appearances from the same committed read. Deliver the complete replacement only to that visitor. Clear on denial, exit, travel and disconnect. All transforms are relative to the existing window. Frames have no image and books have no page on this path. Keep the page invitation separate. The pipe tests this disclosure boundary only. A real peer transport and a mounted in-game view are pending.
 
 ### Core's next playthrough
 

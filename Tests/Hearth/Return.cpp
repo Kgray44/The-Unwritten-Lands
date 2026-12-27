@@ -3,6 +3,9 @@
 #include <cassert>
 #include <cstdio>
 #include <fstream>
+#ifdef HEARTH_ECHOES
+#include <Echoes/Interior.h>
+#endif
 #ifdef HEARTH_CONTINUUM
 #include <Continuum/WaymarkView.h>
 #include "Fixture.h"
@@ -117,6 +120,10 @@ struct View
     bool MayEdit(const Arrangement&,const Setting&) const { return EditAllowed; }
     bool Clear(const Setting&,const Placed&) const { return Sweep; }
 };
+
+#ifdef HEARTH_ECHOES
+#include "WorkingMill.inl"
+#endif
 
 Arrangement Furnish(View& V)
 {
@@ -418,6 +425,9 @@ int main(int Count,char** Args)
 #endif
     std::puts("Continuum PASS | synthetic HomeSave projection and damaged copy");
     ComeBack(H,V,A,!V.EditAllowed);
+#endif
+#ifdef HEARTH_ECHOES
+    WorkingMill(V,A);
 #endif
     Record RoundTrip{};
     assert(Encode(A,RoundTrip) && RoundTrip==Bytes);

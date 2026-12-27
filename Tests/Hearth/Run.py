@@ -13,6 +13,7 @@ p.add_argument("--tailor", help="Optional local commit with the Tailor window ho
 p.add_argument("--keepsake", help="Local commit with page access and display checks")
 p.add_argument("--embodiment", help="Local commit with the reading pose")
 p.add_argument("--fellowship", help="Local commit with visit authorization for an isolated guest")
+p.add_argument("--echoes", help="Local commit with the original working mill interior")
 p.add_argument("cases", nargs="*")
 args = p.parse_args()
 
@@ -49,6 +50,9 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
             p.error("The separate visitor trial needs --continuum")
         borrow(out, "Fellowship", args.fellowship, ["Visit"])
         options.append("/DHEARTH_FELLOWSHIP")
+    if args.echoes:
+        borrow(out, "Echoes", args.echoes, ["Willowbend", "MillHistory", "Drive", "Reach", "Interior"])
+        options.append("/DHEARTH_ECHOES")
     if args.tailor:
         borrow(out, "Tailor", args.tailor, ["Fitting", "Return", "Sew", "Textile"])
         options.append("/DHEARTH_TAILOR")
