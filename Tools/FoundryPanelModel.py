@@ -253,28 +253,54 @@ def response_message(result):
                 "Request recorded; not a native launch or proof of a future worker state. Refresh confirms actual identity and safe exit.")
     return f"Backend response: {result.get('status')} | {req} | {actual}. Saved request/state only; no native launch."
 
+def dispatch_notes(raw, gaming, machine):
+    """Observations for both status surfaces. Only the worker can admit work."""
+    notes = []
+    claims = raw.get("claims", {})
+    for key, claim in claims.items():
+        if claim.get("state") == "recovery_hold" and claim.get("uncertain"):
+            notes.append(f"Recovery hold {key} ({claim.get('stage')}): Core must verify exit and reconcile")
+    if machine.get("player") is True:
+        notes.append("Player or grace: wait for exit and grace, then recheck")
+    elif machine.get("player") is None:
+        notes.append("Player state unknown: verify before admission")
+    if machine.get("native_processes") or machine.get("package_active") or machine.get("package_pending"):
+        notes.append("Native or package activity: recheck resources and lease")
+    if gaming.get("requested"):
+        notes.append(f"Gaming Mode: {gaming.get('reason', 'active')} (owner release required)")
+    control = raw.get("control", {})
+    mode = control.get("mode")
+    if mode == "paused":
+        notes.append("Paused: explicit resume required")
+    elif mode == "draining":
+        notes.append("Draining: current cohort only, then manual")
+    elif mode == "manual" and not control.get("request"):
+        notes.append("Manual: new claim requires a run request")
+    life = (raw.get("lifecycle") or {}).get("effective", "unknown")
+    if life != "running":
+        wake = {"stopped": "explicit Core start required", "starting": "await identity acknowledgement",
+                "stop_requested": "await safe stop and exit", "stopping": "await actual exit"}
+        notes.append(f"Worker {life}: {wake.get(life, 'verify identity and reconcile')}")
+    if not any(r.get("enabled") is True for r in raw.get("routines", {}).get("routines", {}).values()):
+        notes.append("No enabled routine: Core review required")
+    return notes
+
+
 def summary(s):
     c = s.raw.get("control", {})
     claims = _section(s, "claim")
     gc = Counter(_state(r) for r in _section(s, "grant").values())
     active = [f"{k[:12]} | {r.get('stage','?')} | {_state(r)} | {r.get('reason','')}" for k,r in claims.items() if _state(r) in ("ready","running","deferred")]
     evaluation = s.raw.get("evaluation") or {}
-    if s.gaming.get("requested"):
-        restriction = f"Gaming gate: {s.gaming.get('reason','active')}"
-    elif s.machine.get("player") is True:
-        restriction = "Player or grace observed; no new native work"
-    elif s.machine.get("player") is None:
-        restriction = "Player state uncertain; native admission not inferred"
-    elif c.get("mode") in ("paused","draining"):
-        restriction = f"Scheduler {c.get('mode')}; existing safe stage remains"
-    else:
-        restriction = "Worker must still validate every native admission"
+    notes = dispatch_notes(s.raw, s.gaming, s.machine)
+    restriction = " | ".join(notes) or "Worker must still validate every native admission"
+    inactive = "No running stage recorded" if notes else "No active claim in the recorded snapshot"
     return (f"Mode: {c.get('mode','unknown').upper()} | generation {c.get('generation','?')} | {restriction}\n"
             f"Worker: {s.machine.get('worker','unknown')} | request: {c.get('request')}\n"
             f"{lifecycle_summary(s)}\n"
             f"Grants: {dict(gc)} | registry generation: {s.raw.get('routines',{}).get('generation','?')} | "
             f"Last evaluated group: {evaluation.get('selected',[])}\n"
-            + ("Running/retained: " + "; ".join(active) if active else "No active claim in the recorded snapshot"))
+            + ("Running/retained: " + "; ".join(active) if active else inactive))
 
 def _no(reason):
     return Action(False, reason)

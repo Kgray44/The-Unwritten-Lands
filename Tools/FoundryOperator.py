@@ -202,6 +202,39 @@ def dispatch(a,state,host_root=HOST_ROOT):
     raise ValueError("Unsupported operator command")
 
 
+def blocked_records(root, state):
+    """Match bounded Blocked pairs. Legacy freeze notes have no revision pin."""
+    folder = root / "Blocked"
+    if not folder.exists():
+        return {}
+    if not folder.is_dir() or folder.resolve() != folder.absolute() or folder.is_symlink():
+        raise ValueError("Blocked inventory unavailable")
+    ids = set()
+    for path in folder.glob("*.json"):
+        key = path.name.removesuffix(".json").removesuffix(".reason")
+        if not state.ID.fullmatch(key) or len(ids) >= 128 and key not in ids:
+            raise ValueError("Invalid or excessive Blocked inventory")
+        ids.add(key)
+    rows = {}
+    for key in sorted(ids):
+        item = state.load(folder / (key + ".json"))
+        note = state.load(folder / (key + ".reason.json"))
+        if (not isinstance(item, dict) or item.get("id") != key or
+                item.get("repository") != "Kgray44/The-Unwritten-Lands" or
+                not isinstance(item.get("commit"), str) or not state.SHA.fullmatch(item["commit"])):
+            raise ValueError("Invalid blocked submission " + key)
+        row = {"revision": item["commit"], "reason": "Reason missing or mismatched; Core review required"}
+        if (isinstance(note, dict) and note.get("id") == key and note.get("status") == "blocked"
+                and isinstance(note.get("reason"), str) and note["reason"]):
+            if note.get("revision") == item["commit"]:
+                row["reason"] = note["reason"]
+                row["next"] = note.get("nextAction", "Core review required")
+            elif "revision" not in note:
+                row["reason"] = "Unpinned legacy reason: " + note["reason"]
+        rows[key] = row
+    return rows
+
+
 def status_text(value):
     if value.get("status")!="READ_ONLY":
         return json.dumps(value,indent=2,ensure_ascii=False)
@@ -211,6 +244,7 @@ def status_text(value):
     lines=["FOUNDRY â€” read only",
            f"Mode: {control.get('mode','unknown')}  Generation: {control.get('generation','unknown')}",
            f"Gaming gate: {'ACTIVE / DEFER' if value['gaming']['requested'] else 'not requested'}",
+           "Dispatch observations: "+(" | ".join(value.get("dispatch_notes", [])) or "Worker must still validate every native admission"),
            f"Trusted routines: {len(routines)}  Registry generation: {state.get('routines',{}).get('generation','unknown')}",
            f"Standing policies: {len(rows['standing_policies'])}  Policy generation: {state.get('auto_policies',{}).get('generation','unknown')}",
            "Standing reviews: "+json.dumps(counts(rows["standing_reviews"])),
@@ -221,6 +255,12 @@ def status_text(value):
            "Worker heartbeat (historical observation): "+(json.dumps(worker,ensure_ascii=False)if worker else "none reported"),
            "Latest evaluation: "+json.dumps(state.get("evaluation"),ensure_ascii=False),
            "No worker has been launched by this command."]
+    if "blocked_error" in value:
+        lines.append("Blocked inventory unavailable: "+value["blocked_error"])
+    elif "blocked" in value:
+        lines.append(f"Blocked submissions: {len(value['blocked'])}")
+        for key,row in value["blocked"].items():
+            lines.append(f"  {key}  {row['revision']}  {row['reason']}  {row.get('next','')}")
     for heading,rows in (("Pending/admitted grants",grants),("Claims",claims),("Standing reviews",rows["standing_reviews"])):
         lines.append(heading+":")
         for key,v in sorted(rows.items()):
@@ -248,6 +288,17 @@ def main(argv=None,state=None,host_root=HOST_ROOT,stream=None):
         if state is None and args.command!="gaming" and not(args.command in MUTATIONS and not args.apply):
             state=importlib.import_module("FoundrySchedulerState")
         value=dispatch(args,state,host_root)
+        if args.command=="status":
+            # Reuse the headless panel observer. It takes no locks and never runs admission.
+            import FoundryPanelModel as model
+            import time
+            try:
+                value["blocked"]=blocked_records(args.root,state)
+            except (ValueError, OSError) as exc:
+                value["blocked_error"]=str(exc)
+            raw=value["scheduler"]
+            value["machine"]=model.observe_machine(host_root,args.root,raw.get("worker"),time.time())
+            value["dispatch_notes"]=model.dispatch_notes(raw,value["gaming"],value["machine"])
         if args.format=="json":text=json.dumps(value,indent=2,ensure_ascii=False)
         elif args.format=="html":text=status_html(value)
         else:text=status_text(value)

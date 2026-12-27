@@ -157,6 +157,98 @@ class CoreTest(unittest.TestCase):
             proof=runner.results(c,[])
             self.assertFalse(proof["complete"]);self.assertEqual(proof["per_submission"][a["id"]]["outcome"],"not_pass")
             self.assertEqual(proof["per_submission"][b["id"]]["outcome"],"pass" if phase=="Read" else "not_pass")
+    def view_and_cli(self, player=False):
+        import io
+        import FoundryPanelModel as panel
+        import FoundryOperator as operator
+        host = self.root.parent.parent
+        def observe(*args):
+            return dict(player=player, busy=player, worker="fixture")
+        with patch.object(panel, "observe_machine", observe):
+            snapshot = panel.read_snapshot(self.root, S, host, observer=observe)
+            output = io.StringIO()
+            self.assertEqual(operator.main(["--root", str(self.root), "status"], S, host, output), 0)
+        return panel.summary(snapshot), output.getvalue()
+
+    def test_blocked_reason_requires_matching_revision(self):
+        import FoundryOperator as operator
+        key, item = record(self.root, 1)
+        folder = self.root / "Blocked"
+        (self.root / "Pending" / (key + ".json")).rename(folder / (key + ".json"))
+        path = folder / (key + ".reason.json")
+        note = dict(id=key, status="blocked", reason="special profile under review", revision=BASE)
+        S.atomic(path, note)
+        self.assertNotIn(note["reason"], self.view_and_cli()[1])
+        S.atomic(path, dict(note, revision=item["commit"]))
+        self.assertIn(note["reason"], self.view_and_cli()[1])
+        del note["revision"]
+        S.atomic(path, note)
+        self.assertIn("Unpinned", operator.blocked_records(self.root, S)[key]["reason"])
+
+    def test_recovery_hold_visible_until_reconciled(self):
+        self.register()
+        grant = self.add(1)
+        chosen, _ = Q.plan_candidates(self.root)
+        with S.mutex(self.root):
+            claim = Q.begin_claim(self.root, chosen, 100)
+            claim.update(state="running", child=dict(pid=9999999, started=1), stage_runs=1)
+            Q.set_claim(self.root, claim)
+        self.assertEqual(self.tick(), "recovery-hold")
+        key = claim["id"]
+        for view in self.view_and_cli():
+            self.assertIn("Recovery hold", view)
+            self.assertIn(key, view)
+            self.assertIn("reconcile", view)
+            self.assertNotIn("No active claim", view)
+        with self.assertRaises(ValueError):
+            S.admit(self.root, grant["id"], grant["commit"], "windward")
+        with self.assertRaises(ValueError):
+            S.retry(self.root, key, 1)
+        self.assertFalse(self.fake.calls)
+        S.reconcile(self.root, key, 1, reviewed_no_owned_process=True)
+        for view in self.view_and_cli():
+            self.assertNotIn("Recovery hold", view)
+        self.assertEqual(self.tick(), "no-eligible-work")
+        self.assertFalse(self.fake.calls)
+        S.retry(self.root, key, 1)
+        for _ in range(4):
+            self.tick()
+        self.assertEqual(self.tick(), "no-eligible-work")
+        retained = S.read_status(self.root)["claims"][key]
+        self.assertEqual(retained["pins"], {grant["id"]: grant["commit"]})
+        self.assertTrue(retained["result"]["complete"])
+        self.assertEqual(retained["attempt"], 2)
+        self.assertEqual([stage for stage, ids in self.fake.calls], ["freeze", "prepare", "build", "test"])
+
+    @unittest.skipUnless(os.name == "nt", "exact gaming gate release requires Windows")
+    def test_gaming_release_preserves_pause_and_player_priority(self):
+        import FoundryGaming as gaming
+        host = self.root.parent.parent
+        self.register()
+        self.add(1)
+        control = S.set_control(self.root, "paused", 1)
+        gaming.set_gaming(host, True)
+        self.assertEqual(self.tick(), "gaming")
+        for view in self.view_and_cli(player=True):
+            for warning in ("Gaming Mode", "Player or grace", "Paused", "Worker stopped"):
+                self.assertIn(warning, view)
+        gaming.set_gaming(host, False)
+        self.assertEqual(self.tick(), "paused")
+        self.assertEqual(S.read_control(self.root), control)
+        for view in self.view_and_cli(player=True):
+            self.assertNotIn("Gaming Mode", view)
+            self.assertIn("Player or grace", view)
+            self.assertIn("Paused", view)
+        S.set_control(self.root, "manual", control["generation"])
+        self.fake.blocks = True
+        self.assertEqual(self.tick(), "player-or-native-busy")
+        self.fake.blocks = False
+        self.assertEqual(self.tick(), "manual")
+        self.assertFalse(self.fake.calls)
+        for view in self.view_and_cli():
+            self.assertIn("Manual", view)
+            self.assertNotIn("Player or grace", view)
+
     def test_crash_receipt_recovery_hold(self):
         self.register();g=self.add(1)
         chosen,_=Q.plan_candidates(self.root)
