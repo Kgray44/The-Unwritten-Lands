@@ -1,0 +1,117 @@
+--- a/Source/UnwrittenLands/Exploration/JourneyMap.cpp
++++ b/Source/UnwrittenLands/Exploration/JourneyMap.cpp
+@@ -3,6 +3,7 @@
+ #include "TrailInk.h"
+ #include "ExplorerJourney.h"
+ #include "../Horizon.h"
++#include "../UI/WayfinderPreferences.h"
+ #include "../Equipment/FieldAtlas.h"
+ #include "../Equipment/FieldCamera.h"
+ #include "Engine/LocalPlayer.h"
+@@ -67,7 +68,8 @@
+     const auto Actual=CurrentRegion(*Land,&Reserved);
+     if (!Actual || Reserved!=BoundArrival) return nullptr;
+     const auto* Player=PC->GetLocalPlayer();
+-    const bool SamePlayer=Player && J->MapPlayer.Get()==Player && J->MapPlayerIndex>=0 &&
++    const auto* Profile=Player ? Player->GetSubsystem<UWayfinderPreferences>() : nullptr;
++    const bool SamePlayer=Player && Profile && Profile->Directory()==J->MapFolder && J->MapPlayer.Get()==Player && J->MapPlayerIndex>=0 &&
+         J->MapPlayerIndex==Player->GetLocalPlayerIndex();
+     const bool LocalOwner=PC->IsLocalController() && J->Driver.Get()==PC && IsValid(PC->GetPawn()) &&
+         PC->GetPawn()==J->GetOwner() && PC->GetPawn()->GetController()==PC && PC->GetViewTarget()==PC->GetPawn();
+@@ -84,6 +86,7 @@
+     View.State=Book.ReadOnly ? EMapState::PrivateReadOnly :
+         Book.Survey.IsEmpty() ? EMapState::PrivateEmpty : EMapState::Private;
+     View.Revision=Book.Entries.Num();
++    View.Recording=J->HasTrip();
+     if (MapRules::Discovery(Book,J->Selected)) View.Selected=J->Selected;
+     const FVector At=J->Here();
+     if (MapRules::Measured(Book,At))
+@@ -434,7 +437,7 @@
+         {
+             Result.Lens=J->RelativeMetres(Pin->Position);
+             Result.Bearing=Pin->Bearing;
+-            Result.Vista=MapRules::VistaAtStop(Book,*Index,*Details,Result.Lens.GetValue());
++            Result.Vista=MapRules::VistaAtStop(J->Book,*Index,*Details,Result.Lens.GetValue());
+         }
+     }
+     Result.State=MapRules::Photo(Linked,CurrentHash!=nullptr,Verified,Result.Lens.IsSet());
+--- a/Source/UnwrittenLands/Exploration/JourneyMap.h
++++ b/Source/UnwrittenLands/Exploration/JourneyMap.h
+@@ -86,6 +86,7 @@
+     EMapState State=EMapState::Unavailable;
+     int32 Revision=0; // committed row count within this access only
+     FGuid Selected;
++    bool Recording=false;
+     TOptional<FVector> Walker, PersonalPin;
+     TOptional<FMapReturn> ToLatestVisit; // only while both ends are measured
+ };
+--- a/Source/UnwrittenLands/Exploration/ExplorerJourney.h
++++ b/Source/UnwrittenLands/Exploration/ExplorerJourney.h
+@@ -101,6 +101,7 @@
+     uint64 MapGeneration=0;
+     TWeakObjectPtr<ULocalPlayer> MapPlayer;
+     int32 MapPlayerIndex=INDEX_NONE;
++    FString MapFolder;
+     bool SelectKnownPlace(FGuid Id);
+     TWeakObjectPtr<AIsland> Island;
+     TWeakObjectPtr<AHorizonController> Driver;
+--- a/Source/UnwrittenLands/Exploration/ExplorerJourney.cpp
++++ b/Source/UnwrittenLands/Exploration/ExplorerJourney.cpp
+@@ -1,4 +1,5 @@
+ #include "ExplorerJourney.h"
++#include "../Meridian/FirstInk.h"
+ #include "JourneyObject.h"
+ #include "Skim.h"
+ #include "JourneyPose.h"
+@@ -92,6 +93,7 @@
+ {
+     ++MapGeneration;
+     MapPlayer.Reset();
++    MapFolder.Reset();
+     MapPlayerIndex=INDEX_NONE;
+     if (ObservedRoot.IsValid()) ObservedRoot->TransformUpdated.Remove(Moved);
+     ObservedRoot.Reset();
+@@ -197,11 +199,17 @@
+         return false;
+     }
+     const FRegion Region=*Signed;
+-    if (Region!=Book.Region || Driver.Get()!=PC || MapPlayer.Get()!=PC->GetLocalPlayer() ||
++    auto* Profile=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
++    if (!Profile || Profile->Directory().IsEmpty())
++    {
++        if (Book.Region.World.IsValid()) ClearLocal();
++        return false;
++    }
++    if (MapFolder!=Profile->Directory() || Region!=Book.Region || Driver.Get()!=PC || MapPlayer.Get()!=PC->GetLocalPlayer() ||
+         MapPlayerIndex!=PC->GetLocalPlayer()->GetLocalPlayerIndex())
+     {
+         ClearLocal();
+-        auto* Profile=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
++        MapFolder=Profile->Directory();
+         if (!Profile || PC->GetLocalPlayer()->GetLocalPlayerIndex()<0) return false;
+         Driver=PC;
+         MapPlayer=PC->GetLocalPlayer();
+@@ -438,7 +446,22 @@
+     else if (Book.HasRoom(3,40) && !ObserveTravel(E,true))
+         return Refuse(TEXT("Could not save the trail to this place. Check the journal."));
+     E.Kind=EEvent::Place;
+-    if (Mark) E.Feature=EFeature::Waymark;
++    if (Mark)
++    {
++        E.Feature=EFeature::Waymark;
++        // An explicit revisit retains the original place, title and print order.
++        for (const auto& Id:Book.Order)
++        {
++            const auto& Earlier=Book.Places[Id];
++            if (Earlier.Feature==EFeature::Waymark &&
++                Meridian::SameStop(Meridian::Metres(Earlier.At),Meridian::Metres(E.At)))
++            {
++                E.Place=Id;
++                E.Text=Earlier.Text;
++                break;
++            }
++        }
++    }
+     else if (Dry && Reserved.IsValid() && !Token.Generation &&
+         (!Camera.IsValid() || Camera->CameraPhase()==0) &&
+         AtRecordedLanding(*Island.Get(),Book.Region,*CastChecked<ACharacter>(GetOwner()),E.At,Reserved))
