@@ -2,6 +2,7 @@
 // and the ordinary fitting factories' argument types. No viewport or travel.
 #include "CoreMinimal.h"
 #include "Tailor/Swatches.h"
+#include "Tailor/NativeHarness.h"
 #include "UI/WayfinderII/FieldInk.h"
 
 namespace Tailor::NativeCheck

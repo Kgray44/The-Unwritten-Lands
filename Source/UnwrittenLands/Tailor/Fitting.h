@@ -58,7 +58,66 @@ struct Body
     // Measured at the current pose. Includes seated hip clearance and turn.
     int ChestExpansionMm{}, FreeDropMm{};
 };
-enum class Advice { Ready, TryRidge, MissingContact, MoreEase, ShorterHem, DifferentSleeve, RollCape, OuterStrap, StowPack, FoldWing };
+enum class Advice { Ready, TryRidge, MissingContact, MoreEase, ShorterHem, DifferentSleeve, RollCape, OuterStrap, StowPack, FoldWing, OriginalStrap };
+
+// Kestrel::Mechanical::Webbing emits 28 shoulder and 32 leg segments
+// per side. Each segment has four double-sided quads of 12 vertices.
+// Keep the four corners at each station from board to shoulder crown.
+// These are transient fit samples in Embodiment's shoulder frame, cm.
+struct ShoulderBands
+{
+    using Section=std::array<ExplorerDrape::Point,4>;
+    std::array<std::array<Section,9>,2> Side{};
+};
+
+template<class PointAt>
+inline std::optional<ShoulderBands> SampleHarness(std::size_t Count,PointAt Read)
+{
+    constexpr std::size_t PerSide=(28+32)*48;
+    if (Count!=2*PerSide) return {};
+    ShoulderBands Bands;
+    for (std::size_t S=0; S<2; ++S)
+    {
+        auto& Run=Bands.Side[S];
+        for (std::size_t I=0; I<Run.size(); ++I)
+        {
+            // Last station uses vertex B of the preceding segment's ABC.
+            const auto Start=S*PerSide+(I==8 ? 7*48+1 : I*48);
+            for (std::size_t J=0; J<4; ++J)
+            {
+                const auto V=Read(Start+12*J);
+                if (!std::isfinite(V.Square()) || V.Square()>40000.f || (S ? V.y<=0 : V.y>=0))
+                    return {};
+                Run[I][J]=V;
+            }
+        }
+    }
+    return Bands;
+}
+
+inline bool ClearsShirt(const ExplorerDrape::Tunic& Shirt,const ShoulderBands& Bands,float Padding)
+{
+    using namespace ExplorerDrape;
+    auto Clear=[&](Point V)
+    {
+        if (!std::isfinite(V.Square())) return false;
+        const float U=V.y/Tunic::Spacing+Tunic::Across/2;
+        if (U<0 || U>=Tunic::Across-1) return false;
+        // Outward alone returns zero for an unmeasured slice.
+        const int I=int(U);
+        if (Shirt.Slices[I].Extent[6]==-Tunic::Empty &&
+            Shirt.Slices[I+1].Extent[6]==-Tunic::Empty) return false;
+        return Shirt.Outward(V.x,V.y,V.z,0.f,1.f,Padding)==0.f;
+    };
+    for (const auto& Run:Bands.Side)
+        for (const auto& Section:Run)
+        {
+            for (const auto& V:Section) if (!Clear(V)) return false;
+            // A raised seam can fit between both edges of the inner face.
+            if (!Clear((Section[2]+Section[3])*.5f)) return false;
+        }
+    return true;
+}
 
 struct GearContact
 {
@@ -69,6 +128,7 @@ struct GearContact
     bool Glider=false, OuterApproved=false, UsingOuter=false, CapeRolled=false;
     // Kestrel supplies the result of its own sweep for each route.
     bool WingClear=false, OuterWingClear=false;
+    std::optional<ShoulderBands> Harness{}, OuterHarness{};
 };
 
 inline Advice CheckFit(const Pattern& P,const Fabric& F,const Body& B,
@@ -101,10 +161,18 @@ inline Advice CheckFit(const Pattern& P,const Fabric& F,const Body& B,
             if (!(Arm.Radius>0.f && Pos.x+Padding<=Arm.Clearance(Pos,Tunic::Empty))) return false;
         return true;
     };
-    const bool Outer=Gear.OuterApproved && (!Gear.Glider || Gear.OuterWingClear) && Clear(Gear.Outer);
-    const auto Fallback=Gear.Glider && !Pack ? Advice::FoldWing : Advice::StowPack;
-    if (Gear.UsingOuter) return Outer ? Advice::Ready : Fallback;
-    if ((!Gear.Glider || Gear.WingClear) && Clear(Gear.Strap)) return Advice::Ready;
-    return Outer ? Advice::OuterStrap : Fallback;
+    auto Route=[&](bool Outer)
+    {
+        if ((Outer && !Gear.OuterApproved) || !Clear(Outer ? Gear.Outer : Gear.Strap))
+            return Pack ? Advice::StowPack : Advice::FoldWing;
+        if (!Gear.Glider) return Advice::Ready;
+        if (!(Outer ? Gear.OuterWingClear : Gear.WingClear)) return Advice::FoldWing;
+        const auto& Bands=Outer ? Gear.OuterHarness : Gear.Harness;
+        if (!Bands) return Advice::MissingContact;
+        return ClearsShirt(*Gear.Shirt,*Bands,Padding) ? Advice::Ready : Advice::FoldWing;
+    };
+    const auto Selected=Route(Gear.UsingOuter);
+    if (Selected==Advice::Ready || Route(!Gear.UsingOuter)!=Advice::Ready) return Selected;
+    return Gear.UsingOuter ? Advice::OriginalStrap : Advice::OuterStrap;
 }
 }

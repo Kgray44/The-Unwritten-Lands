@@ -124,6 +124,7 @@ inline FString Guidance(const TryOn& D,const Piece& S,Advice Fit)
     {
     case Advice::TryRidge: return TEXT("Choose the Ridge tunic to try this dye.");
     case Advice::RollCape: return TEXT("Roll the cape to clear the straps.");
+    case Advice::OriginalStrap: return TEXT("Try the original strap route.");
     case Advice::OuterStrap: return TEXT("Try the outer strap route.");
     case Advice::MoreEase: return TEXT("Try a roomier cut.");
     case Advice::ShorterHem: return TEXT("Shorten the hem for sitting.");

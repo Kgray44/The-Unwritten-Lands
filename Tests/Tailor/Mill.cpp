@@ -1,5 +1,6 @@
 #include "Tailor/Return.h"
 #include "Tailor/FittingInput.h"
+#include "Kestrel/MechanicalWing.h"
 #include <fstream>
 #include <string>
 #ifdef TAILOR_NEIGHBORS
@@ -172,6 +173,69 @@ void Interactions()
     puts("mapped input, focus, preview loss, cancel, stale layout, interrupted confirm and one debit passed");
 }
 
+// Kestrel builds the actual thick leather sections. The shoulder frame,
+// raised seam on just one side, route permission and higher anchor guides
+// are test fixtures. Wing motion approval remains an independent input.
+void FitHarness(GearContact& Gear,ExplorerDrape::Tunic& Shirt,int Frame,int Raised,float Back)
+{
+    namespace K=Kestrel::Mechanical;
+    const auto Pose=K::Pose(Kestrel::StockRig(),(Frame-18)/5.);
+    assert(Pose.Valid);
+    auto Probe=[&](bool Alternate)
+    {
+        K::HarnessBody BodyGuide;
+        if (Alternate)
+            for (auto& Side:BodyGuide.Shoulder)
+                for (int I:{1,2}) Side[I].z+=4.;
+        auto Mesh=K::Harness(Pose,BodyGuide);
+        const auto& Vertices=K::At(Mesh,K::Surface::Leather).Vertices;
+        auto At=[&](std::size_t I)
+        {
+            const auto V=Vertices.at(I).P;
+            return ExplorerDrape::Point{float(V.x),float(V.y),float(V.z-50.)};
+        };
+        assert(!SampleHarness(Vertices.size()-1,At));
+        assert(!SampleHarness(Vertices.size(),[&](std::size_t I)
+        {
+            auto V=At(I);
+            if (I==2880) V.z=std::numeric_limits<float>::quiet_NaN();
+            return V;
+        }));
+        const auto Bands=SampleHarness(Vertices.size(),At);
+        assert(Bands);
+        for (std::size_t S=0;S<2;++S)
+        {
+            auto& Crown=Bands->Side[S].back();
+            const auto Center=(Crown[0]+Crown[1]+Crown[2]+Crown[3])*.25f;
+            assert(std::abs(Center.z-(Alternate ? 7.f : 3.f))<.001f);
+            assert(std::abs(Center.y-(S ? 22.f : -22.f))<.001f);
+        }
+        return Bands;
+    };
+    Gear.Harness=Probe(false);
+    Gear.OuterHarness=Probe(true);
+    assert(!ClearsShirt(Shirt,*Gear.Harness,.82f)); // no shoulder samples
+    auto PoseShirt=[&](int High)
+    {
+        Shirt.Clear();
+        Shirt.Include(Back,0,-18,true);
+        for (int Sign:{-1,1})
+            for (int I=10;I<=30;I+=2)
+            {
+                Shirt.Include(-12,Sign*float(I),-6,true);
+                Shirt.Include(1,Sign*float(I),Sign==High ? 3.f : -2.f,true);
+            }
+        Shirt.Finish();
+    };
+    PoseShirt(0);
+    assert(ClearsShirt(Shirt,*Gear.Harness,.82f));
+    PoseShirt(Raised);
+    assert(!ClearsShirt(Shirt,*Gear.Harness,.82f));
+    assert(ClearsShirt(Shirt,*Gear.OuterHarness,.82f));
+    Gear.Strap=Gear.Outer; // both back points clear, only the shoulder catches
+    Gear.WingClear=true;
+}
+
 void Fitting()
 {
     TryOn D{Order(false).Style};
@@ -213,6 +277,7 @@ void Fitting()
             Gear.OuterApproved=true; Gear.UsingOuter=false; Gear.CapeRolled=false;
             Gear.Glider=Frame>=18;
             Gear.OuterWingClear=Gear.Glider;
+            if (Gear.Glider) FitHarness(Gear,Shirt,Frame,Frame%2 ? 1 : -1,Back);
             B.ChestExpansionMm=Frame>=6 && Frame<12 ? 36 : 12;
             B.FreeDropMm=P.Length+(Frame>=12 && Frame<18 ? 8 : 80);
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::RollCape);
@@ -222,7 +287,15 @@ void Fitting()
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::Ready);
             if (Gear.Glider)
             {
+                const auto Saved=Gear.OuterHarness;
+                Gear.OuterHarness.reset();
+                assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::MissingContact);
+                Gear.OuterHarness=Saved;
                 Gear.OuterWingClear=false;
+                assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::FoldWing);
+                std::swap(Gear.Harness,Gear.OuterHarness);
+                assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::OriginalStrap);
+                std::swap(Gear.Harness,Gear.OuterHarness);
                 Look[Identity::TrailPack]=0;
                 assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::FoldWing);
                 Look[Identity::TrailPack]=1;
@@ -235,6 +308,7 @@ void Fitting()
         B.ChestMm+=230;
         assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::MoreEase);
     }
+    puts("18 Kestrel pairs, 6 opening fractions, left/right conflicts and missing strap rejected");
     puts("3 body grades x 24 posed samples, pack/wing routes, undo, compare and cancel passed");
 }
 
