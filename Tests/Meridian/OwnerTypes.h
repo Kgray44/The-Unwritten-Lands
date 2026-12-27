@@ -47,6 +47,7 @@ template<class K,class V> struct TMap {
     const V& operator[](K Key)const{return *Find(Key);}
     V& operator[](K Key){return FindChecked(Key);}
     int Num()const{return Data.Num();}
+    bool IsEmpty()const{return !Num();}
     void Reserve(int N){Data.Reserve(N);}
 };
 
@@ -62,6 +63,7 @@ struct FIntPoint {int X,Y;bool operator==(const FIntPoint&)const=default;};
 struct FVector {
     double X=0,Y=0,Z=0;
     static const FVector ZeroVector;
+    static const FVector OneVector;
     FVector operator-(FVector B)const{return {X-B.X,Y-B.Y,Z-B.Z};}
     FVector operator+(FVector B)const{return {X+B.X,Y+B.Y,Z+B.Z};}
     FVector operator*(double F)const{return {X*F,Y*F,Z*F};}
@@ -69,11 +71,12 @@ struct FVector {
     double Size()const{return std::hypot(X,Y,Z);}
     double GetAbsMax()const{return std::max({std::abs(X),std::abs(Y),std::abs(Z)});}
     bool ContainsNaN()const{return !std::isfinite(Size());}
-    bool Equals(FVector V,double Eps)const{return (*this-V).GetAbsMax()<=Eps;}
+    bool Equals(FVector V,double Eps=.0001)const{return (*this-V).GetAbsMax()<=Eps;}
     static double DistSquared(FVector A,FVector B){auto V=A-B;return V.X*V.X+V.Y*V.Y+V.Z*V.Z;}
     static double Dist2D(FVector A,FVector B){return std::hypot(A.X-B.X,A.Y-B.Y);}
 };
 inline const FVector FVector::ZeroVector{};
+inline const FVector FVector::OneVector{1,1,1};
 using FVector2D=FVector;
 struct FRotator {FVector Vector()const{return {1,0,0};}};
 enum class ESearchCase { CaseSensitive };

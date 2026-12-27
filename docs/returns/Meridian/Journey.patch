@@ -1,32 +1,47 @@
 --- a/Source/UnwrittenLands/Exploration/JourneyMap.cpp
 +++ b/Source/UnwrittenLands/Exploration/JourneyMap.cpp
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  #include "TrailInk.h"
  #include "ExplorerJourney.h"
  #include "../Horizon.h"
++#include "../Meridian/FirstInk.h"
 +#include "../UI/WayfinderPreferences.h"
  #include "../Equipment/FieldAtlas.h"
  #include "../Equipment/FieldCamera.h"
  #include "Engine/LocalPlayer.h"
-@@ -67,7 +68,8 @@
+@@ -66,8 +68,9 @@
+     FGuid Reserved;
      const auto Actual=CurrentRegion(*Land,&Reserved);
      if (!Actual || Reserved!=BoundArrival) return nullptr;
-     const auto* Player=PC->GetLocalPlayer();
+-    const auto* Player=PC->GetLocalPlayer();
 -    const bool SamePlayer=Player && J->MapPlayer.Get()==Player && J->MapPlayerIndex>=0 &&
++    auto* Player=PC->GetLocalPlayer();
 +    const auto* Profile=Player ? Player->GetSubsystem<UWayfinderPreferences>() : nullptr;
 +    const bool SamePlayer=Player && Profile && Profile->Directory()==J->MapFolder && J->MapPlayer.Get()==Player && J->MapPlayerIndex>=0 &&
          J->MapPlayerIndex==Player->GetLocalPlayerIndex();
      const bool LocalOwner=PC->IsLocalController() && J->Driver.Get()==PC && IsValid(PC->GetPawn()) &&
          PC->GetPawn()==J->GetOwner() && PC->GetPawn()->GetController()==PC && PC->GetViewTarget()==PC->GetPawn();
-@@ -84,6 +86,7 @@
+@@ -84,7 +87,19 @@
      View.State=Book.ReadOnly ? EMapState::PrivateReadOnly :
          Book.Survey.IsEmpty() ? EMapState::PrivateEmpty : EMapState::Private;
      View.Revision=Book.Entries.Num();
 +    View.Recording=J->HasTrip();
      if (MapRules::Discovery(Book,J->Selected)) View.Selected=J->Selected;
++    // Only an explicit, still-live creek signal. Never pass the position,
++    // a generic beacon, a pin or an actor reference across to the sheet.
++    if (!Book.Region.IsProvince() && J->SharedCreek.IsValid() && J->SharedPin &&
++        J->GetWorld()->GetTimeSeconds()<J->ShareExpiry && Book.Region.Contains(*J->SharedPin))
++    {
++        if (const auto Area=Meridian::Preview(Meridian::Metres(*J->SharedPin),J->SharedCreek.IsValid()))
++        {
++            View.CreekExcerpt=FIntPoint(Area->BandNorth,Area->BandEast);
++            View.CreekExpiry=J->ShareExpiry;
++        }
++    }
      const FVector At=J->Here();
      if (MapRules::Measured(Book,At))
-@@ -434,7 +437,7 @@
+     {
+@@ -434,7 +449,7 @@
          {
              Result.Lens=J->RelativeMetres(Pin->Position);
              Result.Bearing=Pin->Bearing;
@@ -37,11 +52,13 @@
      Result.State=MapRules::Photo(Linked,CurrentHash!=nullptr,Verified,Result.Lens.IsSet());
 --- a/Source/UnwrittenLands/Exploration/JourneyMap.h
 +++ b/Source/UnwrittenLands/Exploration/JourneyMap.h
-@@ -86,6 +86,7 @@
+@@ -86,6 +86,9 @@
      EMapState State=EMapState::Unavailable;
      int32 Revision=0; // committed row count within this access only
      FGuid Selected;
 +    bool Recording=false;
++    TOptional<FIntPoint> CreekExcerpt;
++    double CreekExpiry=0.;
      TOptional<FVector> Walker, PersonalPin;
      TOptional<FMapReturn> ToLatestVisit; // only while both ends are measured
  };
@@ -71,7 +88,7 @@
      MapPlayerIndex=INDEX_NONE;
      if (ObservedRoot.IsValid()) ObservedRoot->TransformUpdated.Remove(Moved);
      ObservedRoot.Reset();
-@@ -197,11 +199,17 @@
+@@ -197,12 +199,18 @@
          return false;
      }
      const FRegion Region=*Signed;
@@ -87,10 +104,12 @@
      {
          ClearLocal();
 -        auto* Profile=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
+-        if (!Profile || PC->GetLocalPlayer()->GetLocalPlayerIndex()<0) return false;
 +        MapFolder=Profile->Directory();
-         if (!Profile || PC->GetLocalPlayer()->GetLocalPlayerIndex()<0) return false;
++        if (PC->GetLocalPlayer()->GetLocalPlayerIndex()<0) return false;
          Driver=PC;
          MapPlayer=PC->GetLocalPlayer();
+         MapPlayerIndex=MapPlayer->GetLocalPlayerIndex();
 @@ -438,7 +446,22 @@
      else if (Book.HasRoom(3,40) && !ObserveTravel(E,true))
          return Refuse(TEXT("Could not save the trail to this place. Check the journal."));

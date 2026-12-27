@@ -141,7 +141,9 @@ struct Excerpt { int BandNorth,BandEast; };
 inline std::optional<Excerpt> Preview(Point Observed,bool ExplicitlyChosen)
 {
     if (!ExplicitlyChosen || !Observed.Valid()) return {};
-    return Excerpt{int(std::floor(Observed.North/64.)),int(std::floor(Observed.East/64.))};
+    // The final band includes the positive edge, like Journey's last cell.
+    const auto Band=[](double V){ return std::min(63,int(std::floor(V/64.))); };
+    return Excerpt{Band(Observed.North),Band(Observed.East)};
 }
 inline std::optional<Point> Report(Excerpt Area,bool SameWorld,bool Granted,bool Accepted)
 {

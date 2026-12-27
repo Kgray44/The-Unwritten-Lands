@@ -1,6 +1,6 @@
 --- a/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
 +++ b/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
-@@ -1,6 +1,11 @@
+@@ -1,6 +1,14 @@
  #pragma once
 
  #include "FieldInk.h"
@@ -9,10 +9,13 @@
 +#include "Camera/PlayerCameraManager.h"
 +#include "Framework/Application/SlateApplication.h"
 +#include "Widgets/Input/SEditableTextBox.h"
++#include "Widgets/Layout/SBorder.h"
++#include "Widgets/SBoxPanel.h"
++#include "Widgets/Text/STextBlock.h"
  #include "../../Exploration/JourneyMap.h"
  #include "Rendering/DrawElements.h"
  #include "Styling/CoreStyle.h"
-@@ -30,6 +35,8 @@
+@@ -30,6 +38,8 @@
      TOptional<FVector> Lens;
      float Bearing=0.f;
      FVector2D SavedCentre=FVector2D::ZeroVector;
@@ -21,7 +24,7 @@
      void CloseReader()
      {
          if (Stop) Stop->store(true);
-@@ -51,10 +58,12 @@
+@@ -51,10 +61,12 @@
          else { Clear(); Back(); }
      }
      static FVector2D Plane(FVector Point) { return {Point.Y,-Point.X}; }
@@ -35,7 +38,7 @@
          Current={};
          Sheet={};
          SelectedPlace=INDEX_NONE;
-@@ -66,14 +75,18 @@
+@@ -66,20 +78,26 @@
          using namespace Journey;
          auto* PC=Session->PC.Get();
          const auto Live=Access.Live(PC);
@@ -43,7 +46,10 @@
 +        if (!SameReader() || Live.State==EMapState::Unavailable || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
          { Clear(); return false; }
          const bool Changed=!Loaded || Live.Revision!=Current.Revision;
-         const bool Redraw=Changed || Live.Selected!=Current.Selected || Live.State!=Current.State ||
+-        const bool Redraw=Changed || Live.Selected!=Current.Selected || Live.State!=Current.State ||
++        const bool ReportChanged=Live.CreekExpiry!=Current.CreekExpiry || Live.CreekExcerpt!=Current.CreekExcerpt;
++        if (ReportChanged) { ShowReport=false; Feedback.Reset(); }
++        const bool Redraw=Changed || ReportChanged || Live.Selected!=Current.Selected || Live.State!=Current.State ||
              Live.Walker!=Current.Walker || Live.PersonalPin!=Current.PersonalPin;
          if (Changed && !Access.Read(PC,Sheet)) { Clear(); return false; }
 +        if (Changed) SurveyInk();
@@ -55,7 +61,14 @@
              CloseReader();
              SelectedPlace=Sheet.Places.IndexOfByPredicate([&](const auto& Place){ return Place.Id==Live.Selected; });
          }
-@@ -94,7 +107,7 @@
+         if (!Loaded)
+         {
+-            if (Live.Walker) Centre=Plane(*Live.Walker);
++            if (Live.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition) Centre=Plane(*Live.Walker);
+             else if (Sheet.Bounds) Centre=FVector2D(2.*(Sheet.Bounds->Max.Y+Sheet.Bounds->Min.Y+1),
+                 -2.*(Sheet.Bounds->Max.X+Sheet.Bounds->Min.X+1));
+         }
+@@ -94,7 +112,7 @@
          Invalidate(EInvalidateWidgetReason::Paint);
          return EActiveTimerReturnType::Stop;
      }
@@ -64,7 +77,7 @@
      static bool InChart(FVector2D P,FVector2D Size)
      {
          return Inside(P.Y,Size.Y) && P.X>=0 && P.X<Size.X;
-@@ -126,9 +139,10 @@
+@@ -126,9 +144,10 @@
          Session=Player;
          Access=Bound;
          Back=MoveTemp(Close);
@@ -76,7 +89,7 @@
          [
              SNew(SHorizontalBox)
              +SHorizontalBox::Slot().FillWidth(.46f)[SNullWidget::NullWidget]
-@@ -141,6 +155,7 @@
+@@ -141,6 +160,7 @@
      bool SupportsKeyboardFocus() const override { return true; }
      FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override
      {
@@ -84,16 +97,18 @@
          const auto K=E.GetKey();
          if (K==EKeys::Escape || K==EKeys::Gamepad_FaceButton_Right || K==EKeys::F10)
          { if (!E.IsRepeat()) Leave(); return FReply::Handled(); }
-@@ -165,7 +180,7 @@
+@@ -164,8 +184,8 @@
+         if (K==EKeys::Right || K==EKeys::Gamepad_DPad_Right) Centre.X+=Delta;
          if (K==EKeys::PageUp || K==EKeys::Gamepad_RightShoulder) Magnify(1.4f,FVector2D::ZeroVector);
          if (K==EKeys::PageDown || K==EKeys::Gamepad_LeftShoulder) Magnify(1.f/1.4f,FVector2D::ZeroVector);
-         if ((K==EKeys::Home || K==EKeys::Gamepad_FaceButton_Top) && Current.Walker) Centre=Plane(*Current.Walker);
+-        if ((K==EKeys::Home || K==EKeys::Gamepad_FaceButton_Top) && Current.Walker) Centre=Plane(*Current.Walker);
 -        if ((K==EKeys::Tab || K==EKeys::Gamepad_FaceButton_Bottom) && Sheet.Places.Num())
++        if ((K==EKeys::Home || K==EKeys::Gamepad_FaceButton_Top) && Current.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition) Centre=Plane(*Current.Walker);
 +        if (!E.IsRepeat() && (K==EKeys::Tab || K==EKeys::Gamepad_FaceButton_Bottom) && Sheet.Places.Num())
          {
              Pick((SelectedPlace+1)%Sheet.Places.Num());
          }
-@@ -174,15 +189,21 @@
+@@ -174,15 +194,27 @@
      }
      FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& E) override
      {
@@ -104,6 +119,12 @@
      }
      FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
      {
++        if (Tool>=0 && E.GetEffectingButton()==EKeys::RightMouseButton)
++        {
++            Tool=INDEX_NONE;
++            Invalidate(EInvalidateWidgetReason::Paint);
++            return FReply::Handled().ReleaseMouseCapture();
++        }
 +        if (NameBox)
 +        {
 +            if (E.GetEffectingButton()==EKeys::RightMouseButton) FinishName();
@@ -116,7 +137,7 @@
          if (Page.Index>=0)
          {
              const auto Size=G.GetLocalSize();
-@@ -201,7 +222,7 @@
+@@ -201,7 +233,7 @@
      }
      FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
      {
@@ -125,7 +146,7 @@
          auto P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
          if (Dragging || (P-Down).Size()>4.)
          {
-@@ -214,7 +235,7 @@
+@@ -214,7 +246,7 @@
      }
      FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent&) override
      {
@@ -134,7 +155,7 @@
          {
              int Index=INDEX_NONE;
              double D=20.;
-@@ -248,23 +269,12 @@
+@@ -248,23 +280,12 @@
          };
          Box(0,{0,0},Size,Ink.Deep);
          const auto Live=Access.Live(Session->PC.Get());
@@ -156,11 +177,11 @@
 -            const auto A=Plot(Leg.From),B=Plot(Leg.To);
 -            if (Visible(A,(A-B).Size())) Stroke(2,{A,B},Ink.Mist,1.7f);
 -        }
-+        GroundInk(Size,Box,Stroke,Plot,Visible);
++        GroundInk(Live,Size,Box,Stroke,Plot,Visible);
          for (const auto& Place:Sheet.Places)
          {
              auto P=Plot(Place.At);
-@@ -299,7 +309,7 @@
+@@ -299,10 +320,20 @@
                  Mark({{10,13},{15,13},{15,8}});
              }
          }
@@ -168,8 +189,22 @@
 +        if (Current.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition)
          {
              auto P=Plot(*Current.Walker);
-             if (Visible(P,8)) { Box(4,P-FVector2f(5,5),{10,10},Ink.Ivory); Box(4,P-FVector2f(2,2),{4,4},Ink.Deep); }
-@@ -340,11 +350,7 @@
+-            if (Visible(P,8)) { Box(4,P-FVector2f(5,5),{10,10},Ink.Ivory); Box(4,P-FVector2f(2,2),{4,4},Ink.Deep); }
++            if (Visible(P,9))
++            {
++                TArray<FVector2f> Ring;
++                for (int I=0;I<=16;++I)
++                {
++                    const float Angle=UE_PI*I/8.f;
++                    Ring.Add(P+FVector2f(FMath::Cos(Angle),FMath::Sin(Angle))*7.f);
++                }
++                Stroke(5,MoveTemp(Ring),Ink.Deep,3);
++                Box(5,P-FVector2f(3,3),{6,6},Ink.Ivory);
++            }
+         }
+         if (Current.PersonalPin)
+         {
+@@ -340,11 +371,7 @@
              else Label(FString(Feature)+TEXT("    /    Read record"),26,49,12,Ink.Brass);
          }
          else Label(Sheet.Cells.IsEmpty() ? TEXT("No ground surveyed yet") : TEXT("Private   ·   Blank areas are unexplored"),26,49,12,Ink.Mist);
@@ -182,7 +217,7 @@
          if (Page.Index>=0 && Record)
          {
              const int Pages=Record->Photos.Num()+Record->Notes.Num()+1;
-@@ -359,9 +365,7 @@
+@@ -359,9 +386,7 @@
                  22+145*Ink.Scale,Size.Y-38,12,Ink.Mist);
              return SCompoundWidget::OnPaint(Args,G,Clip,Out,L+8,Style,Enabled);
          }

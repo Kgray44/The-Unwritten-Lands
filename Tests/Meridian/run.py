@@ -14,6 +14,8 @@ RETURNS = ROOT / "docs/returns/Meridian"
 SRC = "Source/UnwrittenLands/"
 JOURNEY = "7a5a6f5fe089667ccf48841b6b671a0a5059799b"
 COMPASS = "b2bf0efaf2e6903e35e43e8f9757324ae0cb018e"
+HEADWAY = "ca43e6b0d5a8157268c725edff3e3c55c3ed40c8"
+ECHOES = "4f4bd73a2ba30c3c34f095f979ee10e775115201"
 
 
 def git(repo, *args):
@@ -25,9 +27,10 @@ def compile_test(folder, name):
     source = str(HERE / (name + ".cpp"))
     if shutil.which("cl"):
         cmd = ["cl", "/nologo", "/std:c++20", "/EHsc", "/permissive-", "/utf-8",
-               "/W4", "/WX", "/I.", source, "/Fe:" + exe.name]
+               "/W4", "/WX", "/I.", "/I" + str(ROOT / SRC), source, "/Fe:" + exe.name]
     else:
-        cmd = ["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I.", source, "-o", exe.name]
+        cmd = ["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I.", "-I" + str(ROOT / SRC),
+               source, "-o", exe.name]
     subprocess.run(cmd, cwd=folder, check=True)
     return exe
 
@@ -58,7 +61,8 @@ def stage(folder, owner, settings):
             subprocess.run(["git", "apply", "--no-index", "--whitespace=error", *flags, str(patch)],
                            cwd=folder, check=True)
     chart = (target / "UI/WayfinderII/SurveyChart.h").read_text(encoding="utf-8")
-    assert "GroundInk(Size" in chart and "if (InkKey(E))" in chart and "SameReader()" in chart
+    assert "GroundInk(Live,Size" in chart and "if (InkKey(E))" in chart and "SameReader()" in chart
+    assert chart.count(".ShowPosition") == 3 and "if (ReportChanged) { ShowReport=false;" in chart
     assert "Access.Photo(" in (target / "UI/WayfinderII/Chart.cpp").read_text(encoding="utf-8")
     assert "ReadSurveyPrint(" in (target / "UI/WayfinderAlbum.cpp").read_text(encoding="utf-8")
     assert "JourneyOwner->Record(true)" in (target / "Meridian/ChartActions.inl").read_text(encoding="utf-8")
@@ -87,6 +91,13 @@ def methods(folder, path):
         section("JourneyMap.cpp", "namespace MapRules", "FMapAccess FMapAccess::Open"),
         r"""
 struct Local { FTrail Book; FGuid Selected;
+    FGuid SharedCreek;
+    TOptional<FVector> Pin,SharedPin;
+    double PinExpiry=0.,ShareExpiry=0.,Now=0.;
+    FVector Here()const{return {66,2,0};}
+    bool HasTrip()const{return false;}
+    const Local* GetWorld()const{return this;}
+    double GetTimeSeconds()const{return Now;}
     FVector RelativeMetres(FVector P)const{return P;}
     bool Explored(FGuid World,FVector P)const{
         return World==Book.Region.World && Book.Survey.Contains(Book.SurveyCell(P));
@@ -100,12 +111,43 @@ struct FMapAccess {
             P->LocalOwner,P->SamePlayer,true,false) ? P->Reader : nullptr;
     }
     bool Read(AHorizonController*,FMapSheet&)const;
+    FMapLive Live(AHorizonController*)const;
     TOptional<FMapRecord> Detail(AHorizonController*)const;
     FMapPhoto Photo(AHorizonController*,FGuid,FGuid,const FString&,const FBlake3Hash*,const FFieldPrint*)const;
 };
 """,
+        section("JourneyMap.cpp", "FMapLive FMapAccess::Live", "ERiverRead FMapAccess::ReadRivers"),
         section("JourneyMap.cpp", "bool FMapAccess::Read(", "bool FMapAccess::Activate"),
         section("JourneyMap.cpp", "TOptional<FMapRecord> FMapAccess::Detail"),
+        r"""
+namespace Terra::Province { constexpr unsigned Producer=22; }
+namespace Journey {
+struct Pose {
+    Pose GetRotation()const{return {};}
+    bool IsIdentity()const{return true;}
+    FVector GetScale3D()const{return {1,1,1};}
+    FVector GetLocation()const{return {};}
+};
+struct AIsland {
+    FGuid WorldId;
+    struct { int Version=9,Seed=42; } Recipe;
+    int AuthoredRevision=1; unsigned Digest=173;
+    Pose GetActorTransform()const{return {};}
+};
+struct TerrainStub {
+    bool Valid()const{return true;}
+    unsigned Seed()const{return 42;}
+    unsigned Digest()const{return 21;}
+    unsigned ChartSignature()const{return 20;}
+};
+struct ChartStub {unsigned Seed=42; unsigned Signature()const{return 20;}};
+struct FProvinceSource {
+    FRegion Signed; const TerrainStub* Terrain; const ChartStub* Layout; bool Supports;
+};
+namespace SurveySource {
+""",
+        section("ProvinceSurvey.cpp", "static bool Valid(const AIsland&", "TOptional<FRegion> CurrentRegion"),
+        "}",
     ]
     (folder / "Replay.inc").write_text("\n".join(export), encoding="utf-8")
 
@@ -156,9 +198,28 @@ def fixture(folder, path):
     (folder / "events.txt").write_text("".join(rows), encoding="ascii")
 
 
+def willow(folder):
+    for name in ("WayfinderMenu.h", "WayfinderMenu.cpp", "WayfinderStyle.cpp", "WayfinderAlbum.cpp"):
+        path = Path(SRC) / "UI" / name
+        (folder / path).parent.mkdir(exist_ok=True, parents=True)
+        if not (folder / path).exists():
+            (folder / path).write_bytes((ROOT / path).read_bytes().replace(b"\r\n", b"\n"))
+    hook = git(ROOT, "show", HEADWAY + ":docs/returns/Headway/Wayfinder.patch")
+    subprocess.run(["git", "apply", "--no-index", "-"], cwd=folder, input=hook, check=True)
+    for revision, paths in ((HEADWAY, ("Headway/Curiosities.h", "Headway/JournalRecord.h",
+                                      "Headway/ObservedMill.h")),
+                            (ECHOES, ("Echoes/MillHistory.h", "Echoes/Willowbend.h"))):
+        for path in paths:
+            dest = folder / path
+            dest.parent.mkdir(exist_ok=True)
+            dest.write_bytes(git(ROOT, "show", revision + ":" + SRC + path))
+    subprocess.run([compile_test(folder, "ValleyTests")], cwd=folder, check=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--journey", type=Path)
+    cli.add_argument("--willow", action="store_true")
     cli.add_argument("--compass", type=Path, default=ROOT)
     opts = cli.parse_args()
     with tempfile.TemporaryDirectory(prefix="mr01-") as tmp:
@@ -171,6 +232,8 @@ def main():
             fixture(folder, source)
             for phase in ("walk", "restart"):
                 subprocess.run([exe, phase], cwd=folder, check=True)
+        if opts.willow:
+            willow(folder)
 
 
 if __name__ == "__main__":

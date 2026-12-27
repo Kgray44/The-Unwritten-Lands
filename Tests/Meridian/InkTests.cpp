@@ -72,6 +72,9 @@ static void Readers()
     const auto Area=Report(*Share,true,true,true);
     CHECK(Area && Area->North==-32 && Area->East==96 && Area->Up==0.);
     CHECK(!Report({999,2},true,true,true));
+    const auto Last=Preview({4096.,-4096.,0},true);
+    CHECK(Last && Last->BandNorth==63 && Last->BandEast==-64);
+    CHECK(!Preview({4096.01,-4096.,0},true));
 }
 
 int main()

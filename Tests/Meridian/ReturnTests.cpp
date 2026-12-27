@@ -1,8 +1,8 @@
 // run.py stages the exact private owner sources into a temporary directory.
 #include "OwnerTypes.h"
+#include "../../Source/UnwrittenLands/Meridian/FirstInk.h"
 #include "Replay.inc"
 #include "CompassNative/Measurements.h"
-#include "../../Source/UnwrittenLands/Meridian/FirstInk.h"
 #include "../../Source/UnwrittenLands/UI/WayfinderII/SurveyPage.h"
 #include <iostream>
 #include <fstream>
@@ -130,6 +130,43 @@ static void Original(FMapAccess& Access,AHorizonController& PC)
     std::cout<<"First print and visit preserved. Missing, changed and foreign receipts refused.\n";
 }
 
+static void Boundaries(FMapAccess& Access,AHorizonController PC)
+{
+    AIsland Island;
+    Island.WorldId=PC.Actual.World;
+    TerrainStub Ground;
+    ChartStub Chart;
+    FProvinceSource Source{PC.Actual,&Ground,&Chart,true};
+    CHECK(SurveySource::Valid(Island,Source));
+    ++Island.Recipe.Seed;
+    CHECK(!SurveySource::Valid(Island,Source)); // same GUID, wrong seed
+    ++Chart.Seed;
+    CHECK(!SurveySource::Valid(Island,Source)); // caller and layout agree but not ground
+    --Island.Recipe.Seed; --Chart.Seed;
+    Source.Supports=false;
+    CHECK(!SurveySource::Valid(Island,Source));
+
+    Local Other;
+    Other.Book.Region={Id('3'),8,1,173};
+    Other.Book.ReadOnly=false;
+    PC.Reader=&Other;
+    PC.Actual=Other.Book.Region;
+    Other.SharedPin=FVector{-11,66,5};
+    Other.ShareExpiry=60.;
+    CHECK(!Access.Live(&PC).CreekExcerpt); // ordinary partner beacon
+    Other.SharedCreek=Id('e');
+    const auto Live=Access.Live(&PC);
+    CHECK(Live.CreekExcerpt && Live.CreekExcerpt->X==-1 && Live.CreekExcerpt->Y==1);
+    CHECK(!Live.PersonalPin && !Live.Walker && !Live.Selected.IsValid());
+    FMapSheet Blank;
+    CHECK(Access.Read(&PC,Blank) && !Blank.Cells.Num() && !Blank.Places.Num());
+    PC.SamePlayer=false;
+    CHECK(!Access.Live(&PC).CreekExcerpt);
+    PC.SamePlayer=true;
+    Other.Now=60.;
+    CHECK(!Access.Live(&PC).CreekExcerpt);
+}
+
 int main(int argc,char** argv)
 {
     CHECK(argc==2);
@@ -142,6 +179,6 @@ int main(int argc,char** argv)
     Replay(Reader);
     CHECK(Access.Read(&PC,Sheet));
     if (std::string(argv[1])=="walk") Walk(Sheet);
-    else Original(Access,PC);
+    else { Original(Access,PC); Boundaries(Access,PC); }
     std::cout<<argv[1]<<": "<<Checks<<" checks\n";
 }

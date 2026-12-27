@@ -6,10 +6,11 @@ int32 NamingRevision=INDEX_NONE,Choice=0;
 FString Feedback,ReaderFolder;
 TWeakObjectPtr<UWayfinderPreferences> ReaderProfile;
 Meridian::Ruler Pencil;
-struct FContour { FVector A,B; };
+struct FContour { FVector2f A,B; };
 TArray<FContour> Lines;
 bool Recording=false;
 int32 Tool=INDEX_NONE;
+bool ShowReport=false; // Local opt-in for this sheet and this grant only.
 
 bool SameReader() const
 {
@@ -28,6 +29,8 @@ void BindInk()
 
 void ForgetInk()
 {
+    if (NameBox && Session->HUD.IsValid() && Session->HUD->IsFieldMenuOpen())
+        FSlateApplication::Get().SetKeyboardFocus(SharedThis(this));
     Feedback.Reset();
     NameBox.Reset();
     Naming.Invalidate();
@@ -37,6 +40,7 @@ void ForgetInk()
     Lines.Reset();
     Recording=false;
     Tool=INDEX_NONE;
+    ShowReport=false;
 }
 
 static bool Water(const Journey::FMapCell& Cell)
@@ -48,6 +52,8 @@ static bool Water(const Journey::FMapCell& Cell)
 
 void SurveyInk()
 {
+    // Rebuild once per revision. At most four levels and two segments per
+    // level per measured square, bounded by Journey's 32,768-row ceiling.
     Lines.Reset();
     auto Dry=[this](int N,int E)->std::optional<Meridian::Point>{
         const auto* Cell=Sheet.Cells.Find(FIntPoint(N,E));
@@ -56,9 +62,8 @@ void SurveyInk()
     };
     for (const auto& Item:Sheet.Cells)
     {
-        if (Lines.Num()>=4096) break;
         Meridian::SurveySquare(Item.Key.X,Item.Key.Y,Dry,[this](auto A,auto B){
-            if (Lines.Num()<4096) Lines.Add(FContour{FVector(A.North,A.East,A.Up),FVector(B.North,B.East,B.Up)});
+            Lines.Add(FContour{{float(A.North),float(A.East)},{float(B.North),float(B.East)}});
         });
     }
 }
@@ -111,7 +116,15 @@ void BeginName()
             [SNew(STextBlock).AutoWrapText(true).Font(Font).ColorAndOpacity(Ink.Ivory)
                 .Text(FText::FromString(TEXT("Type up to 40 characters or choose with D-pad left / right. Enter / A saves. Esc / B cancels.")))]
         ]);
-    FSlateApplication::Get().SetKeyboardFocus(NameBox);
+    // Consume the initiating key's text event before focusing the new editor.
+    RegisterActiveTimer(0.f,FWidgetActiveTimerDelegate::CreateLambda(
+        [Weak=SharedThis(this).ToWeakPtr(),Expected=Naming](double,float){
+            const auto Self=Weak.Pin();
+            if (Self && Self->NameBox && Self->Naming==Expected && Self->SameReader() &&
+                Self->Session->HUD.IsValid() && Self->Session->HUD->IsFieldMenuOpen())
+                FSlateApplication::Get().SetKeyboardFocus(Self->NameBox);
+            return EActiveTimerReturnType::Stop;
+        }));
 }
 
 void WriteInk(bool Rename,bool Toggle=false)
@@ -193,6 +206,15 @@ bool SelectedPlaceValid()
 
 enum class EInk { Mark, Name, Print, Sight, Sketch, Track, Read, Walk, None };
 
+void ToggleReport()
+{
+    if (!Sync()) return;
+    Tool=INDEX_NONE;
+    ShowReport=Current.CreekExcerpt.IsSet() && !ShowReport;
+    Tell(ShowReport ? TEXT("Shared creek · hatched area only · hide with J or View then Y") :
+        Current.CreekExcerpt ? TEXT("Shared area hidden.") : TEXT("No shared creek report."));
+}
+
 void InkAction(EInk Command)
 {
     Tool=INDEX_NONE;
@@ -254,6 +276,11 @@ bool InkKey(const FKeyEvent& E)
     EInk Command=EInk::None;
     if (K==EKeys::F10 || K==EKeys::Gamepad_Special_Right) Command=EInk::Walk;
     else if (Page.Index>=0) return false;
+    else if (K==EKeys::J || (Tool>=0 && K==EKeys::Gamepad_FaceButton_Top))
+    {
+        if (!E.IsRepeat()) ToggleReport();
+        return true;
+    }
     else if (K==EKeys::Gamepad_Special_Left || K==EKeys::SpaceBar)
     {
         if (!E.IsRepeat()) Tool=Tool<0 ? 0 : INDEX_NONE;
@@ -278,7 +305,11 @@ bool InkKey(const FKeyEvent& E)
     else if (K==EKeys::H || K==EKeys::Gamepad_RightThumbstick) Command=EInk::Sight;
     else if (K==EKeys::G) Command=EInk::Sketch;
     else if (K==EKeys::T) Command=EInk::Track;
-    if (Command==EInk::None) return false;
+    if (Command==EInk::None)
+    {
+        if (!Feedback.IsEmpty()) { Feedback.Reset(); Invalidate(EInvalidateWidgetReason::Paint); }
+        return false;
+    }
     if (!E.IsRepeat()) InkAction(Command);
     return true;
 }
