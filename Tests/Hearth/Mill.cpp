@@ -1,0 +1,70 @@
+#include "Fixture.h"
+#include <limits>
+using namespace Trial;
+
+int main()
+{
+    House H;
+    Checks Live{H};
+    Builder A{H,11,{7}}, B{H,12,{8}};
+    Seats Port{A,Mill,Live}, Guest{B,Mill,Live};
+    auto Try=[&](Draft D){ return Confirm<Kind>(A,H,Mill,D,Vec{},Bounds,Live); };
+    auto PreviewOnly=[&](){ return Moving<Kind>(H,Mill,A.Ghost,Vec{},Bounds,Live); };
+    const auto Original=H.Saved.Pieces[4];
+    assert(PreviewOnly().Ready());
+    auto First=A.Ghost;
+    A.Ghost.Turn=A.Ghost.Transform.Turn=22;
+    assert(PreviewOnly().Ready() && Try(First)==Obstacle::Changed);
+    A.Ghost.Transform.At={289,0,0};
+    assert(Try(A.Ghost)==Obstacle::Door);
+    A.Ghost.Transform.At={-10,95,0};
+    assert(Try(A.Ghost)==Obstacle::Seat);
+    A.Ghost.Transform.At={-135,-123,0};
+    assert(Try(A.Ghost)==Obstacle::Table);
+    A.Ghost=First;
+    A.Ghost.Transform.At.X=std::numeric_limits<double>::quiet_NaN();
+    assert(!PreviewOnly().Ready());
+    A.Ghost=First;
+    Live.Table=false;
+    assert(Try(First)==Obstacle::Table);
+    Live.Table=true;
+    Live.Exit=false;
+    assert(Try(First)==Obstacle::Exit);
+    Live.Exit=true;
+    Live.Outside=false;
+    assert(Try(First)==Obstacle::Door);
+    Live.Outside=true;
+    A.Allowed=false;
+    assert(Try(First)==Obstacle::Changed && !A.Commits);
+    assert(Port.Inspect().UseBlock==EHomeBlock::Protected);
+    A.Allowed=true;
+    assert(H.Saved.Serial==4 && H.Saved.Pieces[4].At.Equals(Original.At,0.));
+    assert(Try(First)==Obstacle::None && Try(First)==Obstacle::Changed);
+    assert(H.Saved.Pieces[4].Builder==Original.Builder && H.Saved.Pieces[4].Id==Original.Id);
+    const auto T=Port.Inspect();
+    assert(T.Verb==EHomeVerb::Sit && T.UseBlock==EHomeBlock::None);
+    Live.Exit=false;
+    assert(Port.Interact(T).Outcome==EHomeOutcome::Rejected && H.Uses.empty());
+    Live.Exit=true;
+    B.Selected=A.Selected;
+    auto Race=Guest.Inspect();
+    assert(Port.Interact(T).Outcome==EHomeOutcome::Accepted);
+    assert(Guest.Interact(Race).Outcome==EHomeOutcome::Rejected && H.Uses.size()==1);
+    A.Ghost.Serial=H.Saved.Serial;
+    assert(Try(A.Ghost)==Obstacle::Occupied);
+    B.Selected={8};
+    assert(Guest.Interact(Guest.Inspect()).Outcome==EHomeOutcome::Accepted && H.Uses.size()==2);
+    Live.Exit=false;
+    auto Stand=Port.Inspect();
+    assert(Stand.Verb==EHomeVerb::Stand && Port.Interact(Stand).Outcome==EHomeOutcome::Accepted);
+    assert(Port.Interact(Stand).Outcome==EHomeOutcome::Rejected && H.Uses.size()==1);
+    assert(H.Uses.front().Player==B.Player);
+    assert(Guest.Interact(Guest.Inspect()).Outcome==EHomeOutcome::Accepted && H.Uses.empty());
+    Support Seated{true,false,true,true,true};
+    assert(!Seated.Offers(Activity::Recline) && Seated.Offers(Activity::Read));
+    Seated.BackRest=true;
+    assert(Seated.Offers(Activity::Recline));
+    Seated.BodyFits=false;
+    assert(!Seated.Offers(Activity::Recline) && Seated.Offers(Activity::Stand));
+    std::puts("Mill fixture PASS | move, rotate, stale, occupied, exit, door, reach, race, independent stand, recline offer");
+}

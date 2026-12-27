@@ -1,0 +1,52 @@
+"""Run in an x64 VS developer shell. No Unreal, live saves or network."""
+from pathlib import Path
+import argparse
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[2]
+source = root / "Source" / "UnwrittenLands"
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument("--touchstone", help="Optional local commit with FieldActions and SharedPage")
+p.add_argument("--continuum", help="Optional local commit with WaymarkView")
+p.add_argument("cases", nargs="*")
+args = p.parse_args()
+
+
+def git(*command):
+    return subprocess.check_output(["git", "--no-lazy-fetch", *command], cwd=root)
+
+
+def borrow(directory, name, ref, headers):
+    # Private temporary overlay for exact local owner headers. Never switch
+    # or build in someone else's worktree. Relative includes fall back to main.
+    sha = git("rev-parse", "--verify", "--end-of-options", ref+"^{commit}").decode().strip()
+    print(name, sha, flush=True)
+    dest = directory / name
+    dest.mkdir()
+    for h in headers:
+        spec = f"{sha}:Source/UnwrittenLands/{name}/{h}.h"
+        if int(git("cat-file", "-s", spec)) > 128*1024:
+            raise ValueError(spec)
+        (dest / (h+".h")).write_bytes(git("show", spec))
+
+
+with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
+    out = Path(tmp)
+    options = []
+    if args.touchstone:
+        borrow(out, "Touchstone", args.touchstone, ["FieldActions", "Intent", "Companionship", "SharedPage"])
+        options.append("/DHEARTH_TOUCHSTONE")
+    if args.continuum:
+        borrow(out, "Continuum", args.continuum, ["WaymarkView"])
+        options.append("/DHEARTH_CONTINUUM")
+    tests = sorted(Path(__file__).resolve().parent.glob("*.cpp"))
+    if args.cases:
+        tests = [case for case in tests if case.stem in args.cases]
+        if {case.stem for case in tests} != set(args.cases):
+            raise ValueError("Unknown case")
+    for case in tests:
+        subprocess.run(["cl.exe", "/nologo", "/W4", "/WX", "/permissive-", "/std:c++20",
+                        "/EHsc", "/utf-8", "/I"+tmp, "/I"+str(source), "/I"+str(source/"Hearth"),
+                        *options, case], cwd=out, check=True)
+        subprocess.run([out/(case.stem+".exe")], cwd=out, check=True, timeout=20)
