@@ -1,6 +1,7 @@
 #pragma once
 #include "GameFramework/Actor.h"
 #include "Sight.h"
+#include "ProtectedWalk.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -58,7 +59,8 @@ struct FMillFixture
     // Actor teardown also destroys these transient fixture children.
     template<class Admission>
     bool Mount(USceneComponent* Root,UMaterialInterface* FieldFinish,const Site& Pin,
-               const Visit& View,Admission&& Admit)
+               const Visit& View,std::span<const Strip> Historical,std::span<const Strip> Current,
+               Admission&& Admit)
     {
         if (!IsInGameThread() || !IsValid(Root) || !Root->IsRegistered() ||
             !IsValid(Root->GetOwner()) || !IsValid(FieldFinish) || !Parts.IsEmpty() ||
@@ -66,7 +68,7 @@ struct FMillFixture
             Pin.Approach.empty() || !Pin.Past.Valid() || View.World!=Pin.Past.Bay.World ||
             View.Site!=Pin.Past.Bay.Site || View.DriveAssembly!=Pin.Past.Machinery) return false;
         const Room R=Interior(Pin,View);
-        if (!Admit(Pin,View,R)) return false;
+        if (!PreservesWalks(Pin,R,Historical,Current) || !Admit(Pin,View,R)) return false;
         using namespace Ingenuity::Millwright;
         FJoinery House, Wheel, Gate;
         auto Solid=[&](FVector Centre,FVector Size,Trace Part=Trace{})

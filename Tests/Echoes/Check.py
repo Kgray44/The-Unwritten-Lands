@@ -60,7 +60,7 @@ def run(*args, folder=stage):
 
 def build(unit, file, *options):
     run("cl.exe", "/nologo", "/std:c++20", "/EHsc", "/permissive-", "/fp:precise",
-        "/utf-8", "/O2" if unit == "Rosewater" else "/Od", "/W4", "/WX", "/I", src, "/I", src / "Engineering",
+        "/utf-8", "/O2" if unit in ("Rosewater", "Mapped") else "/Od", "/W4", "/WX", "/I", src, "/I", src / "Engineering",
         "/I", "Tests/Continuum", "/I", root / "Tests/Ingenuity/FiniteStore", *options,
         "/Fo" + unit + ".obj", "/Fe" + unit + ".exe", file,
         "/link", "/INCREMENTAL:NO", "/STACK:8388608")
@@ -102,9 +102,47 @@ def walks():
             raise AssertionError("the two copies diverged before the repair")
 
 
+def mapped(directory):
+    import json
+    import re
+    plan = json.loads((directory / "Plan.json").read_text(encoding="utf-8-sig"))
+    case, = plan["cases"]
+    if case["source"] != "a8f840ad1f84f83adfc7f14a3c672c72ea6eb90a" or not case["tu"].endswith("/HanamiAstra03SignedReachActual.cpp"):
+        raise ValueError("expected the reviewed Hanami first-seed geometry case")
+    for name in ("StudioTerrain.h", "StudioRosewaterLayout.h", "StudioRockShelfRelief.h"):
+        path = src / "WildwoodStudio" / name
+        if git("show", case["source"] + ":" + path.as_posix()) != (stage / path).read_bytes():
+            raise ValueError("terrain version changed")
+    folder = directory / "Case0"
+    files = [folder / (label + "Geometry.bin") for label in ("Control", "Candidate")]
+    if any(f.stat().st_size != 40036344 for f in files):
+        raise ValueError("unexpected geometry layout")
+    log = (folder / "test.log").read_text()
+    if "exact_control_bytes=1 exact_host_height_normals=1 exact_wet=1" not in log:
+        raise ValueError("missing reviewed control")
+    edges = [line for line in log.splitlines() if line.startswith("ASTRA03_SIGNED_REACH scene=Bank ")]
+    if len(edges) != 24 or any(" kind=1 " not in line or " protected_access=1 " not in line for line in edges):
+        raise ValueError("signed bank protection changed, review nominations first")
+    with (stage / "strips.txt").open("x") as out:
+        for key in ("historical", "cutbank"):
+            rows = re.findall(r"^BANK_ROUTE_STRIP owner=" + key + r" index=(\d+) a=(\S+) b=(\S+) radius=(\S+)$", log, re.M)
+            if [int(row[0]) for row in rows] != list(range(7)):
+                raise ValueError("missing or duplicate walk strips")
+            for _, a, b, radius in rows:
+                xy = (*a.split(","), *b.split(","), radius)
+                if len(xy) != 5:
+                    raise ValueError("invalid walk strip")
+                print(*map(float, xy), file=out)
+    build("Mapped", root / "Tests/Echoes/Mapped.cpp")
+    run(stage / "Mapped.exe", *files)
+
+
 if __name__ == "__main__":
     prepare()
     os.environ["TMP"] = os.environ["TEMP"] = str(stage)
+    if len(sys.argv) == 4 and sys.argv[2] == "--mapped":
+        mapped(Path(sys.argv[3]).resolve())
+        sys.exit(0)
     if len(sys.argv) > 2 and sys.argv[2] != "--owners-only":
         raise ValueError("expected --owners-only")
     for case in (() if len(sys.argv) > 2 else ("Bay", "Interior", "Rosewater")):
