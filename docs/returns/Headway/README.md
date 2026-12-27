@@ -21,6 +21,7 @@ A verified print offers **Keep a question** beside **Write about this**. Under *
 | Question, observations, intention, answer, comparison, cue preference | Author only | No projection | No text, link, label or RPC |
 | Original and lens metadata | Only the matching camera receipt and image can fill the page | No cross-profile lookup | No new thumbnail, caption or image export |
 | Committed site sighting | One per observer and site. Manual link only | Independent observation required | Echoes owns the public site and its history. No visit inherited |
+| Optional joint reading trial only | Author previews one exact line and chooses to offer it | No cross-profile opening or guest entry | Only the second seated reader after acceptance, for this revision and invitation. No third viewer, automatic copies, photo, attribution, site or metadata |
 | Legacy notes, album, surveys and objects | Existing routes unchanged | Existing owner rules | Meridian retains place knowledge and Keepsake retains objects |
 
 The solo adapter uses the private Wayfinder directory, world GUID, terrain digest, authored revision and local observer. Different Saved roots must stay distinct. Moving the root changes its identity. A shared local player slot is not an account. Network sessions are denied pending Fellowship identity and grants. A world fork must receive a distinct world identity from Core. No seed, original bytes or personal directory is stored in the record.
@@ -37,6 +38,15 @@ Headway::FJournal::Deliver(User, Committed.EventId, Headway::ObservedMill{Pinned
 
 User is the existing Wayfinder session. Committed must already target its local observer. Never rewrite the recipient at delivery. Missing authority means no call. Redelivery cannot create a second sighting. A false result means no new private commit and must never cause a second world action. No production sightline publisher is assumed.
 
+## Optional visiting and reading trial • HW07
+
+The native path stays solo. [Visit.cpp](../../../Tests/Headway/Visit.cpp) exercises two additional owner boundaries together, using fixture seats, principals and sightlines. The exact private commits are in [visit.py](../../../Tests/Headway/visit.py). They are separate from main and optional for the ford.
+
+- Echoes addresses a committed receipt to a connection. Before dispatch the owner re-resolves the ready controller, policy and island and checks [MayDeliverMill](../../../Source/UnwrittenLands/Headway/VisitingMill.h). A new connection requires fresh authorization. The trial follows the Echoes fixture convention of JournalKey(actor) for a visitor and the four world GUID parts in order. Core must confirm a stable mapping before native use. A visit grant alone never yields a sighting. The recipient validates again with ObservedMill. Only their own local writer can save it.
+- For [SharedLine](../../../Source/UnwrittenLands/Headway/SharedLine.h) use one author-local selection per live Touchstone channel. The channel outlives that selection. The owner supplies non-recycled book, page and snapshot handles for this specific line, the notebook revision, the saved world, two live seats and explicit show and view grants. Keepsake item fields remain empty. Rebuild ReadingAccess from current Fellowship visits at each action. No private text, IDs or profile data go to an intermediary host.
+- Preview the exact line and the intended recipient locally. Explain that the words themselves can reveal places or names. Only an explicit offer followed by the intended reader's affirmative answer can display the line. Render the result of View only for that recipient. Clear old pixels on empty, on any invalidation and before a page turn. Call Withdraw on dismissal or disconnect. A new preview ends the previous view. Touchstone owns invitation and expiry. A decline, expired ticket or old connection never substitutes for acceptance. No durable export or search index.
+- This test uses synchronous owner calls in one process per phase. Network activation requires a private recipient-only presentation path, owner-resolved rights and live peer tests. Do not copy a notebook to the server or enable the solo UI for guests.
+
 ## Reproduce without Unreal
 
 Use a VS 2022 x64 developer shell, a disposable output directory and a compiler with C++20. Put build outputs outside the checkout. Use the existing storage guard first. These are separate runs. The solo test takes only the Outing executable. For the paired test EchoSource points to the Echoes checkout’s Source directory. B3 points to the engine’s installed ThirdParty/BLAKE3/1.3.1 directory.
@@ -48,11 +58,15 @@ python -B Tests/Headway/cold_return.py "$Out/Outing.exe" "$Out/Willowbend.exe"
 cl.exe /nologo /std:c++20 /EHsc /W4 /WX /utf-8 /MD /I"$B3/c" /Fo"$Out/Media.obj" /Fe"$Out/Media.exe" Tests/Headway/Media.cpp "$B3/lib/Win64/Release/BLAKE3.lib"
 cl.exe /nologo /std:c++20 /EHsc /utf-8 /ISource/UnwrittenLands/UI/WayfinderII /Fo"$Out/PrintGuard.obj" /Fe"$Out/PrintGuard.exe" Tests/WayfinderII/PrintGuard.cpp
 python -B Tests/Headway/media_loss.py "$Out/Media.exe" "$Out/PrintGuard.exe"
+# Optional joint route with the local Git objects listed in visit.py.
+python -B Tests/Headway/visit.py "$Out"
 ```
 
 **PASS, isolated.** Six processes cover saved associations, identity failures, stale drafts, out-of-order events, repeat visits, comparison, Unicode and size limits. A four-process paired test uses Echoes’ validator with synthetic sightlines. A separate four-process test uses two synthetic PNGs, the installed BLAKE3 library and Wayfinder’s print guard. The image check uses fixture IDs and does not exercise the live .lens decoder. The joint test does not establish a physical walk or real co-op.
 
-**NOT RUN.** Core integration, native gameplay, actual photo and restart, UI performance and appearance, accessibility, peer privacy, shared world return, map fog and owner acceptance. The one-line intention and comparison are partial HW05 and HW06 increments. The three invention routes, equipment familiarity, authorized sharing and longitudinal play remain dependent on their domain owners and game trials.
+**PASS, optional paired trial.** Seven processes, four for the original ford record and three for invitation, visit and rejoin. The last three checked 58, 33 and 31 conditions. The guest had zero pages throughout and 0, 1, 1 sightings. This includes failure before a private write, successful redelivery, a second route, an edited page, denied access, a third reader, decline, timeout, withdrawal, replacement connection and renewed consent. The original author's record stayed byte-identical. No peer transport or in-game disclosure was exercised.
+
+**NOT RUN.** Core integration, native gameplay, actual photo and restart, UI performance and appearance, accessibility, peer privacy, shared world return, map fog and owner acceptance. The one-line intention and comparison are partial HW05 and HW06 increments. The three invention routes, equipment familiarity, native selective reading and longitudinal play remain dependent on their domain owners and game trials.
 
 **Proposed tracker row** • Headway, private prototype, HW01–08, 10%. Next prove the original from two real field captures after process exit and re-entry, then test a second private profile.
 
