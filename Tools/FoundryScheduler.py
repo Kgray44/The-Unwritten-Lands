@@ -7,6 +7,8 @@ A crash without a durable exit receipt is an uncertainty HOLD, not a retry.
 import argparse
 import hashlib
 import json
+import math
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -212,27 +214,51 @@ class ProductionRunner:
     def results(self,c,before):
         """Bind only new paired Write/Read session and per-contribution receipts."""
         d=self.root/"Results"/c["batch"];new=self.sessions(c)-set(before);sessions=[]
+        if not new:return dict(complete=False,per_submission={},evidence=[])
+        proof=self.root/"Active"/c["batch"]/"build.json"
+        build=S.load(proof)
+        S.require(isinstance(build,dict) and set(build)=={"combined","dll"} and build["combined"]==c["combined"] and isinstance(build["dll"],str) and re.fullmatch(r"[a-f0-9]{64}",build["dll"]),"Exact frozen build fingerprint required")
+        evidence=[dict(path=str(proof),sha256=digest(proof))]
         for sid in sorted(new):
             p=d/sid/"session.json"
-            if p.exists():
-                q=S.load(p);S.require(q["session"]==sid and q["batch"]==c["batch"] and q["combined"]==c["combined"],"Mismatched session identity")
-                sessions.append(q)
+            S.require(S.ID.fullmatch(sid) and p.is_file(),"Missing or invalid fresh native session receipt")
+            q=S.load(p)
+            S.require(q["session"]==sid and q["batch"]==c["batch"] and q["combined"]==c["combined"] and q["phase"] in ("Write","Read") and S.ID.fullmatch(q["pair"]) and q["dll"]==build["dll"] and type(q["exit"]) is int,"Mismatched session identity or frozen DLL")
+            pid_path=p.parent/"pid.json"
+            process=S.load(pid_path)
+            if q["pid"] is not None:
+                S.require(type(q["pid"]) is int and q["pid"]>0 and type(q["started"]) in (int,float) and math.isfinite(q["started"]) and q["started"]>0,"Invalid native process identity")
+                profile=str(self.root.parent.parent/"Tests"/("WayfinderTest-Foundry-"+q["pair"]))
+                S.require(q["profile"]==profile and process==dict(pid=q["pid"],started=q["started"],profile=profile),"Exact native PID/start/private profile receipt differs")
+                evidence.append(dict(path=str(pid_path),sha256=digest(pid_path)))
+            else:
+                S.require(process is None and q["started"] is None and q["profile"] is None,"Unlaunched session has process/profile evidence")
+            for name,value in (("map","L_Windward"),("mode","Development Editor -game"),("requestedResolution",[1280,720])):
+                S.require(name not in q or q[name]==value,"Unexpected native world/mode/resolution")
+            sessions.append(q)
         writes=[q for q in sessions if q["phase"]=="Write"];reads=[q for q in sessions if q["phase"]=="Read"]
         S.require(len(writes)<=1 and len(reads)<=1,"Unexpected sessions in one attempt")
         expected={name for k in c["accepted"] for name in c["tests"][k]}
         if not writes:return dict(complete=False,per_submission={},evidence=[])
         a=writes[0];b=reads[0] if reads else None
-        if b:S.require(a["pair"]==b["pair"] and a["pid"]!=b["pid"] and a["dll"]==b["dll"],"Cold recovery not exact distinct process")
-        evidence=[];per={}
+        if b:
+            S.require(a["pair"]==b["pair"] and a["dll"]==b["dll"],"Cold recovery not exact pair")
+            if b["pid"] is not None:
+                S.require(a["pid"] is not None and a["pid"]!=b["pid"] and a["started"]<b["started"] and a["profile"]==b["profile"],"Cold recovery not exact distinct process/start/private profile")
+        per={}
         from FoundryResults import outcomes
         for q in sessions:
             p=d/q["session"]/"session.json";evidence.append(dict(path=str(p),sha256=digest(p)))
+            S.require(isinstance(q["results"],dict) and set(q["results"])<=expected,"Unexpected native case outside frozen roster")
             log=p.parent/"Unreal.log"
             # Existing native parser proves exact actual process/case terminal.
             # A forged or stale JSON result cannot establish a scheduler PASS.
             if log.is_file():
                 S.require(log.resolve()==log.absolute() and q["evidence"]==[str(log)],"Exact same-session raw log")
-                actual=outcomes(log.read_text(errors="replace"),q["pid"],list(q["results"]),q["phase"],q["exit"])
+                raw=log.read_text(errors="replace")
+                actual=outcomes(raw,q["pid"],list(q["results"]),q["phase"],q["exit"])
+                island=re.search(r"GENESIS_ISLAND digest=(\w+)",raw)
+                S.require("islandDigest" not in q or q["islandDigest"]==(island.group(1) if island else None),"Native island digest differs from raw session")
                 S.require(actual==q["results"],"Raw native outcome disagrees with receipt")
                 evidence.append(dict(path=str(log),sha256=digest(log)))
             else:
@@ -240,10 +266,16 @@ class ProductionRunner:
             for k in c["accepted"]:
                 f=d/q["session"]/(k+".json");row=S.load(f)
                 S.require(row and row["id"]==k and row["revision"]==c["pins"][k] and row["batch"]==c["batch"] and row["combined"]==c["combined"] and row["session"]==q["session"] and row["pair"]==q["pair"] and row["pid"]==q["pid"] and row["dll"]==q["dll"] and row["phase"]==q["phase"],"Exact per-submission native receipt")
-                S.require({x["name"] for x in row["tests"]}==set(c["tests"][k]),"Exact expected test roster")
+                # Every per-contribution row repeats the native session metadata.
+                # When present, bind the ancillary native fields too; never let
+                # a row advertise a different exit, profile or log than its owner.
+                common=("started","profile","exit","evidence","map","mode","requestedResolution","islandDigest","elapsed")
+                S.require(all(name not in q or name in row and row[name]==q[name] for name in common),"Per-submission native metadata differs from session")
+                S.require(type(row["tests"]) is list and len(row["tests"])==len(c["tests"][k]) and {x["name"] for x in row["tests"]}==set(c["tests"][k]),"Exact unique expected test roster")
                 for test in row["tests"]:
                     observed=q["results"].get(test["name"])
-                    if observed:S.require(test["outcome"]==observed["outcome"],"Per-test outcome disagrees")
+                    if observed:
+                        S.require(test["outcome"]==observed["outcome"] and all(name not in test or test[name]==observed.get(name) for name in ("actual","seconds","world","clean","failure")),"Per-test outcome disagrees")
                     else:S.require(test["outcome"]=="skipped","Unobserved test cannot pass")
                 evidence.append(dict(path=str(f),sha256=digest(f)))
         complete=bool(b and set(a["results"])==expected and set(b["results"])==expected and a["exit"]==b["exit"]==0)

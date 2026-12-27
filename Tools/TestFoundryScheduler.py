@@ -134,12 +134,15 @@ class CoreTest(unittest.TestCase):
         c=dict(batch="f"*32,combined="e"*40,ids=[a["id"],b["id"]],accepted=[a["id"],b["id"]],pins={g["id"]:g["commit"] for g in (a,b)},tests={a["id"]:["Material","Artisan"],b["id"]:["Material"]})
         runner=object.__new__(Q.ProductionRunner);runner.root=self.root
         from FoundryResults import outcomes
-        for sid,phase,pid in (("write","Write",101),("read","Read",102)):
+        S.atomic(self.root/"Active"/c["batch"]/"build.json",dict(combined=c["combined"],dll="d"*64))
+        pair="a"*32;profile=str(self.root.parent.parent/"Tests"/("WayfinderTest-Foundry-"+pair))
+        for sid,phase,pid in (("1"*32,"Write",101),("2"*32,"Read",102)):
             path=self.root/"Results"/c["batch"]/sid
             log=path/"Unreal.log";path.mkdir(parents=True)
             txt=f"FOUNDRY_BEGIN pid={pid} index=0 case=Material world=1 clean=1\nFOUNDRY_RESULT pid={pid} index=0 case=Material phase={phase} outcome=pass seconds=0.03 detail=synthetic\nFOUNDRY_END pid={pid} count=1\nLogExit: Exiting."
             log.write_text(txt)
-            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair="pair",pid=pid,dll="d"*64,phase=phase,exit=0,results=outcomes(txt,pid,["Material"],phase,0),evidence=[str(log)])
+            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair=pair,pid=pid,dll="d"*64,started=1000.+pid,profile=profile,phase=phase,exit=0,results=outcomes(txt,pid,["Material"],phase,0),evidence=[str(log)])
+            S.atomic(path/"pid.json",dict(pid=pid,started=q["started"],profile=profile))
             S.atomic(path/"session.json",q)
             for g in (a,b):S.atomic(path/(g["id"]+".json"),dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name=n,outcome="pass" if n=="Material" else "skipped") for n in c["tests"][g["id"]]]))
             proof=runner.results(c,[])
@@ -186,17 +189,63 @@ class CoreTest(unittest.TestCase):
         runner=object.__new__(Q.ProductionRunner);runner.root=self.root
         result=self.root/"Results"/c["batch"]
         (result/"stale").mkdir(parents=True)
-        for sid,phase,pid in (("write","Write",101),("read","Read",102)):
+        S.atomic(self.root/"Active"/c["batch"]/"build.json",dict(combined=c["combined"],dll="d"*64))
+        pair="a"*32;profile=str(self.root.parent.parent/"Tests"/("WayfinderTest-Foundry-"+pair))
+        for sid,phase,pid in (("1"*32,"Write",101),("2"*32,"Read",102)):
             from FoundryResults import outcomes
             log=result/sid/"Unreal.log";log.parent.mkdir(parents=True)
             text=f"FOUNDRY_BEGIN pid={pid} index=0 case=Material world=1 clean=1\nFOUNDRY_RESULT pid={pid} index=0 case=Material phase={phase} outcome=pass seconds=0.03 detail=synthetic\nFOUNDRY_END pid={pid} count=1\nLogExit: Exiting."
             log.write_text(text)
-            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair="paired",pid=pid,dll="d"*64,phase=phase,exit=0,results=outcomes(text,pid,["Material"],phase,0),evidence=[str(log)])
+            q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair=pair,pid=pid,dll="d"*64,started=1000.+pid,profile=profile,phase=phase,exit=0,results=outcomes(text,pid,["Material"],phase,0),evidence=[str(log)])
+            S.atomic(result/sid/"pid.json",dict(pid=pid,started=q["started"],profile=profile))
             S.atomic(result/sid/"session.json",q)
             S.atomic(result/sid/(g["id"]+".json"),dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name="Material",outcome="pass")]))
-        proof=runner.results(c,["stale"]);self.assertTrue(proof["complete"]);self.assertEqual(len(proof["evidence"]),6)
-        f=result/"read"/(g["id"]+".json");x=S.load(f);x["pid"]=101;S.atomic(f,x)
+        proof=runner.results(c,["stale"]);self.assertTrue(proof["complete"]);self.assertEqual(len(proof["evidence"]),9)
+        f=result/("2"*32)/(g["id"]+".json");x=S.load(f);x["pid"]=101;S.atomic(f,x)
         with self.assertRaisesRegex(ValueError,"per-submission"):runner.results(c,["stale"])
+    def test_paired_receipt_integrity_review_controls(self):
+        self.register();g=self.add(1)
+        c=dict(batch="f"*32,combined="e"*40,ids=[g["id"]],accepted=[g["id"]],pins={g["id"]:g["commit"]},tests={g["id"]:["Material"]})
+        runner=object.__new__(Q.ProductionRunner);runner.root=self.root
+        from FoundryResults import outcomes
+        result=self.root/"Results"/c["batch"];pair="a"*32
+        profile=str(self.root.parent.parent/"Tests"/("WayfinderTest-Foundry-"+pair))
+        build=self.root/"Active"/c["batch"]/"build.json"
+        controls=("consistent","wrong_build","wrong_build_rev","wrong_start","wrong_pid","wrong_profile","duplicate","row_profile","row_start","row_exit","row_evidence","row_actual","reversed_start","unknown_phase","orphan_session")
+        for control in controls:
+            with self.subTest(control=control):
+                S.atomic(build,dict(combined=("a"*40 if control=="wrong_build_rev" else c["combined"]),dll=("a"*64 if control=="wrong_build" else "d"*64)))
+                for sid,phase,pid in (("1"*32,"Write",101),("2"*32,"Read",102)):
+                    log=result/sid/"Unreal.log";log.parent.mkdir(parents=True,exist_ok=True)
+                    txt=f"FOUNDRY_BEGIN pid={pid} index=0 case=Material world=1 clean=1\nFOUNDRY_RESULT pid={pid} index=0 case=Material phase={phase} outcome=pass seconds=0.03 detail=synthetic\nFOUNDRY_END pid={pid} count=1\nLogExit: Exiting."
+                    log.write_text(txt)
+                    read=phase=="Read"
+                    session_profile=(profile+"-other" if control=="wrong_profile" and read else profile)
+                    started=(1000. if control=="reversed_start" and read else 1000.+pid)
+                    q=dict(session=sid,batch=c["batch"],combined=c["combined"],pair=pair,pid=pid,dll="d"*64,started=started,profile=session_profile,phase=("Unknown" if control=="unknown_phase" and read else phase),exit=0,results=outcomes(txt,pid,["Material"],phase,0),evidence=[str(log)])
+                    S.atomic(log.parent/"pid.json",dict(pid=pid+3 if control=="wrong_pid" and read else pid,started=started+50 if control=="wrong_start" and read else started,profile=session_profile))
+                    S.atomic(log.parent/"session.json",q)
+                    row=dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name="Material",**q["results"]["Material"])])
+                    if control=="duplicate":row["tests"]*=2
+                    if read:
+                        if control=="row_profile":row["profile"]=profile+"-other"
+                        if control=="row_start":row["started"]+=5
+                        if control=="row_exit":row["exit"]=1
+                        if control=="row_evidence":row["evidence"]=[]
+                        if control=="row_actual":row["tests"][0]["actual"]="forged"
+                    S.atomic(log.parent/(g["id"]+".json"),row)
+                if control=="orphan_session":(result/("3"*32)).mkdir()
+                if control=="consistent":
+                    proof=runner.results(c,[]);self.assertTrue(proof["complete"]);self.assertEqual(len(proof["evidence"]),9)
+                else:
+                    with self.assertRaises(ValueError):runner.results(c,[])
+        # A deferred Read before process launch is valid partial evidence, not
+        # a successful cold recovery and not a fabricated PID.
+        (result/("3"*32)).rmdir()
+        path=result/("2"*32);(path/"pid.json").unlink();(path/"Unreal.log").unlink()
+        q=dict(session="2"*32,batch=c["batch"],combined=c["combined"],pair=pair,pid=None,dll="d"*64,started=None,profile=None,phase="Read",exit=75,results=outcomes("",None,["Material"],"Read",75),evidence=[])
+        S.atomic(path/"session.json",q);S.atomic(path/(g["id"]+".json"),dict(**q,id=g["id"],revision=g["commit"],tests=[dict(name="Material",**q["results"]["Material"])]))
+        proof=runner.results(c,[]);self.assertFalse(proof["complete"]);self.assertEqual(proof["per_submission"][g["id"]]["outcome"],"not_pass")
     def test_blocked_run_now_does_not_starve_auto_independent(self):
         self.register();g=self.add(1,depends=["b"*32]);ind=self.add(2)
         S.request_run(self.root,1,g["id"])
