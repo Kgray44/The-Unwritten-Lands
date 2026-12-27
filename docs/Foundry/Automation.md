@@ -2,9 +2,9 @@
 
 [Overview](README.md) · [Submit today](Handoff.md) · [Control panel](Control-Panel.md) · [Qualification](Qualification.md) · [Acceptance tests](Acceptance.md)
 
-**F05, F06 and F08 · Design approved for development · Genesis Core**
+**F05, F06 and F08 · managed source merged; controlled AUTO qualified · Genesis Core**
 
-The current [submission tool](../../Tools/Foundry.py) persists a request. Core explicitly runs the batch and native commands. These requirements describe the worker to build. Until Core verifies and enables it on a host, follow the [operator procedure](Handoff.md#core-operator).
+The [submission tool](../../Tools/Foundry.py) persists a request. [#167](https://github.com/Kgray44/The-Unwritten-Lands/pull/167) merged managed scheduling and one controlled actual AUTO qualification. The requirements below still govern standing policy and rollout; until Core verifies and enables a host, follow the [operator procedure](Handoff.md#core-operator).
 
 ## The normal path
 
@@ -84,7 +84,9 @@ Publish [results](Qualification.md#evidence-and-throughput) indexed by submissio
 
 ---
 
-## Current implementation candidate (source-only evidence)
+## Historical implementation candidate (source-only evidence)
+
+**Later actual result:** [27 December checkpoint](../returns/Development-20261227.md#development-infrastructure-foundry) records 116 portable passes and a controlled one-use AUTO native qualification, including fresh Read after Write and no duplicate execution. The original source-only limitation below describes that earlier checkpoint. Standing AUTO and attended dashboard acceptance remain separate.
 
 ### Local Core worker (F05–F08 candidate)
 

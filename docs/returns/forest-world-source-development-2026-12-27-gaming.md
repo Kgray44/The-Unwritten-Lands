@@ -1,0 +1,20 @@
+# Low-resource development checkpoint — 2026-12-27
+
+This is a source-stage return during the owner's requested gaming interval. No new native Unreal qualification, build, visual acceptance or owner release is implied.
+
+| Lane | Concrete change | Evidence / remaining gate |
+| --- | --- | --- |
+| Hanami V2 | Grouped evidence parser now separates registered physical geometry from cache reuse; reuse requires earlier same-key registered evidence, repeated registrations do not inflate unique coverage, and shelf fallback requires consistent identity/index and a registered non-held terminal. | Eight synthetic/adversarial fixtures passed. Original effective qualification stays 74/78. Native group and independent optical holds remain. |
+| Biome authoring | Nine ecological roles; experimental concrete mapping uses all eight existing region identities, separating mixed ordinary forest and cherry cores, meadow and two riparian transitions. | Five contract static tests and five concrete-profile static tests passed. Actual terrain replay, asset role witnesses and native coverage remain. Unverified roles stay held. |
+| Ground interactions | Existing real grounded sole events displaced 42 pieces of litter and recovered eight rooted plants, but no loose cherry petals were admitted. A separate candidate prioritizes eligible existing loose petals inside the unchanged contact/stock budget. | Two source checks passed; actual contact, matching held/settled identity and visible motion required. No extra synthetic stock or carpet movement. |
+| New undergrowth | Three authentic tall forb forms selected, roughly 50–67 cm source height, distinct original Pivot Painter inputs. A dormant role selector uses deterministic suitable meadow-edge opportunities subject to existing budget and exact asset evidence. | Grouped three-form/12-LOD/9-texture source-export runner prepared; two static tests. Native material, opacity, root seats, shared wind and optical gates remain. |
+| Water | Finite-depth gravity-capillary optical study, existing atmosphere/water owner read-only bridge, and disabled-by-default derivative with bounded phase/normal/variance inputs. | Initial math/source checks and subsequent bridge/material checks passed. No new physical water or boat-force owner. Real spectrum calibration, wet-region roster, authoring, shader and GPU evidence are required. |
+| Settings | Existing gesture activation preference integrated through the real persistent owner with reset/re-read and recovered keyboard routes. | Eighteen lightweight source tests/manual structural checks. Actual native settings transactions and keyboard route still pending. |
+| Kestrel | Prior actual post-turn descent improved, but the next approach still ended in a hard touchdown. Independent neutral-release and manual approach candidate prepared. | Three source checks. Portable and actual flight/landing qualification needed before packaging. |
+| Foundry | Dashboard available; prepared specialist planning separate from durable queue/active work. Actual prior bounded AUTO and backend control validation retained. | New source handoff checks passed; V2 actual private seal, native admission and controlled specialist run not yet performed. |
+
+## Next serial native boundary
+
+Following the end of the gaming hold, use a single exclusive offscreen slot and the reviewed Foundry specialist handoff when available. First seal and qualify the V2 candidate with its independently gated evidence. Do not spend another full native load on a reference arm if the candidate's shelf or aggregate requirements remain unproven. The separately sculpted new terrain experiments must receive their own physical identity and fresh fit/wet/collision/route qualification, rather than being silently mixed into the existing same-terrain comparison. Later batch compatible new biome, vegetation and surface tests within their exact shared runtime.
+
+The source milestones are not a substitute for the visual target. Matched rendered walking views, native physical contact, actual graphics-path evidence, terrain depth, ecological identity and frame pacing are still required.

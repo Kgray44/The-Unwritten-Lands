@@ -1,8 +1,12 @@
 # Genesis delivery log
 
+## 27 December development checkpoint
+
+[Current independent evidence and next work](returns/Development-20261227.md) covers the merged Foundry #167 controlled AUTO qualification, private Hanami 74/78 grouped technical checks after read-only reparse (four holds), and actual Kestrel bank authority with landing-quality HOLD. No new package or final art/owner acceptance.
+
 ## Foundry
 
-[PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) merged the F01–F04 implementation into main at [e5713046](https://github.com/Kgray44/The-Unwritten-Lands/commit/e5713046edf30b9718d07f2e2025d67075e5714f). Core still processes submissions explicitly. The [F05–F10 roadmap](Foundry/README.md#what-happens-after-submission) adds automatic scheduling, the visual development panel, recovery and broader qualification. [Acceptance tests](Foundry/Acceptance.md) are planned. The tracker estimate now covers ten phases instead of four. The pilot results below are unchanged.
+[PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) merged the F01–F04 implementation into main at [e5713046](https://github.com/Kgray44/The-Unwritten-Lands/commit/e5713046edf30b9718d07f2e2025d67075e5714f). The historical pilot used explicit processing. [#167](https://github.com/Kgray44/The-Unwritten-Lands/pull/167) subsequently qualified one controlled AUTO dispatch; standing host rollout remains separate. The [F05–F10 roadmap](Foundry/README.md#what-happens-after-submission) adds automatic scheduling, the visual development panel, recovery and broader qualification. [Acceptance tests](Foundry/Acceptance.md) distinguish the controlled proof from remaining standing-rollout and interactive acceptance. The tracker estimate now covers ten phases instead of four. The pilot results below are unchanged.
 
 26 December 2026 · Private Win64 Development Editor · [Handoff](Foundry/Handoff.md)
 

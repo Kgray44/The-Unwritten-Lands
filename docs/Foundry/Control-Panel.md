@@ -2,9 +2,9 @@
 
 [Overview](README.md) · [Scheduling](Automation.md) · [Panel tests](Acceptance.md#control-panel-walkthrough) · [Current handoff](Handoff.md)
 
-**F07 · Required visual interface · Design specification**
+**F07 · Local dashboard installed · Dynamic controls and interactive acceptance remain open**
 
-KG should be able to glance at the panel, see what is using Unreal, stop new work before a game and find out why a contribution is waiting. A working, lightweight, local visual panel and a command-line interface must both operate the same durable queue. F07 requires both. The labels below describe the planned interface. The [current tools](Handoff.md#core-operator) still require explicit Core processing.
+KG should be able to glance at the panel, see what is using Unreal, stop new work before a game and find out why a contribution is waiting. A working, lightweight, local visual panel and a command-line interface must both operate the same durable queue. F07 requires both. The labels below describe the full interface contract, not proof of every control. [#167](https://github.com/Kgray44/The-Unwritten-Lands/pull/167) merged managed-worker controls and one controlled AUTO verification; a local dashboard is installed. [Current qualification and limits](../returns/Development-20261227.md#development-infrastructure-foundry) distinguish installed controls, dynamic gate work, explicit Core authority and standing rollout.
 
 ## What KG sees
 
@@ -42,7 +42,7 @@ A detected player session imposes a temporary restriction in every mode. After t
 
 ## Control reference
 
-Use identical action names, validation and outcomes in the panel and CLI. These are interface requirements, not installed commands.
+Use identical action names, validation and outcomes in the panel and CLI. These are interface requirements. The [operator commands](Operator.md) describe implemented backend actions; visual parity and actual lifecycle/control outcomes remain independently qualified.
 
 | Action | Effect and acknowledgment |
 | --- | --- |
