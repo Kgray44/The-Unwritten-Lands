@@ -6,6 +6,11 @@
 #ifdef HEARTH_CONTINUUM
 #include <Continuum/WaymarkView.h>
 #include "Fixture.h"
+#ifdef HEARTH_FELLOWSHIP
+#include "Hearth/Visitors.h"
+#include <iomanip>
+#include <iostream>
+#endif
 #endif
 #ifdef HEARTH_TAILOR
 #include <Tailor/Return.h>
@@ -280,21 +285,27 @@ void ReadHome(std::ifstream& Input,View& V,Trial::House& H)
     assert(C::ReadHomes(Mark,Pieces)==C::Result::Damaged);
 }
 
+struct Passage
+{
+    Trial::House& H;
+    View& V;
+    double RadiusCm() const { return 42.; }
+    double ReachCm() const { return 85.; }
+    bool Walk(Point P,Point Q,Trial::Key) const { return V.Walk(P,Q); }
+    bool Hand(int,Box,Point) const { return true; }
+    Access CheckSeat(const Links<Trial::Key>& Room,const Trial::Target& T)
+    { return Approach<Trial::Kind>(H,Room,T,Trial::Vec{},Trial::Bounds,*this); }
+};
+
+#ifdef HEARTH_FELLOWSHIP
+#include "Visitors.inl"
+#endif
+
 // The host and guest reopen the same copy in separate portable processes.
 // Recheck the two orders of arrival and departure against those exact pieces.
 void ComeBack(Trial::House& H,View& V,const Arrangement& A,bool GuestFirst)
 {
-    struct Passage
-    {
-        Trial::House& H;
-        View& V;
-        double RadiusCm() const { return 42.; }
-        double ReachCm() const { return 85.; }
-        bool Walk(Point P,Point Q,Trial::Key) const { return V.Walk(P,Q); }
-        bool Hand(int,Box,Point) const { return true; }
-        Access CheckSeat(const Links<Trial::Key>& Room,const Trial::Target& T)
-        { return Approach<Trial::Kind>(H,Room,T,Trial::Vec{},Trial::Bounds,*this); }
-    } Live{H,V};
+    Passage Live{H,V};
     auto Room=Trial::Mill;
     Room.World=H.Saved.World;
     Room.Window=H.Saved.Pieces[2].Id;
@@ -380,12 +391,14 @@ int main(int Count,char** Args)
         return 0;
     }
     assert(Count==2);
+#ifdef HEARTH_FELLOWSHIP
+    if (std::string_view(Args[1])=="observe") { Observe(); return 0; }
+#endif
     std::ifstream Copy("private.bin",std::ios::binary);
     assert(Copy.read(reinterpret_cast<char*>(Bytes.data()),Bytes.size()));
 #ifdef HEARTH_CONTINUUM
     Trial::House H;
     ReadHome(Copy,V,H);
-    std::puts("Continuum PASS | synthetic HomeSave projection and damaged copy");
 #else
     V.Table.Frame={27,11,62,40,-1,0};
     V.H.Window.At.X=-191.;
@@ -400,6 +413,10 @@ int main(int Count,char** Args)
     assert(A.Count==9 && A.Items[2].Draw==16 && A.Items[2].Angle==-1.5);
     assert(D[0].Foot.X==66. && D[0].Foot.Y==29. && D[1].Bottom==60.5 && D[6].Top==106.5);
 #ifdef HEARTH_CONTINUUM
+#ifdef HEARTH_FELLOWSHIP
+    if (std::string_view(Args[1])=="publish") { Publish(H,V,A); return 0; }
+#endif
+    std::puts("Continuum PASS | synthetic HomeSave projection and damaged copy");
     ComeBack(H,V,A,!V.EditAllowed);
 #endif
     Record RoundTrip{};

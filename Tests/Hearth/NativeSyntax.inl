@@ -8,6 +8,9 @@
 #ifdef HEARTH_TOUCHSTONE
 #include <Touchstone/NativeUse.h>
 #endif
+#ifdef HEARTH_FELLOWSHIP
+#include "../../Source/UnwrittenLands/Hearth/NativeVisitors.h"
+#endif
 
 namespace Hearth
 {
@@ -35,7 +38,22 @@ struct FDisplayOwnerSyntax
     bool Resolve(Guid,Byte,Surface&) const;
     double Clearance(Box,double) const;
     Arrangement Current() const;
+#ifdef HEARTH_FELLOWSHIP
+    int Serial() const;
+    Fellowship::Key Generation() const;
+    Fellowship::Key SiteKey(Guid) const;
+    Appearance PublicLook(ItemId,Fellowship::Link) const;
+#endif
 };
+
+#ifdef HEARTH_FELLOWSHIP
+RoomView CheckVisitor(const Fellowship::IVisitHost& Host,const Fellowship::Visit& Visit,
+                      Fellowship::Link Guest,const AHorizonController& PC,const UHomestead& Homes,
+                      const Links<FGuid>& Room,FDisplayOwnerSyntax& Items)
+{
+    return VisitMill(Host,Visit,Guest,PC,Homes,Room,Items);
+}
+#endif
 
 void CheckNativeRoom(UHomeBuilder& Builder,const UHomestead& Homes,const Links<FGuid>& Room,
                      FLevelPassage& Path,FDisplayOwnerSyntax& Items)

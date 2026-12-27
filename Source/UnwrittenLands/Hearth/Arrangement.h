@@ -82,16 +82,13 @@ inline bool Contains(Box Parent,Box Child)
            std::abs(D.Y)+Child.Project(-Parent.Sin,Parent.Cos)<=Parent.HalfY+1.e-6;
 }
 
-// Use the proposed supports for a move. Resolve again on the host with
-// current clearance, content and custody. No mutation, packing or fallback
-// to a different shelf on failure. Keep the previous display until success.
-template<class Owner>
-Result Arrange(const Arrangement& A,Owner& View,Display& Out)
+namespace Detail
 {
-    if (!WellFormed(A) || !View.Matches(A.Room)) return {};
-    // A local transform that fits on the tabletop may still block a seat.
-    // Check the proposed (or restored) room, including the actual table.
-    if (!View.Paths(A.Room).Ready()) return {Fit::Passage};
+// Both an authorized observation and a proposal need the same geometry.
+// Call only with a checked, owner-matched arrangement.
+template<class Owner>
+Result ResolveDisplay(const Arrangement& A,Owner& View,Display& Out)
+{
     Display Next{};
     for (unsigned I=0;I<A.Count;++I)
     {
@@ -139,6 +136,18 @@ Result Arrange(const Arrangement& A,Owner& View,Display& Out)
     }
     Out=Next;
     return {Fit::Good};
+}
+
+}
+
+// Moves and restores require the route even when the tabletop fits.
+// A failed preview never changes the previous display.
+template<class Owner>
+Result Arrange(const Arrangement& A,Owner& View,Display& Out)
+{
+    if (!WellFormed(A) || !View.Matches(A.Room)) return {};
+    if (!View.Paths(A.Room).Ready()) return {Fit::Passage};
+    return Detail::ResolveDisplay(A,View,Out);
 }
 
 // Edit one placement, including a manual curtain draw or a chosen

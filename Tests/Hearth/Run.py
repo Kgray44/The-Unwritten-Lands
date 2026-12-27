@@ -12,6 +12,7 @@ p.add_argument("--continuum", help="Optional local commit with WaymarkView")
 p.add_argument("--tailor", help="Optional local commit with the Tailor window hook")
 p.add_argument("--keepsake", help="Local commit with page access and display checks")
 p.add_argument("--embodiment", help="Local commit with the reading pose")
+p.add_argument("--fellowship", help="Local commit with visit authorization for an isolated guest")
 p.add_argument("cases", nargs="*")
 args = p.parse_args()
 
@@ -43,6 +44,11 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
     if args.continuum:
         borrow(out, "Continuum", args.continuum, ["WaymarkView"])
         options.append("/DHEARTH_CONTINUUM")
+    if args.fellowship:
+        if not args.continuum:
+            p.error("The separate visitor trial needs --continuum")
+        borrow(out, "Fellowship", args.fellowship, ["Visit"])
+        options.append("/DHEARTH_FELLOWSHIP")
     if args.tailor:
         borrow(out, "Tailor", args.tailor, ["Fitting", "Return", "Sew", "Textile"])
         options.append("/DHEARTH_TAILOR")
@@ -63,3 +69,19 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
                         *options, case], cwd=out, check=True)
         for role in ([[], ["host"], ["guest"]] if case.stem == "Return" else [[]]):
             subprocess.run([out/(case.stem+".exe"), *role], cwd=out, check=True, timeout=20)
+        if case.stem == "Return" and args.fellowship:
+            # Only the host loads private.bin. The separate visitor consumes
+            # approved display data over stdin with its own empty working dir.
+            guest = out / "visitor"
+            guest.mkdir()
+            with subprocess.Popen([out/"Return.exe", "publish"], cwd=out,
+                                  stdout=subprocess.PIPE) as host:
+                try:
+                    subprocess.run([out/"Return.exe", "observe"], cwd=guest, stdin=host.stdout,
+                                   check=True, timeout=20)
+                    host.wait(timeout=5)
+                    if host.returncode:
+                        raise subprocess.CalledProcessError(host.returncode, host.args)
+                finally:
+                    if host.poll() is None:
+                        host.kill()
