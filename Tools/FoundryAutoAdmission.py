@@ -68,6 +68,8 @@ def valid_policy(p,root,check_checkout=False):
 def configure(root,p,expected_generation):
     p=valid_policy(dict(p),root,check_checkout=True);p["source_root"]=str(Path(p["source_root"]))
     with S.mutex(root):
+        import FoundryExactAdmission as E
+        S.require(not E.current(root),"Exact policy armed")
         q=policies(root);S.require(q["version"]==1 and q["generation"]==expected_generation,"Stale standing policy generation")
         old=q["policies"].get(p["id"])
         if old:S.require({k:v for k,v in old.items() if k!="enabled"}=={k:v for k,v in p.items() if k!="enabled"},"New policy identity required for changed standing scope")
@@ -124,6 +126,8 @@ def exact_source(root,r,policy,routine):
 def auto_grant(root,key,row,digest,p,policy_generation,at):
     """Atomically recheck policy/control/pending snapshot before granting."""
     with S.mutex(root):
+        import FoundryExactAdmission as E
+        S.require(not E.current(root) and not E.marker(root,key).exists(),"Exact admission reserved")
         control=S.read_control(root);q=policies(root)
         S.require(control["mode"]=="auto" and not(Path(root).parent.parent/"gaming-mode.gate").exists(),"Auto-admission paused/gaming")
         S.require(q["generation"]==policy_generation and q["policies"].get(p["id"])==p and p["enabled"],"Standing policy changed during review")
@@ -161,6 +165,8 @@ def scan(root,at=None):
     """Bounded work only for new Pending inputs or a changed policy/hold."""
     root=Path(root);at=time.time() if at is None else at
     if S.read_control(root)["mode"]!="auto" or (root.parent.parent/"gaming-mode.gate").exists():return []
+    import FoundryExactAdmission as E
+    if E.current(root):return []
     cfg=policies(root);active=[p for p in cfg["policies"].values() if p["enabled"]]
     if not active:return []
     grants=S.records(root,"Grants");prior=S.records(root,"AutoReviews");done=[];count=0

@@ -178,6 +178,8 @@ def claim_path(root,key):
 def admit(root,submission_id,commit,routine_id,priority=0):
     require(type(priority) is int and -2<=priority<=2 and SHA.fullmatch(commit),"Invalid priority or revision")
     with mutex(root):
+        import FoundryExactAdmission as E
+        require(not E.current(root) and not E.marker(root,submission_id).exists(),"Exact policy owns admission")
         routine=registry(root)["routines"].get(routine_id);require(routine is not None,"Unknown trusted routine")
         r,digest=pending(root,submission_id);validate_pending(r,routine)
         require(r["commit"]==commit,"Reviewed revision changed")
@@ -188,6 +190,10 @@ def admit(root,submission_id,commit,routine_id,priority=0):
 
 def grant_policy_enabled(root,g):
     """Unused standing grants follow current immutable standing policy identity."""
+    if g.get("admitted_by")=="exact":
+        import FoundryExactAdmission as E
+        state=E.current(root)
+        return bool(state and state["approval"]==g.get("approval") and state["pins"]["id"]==g["id"])
     if g.get("admitted_by")!="standing_policy":return True
     policy=load(directory(root)/"AutoPolicy.json",dict(version=1,generation=0,policies={}))["policies"].get(g.get("policy_id"))
     return bool(policy and policy["enabled"] and policy["routine"]==g["routine"])
@@ -205,6 +211,8 @@ def set_grant(root,submission_id,expected_revision,*,status=None,priority=None):
 
 def request_run(root,expected_generation,target=None):
     with mutex(root):
+        import FoundryExactAdmission as E
+        require(not E.current(root),"Run requests disabled during exact AUTO")
         c=read_control(root);validate_control(c)
         require(c["generation"]==expected_generation and c["mode"] in ("manual","auto") and c["request"] is None,"Current mode or request does not permit run")
         if target is not None:
@@ -240,6 +248,9 @@ def retry(root,claim_id,expected_attempt):
     with mutex(root):
         p=claim_path(root,claim_id);c=load(p)
         require(c and type(c["attempt"]) is int and type(expected_attempt) is int and c["attempt"]==expected_attempt and c["state"] in ("failed","held","recovery_hold"),"Exact held claim required")
+        import FoundryExactAdmission as E
+        require(not E.current(root) and not any(E.marker(root,k).exists() for k in c["ids"]),
+                "One-use admission cannot be retried")
         require(not any(k!=claim_id and other["state"] in ("ready","running","deferred") for k,other in records(root,"Claims").items()),"Another active claim owns scheduler slot; retry when it finishes")
         require(c.get("child") is None and not c.get("uncertain"),"Recovery requires independent reconciliation; do not replay uncertain phase")
         if c["stage"]=="freeze":

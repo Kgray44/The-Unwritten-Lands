@@ -113,8 +113,8 @@ def mark_grants(root,c,status):
             g.update(claim=c["id"],revision=g["revision"]+1,status=desired)
             S.atomic(p,g)
 
-def begin_claim(root,selected,at):
-    c=dict(version=1,id=uuid.uuid4().hex,ids=[g["id"] for g,r,p in selected],
+def begin_claim(root,selected,at,*,reservation=None):
+    c=dict(version=1,id=reservation or uuid.uuid4().hex,ids=[g["id"] for g,r,p in selected],
            pins={g["id"]:g["commit"] for g,r,p in selected},record_sha256={g["id"]:g["record_sha256"] for g,r,p in selected},
            pending_semantic_sha256={g["id"]:S.semantic_digest(r) for g,r,p in selected},
            tests={g["id"]:r["tests"] for g,r,p in selected},routine=selected[0][2],created_at=at,
@@ -369,7 +369,8 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now,lifecycle_token=None
     if (root.parent.parent/"gaming-mode.gate").exists():return "gaming"
     runner=runner or ProductionRunner(root)
     with S.mutex(root,"worker",wait=0):
-        if S.read_control(root)["mode"]=="auto" and not runner.busy():
+        import FoundryExactAdmission as E
+        if not E.current(root) and S.read_control(root)["mode"]=="auto" and not runner.busy():
             from FoundryAutoAdmission import policies,scan
             if any(p["enabled"] for p in policies(root)["policies"].values()):scan(root,clock())
         with S.mutex(root):
@@ -379,6 +380,17 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now,lifecycle_token=None
             if lifecycle_token is not None and should_stop(root,lifecycle_token):return "lifecycle-stop"
             if control["mode"]=="paused":return "paused"
             if runner.busy():return "player-or-native-busy"
+            policy=E.current(root)
+            reservation=None
+            if policy:
+                if manual or control["mode"]!="auto" or control["request"]:return "exact-manual-hold"
+                if root==ROOT:
+                    import FoundryLifecycle as L
+                    owner=L.read(root)
+                    if lifecycle_token is None or owner["state"]!="running" or owner["token"]!=lifecycle_token or owner["worker"]!=L.identity():
+                        return "managed-worker-required"
+                reservation=E.reserve(root,policy,clock)
+                if not reservation:return "exact-idle"
             c=active_claim(root,runner)
             if c and c["state"]=="running":return "in-flight-recovery-wait"
             if any(x["state"]=="recovery_hold" and x.get("uncertain") for x in S.records(root,"Claims").values()):return "recovery-hold"
@@ -388,7 +400,9 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now,lifecycle_token=None
                     return "drained"
                 if not(manual or control["mode"]=="auto" or control["request"]):return "manual"
                 target=control["request"]["target"] if control["request"] else None
+                if policy:target=policy["pins"]["id"]
                 chosen,reasons=plan_candidates(root,clock(),target)
+                if policy:S.require([g["id"] for g,r,p in chosen]==[target],"Exact singleton required")
                 preserve_request=False
                 if not chosen and target is not None and control["mode"]=="auto":
                     # A blocked run-now target remains requested, but must not
@@ -397,9 +411,13 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now,lifecycle_token=None
                     chosen=independent;reasons={**reasons,**more};preserve_request=True
                 S.atomic(S.directory(root)/"Evaluation.json",dict(at=clock(),reasons={k:str(v)[:512] for k,v in list(reasons.items())[:96]},omitted_reasons=max(0,len(reasons)-96),selected=[x[0]["id"] for x in chosen]))
                 if not chosen:return "no-eligible-work"
-                c=begin_claim(root,chosen,clock())
+                c=begin_claim(root,chosen,clock(),reservation=reservation)
                 if control["request"] and not preserve_request:
                     control.update(request=None,generation=control["generation"]+1);S.atomic(S.directory(root)/"Control.json",control)
+            if policy:
+                E.dispatch(root,policy,c,reservation,STAGES,HERE)
+            elif any(E.marker(root,k).exists() for k in c["ids"]):
+                return "exact-policy-required"
             if c["not_before"]>clock():return "deferred"
             if c.get("attempt_runs",c["stage_runs"])>=MAX_STAGE_RUNS:
                 c.update(state="held",reason="bounded stage attempts exhausted");set_claim(root,c);return "held"

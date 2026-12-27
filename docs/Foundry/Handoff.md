@@ -14,6 +14,8 @@ python -B ".\Tools\Foundry.py" submit --base HEAD^ --project "Quartermaster" --d
 
 The command resolves the repository, base, HEAD and changed paths. Use --head for another revision. Repeat --depends with submission IDs, --assets with local requirements and --tests with check names. Describe other checks in plain language for separate routing. Use --tests none for docs. --sample writes only to Archive.
 
+If Core requests [one-use AUTO](Automation.md#one-use-auto-for-a-reviewed-source-submission), use `FoundryExactAdmission.py stage` with these fields instead of submitting to the live queue. Give Core the offline record path and full commit SHA.
+
 Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. No service is installed. The separately reviewed [local automation](Automation.md) can admit eligible handoffs within a Core-approved standing checkout/domain policy and dispatch trusted exact requests automatically; handoffs remain data, not commands. Core verifies the configured queue root before use. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
 
 Before submission, run relevant portable tests and cheap deterministic checks. Include results, the ordinary player route, first visible difference, acceptance thresholds and rollback. Specify editor target, map, startup flags, renderer, input, profile, restart or peer requirements and any asset identifiers under compatibility or the matching fields. Keep private assets and saves local.

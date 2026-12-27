@@ -121,7 +121,27 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=
             require(row["repository"] == REPO and row["id"] == key and row["commit"] == sha
                     and row["sample"] is False and row["status"] == "pending", "invalid pin or sample")
             require(not any(r["commit"] == sha for r in accepted.values()), "duplicate revision")
+            if scheduler_claim is not None:
+                import FoundryExactAdmission as E
+                import FoundrySchedulerState as state
+                policy = E.current(root)
+                if policy:
+                    expected = policy["pins"]
+                    require(keys == [expected["id"]] and baseline == expected["base"]
+                            and profile == "default" and not assets, "Exact singleton required")
+                    claim = state.load(state.claim_path(root, scheduler_claim))
+                    require(claim["id"] == scheduler_claim and claim["state"] == "running"
+                            and claim["stage"] == "freeze" and claim["stage_runs"] == 1,
+                            "Exact scheduled freeze intent required")
+                    E.bound(root, policy, claim)
+                    E.validate(root, policy, row, hashlib.sha256(raw).hexdigest())
+                else:
+                    require(not E.marker(root, key).exists(), "Exact policy missing")
             new = integrate(repo, tip, row, accepted, profile, assets)
+            if scheduler_claim is not None and policy:
+                require(git("rev-parse", new+"^{tree}", cwd=repo) == expected["tree"],
+                        "Exact frozen tree mismatch")
+                E.check(root, policy)
         except (ValueError, KeyError, TypeError, OSError, sp.CalledProcessError) as error:
             file.rename(root/"Blocked"/file.name)
             write(root/"Blocked"/(key+".reason.json"),
