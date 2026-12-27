@@ -1,0 +1,38 @@
+# Hanami landform and ecology qualification — 27 December 2026
+
+**Status:** experimental source qualification, not a playable or art-accepted release. The existing destination and release remain unchanged. These tests do not establish native registration, visible contribution, final performance, or owner acceptance.
+
+## Physical terrain
+
+The two-seed dry landform fixture compiled and executed successfully. Both seeds retained the exact protected wet geometry and historic/current protected route samples.
+
+| Metric | Seed A | Seed B |
+|---|---:|---:|
+| Maximum rise (m) | 1.180 | 1.122 |
+| Maximum cut (m) | 0.651 | 0.588 |
+| Vertices changed by at least 10 cm | 337,697 | 341,849 |
+| Protected historical route samples | 156 | 156 |
+| Protected current route samples | 155 | 156 |
+| Wet geometry unchanged | yes | yes |
+
+A separate replay on the exact prior terrain generated the same candidate geometry as its physical host test. Around the photographed shore, 93 dry samples changed at least 5 cm (0.507 m maximum); around the outlet, 211 (1.095 m maximum). The protected Bank control was unchanged. This proves an actual physical profile change rather than a painted surface, but does not qualify the appearance or rock placement.
+
+The deterministic independent-rock sequence passed its portable policy test. The first repeat of the actual original-reach fixture failed a warnings-as-errors compiler check; the fixture-only correction compiled and executed successfully without repeating the already successful policy test. All six original-reach nominations classified as quiet banks; **zero** qualified structural or mineral bar placements. That is an honest negative result: do not relabel quiet habitat or add unsupported rocks. The next source survey examines actual clipped wet/dry edges and separate dry mineral terraces, keeping original role thresholds and route/wet protection intact. The live root/prop/collision and two-direction visual checks remain mandatory.
+
+## Combined portable qualification
+
+Five independent cases ran in one guarded test session. Every compiler and executable returned 0:
+
+- Camera: projected inspection-strip scoring and bounded physical shoulder policy.
+- Rooted floor: deterministic existing-stem woody catch, stock and identity preserved.
+- Flower: stable, bounded near-rosette selection with source and ecological constraints.
+- Alder: bounded age grouping using existing individual stock rather than increasing counts.
+- Petal edge: masked-depth classification and negative controls.
+
+These qualify portable logic only. Native rendering, exact asset coverage, real root/terrain contact, collision, camera occlusion, wind ownership, visible petal edge and timing still require independent evidence.
+
+## Asset and performance discipline
+
+The current comparison continues to distinguish catalogued models, resident assets, direct registration, and visually evidenced usage; existing direct registration counts have not increased solely because source or isolated tests pass. Use exact licensed content only in private runtime storage, never in this repository. No licensed binaries or private contact sheets are included in this checkpoint.
+
+The next integrated candidate should combine compatible same-terrain optics, camera and ecology checks, while keeping the new physical terrain recipe under a separately identified profile. Do not reuse old terrain-specific fit or visual approvals for changed geometry. Continue to record worst-frame registration costs and compare original photographs from matched viewpoints. No normal release, new playable build, old save mutation or art acceptance is asserted.
