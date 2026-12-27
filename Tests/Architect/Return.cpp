@@ -245,6 +245,20 @@ int main(int argc,char** argv)
             const auto Patch=A::Patch(Curb);
             const auto& Sheet=Patch.back();
             REQUIRE(Sheet.Slope>0. && Sheet.Y-Sheet.HalfY()<-120. && Sheet.Y+Sheet.HalfY()>186.);
+            int Corners=0;
+            for (const auto& Post : Patch) if (Post.Rake)
+                for (double Side : {-.5,.5})
+                {
+                    const double Y=Side*Post.Length;
+                    REQUIRE(std::abs(Post.Top(Y)-Sheet.Underside(Post.Y+Y))<1.e-9);
+                    ++Corners;
+                }
+            REQUIRE(Corners==8);
+            auto Tall=Room;
+            Tall.Pieces.push_back({Echoes::Trace::Timber,Echoes::Finish::Oak,{0.,1.20,3.00},{.12,.12,.12},true});
+            REQUIRE(A::PatchClearance(Tall,Curb)==A::Block::Clear);
+            Tall.Pieces.back().Centre.Z=3.25;
+            REQUIRE(A::PatchClearance(Tall,Curb)==A::Block::Collision);
             const auto& Tie=Patch[7];
             REQUIRE(Tie.X==171 && Tie.Z-Tie.HalfZ()==Curb*.1);
             REQUIRE(std::abs(Offset)+S.Stock.Width/2<=Tie.Width*5);

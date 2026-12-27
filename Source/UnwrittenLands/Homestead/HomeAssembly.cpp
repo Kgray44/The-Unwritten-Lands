@@ -219,8 +219,39 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
     }
     else if (V==K::Roof && P.CurbMm)
     {
+        // Cut the heads on the pitch. One small mesh carries all four
+        // uprights and their exact query surface through the mitre.
+        TArray<FVector> Vertices,Normals;
+        TArray<int32> Faces;
+        const auto Face=[&](FVector A,FVector B0,FVector D,FVector E)
+        {
+            const int32 I=Vertices.Num();
+            const FVector N=((B0-A)^(D-A)).GetSafeNormal();
+            Vertices.Append({A,B0,D,E});
+            Faces.Append({I,I+2,I+1,I,I+3,I+2});
+            for (int K0=0;K0<4;++K0) Normals.Add(N);
+        };
         for (const auto& Part : HomeSpan::Patch(P.CurbMm))
         {
+            if (Part.Rake>0.)
+            {
+                FVector Foot[4],Head[4];
+                for (int I=0;I<4;++I)
+                {
+                    const double X=(I==0 || I==3 ? -.5 : .5)*Part.Width;
+                    const double Y=(I<2 ? -.5 : .5)*Part.Length;
+                    Foot[I]={Part.X+X,Part.Y+Y,Part.Z-.5*Part.Depth};
+                    Head[I]={Part.X+X,Part.Y+Y,Part.Top(Y)};
+                }
+                Face(Head[0],Head[1],Head[2],Head[3]);
+                Face(Foot[3],Foot[2],Foot[1],Foot[0]);
+                for (int I=0;I<4;++I)
+                {
+                    const int J=(I+1)%4;
+                    Face(Foot[I],Foot[J],Head[J],Head[I]);
+                }
+                continue;
+            }
             const FVector C(Part.X,Part.Y,Part.Z),Size(Part.Width,Part.Length,Part.Depth);
             const FRotator Slope(0.,0.,-FMath::RadiansToDegrees(FMath::Atan(Part.Slope)));
             const bool Sheet=Part.Slope>0.;
@@ -234,6 +265,19 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
                 Shape(Copper,C+Slope.RotateVector({0.,-Part.Length*.5,0.}),{Part.Width,2.,9.},Slope);
             }
         }
+        auto* Uprights=NewObject<UProceduralMeshComponent>(this);
+        Uprights->SetMobility(Preview ? EComponentMobility::Movable : EComponentMobility::Static);
+        Uprights->SetupAttachment(GetRootComponent());
+        Uprights->SetCanEverAffectNavigation(false);
+        Uprights->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Uprights->SetCollisionEnabled(Preview ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
+        Uprights->SetGenerateOverlapEvents(false);
+        Uprights->SetCastShadow(!Preview);
+        Uprights->bUseComplexAsSimpleCollision=true;
+        Uprights->CreateMeshSection(0,Vertices,Faces,Normals,TArray<FVector2D>{},TArray<FColor>{},TArray<FProcMeshTangent>{},!Preview);
+        if (GetNetMode()!=NM_DedicatedServer)
+            Uprights->SetMaterial(0,Homes.Finish(Preview ? (Valid ? FColor(74,211,177) : FColor(250,99,72)) : Wood));
+        Uprights->RegisterComponent();
     }
     else if (V==K::Roof || V==K::Tent)
     {

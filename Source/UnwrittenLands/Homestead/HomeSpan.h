@@ -116,9 +116,11 @@ inline bool RoofHolds(unsigned Walls,unsigned Posts,int CurbMm)
 inline constexpr double Apron=-120., Head=186., HalfWidth=187., Pitch=.17;
 struct Section
 {
-    double X,Y,Z,Width,Length,Depth,Slope=0.;
+    double X,Y,Z,Width,Length,Depth,Slope=0.,Rake=0.;
+    double Top(double Along) const { return Z+Depth*.5+Rake*Along; }
+    double Underside(double AtY) const { return Z+Slope*(AtY-Y)-Depth*.5*std::hypot(1.,Slope); }
     double HalfY() const { return (Length+std::abs(Slope)*Depth)*.5/std::hypot(1.,Slope); }
-    double HalfZ() const { return (Depth+std::abs(Slope)*Length)*.5/std::hypot(1.,Slope); }
+    double HalfZ() const { return (Depth+(std::abs(Slope)+Rake)*Length)*.5/std::hypot(1.,Slope); }
 };
 inline std::array<Section,11> Patch(int CurbMm)
 {
@@ -132,8 +134,8 @@ inline std::array<Section,11> Patch(int CurbMm)
         Parts[I++]={X,0.,Pad+1.5,16.,360.,3.};
         for (double Y : {-25.,171.})
         {
-            const double Bottom=Pad+3.,Top=Sheet(Y)-2.;
-            Parts[I++]={X,Y,(Top+Bottom)*.5,14.,14.,Top-Bottom};
+            const double Bottom=Pad+3.,Top=Sheet(Y)-3.5*std::hypot(1.,Pitch);
+            Parts[I++]={X,Y,(Top+Bottom)*.5,14.,14.,Top-Bottom,0.,Pitch};
         }
     }
     const double Mid=(Head+Apron)*.5;

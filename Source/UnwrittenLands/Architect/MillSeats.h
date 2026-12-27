@@ -77,10 +77,16 @@ inline Block PatchClearance(const Echoes::Room& Room,int CurbMm)
             const auto C=M.Centre,D=M.Size;
             if (!(D.X>0. && D.Y>0. && D.Z>0.) || !std::isfinite(C.X+C.Y+C.Z+D.X+D.Y+D.Z))
                 return Block::Invalid;
-            if (std::abs(Part.X-100.*C.X)<Part.Width*.5+50.*D.X-1.e-6 &&
-                std::abs(Part.Y-100.*C.Y)<Part.HalfY()+Margin+50.*D.Y-1.e-6 &&
-                std::abs(Part.Z+BearingHeight*.1-100.*C.Z)<Part.HalfZ()+Margin+50.*D.Z-1.e-6)
-                return Block::Collision;
+            const double Y=100.*C.Y-Part.Y,Z=100.*C.Z-Part.Z-BearingHeight*.1;
+            const double H=Part.Slope,Scale=std::hypot(1.,H);
+            if (std::abs(Part.X-100.*C.X)>=Part.Width*.5+50.*D.X-1.e-6 ||
+                std::abs(Y)>=Part.HalfY()+Margin*(1.+H)/Scale+50.*D.Y-1.e-6 ||
+                std::abs(Z)>=Part.HalfZ()+Margin*(1.+H)/Scale+50.*D.Z-1.e-6) continue;
+            // Test the two sheet axes as well as the room axes. The high
+            // side is open underneath, even inside the enclosing box.
+            if (H>0. && (std::abs(Y+H*Z)>=(Part.Length*.5+Margin)*Scale+50.*(D.Y+H*D.Z)-1.e-6 ||
+                         std::abs(Z-H*Y)>=(Part.Depth*.5+Margin)*Scale+50.*(D.Z+H*D.Y)-1.e-6)) continue;
+            return Block::Collision;
         }
     }
     return Block::Clear;

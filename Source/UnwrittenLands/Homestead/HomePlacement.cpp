@@ -191,10 +191,11 @@ bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
     const FVector Origin=Island().GetActorLocation();
     const double TopZ=Deck(P.Kind) ? 195. : B.High;
     const double LowZ=Post(P.Kind) ? ((P.Kind==K::Dock || P.Kind==K::Deck) ? -235. : P.Kind==K::Platform ? -180. : -80.) : B.Low;
-    auto Room=[&](FVector Centre,FVector Half)
+    const FQuat Facing=P.Facing().Quaternion();
+    auto Room=[&](FVector Centre,FVector Half,FQuat Rotation)
     {
         Hits.Reset();
-        GetWorld()->OverlapMultiByChannel(Hits,Origin+Centre,P.Facing().Quaternion(),
+        GetWorld()->OverlapMultiByChannel(Hits,Origin+Centre,Rotation,
             ECC_Pawn,FCollisionShape::MakeBox(Half),Query);
         for (const auto& H : Hits)
         {
@@ -211,12 +212,15 @@ bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
         for (const auto& Part : HomeSpan::Patch(P.CurbMm))
         {
             const double Margin=Part.Slope>0. ? 2. : 0.;
+            const double Height=Part.Slope>0. ? Part.Depth*.5 : Part.HalfZ();
+            const FQuat Rotation=Part.Slope>0. ?
+                Facing*FRotator(0.,0.,-FMath::RadiansToDegrees(FMath::Atan(Part.Slope))).Quaternion() : Facing;
             if (!Room(P.Point(Part.X,Part.Y,Part.Z),
-                {Part.Width*.5-.2,Part.HalfY()+Margin-.2,FMath::Max(.02,Part.HalfZ()+Margin-.2)})) return false;
+                {Part.Width*.5-.2,Part.Length*.5+Margin-.2,FMath::Max(.02,Height+Margin-.2)},Rotation)) return false;
         }
         return true;
     }
-    return Room(P.Point(0,0,(LowZ+TopZ)*.5),{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2});
+    return Room(P.Point(0,0,(LowZ+TopZ)*.5),{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2},Facing);
 }
 
 bool UHomestead::CanChange(const FHomePiece& P) const
