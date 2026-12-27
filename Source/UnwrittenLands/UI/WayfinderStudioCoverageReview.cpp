@@ -1891,10 +1891,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         // Both matched cold-start arms begin from the real spawn and
         // identical curtain. Do not teleport to the route before all
         // native arrival tiles, renderer readiness and HUD reveal.
+        static bool ColdStartWitnessSatisfied=false;
         static double ColdStartDeadline=Now+180.;
-        int32 ColdNear=0,ColdCanopy=0;
-        if(StudioCurtainActive||!Site->StudioArrivalResident(ColdNear,ColdCanopy))
-            return Now<ColdStartDeadline?true:Fail(TEXT("actual grouped cold-start curtain did not settle"));
+        if(!ColdStartWitnessSatisfied){
+            int32 ColdNear=0,ColdCanopy=0;
+            if(StudioCurtainActive||!Site->StudioArrivalResident(ColdNear,ColdCanopy))
+                return Now<ColdStartDeadline?true:Fail(TEXT("actual grouped cold-start curtain did not settle"));
+            ColdStartWitnessSatisfied=true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COLD_START_WITNESS_SATISFIED frame=%llu near=%d canopy=%d original_arrival_only=1 release=0"),
+                static_cast<unsigned long long>(GFrameCounter),ColdNear,ColdCanopy);
+        }
     }
     if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&!WildwoodStudio::HanamiPreview02StartGrouped(GFrameCounter))return Fail(TEXT("grouped native fixture owner refused"));
     if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::Geography){
