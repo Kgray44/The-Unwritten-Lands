@@ -1,0 +1,300 @@
+--- a/Source/UnwrittenLands/UI/WayfinderII/Chart.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderII/Chart.cpp
+@@ -91,7 +91,7 @@
+     }
+     else if (Record->Photos.IsValidIndex(P))
+     {
+-        ShowRecord(TEXT("Photograph"),TEXT("Opening the original..."));
++        ShowRecord(PrintHeading(P),TEXT("Opening the original..."));
+         RequestPrint(P);
+     }
+     else
+@@ -121,7 +121,7 @@
+         if (FPlatformTime::Seconds()>=Expiry)
+         {
+             Cancel->store(true);
+-            Self->ShowRecord(TEXT("Photograph"),TEXT("Opening took too long. Turn the page to try again."));
++            Self->ShowRecord(Self->PrintHeading(Index),TEXT("Opening took too long. Turn the page to try again."));
+             return EActiveTimerReturnType::Stop;
+         }
+         if (Started || Busy->load()) return EActiveTimerReturnType::Continue;
+@@ -150,7 +150,7 @@
+                 { Target->Clear(); return; }
+                 Target->Stop.Reset();
+                 if (FPlatformTime::Seconds()>=Expiry)
+-                { Target->ShowRecord(TEXT("Photograph"),TEXT("Opening took too long. Turn the page to try again.")); return; }
++                { Target->ShowRecord(Target->PrintHeading(Index),TEXT("Opening took too long. Turn the page to try again.")); return; }
+                 const auto View=Target->Access.Photo(Target->Session->PC.Get(),Place,Link.PhotoId,Link.Leaf,
+                     Result.Hash ? &Result.Hash.GetValue() : nullptr,Result.Lens ? &Result.Lens.GetValue() : nullptr);
+                 using Photo=Journey::EMapPhoto;
+@@ -166,13 +166,13 @@
+                             Target->Bearing=View.Bearing;
+                             Target->Centre=Plane(*View.Lens);
+                         }
+-                        Target->ShowRecord(TEXT("Photograph   ")+Result.Lens->Utc.ToString(TEXT("%d %b %Y")),Located ?
+-                            FString::Printf(TEXT("Lens bearing   %03d degrees"),FMath::RoundToInt(View.Bearing)%360) :
++                        Target->ShowRecord(Target->PrintHeading(Index),Located ?
++                            FString::Printf(TEXT("Lens bearing   %03d° true"),FMath::RoundToInt(View.Bearing)%360) :
+                             FString(TEXT("Lens outside the survey")),Image);
+                         return;
+                     }
+                 }
+-                Target->ShowRecord(TEXT("Photograph"),View.State==Photo::Missing ?
++                Target->ShowRecord(Target->PrintHeading(Index),View.State==Photo::Missing ?
+                     TEXT("Original unavailable.") : TEXT("This photograph could not be verified."));
+             });
+         });
+--- a/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
++++ b/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
+@@ -1,6 +1,14 @@
+ #pragma once
+
+ #include "FieldInk.h"
++#include "../../Meridian/FirstInk.h"
++#include "../../Exploration/ExplorerJourney.h"
++#include "Camera/PlayerCameraManager.h"
++#include "Framework/Application/SlateApplication.h"
++#include "Widgets/Input/SEditableTextBox.h"
++#include "Widgets/Layout/SBorder.h"
++#include "Widgets/SBoxPanel.h"
++#include "Widgets/Text/STextBlock.h"
+ #include "../../Exploration/JourneyMap.h"
+ #include "Rendering/DrawElements.h"
+ #include "Styling/CoreStyle.h"
+@@ -30,6 +38,8 @@
+     TOptional<FVector> Lens;
+     float Bearing=0.f;
+     FVector2D SavedCentre=FVector2D::ZeroVector;
++#include "../../Meridian/ChartActions.inl"
++#include "../../Meridian/ChartPaint.inl"
+     void CloseReader()
+     {
+         if (Stop) Stop->store(true);
+@@ -51,10 +61,12 @@
+         else { Clear(); Back(); }
+     }
+     static FVector2D Plane(FVector Point) { return {Point.Y,-Point.X}; }
+-    FVector2D At(FVector Point,FVector2D Size) const { return FVector2D(Size.X*(Page.Index>=0 ? .23 : .5),Size.Y*.5)+(Plane(Point)-Centre)*Zoom; }
++    FVector2D At(FVector Point,FVector2D Size) const { const auto P=Meridian::Project(Meridian::Metres(Point),{Centre.X,Centre.Y},Zoom);
++        return FVector2D(Size.X*(Page.Index>=0 ? .23 : .5),Size.Y*.5)+FVector2D(P.Right,P.Down); }
+     void Clear()
+     {
+         CloseReader();
++        ForgetInk();
+         Current={};
+         Sheet={};
+         SelectedPlace=INDEX_NONE;
+@@ -66,20 +78,26 @@
+         using namespace Journey;
+         auto* PC=Session->PC.Get();
+         const auto Live=Access.Live(PC);
+-        if (Live.State==EMapState::Unavailable || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
++        if (!SameReader() || Live.State==EMapState::Unavailable || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
+         { Clear(); return false; }
+         const bool Changed=!Loaded || Live.Revision!=Current.Revision;
+-        const bool Redraw=Changed || Live.Selected!=Current.Selected || Live.State!=Current.State ||
++        const bool ReportChanged=Live.CreekExpiry!=Current.CreekExpiry || Live.CreekExcerpt!=Current.CreekExcerpt;
++        if (ReportChanged) { ShowReport=false; Feedback.Reset(); }
++        const bool Redraw=Changed || ReportChanged || Live.Selected!=Current.Selected || Live.State!=Current.State ||
+             Live.Walker!=Current.Walker || Live.PersonalPin!=Current.PersonalPin;
+         if (Changed && !Access.Read(PC,Sheet)) { Clear(); return false; }
++        if (Changed) SurveyInk();
++        Recording=Live.Recording;
+         if (Changed || Live.Selected!=Current.Selected)
+         {
++            if (NameBox) FinishName();
++            Feedback.Reset();
+             CloseReader();
+             SelectedPlace=Sheet.Places.IndexOfByPredicate([&](const auto& Place){ return Place.Id==Live.Selected; });
+         }
+         if (!Loaded)
+         {
+-            if (Live.Walker) Centre=Plane(*Live.Walker);
++            if (Live.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition) Centre=Plane(*Live.Walker);
+             else if (Sheet.Bounds) Centre=FVector2D(2.*(Sheet.Bounds->Max.Y+Sheet.Bounds->Min.Y+1),
+                 -2.*(Sheet.Bounds->Max.X+Sheet.Bounds->Min.X+1));
+         }
+@@ -94,12 +112,12 @@
+         Invalidate(EInvalidateWidgetReason::Paint);
+         return EActiveTimerReturnType::Stop;
+     }
+-    static bool Inside(double Y,double H) { return Y>=85. && Y<H-80.; }
++    static bool Inside(double Y,double H) { return Y>=85. && Y<H-122.; }
+     static bool InChart(FVector2D P,FVector2D Size)
+     {
+         return Inside(P.Y,Size.Y) && P.X>=0 && P.X<Size.X;
+     }
+-    void Pick(int I)
++    void Pick(int I,bool OpenAgain=false)
+     {
+         if (!Sheet.Places.IsValidIndex(I)) return;
+         const auto Id=Sheet.Places[I].Id;
+@@ -107,7 +125,7 @@
+         if (Access.Activate(Session->PC.Get(),Id) && Sync() && Sheet.Places.IsValidIndex(SelectedPlace))
+         {
+             Centre=Plane(Sheet.Places[SelectedPlace].At);
+-            if (Again) Turn(0);
++            if (Again && OpenAgain) Turn(0);
+         }
+     }
+     void Magnify(float Factor,FVector2D Offset)
+@@ -126,9 +144,10 @@
+         Session=Player;
+         Access=Bound;
+         Back=MoveTemp(Close);
++        BindInk();
+         SetClipping(EWidgetClipping::ClipToBounds);
+         SetCanTick(false);
+-        ChildSlot.Padding(0,85,0,80)
++        ChildSlot.Padding(0,85,0,122)
+         [
+             SNew(SHorizontalBox)
+             +SHorizontalBox::Slot().FillWidth(.46f)[SNullWidget::NullWidget]
+@@ -141,6 +160,7 @@
+     bool SupportsKeyboardFocus() const override { return true; }
+     FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override
+     {
++        if (InkKey(E)) return FReply::Handled();
+         const auto K=E.GetKey();
+         if (K==EKeys::Escape || K==EKeys::Gamepad_FaceButton_Right || K==EKeys::F10)
+         { if (!E.IsRepeat()) Leave(); return FReply::Handled(); }
+@@ -164,8 +184,8 @@
+         if (K==EKeys::Right || K==EKeys::Gamepad_DPad_Right) Centre.X+=Delta;
+         if (K==EKeys::PageUp || K==EKeys::Gamepad_RightShoulder) Magnify(1.4f,FVector2D::ZeroVector);
+         if (K==EKeys::PageDown || K==EKeys::Gamepad_LeftShoulder) Magnify(1.f/1.4f,FVector2D::ZeroVector);
+-        if ((K==EKeys::Home || K==EKeys::Gamepad_FaceButton_Top) && Current.Walker) Centre=Plane(*Current.Walker);
+-        if ((K==EKeys::Tab || K==EKeys::Gamepad_FaceButton_Bottom) && Sheet.Places.Num())
++        if ((K==EKeys::Home || K==EKeys::Gamepad_FaceButton_Top) && Current.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition) Centre=Plane(*Current.Walker);
++        if (!E.IsRepeat() && (K==EKeys::Tab || K==EKeys::Gamepad_FaceButton_Bottom) && Sheet.Places.Num())
+         {
+             Pick((SelectedPlace+1)%Sheet.Places.Num());
+         }
+@@ -174,15 +194,27 @@
+     }
+     FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& E) override
+     {
+-        if (Page.Index>=0) return FReply::Handled();
++        if (NameBox || Page.Index>=0) return FReply::Handled();
+         Magnify(E.GetWheelDelta()>0 ? 1.25f : .8f,G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5);
+         return FReply::Handled();
+     }
+     FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
+     {
++        if (Tool>=0 && E.GetEffectingButton()==EKeys::RightMouseButton)
++        {
++            Tool=INDEX_NONE;
++            Invalidate(EInvalidateWidgetReason::Paint);
++            return FReply::Handled().ReleaseMouseCapture();
++        }
++        if (NameBox)
++        {
++            if (E.GetEffectingButton()==EKeys::RightMouseButton) FinishName();
++            return FReply::Handled();
++        }
+         if (E.GetEffectingButton()==EKeys::RightMouseButton) { Leave(); return FReply::Handled().ReleaseMouseCapture(); }
+         if (E.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Handled();
+         Down=G.AbsoluteToLocal(E.GetScreenSpacePosition());
++        if (ClickInk(Down,G.GetLocalSize())) return FReply::Handled();
+         if (Page.Index>=0)
+         {
+             const auto Size=G.GetLocalSize();
+@@ -201,7 +233,7 @@
+     }
+     FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
+     {
+-        if (!HasMouseCapture() || Page.Index>=0) return FReply::Unhandled();
++        if (NameBox || !HasMouseCapture() || Page.Index>=0) return FReply::Unhandled();
+         auto P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+         if (Dragging || (P-Down).Size()>4.)
+         {
+@@ -214,7 +246,7 @@
+     }
+     FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent&) override
+     {
+-        if (Page.Index<0 && !Dragging && HasMouseCapture() && Inside(Down.Y,G.GetLocalSize().Y))
++        if (!NameBox && Page.Index<0 && !Dragging && HasMouseCapture() && Inside(Down.Y,G.GetLocalSize().Y))
+         {
+             int Index=INDEX_NONE;
+             double D=20.;
+@@ -225,7 +257,7 @@
+                 const double Test=(P-Down).Size();
+                 if (Test<D) { Index=I; D=Test; }
+             }
+-            Pick(Index);
++            Pick(Index,true);
+         }
+         return FReply::Handled().ReleaseMouseCapture();
+     }
+@@ -248,23 +280,12 @@
+         };
+         Box(0,{0,0},Size,Ink.Deep);
+         const auto Live=Access.Live(Session->PC.Get());
+-        if (!Loaded || !Session->HUD->IsFieldMenuOpen() || Live.State==Journey::EMapState::Unavailable ||
++        if (!Loaded || !SameReader() || !Session->HUD->IsFieldMenuOpen() || Live.State==Journey::EMapState::Unavailable ||
+             Live.Selected!=Current.Selected || Live.Revision!=Current.Revision)
+         { Label(TEXT("Survey unavailable   ·   Esc / B   Return"),26,28,16,Ink.Ivory); return L+7; }
+         auto Plot=[&](FVector Point){ return FVector2f(At(Point,FVector2D(Size))); };
+         auto Visible=[&](FVector2f P,float Edge){ return P.X>=-Edge && P.Y>=-Edge && P.X<=Size.X+Edge && P.Y<=Size.Y+Edge; };
+-        for (auto& C:Sheet.Cells)
+-        {
+-            const auto P=Plot(FVector(C.Key.X*4.+4.,C.Key.Y*4.,0.));
+-            if (!Visible(P,Zoom*4)) continue;
+-            const bool Water=C.Value.Feature==Journey::EFeature::Creek || C.Value.Feature==Journey::EFeature::Shore;
+-            Box(1,P,{4*Zoom,4*Zoom},Water ? FLinearColor(.05,.21,.28) : FLinearColor(.12,.21,.16));
+-        }
+-        for (const auto& Leg:Sheet.Legs)
+-        {
+-            const auto A=Plot(Leg.From),B=Plot(Leg.To);
+-            if (Visible(A,(A-B).Size())) Stroke(2,{A,B},Ink.Mist,1.7f);
+-        }
++        GroundInk(Live,Size,Box,Stroke,Plot,Visible);
+         for (const auto& Place:Sheet.Places)
+         {
+             auto P=Plot(Place.At);
+@@ -299,10 +320,20 @@
+                 Mark({{10,13},{15,13},{15,8}});
+             }
+         }
+-        if (Current.Walker)
++        if (Current.Walker && Meridian::ReadNavigation(*Session->Preferences.Get()).ShowPosition)
+         {
+             auto P=Plot(*Current.Walker);
+-            if (Visible(P,8)) { Box(4,P-FVector2f(5,5),{10,10},Ink.Ivory); Box(4,P-FVector2f(2,2),{4,4},Ink.Deep); }
++            if (Visible(P,9))
++            {
++                TArray<FVector2f> Ring;
++                for (int I=0;I<=16;++I)
++                {
++                    const float Angle=UE_PI*I/8.f;
++                    Ring.Add(P+FVector2f(FMath::Cos(Angle),FMath::Sin(Angle))*7.f);
++                }
++                Stroke(5,MoveTemp(Ring),Ink.Deep,3);
++                Box(5,P-FVector2f(3,3),{6,6},Ink.Ivory);
++            }
+         }
+         if (Current.PersonalPin)
+         {
+@@ -340,11 +371,7 @@
+             else Label(FString(Feature)+TEXT("    /    Read record"),26,49,12,Ink.Brass);
+         }
+         else Label(Sheet.Cells.IsEmpty() ? TEXT("No ground surveyed yet") : TEXT("Private   ·   Blank areas are unexplored"),26,49,12,Ink.Mist);
+-        const int Metres=Zoom>=12.f ? 4 : Zoom>=3.f ? 16 : 64;
+-        float X=Size.X-44.f-Metres*Zoom;
+-        Stroke(6,{{X,45},{X,51},{Size.X-44,51},{Size.X-44,45}},Ink.Ivory,2);
+-        Label(FString::Printf(TEXT("%d m"),Metres),X,16,12,Ink.Ivory);
+-        Label(TEXT("N"),Size.X-32,11,14,Ink.Brass);
++        CompassInk(Size,Ink,Box,Stroke,Label);
+         if (Page.Index>=0 && Record)
+         {
+             const int Pages=Record->Photos.Num()+Record->Notes.Num()+1;
+@@ -359,9 +386,7 @@
+                 22+145*Ink.Scale,Size.Y-38,12,Ink.Mist);
+             return SCompoundWidget::OnPaint(Args,G,Clip,Out,L+8,Style,Enabled);
+         }
+-        Label(Size.X<590*Ink.Scale ? TEXT("Drag / D-pad   Pan    LB / RB   Zoom    A   Places") :
+-            TEXT("Drag / D-pad   Pan       Wheel / LB / RB   Zoom       Tab / A   Places"),22,Size.Y-69,12,Ink.Ivory);
+-        Label(Entry ? TEXT("Enter / X   Read     Home / Y   Locate     Esc / B   Journal") : TEXT("Home / Y   Locate me       Esc / B   Journal"),22,Size.Y-38,12,Ink.Mist);
++        if (NameBox) return SCompoundWidget::OnPaint(Args,G,Clip,Out,L+8,Style,Enabled);
+         return L+7;
+     }
+ };
