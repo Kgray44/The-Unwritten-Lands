@@ -226,8 +226,8 @@ private:
     friend class UHomeBuilder;
     bool ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer* Binding);
     bool EncodeHome(const FHomeLedger& From,TArray<uint8>& Data) const;
-    FString CheckPlacement(const AHorizonController& PC,FHomePiece& Out) const;
-    FString CheckRepair(const AHorizonController& PC,const FHomeOffer& Offer,FHomePiece& Out) const;
+    FString CheckPlacement(const AHorizonController& PC,FHomePiece& Out,TOptional<FVector>* Obstruction=nullptr) const;
+    FString CheckRepair(const AHorizonController& PC,const FHomeOffer& Offer,FHomePiece& Out,TOptional<FVector>* Obstruction=nullptr) const;
     FString FitRepair(const AHorizonController& PC,const FHomeOffer& Offer,const FHomePiece& Seen);
     friend class AIsland;
     void Replace(FHomeLedger State);
@@ -237,10 +237,10 @@ private:
     UPROPERTY(Transient) TMap<FColor,TObjectPtr<UMaterialInstanceDynamic>> Palette;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Luminous;
     UFUNCTION() void Refresh();
-    FString Fit(FHomePiece& P,bool Loading) const;
+    FString Fit(FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction=nullptr) const;
     bool CanChange(const FHomePiece& P) const;
     bool ClearMachineSpace(const FHomePiece& LeftBay) const;
-    bool Clear(const FHomePiece& P,bool Loading) const;
+    bool Clear(const FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction=nullptr) const;
     bool Illuminate(bool IncludeLanterns);
     TArray<FGuid> Lamps;
     TArray<FHomeGroundPad> Pads;

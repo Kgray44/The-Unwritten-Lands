@@ -326,7 +326,8 @@ EHomeBlock UHomeBuilder::Adjust(const FHomePreview& Seen,EHomeAlignment Mode,int
         {
             if (Alignment==EHomeAlignment::Free || Mode==EHomeAlignment::Free)
                 Mill->Book.Input(Architect::Action::ToggleFree);
-            if (Mode==EHomeAlignment::Socket) Mill->Book.Input(Architect::Action::Align);
+            if (Mode==EHomeAlignment::Socket && !Mill->Book.AlignChecked(Mill->View))
+                Mill->Book.Input(Architect::Action::Align);
         }
     }
     Alignment=Mode;

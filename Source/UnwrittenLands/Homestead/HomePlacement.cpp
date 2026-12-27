@@ -91,7 +91,7 @@ bool HasLocalPrint(const AHorizonController& Viewer,FGuid Frame)
 }
 }
 
-FString UHomestead::Fit(FHomePiece& P,bool Loading) const
+FString UHomestead::Fit(FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction) const
 {
     using namespace HomeRules;
     const auto V=P.Kind;
@@ -177,11 +177,21 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
     }
     if (P.At.Size2D()+FMath::Sqrt(B.X*B.X+B.Y*B.Y)>Island().Recipe.Radius*98.) return TEXT("Outside the island");
     for (const auto& Other : Ledger.Pieces)
-        if (Conflict(P,Other)) return TEXT("Space already in use");
+        if (Conflict(P,Other))
+        {
+            if (Obstruction)
+            {
+                const auto Box=Bounds(Other);
+                const auto Near=Other.Local(P.Point(0.,0.,(B.Low+B.High)*.5));
+                *Obstruction=Other.Point(FMath::Clamp(Near.X,-Box.X,Box.X),
+                    FMath::Clamp(Near.Y,-Box.Y,Box.Y),FMath::Clamp(Near.Z,Box.Low,Box.High));
+            }
+            return TEXT("Space already in use");
+        }
     return {};
 }
 
-bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
+bool UHomestead::Clear(const FHomePiece& P,bool Loading,TOptional<FVector>* Obstruction) const
 {
     using namespace HomeRules;
     const auto B=Bounds(P);
@@ -201,6 +211,12 @@ bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
         {
             if (!H.bBlockingHit || Cast<UGenesisTerrain>(H.GetComponent()) || Cast<AHomeAssembly>(H.GetActor())) continue;
             if (Loading && Cast<APawn>(H.GetActor())) continue; // landing capsule is validated after realization
+            if (Obstruction && H.GetComponent())
+            {
+                FVector Point=Origin+Centre;
+                const auto Gap=H.GetComponent()->GetClosestPointOnCollision(Origin+Centre,Point);
+                if (Gap>=0.f && !Point.ContainsNaN()) *Obstruction=Point-Origin;
+            }
             return false;
         }
         return true;
@@ -287,10 +303,10 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
     return CheckPlacement(PC,Out);
 }
 
-FString UHomestead::CheckPlacement(const AHorizonController& PC,FHomePiece& Out) const
+FString UHomestead::CheckPlacement(const AHorizonController& PC,FHomePiece& Out,TOptional<FVector>* Obstruction) const
 {
     using namespace HomeRules;
-    if (auto Reason=Fit(Out,false); !Reason.IsEmpty()) return Reason;
+    if (auto Reason=Fit(Out,false,Obstruction); !Reason.IsEmpty()) return Reason;
     if (!Supported(Ledger,&Out)) return TEXT("Add an independently supported bay");
     if (InUse.IsBound())
     {
@@ -302,7 +318,7 @@ FString UHomestead::CheckPlacement(const AHorizonController& PC,FHomePiece& Out)
             Bay=&Anchor;
         }
     }
-    if (!Clear(Out,false)) return TEXT("Clear the footprint first");
+    if (!Clear(Out,false,Obstruction)) return TEXT("Clear the footprint first");
     if (!Reaches(PC,*this,Out)) return TEXT("Move closer or walk around");
     return {};
 }

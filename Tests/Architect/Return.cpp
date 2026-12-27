@@ -169,6 +169,23 @@ int main(int argc,char** argv)
     REQUIRE(A::RoomClearance(Bad,S,{S.Stock})==A::Block::Collision);
     Pad->Solid=false;
     REQUIRE(!A::ReadSeats(*Site,Bad,Unchanged));
+    // A loose obstruction at the outer lip forces a shift inwards.
+    // Both seats still carry the full width. A second obstruction vetoes it.
+    auto BlockedRoom=Room;
+    BlockedRoom.Pieces.push_back({Echoes::Trace::Timber,Echoes::Finish::Split,
+                                  {1.74,0.,2.60},{.02,.04,.04},true});
+    A::Fieldbook Try;
+    Try.Select(S);
+    const auto Options=[&]{
+        return A::Inspect(Try.View(),S,9,[&](auto P){return A::RoomClearance(BlockedRoom,S,P);},true);
+    };
+    const auto Choice=Options();
+    REQUIRE(Choice.Fit.Reason==A::Block::Collision && Choice.CanAlign && Choice.Alternative.X==-40);
+    REQUIRE(Try.AlignChecked(Choice) && Options().Fit.Ready() && Options().Fit.Left.Across==80.);
+    REQUIRE(Try.Input(A::Action::Undo) && Try.View().Draft.X==0);
+    BlockedRoom.Pieces.push_back({Echoes::Trace::Timber,Echoes::Finish::Split,
+                                  {1.68,0.,2.60},{.02,.04,.04},true});
+    REQUIRE(!Options().CanAlign && !Try.AlignChecked(Options()));
     namespace F=Fellowship;
     const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,1};
     F::Grant Grant{S.World,Fit.Actor,S.Rules,S.Site,true,true,false,true,true};

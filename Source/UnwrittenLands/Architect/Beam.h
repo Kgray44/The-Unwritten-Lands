@@ -56,7 +56,7 @@ struct Preview
 // Homestead supplies the actual clearance and walkable exit test. A cut is a
 // request to Artisan, never a consume or a shortened copy of a delivered item.
 template<class Clearance>
-Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&& Test)
+Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&& Test,bool TryEdges=false)
 {
     const auto& S=I.Seen;
     if (S!=Current) return {{Block::Stale}};
@@ -81,7 +81,33 @@ Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&&
     const auto C=Evaluate(I.Draft);
     Preview P{C,S.Datum.Member(I.Draft,S.Seats.Left.Top),S.Datum.Mark(C.Left,S.Seats.Left.Top),
               S.Datum.Mark(C.Right,S.Seats.Right.Top),{S.Stock}};
-    P.CanAlign=!C.Ready() && P.Alternative!=I.Draft && Evaluate(P.Alternative).Ready();
+    if (C.Ready() || C.Reason==Block::Rights || C.Reason==Block::Stale) return P;
+    const auto Centered=P.Alternative==I.Draft ? C : Evaluate(P.Alternative);
+    P.CanAlign=Centered.Ready();
+    // Preview only. If the centre is occupied, try the two limits at which
+    // the entire section is still borne by BOTH seats. Do not run a sweep on
+    // every frame, spend stock, or move the draft without the player's input.
+    if (!TryEdges || Centered.Reason!=Block::Collision) return P;
+    const int W=S.Stock.Width;
+    const auto& L=S.Seats.Left;
+    const auto& R=S.Seats.Right;
+    if (W<=0 || W>L.Width || W>R.Width || !Valid(L) || !Valid(R)) return P;
+    const int Stop=PostHalf-(W+1)/2;
+    int Low=std::max({-Stop,L.CentreX-(L.Width-W)/2,R.CentreX-(R.Width-W)/2});
+    int High=std::min({Stop,L.CentreX+(L.Width-W)/2,R.CentreX+(R.Width-W)/2});
+    if (Low>High) return P;
+    if (std::abs(double(High)-I.Draft.X)<std::abs(double(Low)-I.Draft.X)) std::swap(Low,High);
+    for (const int X : {Low,High})
+    {
+        const Pose Next{S.Stock,X};
+        if (X && Next!=I.Draft && Evaluate(Next).Ready())
+        {
+            P.Alternative=Next;
+            P.CanAlign=true;
+            break;
+        }
+        if (Low==High) break;
+    }
     return P;
 }
 
@@ -167,6 +193,16 @@ public:
         if (!(std::abs(X)<=5000. && std::abs(Y)<=5000.)) return false;
         const int Length=std::clamp(int(std::lround(Selected.Stock.Length*.5-Y)),1,Selected.Stock.Length);
         return Drag(int(std::lround(X)),(Selected.Stock.Length-Length)/2,Length);
+    }
+    // Copy only a full measured pose. The preview and final host barrier
+    // recheck clearance after this edit, which can be undone like any drag.
+    bool AlignChecked(const Preview& Shown)
+    {
+        const auto& P=Shown.Alternative;
+        if (!Active || !Shown.CanAlign || P.Size!=Selected.Stock || P.Turn || P.Y ||
+            !Bearing(Selected.Seats,P,15,Selected.Socket).Ready()) return false;
+        Change(P);
+        return true;
     }
     bool Input(Action A,int Amount=1)
     {

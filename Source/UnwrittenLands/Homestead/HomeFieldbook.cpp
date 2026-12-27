@@ -88,21 +88,25 @@ void UHomeBuilder::PreviewRepair()
     const auto& Pose=I.Draft;
     auto Requested=Latest;
     Requested.AcrossMm=Pose.X;
-    const auto Why=H->CheckRepair(*PC,Requested,Tool.Candidate);
+    Tool.Obstruction.Reset();
+    const auto Why=H->CheckRepair(*PC,Requested,Tool.Candidate,&Tool.Obstruction);
+    const auto PreviousView=Tool.View;
     Tool.View=Architect::Inspect(I,S,15,[&](HomeSpan::Pose P)
     {
         if (P.Y || P.Size!=S.Stock) return HomeSpan::Block::Clear;
         if (P.X!=Pose.X)
         {
             FHomePiece Alternative;
-            auto Centred=Latest;
-            Centred.AcrossMm=0;
-            return H->CheckRepair(*PC,Centred,Alternative).IsEmpty() ?
+            auto Other=Latest;
+            Other.AcrossMm=P.X;
+            return H->CheckRepair(*PC,Other,Alternative).IsEmpty() ?
                 HomeSpan::Block::Clear : HomeSpan::Block::Collision;
         }
         return Why.IsEmpty() ? HomeSpan::Block::Clear : HomeSpan::Block::Collision;
-    });
+    },OnPlane);
     if (!OnPlane) Tool.View.Fit.Reason=HomeSpan::Block::Aim;
+    if (Tool.View.CanAlign!=PreviousView.CanAlign ||
+        (Tool.View.CanAlign && Tool.View.Alternative!=PreviousView.Alternative)) ++Session;
     Good=Tool.View.Fit.Ready() && Why.IsEmpty();
     const auto Reason=Tool.View.Fit.Reason;
     Guidance=Reason==HomeSpan::Block::Collision && !Why.IsEmpty() ? Why :

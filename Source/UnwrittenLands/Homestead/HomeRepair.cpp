@@ -5,7 +5,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 
-FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& Offer,FHomePiece& Out) const
+FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& Offer,FHomePiece& Out,TOptional<FVector>* Obstruction) const
 {
     if (!IsInGameThread() || !Repair || !GetOwner()->HasAuthority() || PC.GetWorld()!=GetWorld() ||
         !PC.GetCharacter() || !PC.GetCharacter()->GetCharacterMovement()->IsMovingOnGround() ||
@@ -22,7 +22,7 @@ FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& O
     Out.Socket=uint8(Offer.Site.Socket);
     Out.AcrossMm=Offer.AcrossMm;
     Out.SeatDropMm=HomeSpan::BearingHeight-Offer.Site.Seats.Left.Top;
-    return CheckPlacement(PC,Out);
+    return CheckPlacement(PC,Out,Obstruction);
 }
 
 FString UHomestead::FitRepair(const AHorizonController& PC,const FHomeOffer& Offer,const FHomePiece& Seen)

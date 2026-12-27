@@ -40,6 +40,22 @@ int main()
     assert(!Show().CanAlign);
     F.Input(Action::Align);
     assert(Show().Fit.Reason==Block::Collision);
+    int Queries=0;
+    const auto Occupied=[&](Pose P)
+    {
+        ++Queries;
+        return P.X<10 ? Block::Collision : Block::Clear;
+    };
+    const auto Suggest=Inspect(F.View(),S,9,Occupied,true);
+    assert(Suggest.CanAlign && Suggest.Alternative.X==10 && F.View().Draft.X==0 && Queries==3);
+    assert(F.AlignChecked(Suggest) && F.View().Draft.X==10);
+    Queries=0;
+    assert(Inspect(F.View(),S,9,Occupied,true).Fit.Ready() && Queries==1);
+    assert(F.Input(Action::Undo) && F.View().Draft.X==0);
+    const auto Blocked=Inspect(F.View(),S,9,[](Pose){return Block::Collision;},true);
+    assert(!Blocked.CanAlign && !F.AlignChecked(Blocked));
+    auto Denied=Inspect(F.View(),S,9,[](Pose){return Block::Rights;},true);
+    assert(!Denied.CanAlign && !F.AlignChecked(Denied));
     Space=Block::Passage;
     assert(Show().Fit.Reason==Block::Passage);
     Space=Block::Clear;
@@ -81,5 +97,5 @@ int main()
     Live=S;
     Live.Datum.Base.X=std::numeric_limits<double>::infinity();
     assert(!Inspect({Live,{Live.Stock}},Live,9,[](Pose){return Block::Clear;}).Fit.Ready());
-    std::puts("PASS mill 24 orientations, upper/lower rays, 120/120 mm seat contact, blocked, stale, cut, bypass, cancel and undo");
+    std::puts("PASS mill 24 orientations, upper/lower rays, bounded seat alternatives, 120/120 mm seat contact, blocked, stale, cut, bypass, cancel and undo");
 }

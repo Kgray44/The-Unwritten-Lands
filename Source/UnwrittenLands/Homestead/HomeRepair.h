@@ -41,6 +41,7 @@ struct FHomeRepairTool
     Architect::Preview View;
     FHomePiece Candidate;
     FString Message;
+    TOptional<FVector> Obstruction; // island-local point supplied by Homestead
     FVector Origin=FVector::ZeroVector;
     bool Manual=false;
     TWeakPtr<IHomeRepair> Source;

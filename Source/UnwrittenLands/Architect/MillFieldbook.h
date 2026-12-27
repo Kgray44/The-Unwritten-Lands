@@ -64,9 +64,12 @@ public:
         Text(Paper+FVector2f(17,7)*S,FString::Printf(TEXT("MILL   /   %d of %d mm      L %.0f    R %.0f mm"),
             I.Draft.Size.Length,I.Seen.Stock.Length,C.Left.Along,C.Right.Along),Ink.Deep);
         Text(Paper+FVector2f(17,33)*S,Tool->Message,Ink.Deep);
-        Text(Paper+FVector2f(17,59)*S,P.CanAlign ? TEXT("Align to Socket for a checked fit") :
-            Tool->Book.Bypass() ? TEXT("Free    ·    Aim along the timber to mark length") :
-            TEXT("Align for free adjustment    ·    Cancel keeps the timber"),Ink.Pine);
+        FString Next=Tool->Book.Bypass() ? TEXT("Free    ·    Aim along the timber to mark length") :
+            TEXT("Align for free adjustment    ·    Cancel keeps the timber");
+        if (P.CanAlign)
+            Next=P.Alternative.X ? FString::Printf(TEXT("Socket    ·    Shift %+d mm for a clear fit"),P.Alternative.X) :
+                FString(TEXT("Align to Socket for a checked fit"));
+        Text(Paper+FVector2f(17,59)*S,Next,Ink.Pine);
         const auto Mark=[&](HomeSpan::Point Q,bool Failed,const TCHAR* End)
         {
             FVector2D Pixel;
@@ -102,6 +105,11 @@ public:
         {
             Mark(P.Left,Bad(C.Left),Label(C.Left));
             Mark(P.Right,Bad(C.Right),Label(C.Right));
+            if (C.Reason==HomeSpan::Block::Collision && Tool->Obstruction.IsSet())
+            {
+                const FVector Here=Tool->Obstruction.GetValue();
+                Mark({Here.X,Here.Y,Here.Z},true,TEXT("Space in use"));
+            }
         }
         return Layer;
     }
