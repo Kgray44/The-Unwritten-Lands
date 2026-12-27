@@ -90,10 +90,10 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  }
  Next->WideLow=HanamiPreview02WideLowGrass();
  if(Next->WideLow){
-  using namespace VendorGrassWideLowApproved;
-  if(!Next->LowSward||!Next->TallOpenStock||!Enabled||!NativeWindOpticalQualified||SealCount!=18||Next->Sources.size()!=10||!Exact(Dir/TEXT("StudioVendorGrassWideLowTrialReceipt.json"),ReceiptSHA1))return false;
-  for(unsigned J=0;J<SealCount;++J){const auto& Z=Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
-  const auto Wide=Sources();if(Wide.size()!=2)return false;
+  namespace WideApproval=VendorGrassWideLowApproved;
+  if(!Next->LowSward||!Next->TallOpenStock||!WideApproval::Enabled||!WideApproval::NativeWindOpticalQualified||WideApproval::SealCount!=18||Next->Sources.size()!=10||!Exact(Dir/TEXT("StudioVendorGrassWideLowTrialReceipt.json"),WideApproval::ReceiptSHA1))return false;
+  for(unsigned J=0;J<WideApproval::SealCount;++J){const auto& Z=WideApproval::Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
+  const auto Wide=WideApproval::Sources();if(Wide.size()!=2)return false;
   const TCHAR* Names[]={TEXT("SM_OptimizedShortGrass2.SM_OptimizedShortGrass2"),TEXT("SM_OptimizedShortMidGrass2.SM_OptimizedShortMidGrass2")};
   const unsigned References[]={6,8};
   for(unsigned J=0;J<2;++J){

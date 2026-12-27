@@ -578,8 +578,8 @@ HanamiPreview02::Mask ReadPreview02(){
   }
  }
  if(CompoundNamed){
-  const TCHAR* Expected=CompoundRefNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_REF_V1"):CompoundPacketNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_PACKET_V1"):TEXT("ART_CARPET_BANK_APRON_COMPOUND_V1");
-  if(Lines[7]!=Expected||Lines[8]!=FString::FromInt(int32(CompoundBits))||!HanamiCompoundArt::Valid(CompoundBits)||Requested!=GroundGuildCandidate)return Reject(TEXT("compound_manifest_exact_feature_bits"));
+  const TCHAR* CompoundExpected=CompoundRefNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_REF_V1"):CompoundPacketNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_PACKET_V1"):TEXT("ART_CARPET_BANK_APRON_COMPOUND_V1");
+  if(Lines[7]!=CompoundExpected||Lines[8]!=FString::FromInt(int32(CompoundBits))||!HanamiCompoundArt::Valid(CompoundBits)||Requested!=GroundGuildCandidate)return Reject(TEXT("compound_manifest_exact_feature_bits"));
  }else if(AggregateNamed){
   if(Lines[7]!=TEXT("ART_CARPET_BANK_APRON_AGGREGATE_V1")||Lines[8]!=TEXT("31")||SurfaceRiparianBits!=31||Requested!=GroundGuildCandidate)return Reject(TEXT("petal_aggregate_manifest_optional_bits"));
  }else if(ShelfNamed){
