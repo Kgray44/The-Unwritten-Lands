@@ -26,8 +26,9 @@ public:
     using FOrigin=TFunction<FText(const FRow&)>;
     SLATE_BEGIN_ARGS(SQuartermasterTwigCard) : _ListHeight(260.f) {}
         SLATE_DEFAULT_SLOT(FArguments, Illustration)
-        SLATE_ARGUMENT(FSlateFontInfo, ReadingFont)
-        SLATE_ARGUMENT(float, ListHeight)
+        SLATE_ATTRIBUTE(FSlateFontInfo, ReadingFont)
+        SLATE_ATTRIBUTE(FOptionalSize, ListHeight)
+        SLATE_EVENT(FSimpleDelegate, OnEmptyFocus)
         SLATE_ARGUMENT(FPick, Pick)
         SLATE_ARGUMENT(FMark, Mark)
         SLATE_ARGUMENT(FPermission, MayMark)
@@ -37,6 +38,7 @@ public:
     void Construct(const FArguments& A)
     {
         Font=A._ReadingFont;
+        OnEmptyFocus=A._OnEmptyFocus;
         OnPick=A._Pick; OnMark=A._Mark; MayMark=A._MayMark; Origin=A._Origin;
         ChildSlot
         [
@@ -91,9 +93,11 @@ public:
         Refresh({},{});
     }
 
-    // Call on admitted stock, visibility, preference or survey change only.
+    // Refresh when stock, visibility or the survey changes. Bind font and
+    // height to the owner's reading settings for in-place text adjustments.
     void Refresh(FCard Next,FRef Selected)
     {
+        const bool HadFocus=HasFocusedDescendants();
         Card=MoveTemp(Next);
         if (!Card.Summary.Valid || Card.Rows.size()!=Card.Summary.Total) Card={};
         const bool NewGroup=Cursor.Group!=Card.Group;
@@ -106,7 +110,8 @@ public:
         List->ClearSelection();
         List->RequestListRefresh();
         const auto& S=Card.Summary;
-        Title->SetText(FText::Format(NSLOCTEXT("Quartermaster","Twigs","Twigs ×{0}"),Number(S.Total)));
+        Title->SetText(S.Valid ? FText::Format(NSLOCTEXT("Quartermaster","Twigs","Twigs ×{0}"),Number(S.Total))
+                               : NSLOCTEXT("Quartermaster","Hidden","Twigs"));
         Summary->SetText(S.Valid ? FText::Format(NSLOCTEXT("Quartermaster","Counts",
             "{0} available · {1} protected · {2} reserved"),Number(S.Available),Number(S.Protected),Number(S.Reserved))
             : NSLOCTEXT("Quartermaster","Unavailable","Stock unavailable"));
@@ -115,6 +120,7 @@ public:
         Random->SetEnabled(OnPick && S.Available>0);
         Inspection->SetVisibility(Cursor.Expanded ? EVisibility::Visible : EVisibility::Collapsed);
         if (Cursor.Expanded) Reveal();
+        if (HadFocus && Entries.IsEmpty()) OnEmptyFocus.ExecuteIfBound();
     }
 
     // The menu can route its remapped Back and directional inputs here.
@@ -201,7 +207,8 @@ private:
         return FReply::Handled();
     }
 
-    FSlateFontInfo Font;
+    TAttribute<FSlateFontInfo> Font;
+    FSimpleDelegate OnEmptyFocus;
     FPick OnPick;
     FMark OnMark;
     FPermission MayMark;
