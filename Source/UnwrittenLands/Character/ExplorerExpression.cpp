@@ -383,21 +383,19 @@ bool UExplorerExpression::PresentReading(FGuid Ticket,double SeatStart,const Exp
         if (!ReadHomePose(*Walker,Home) || Home.Action!=1 || Home.StartSeconds!=SeatStart) return false;
     }
     const bool Same=Reading && Reading->Ticket==Ticket && Reading->SeatStart==SeatStart;
-    if (Same && Cue.Begin<Reading->Cue.Begin) return false;
-    if (!Cue.FreeLeft || !Cue.FreeRight ||
-        ExplorerReading::Evaluate(Cue,0.,12.).State==ExplorerReading::Result::Invalid)
+    auto Next=Cue;
+    const auto Change=ExplorerReading::Refresh(Same ? &Reading->Cue : nullptr,Next);
+    if (Change==ExplorerReading::Update::Ignore) return false;
+    if (Change==ExplorerReading::Update::Hide)
     {
         if (Same) { Reading->Hide(); Reading->Cue.FreeLeft=false; }
         return false;
     }
-    // A delayed update must not undo cancellation on the same reach.
-    if (Same && Cue.Begin==Reading->Cue.Begin &&
-        (Reading->Cue.Cancel>=0. || !Reading->Cue.FreeLeft)) return false;
     if (!Reading) Reading=MakeShared<FExplorerBook>();
     if (!Reading->Build(*Walker)) return false;
     Reading->Ticket=Ticket;
     Reading->SeatStart=SeatStart;
-    Reading->Cue=Cue;
+    Reading->Cue=Next;
     return true;
 }
 
@@ -1567,7 +1565,7 @@ struct FPose
         return Fit;
     }
 
-    void PlaceHand(const FReadFit& Fit,int S,int32 Wrist)
+    void PlaceHand(const FReadFit& Fit,int S,int32 Wrist,const USkeletalMeshComponent& Body)
     {
         if (Fit.Blend<=0.) return;
         const auto At=[this](int32 I){ return Bones[I].GetLocation(); };
@@ -1583,8 +1581,9 @@ struct FPose
             const FVector Length=At(Fit.Middle[S])-At(Wrist);
             const FVector Inside=((At(Fit.Pinky[S])-At(Fit.Index[S]))^Length).GetSafeNormal()*(S ? 1. : -1.);
             const FVector Centre=At(Wrist)+.78*Length+2.35*Inside;
-            UE_LOG(LogTemp,Display,TEXT("WREN_HAND frame=%llu side=%d weight=%.4f palm_cm=%.4f"),
-                GFrameCounter,S,Fit.Blend,FVector::Distance(Centre,Fit.Contact[S]));
+            UE_LOG(LogTemp,Display,TEXT("WREN_HAND frame=%llu mesh=%u net=%d side=%d weight=%.4f palm_cm=%.4f"),
+                GFrameCounter,Body.GetUniqueID(),int32(Body.GetWorld()->GetNetMode()),S,
+                Fit.Blend,FVector::Distance(Centre,Fit.Contact[S]));
         }
 #endif
     }
@@ -1705,7 +1704,7 @@ struct FPose
             }
             else if (!S)
                 Hand.Align(Wrist[S],Knuckle[S],Front*.67+Right*.35-Up*.52);
-            PlaceHand(Read,S,Wrist[S]);
+            PlaceHand(Read,S,Wrist[S],Body);
         }
         return true;
     }
@@ -2166,7 +2165,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 Rig.ReachFor(A,B,C,Target,FMath::Lerp(Pole,Bend,Settle));
                 FPose Fingers{Bones,Asset->GetRefSkeleton(),Required,Basis,Settle};
                 Fingers.Align(C,M,Surface.RotateVector(FVector(1.,-.16*Side,-.30)));
-                Rig.PlaceHand(Read,S,C);
+                Rig.PlaceHand(Read,S,C,*Body);
             }
             LastAttention=-1.;
             IdleSeconds=0.;

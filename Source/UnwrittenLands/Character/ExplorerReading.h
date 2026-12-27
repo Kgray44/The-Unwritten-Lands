@@ -59,6 +59,27 @@ inline Frame Evaluate(const Cue& C,double Age,double Remaining)
     return F;
 }
 
+// Called only after matching the live ticket and start. Touchstone sends
+// a cleared cue (including Begin) when a hand or the live seat is lost.
+// Hide immediately. Reject delayed pre-turn samples for the same reach.
+enum class Update { Hide, Ignore, Show };
+inline Update Refresh(const Cue* Active,Cue& Incoming)
+{
+    if (!Incoming.FreeLeft || !Incoming.FreeRight) return Update::Hide;
+    if (Active && Incoming.Begin<Active->Begin) return Update::Ignore;
+    if (Active && Incoming.Begin==Active->Begin)
+    {
+        if (Active->Cancel>=0. || !Active->FreeLeft || !Active->FreeRight) return Update::Ignore;
+        if (Active->Turn>=0. && Incoming.Turn!=Active->Turn)
+        {
+            if (Incoming.Cancel<0.) return Update::Ignore;
+            Incoming.Turn=Active->Turn;
+        }
+    }
+    return Evaluate(Incoming,0.,ExplorerSeat::Duration).State==Result::Invalid ?
+        Update::Hide : Update::Show;
+}
+
 // Centimetres relative to the supported pelvis, in the seat tangent frame.
 // Cover, moving leaf and both palm targets use the same hinge.
 struct Point

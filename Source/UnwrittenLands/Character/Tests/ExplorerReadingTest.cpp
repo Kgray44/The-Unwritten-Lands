@@ -10,8 +10,45 @@
 
 using namespace ExplorerReading;
 
+#if defined(EXPLORER_TOUCHSTONE_TEST)
+// Optional C++20 owner check. Add Touchstone's Source/UnwrittenLands
+// include root. This does not link that private branch into the game.
+#include "Touchstone/Seated.h"
+static void CheckOwnerCue()
+{
+    namespace T=Touchstone;
+    const T::Sitting seat{1,{2,3},4,5,6};
+    Cue current;
+    assert(T::ReadingCue(current,seat,seat,T::Hand::None,1.62,3.55,false)==T::ReadingPose::BoundBook);
+    assert(Refresh(nullptr,current)==Update::Show);
+    assert(Evaluate(current,4.35,7.65).State==Result::Turning);
+    for (auto busy:{T::Hand::Left,T::Hand::Right,T::Hand::Both})
+    {
+        Cue next=current;
+        const auto pose=T::ReadingCue(next,seat,seat,busy,1.62,3.55,false);
+        assert(pose==(busy==T::Hand::Both ? T::ReadingPose::Unavailable : T::ReadingPose::Lap));
+        assert(Refresh(&current,next)==Update::Hide);
+    }
+    for (int fault=0;fault<4;++fault)
+    {
+        auto changed=seat;
+        if (fault==0) ++changed.Version;
+        if (fault==1) ++changed.Intent;
+        if (fault==2) ++changed.Who.Connection;
+        if (fault==3) ++changed.World;
+        Cue next=current;
+        assert(T::ReadingCue(next,seat,changed,T::Hand::None,1.62,3.55,false)==T::ReadingPose::Unavailable);
+        assert(Refresh(&current,next)==Update::Hide);
+    }
+    std::puts("Touchstone ReadingCue: 1 active, 3 busy masks, 4 stale seat identities cleared");
+}
+#endif
+
 int main()
 {
+#if defined(EXPLORER_TOUCHSTONE_TEST)
+    CheckOwnerCue();
+#endif
     Cue c;
     c.Begin=1.62;
     c.Turn=3.55;
@@ -19,6 +56,23 @@ int main()
     c.FreeLeft=true;
     assert(Evaluate(c,3.,9.).State==Result::Occupied);
     c.FreeRight=true;
+    Cue empty,early=c;
+    early.Turn=-1.;
+    assert(Refresh(nullptr,early)==Update::Show);
+    assert(Refresh(&early,c)==Update::Show);
+    assert(Refresh(&c,early)==Update::Ignore);
+    assert(Refresh(&c,empty)==Update::Hide);
+    Cue revoked=c;
+    revoked.FreeLeft=false;
+    assert(Refresh(&revoked,c)==Update::Ignore);
+    Cue cancel=early;
+    cancel.Cancel=4.35;
+    assert(Refresh(&c,cancel)==Update::Show && cancel.Turn==c.Turn);
+    assert(Refresh(&cancel,c)==Update::Ignore);
+    Cue later=c;
+    later.Begin=6.;
+    later.Turn=-1.;
+    assert(Refresh(&revoked,later)==Update::Show);
     Cue bad=c;
     bad.Turn=1.7;
     assert(Evaluate(bad,3.,9.).State==Result::Invalid);
