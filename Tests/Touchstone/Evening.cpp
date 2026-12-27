@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdio>
 #include <limits>
+#include <type_traits>
 
 using namespace Touchstone;
 
@@ -82,6 +83,19 @@ static void Policies(Scene S)
     assert(Direct.Invite(First, Second, S, 200, 100));
     assert(!Direct.Answer(ReplyToA, false, S, 110));
     assert(!Direct.Answer(ReplyToA, true, S, 111) && !Direct.Observe(S, 112).Ticket);
+    ++S.Place.Seats.A.Intent;
+    ++S.Place.Seats.B.Intent;
+    S.Close.Seats = S.Place.Seats;
+    Rest NextA(S.Place.Seats.A), NextB(S.Place.Seats.B);
+    assert(!Direct.Settle(NextA, NextB, S, 200, 1500));
+    assert(Direct.Invite(NextA, NextB, S, 201, 1500));
+    ++S.Place.Seats.A.Intent;
+    ++S.Place.Seats.B.Intent;
+    S.Close.Seats = S.Place.Seats;
+    Rest LastA(S.Place.Seats.A), LastB(S.Place.Seats.B);
+    assert(Direct.Settle(LastA, LastB, S, 202, 9500));
+    Direct.End(Pair.A.Who, 201);
+    assert(Direct.Observe(S, 9501).Ticket == 202);
 }
 
 static void Friends(Scene S)
@@ -177,6 +191,35 @@ static void Pages(Scene S)
     constexpr Peer Observer{300, 3};
     const PageAccess Initial{S.Place, BookFixture{Reader}.Open, 40, true, false, true, true};
     const Reply Join{Activity::Page, 101, Guest, Reader};
+    static_assert(!std::is_copy_constructible_v<Companionship> && !std::is_copy_constructible_v<SharedPage>);
+    SharedPage Expired;
+    assert(Expired.Show(Reader, Initial, 101, 100));
+    assert(Expired.Show(Reader, Initial, 102, 8100)); // no intervening tick
+    assert(!Expired.Answer(Join, true, Initial, 8101));
+    assert(Expired.Answer({Activity::Page, 102, Guest, Reader}, true, Initial, 8102));
+    assert(Expired.Show(Reader, Initial, 103, 38100));
+    for (int I = 0; I < 8; ++I)
+    {
+        SharedPage Active;
+        auto Live = Initial;
+        assert(Active.Show(Reader, Live, 101, 100));
+        assert(Active.Answer(Join, true, Live, 101));
+        assert(Active.View(Guest, 101, Live, 102) == 400);
+        switch (I)
+        {
+        case 0: Active.Leave(Reader, 101); break;
+        case 1: Active.Leave(Guest, 101); break;
+        case 2: Live.Place.BothSettled = false; break;
+        case 3: Live.Place.Seats.B.Who.Connection = 0; break;
+        case 4: Live.Place.ClearBetween = false; break;
+        case 5: Live.Selected.Page++; break;
+        case 6: Live.MayShow = false; break;
+        case 7: Live.Rights++; break;
+        }
+        assert(!Active.View(Guest, 101, Live, 103));
+        assert(!Active.View(Guest, 101, Initial, 104));
+    }
+
     for (int I = 0; I < 11; ++I)
     {
         auto Live = Initial;

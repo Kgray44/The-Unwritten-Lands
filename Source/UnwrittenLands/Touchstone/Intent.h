@@ -2,9 +2,8 @@
 
 #include "../Homestead/HomeIntent.h"
 #include "../UI/WayfinderII/FieldOffer.h"
-#include <cmath>
+#include <cstdint>
 #include <span>
-#include <utility>
 
 namespace Touchstone
 {
@@ -60,11 +59,13 @@ struct Prompt
 {
     Target Key{};
     Block Issue = Block::Changed;
+    Hand Grip{};
     bool Ready() const { return Issue == Block::None; }
 };
 
 constexpr const char* Hint(Prompt P)
 {
+    if (!P.Key.Object) return "";
     switch (P.Issue)
     {
     case Block::Nearer: return "Move closer";
@@ -80,9 +81,9 @@ constexpr const char* Hint(Prompt P)
     {
     case Verb::Open: return "Open door";
     case Verb::Close: return "Close door";
-    case Verb::Take: return "Pick up";
-    case Verb::SetDown: return "Set down";
-    case Verb::Sit: return "Sit";
+    case Verb::Take: return "Pick up crate";
+    case Verb::SetDown: return "Set crate on bench";
+    case Verb::Sit: return "Sit on chair";
     case Verb::Stand: return "Stand";
     default: return "";
     }
@@ -108,6 +109,16 @@ inline Block Check(const Context& C, const Candidate& Item)
     return Block::None;
 }
 
+// Keep a separate exit visible even while choosing an alternative. Never
+// reinterpret the failed alternative as a press of Stand.
+inline Prompt OwnExit(const Context& C, std::span<const Candidate> Sweep)
+{
+    for (const auto& Item : Sweep)
+        if (Item.Key.Action == Verb::Stand && Check(C, Item) == Block::None)
+            return {Item.Key, Block::None, Item.Needs};
+    return {};
+}
+
 // Supply only the current short sweep plus held/exit actions. An explicitly
 // selected but blocked object explains why. It cannot operate a neighbour.
 inline Prompt Choose(const Context& C, std::span<const Candidate> Sweep,
@@ -131,7 +142,19 @@ inline Prompt Choose(const Context& C, std::span<const Candidate> Sweep,
         if (Rank > Score || (Rank == Score && K.Object < Best.Key.Object))
         {
             Score = Rank;
-            Best = {K, Why};
+            Best = {K, Why, Item.Needs};
+        }
+    }
+    // Ambiguous handles are a producer error. Do not guess between two
+    // physical targets, even with an explicit selection.
+    if (Best.Key.Object)
+    {
+        bool Found = false;
+        for (const auto& Item : Sweep)
+        {
+            if (Item.Key.Object != Best.Key.Object) continue;
+            if (Found) return {Best.Key, Block::Changed};
+            Found = true;
         }
     }
     return Best;
@@ -142,6 +165,7 @@ struct Request
     Id Command{};
     Context Origin;
     Target Key;
+    Hand Grip{};
 };
 
 // Resolve again on the authority game thread, at admission AND irreversible
@@ -149,7 +173,7 @@ struct Request
 // Pass a newly sampled body trace and the actor resolved from the connection.
 inline Block Validate(const Request& R, const Context& Live, const Candidate& Actual)
 {
-    if (!R.Command || R.Origin != Live || R.Key != Actual.Key) return Block::Changed;
+    if (!R.Command || R.Origin != Live || R.Key != Actual.Key || R.Grip != Actual.Needs) return Block::Changed;
     return Check(Live, Actual);
 }
 
@@ -196,14 +220,14 @@ public:
             Cancel();
             return Edge::Suppress;
         }
-        Pending = {Command, Seen, Painted.Key};
+        Pending = {Command, Seen, Painted.Key, Painted.Grip};
         return Track(C, Sweep) ? Edge::Locked : Edge::Suppress;
     }
 
     bool Track(const Context& C, std::span<const Candidate> Sweep)
     {
         const auto Fresh = Choose(C, Sweep, Painted.Key, Selection);
-        if (!Pending.Command || C != Seen || !Fresh.Ready() || Fresh.Key != Painted.Key)
+        if (!Pending.Command || C != Seen || !Fresh.Ready() || Fresh.Key != Painted.Key || Fresh.Grip != Painted.Grip)
         {
             Cancel();
             return false;

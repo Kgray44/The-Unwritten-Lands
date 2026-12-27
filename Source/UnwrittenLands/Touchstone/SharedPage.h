@@ -10,6 +10,7 @@ namespace Touchstone
 struct Spread
 {
     Id Book{}, Page{}, Revision{}, Snapshot{};
+    Id SavedWorld{}, ContentRevision{}, Item{}, History{}; // required for a Keepsake audience
     bool Valid() const { return Book && Page && Revision && Snapshot; }
     bool operator==(const Spread&) const = default;
 };
@@ -47,6 +48,10 @@ class SharedPage
         Joined = false;
     }
 public:
+    SharedPage() = default;
+    SharedPage(const SharedPage&) = delete;
+    SharedPage& operator=(const SharedPage&) = delete;
+
     void Refresh(const PageAccess& Live, Id Now)
     {
         if (!Ticket) return;
@@ -61,6 +66,7 @@ public:
 
     bool Show(Peer Reader, const PageAccess& Live, Id NewTicket, Id Now)
     {
+        if (Ticket && Now >= Checked && (Now - Offered >= 30000 || (!Joined && !Ask.Active(Now)))) Clear();
         if (Ticket || Now < Checked || !Live.Allowed() || Reader != Live.Place.Seats.A.Who ||
             !Ask.Offer(Activity::Page, Live.Place.Seats, NewTicket, Now)) return false;
         Ticket = NewTicket;

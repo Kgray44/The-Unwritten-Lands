@@ -52,6 +52,17 @@ int main()
     Candidate Sweep[]{HomeChoice(Door, H, .955, C.Busy),
         CrateChoice(Box, Bank, Crate, 10, .98, 105., true), HomeChoice(Chair, Seat, .94, C.Busy)};
     UseFocus<Key> Focus;
+    auto Twin = Sweep[0];
+    ++Twin.Key.Object;
+    const Candidate Tied[]{Twin, Sweep[0]};
+    assert(Choose(C, Tied).Key.Object == Door);
+    const Candidate Ambiguous[]{Sweep[0], Sweep[0]};
+    assert(!Choose(C, Ambiguous, {}, Door).Ready());
+    auto InUse = Sweep[2];
+    InUse.AimDot = 1.;
+    InUse.Occupied = true;
+    const Candidate Behind[]{Sweep[1], InUse};
+    assert(Choose(C, Behind).Issue == Block::Occupied);
     assert(Focus.Draw(10, Key::Remap, C, Sweep).Key.Object == Box);
     Sweep[0].AimDot = .985;
     assert(Focus.Draw(11, Key::Remap, C, Sweep).Key.Object == Box); // small jitter
@@ -81,7 +92,7 @@ int main()
     Start(Door);
     auto R = Focus.Finish(Key::Pad, Key::Pad, C, Sweep);
     assert(!Focus.Finish(Key::Pad, Key::Pad, C, Sweep).Command);
-    for (int i = 0; i < 10; ++i)
+    for (int i = 0; i < 11; ++i)
     {
         auto Bad = Sweep[0];
         auto Live = C;
@@ -97,6 +108,7 @@ int main()
         case 7: Bad.BodyCm = std::numeric_limits<double>::quiet_NaN(); break;
         case 8: Live.OwnsUse = false; break;
         case 9: Live.Busy = Hand::Right; break;
+        case 10: Bad.Needs = Hand::Left; break;
         }
         assert(Validate(R, Live, Bad) != Block::None);
     }
@@ -139,11 +151,14 @@ int main()
     Home.Current = Seat;
     Sweep[2] = HomeChoice(Chair, Seat, -1., C.Busy, 51);
     assert(Choose(C, Sweep).Key.Action == Verb::Stand);
+    C.Busy = Hand::Both;
+    assert(!Choose(C, Sweep, {}, 999).Ready() && OwnExit(C, Sweep).Key.Slot == 51);
+    assert(!*Hint({}));
     Start(Chair);
     R = Focus.Finish(Key::Pad, Key::Pad, C, Sweep);
     Home.Current.SeatStart++;
     assert(!SubmitHome(R, C, Home, Chair, Seat, 51));
     Home.Current = Seat;
     assert(SubmitHome(R, C, Home, Chair, Seat, 51));
-    std::puts("PASS Use: 3 targets, remap/pad, 10 commit faults, exact chair exit, Quartermaster revision 2");
+    std::puts("PASS Use: 3 targets, remap/pad, 11 commit faults, exact chair exit, Quartermaster revision 2");
 }

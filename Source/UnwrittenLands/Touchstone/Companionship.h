@@ -157,7 +157,7 @@ class Companionship
     Neighbours Pair{};
     Presentation Current{};
     Invitation Ask;
-    Id Policy{}, Expiry{}, LastTime{};
+    Id Policy{}, Expiry{}, LastTime{}, LastTicket{};
     bool Manual{};
 
     void Clear()
@@ -168,9 +168,10 @@ class Companionship
         Policy = Expiry = 0;
         Manual = false;
     }
-    bool Available(Rest& A, Rest& B, const Scene& S, Id Now, Id Ticket) const
+    bool Available(Rest& A, Rest& B, const Scene& S, Id Now, Id Ticket)
     {
-        return Ticket && !Current.Ticket && !Ask.Open() && Now >= LastTime &&
+        if (Ask.Open() && Now >= LastTime && !Ask.Active(Now)) Clear();
+        return Ticket > LastTicket && !Current.Ticket && !Ask.Open() && Now >= LastTime &&
             !A.Used && !B.Used && S.Place.Seats == Neighbours{A.At, B.At} && S.Place.Fits();
     }
     void Bind(Rest& A, Rest& B, const Scene& S, Id Now, Presentation Chosen)
@@ -179,6 +180,7 @@ class Companionship
         Pair = S.Place.Seats;
         LastTime = Now;
         Current = Chosen;
+        LastTicket = Chosen.Ticket;
         if (Chosen.Variation == Pose::Shoulder)
         {
             Policy = S.Close.Policy;
@@ -186,6 +188,10 @@ class Companionship
         }
     }
 public:
+    Companionship() = default;
+    Companionship(const Companionship&) = delete;
+    Companionship& operator=(const Companionship&) = delete;
+
     // Seed with a single authority draw and both sit generations. Prefer
     // fire-facing warmth or an open view. Reduce the previous variation's
     // weight. Retain this draw for the entire meeting.
