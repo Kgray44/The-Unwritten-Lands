@@ -1,4 +1,5 @@
 #include "Mill.h"
+#include "Fellowship/GuestSight.h"
 #include "Touchstone/Companionship.h"
 #include <memory>
 #include <iostream>
@@ -168,6 +169,62 @@ struct Route : Mill
         std::cout<<" "<<V.Piece[0];
     }
 
+    void Sight(Player& P,bool Occluded)
+    {
+        namespace E=Echoes;
+        REQUIRE(&P==&Guest && P.Joined);
+        const auto R=P.Dispatch(Live,F::Action::Observe);
+        const auto& Pin=Goods.Bank;
+        const E::Audience Who{P.Connection.Actor,E::JournalKey(P.Connection.Actor),Live.Land.Id,
+                              unsigned(Live.Land.Authored),Live.Land.Terrain};
+        const E::Observer Peer{P.Session,P.Connection,Live,P.Rights,Who};
+        const auto Forbidden=[](const E::Site&)->std::optional<E::Trace>{ REQUIRE(false); return {}; };
+        REQUIRE(!F::InspectGuest(Host.Connection,R,Pin,Peer,Forbidden));
+        auto Old=P.Connection;
+        --Old.Serial;
+        REQUIRE(!F::InspectGuest(Old,R,Pin,Peer,Forbidden));
+        auto Altered=R;
+        Altered.What=F::Action::Recover;
+        REQUIRE(!F::InspectGuest(P.Connection,Altered,Pin,Peer,Forbidden));
+        Altered=R; Altered.Slot=Site.Neighbor;
+        REQUIRE(!F::InspectGuest(P.Connection,Altered,Pin,Peer,Forbidden));
+        Altered=R; --Altered.Generation;
+        REQUIRE(!F::InspectGuest(P.Connection,Altered,Pin,Peer,Forbidden));
+        auto Foreign=Pin;
+        ++Foreign.Terrain;
+        REQUIRE(!F::InspectGuest(P.Connection,R,Foreign,Peer,Forbidden));
+
+        // Both samples must be visible to this visitor. Only the first
+        // wheel sample survives the synthetic obstruction. No UE raycast.
+        const E::Perspective View{{-3.4,0.,1.55},{1.,0.,0.},{-3.4,0.,1.}};
+        const auto Read=[&](const E::Site& Current)
+        {
+            REQUIRE(Current==Pin);
+            return E::Recognize(Room.Axle,View,[&](E::Trace T,E::Point Sample)
+            {
+                return T==E::Trace::Wheel && (!Occluded || Sample.Y<Room.Axle.Y);
+            });
+        };
+        REQUIRE(!F::InspectGuest(P.Connection,R,Pin,Peer,[&](const E::Site& S)
+        {
+            P.Rights.Observe=false;
+            return Read(S);
+        }));
+        REQUIRE(!F::InspectGuest(P.Connection,R,Pin,Peer,Forbidden));
+        P.Rights.Observe=true;
+        const auto Seen=F::InspectGuest(P.Connection,R,Pin,Peer,Read);
+        if (Occluded)
+        {
+            REQUIRE(!Seen);
+            std::cout<<"hidden";
+            return;
+        }
+        REQUIRE(Seen && Seen->Observer==Who.Observer && Seen->Seen==E::Trace::Wheel &&
+                Seen->Site==Site.Site && Seen->Generation==Mark.Land.Terrain &&
+                !Seen->Committed && !Seen->Sequence && Seen->EventId.empty() && !Peer.MayDeliver(Pin,*Seen));
+        std::cout<<"visible";
+    }
+
     void Run(Player& P,const std::string& Action)
     {
         auto& Sender=Site.StockOwner==7 ? Guest : Host;
@@ -175,6 +232,7 @@ struct Route : Mill
         if (Action=="begin") { P.Begin(Live); std::cout<<"waiting"; }
         else if (Action=="join") { P.Join(Live); REQUIRE(Together.Clear()); std::cout<<"joined"; }
         else if (Action=="leave") { Leave(P); std::cout<<"left"; }
+        else if (Action=="behind-wall" || Action=="at-bend") Sight(P,Action=="behind-wall");
         else if (Action=="pair") { REQUIRE(P.Joined); Together.Start(Host.Connection,Guest.Connection); std::cout<<"temporary"; }
         else if (Action=="cancel" || Action=="digest" || Action=="rights")
         {

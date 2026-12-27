@@ -5,7 +5,8 @@
 #include "Architect/Willowbend.h"
 #include "Architect/MillSeats.h"
 #include "Artisan/BeamReceipt.h"
-#include "Echoes/Willowbend.h"
+#include "Echoes/PinnedSite.h"
+#include "Echoes/RestoredBay.h"
 #include "Keystone/Stock.h"
 #include "Fixture.h"
 #include <io.h>
@@ -30,6 +31,7 @@ struct Cargo
     Q::MaterialClaims Claims;
     Q::BeamOffer Transfer;
     Key ClaimRevision=0;
+    Echoes::Site Bank{};
 
     C::Buffer Encode() const
     {
@@ -40,10 +42,11 @@ struct Cargo
         W.Put(Transfer.Operation); W.Put(Transfer.Rack); W.Put(Transfer.RackRevision);
         W.Put(Transfer.StockRevision); W.Put(Transfer.Prepared.Item); W.Put(Transfer.Prepared.History);
         W.Put(ClaimRevision);
+        Echoes::WriteSite(W,Bank);
         return W.Data;
     }
 
-    bool Decode(C::Bytes Bytes,const C::Bay& Site)
+    bool Decode(C::Bytes Bytes,const C::Bay& Site,unsigned Terrain)
     {
         C::Reader R{Bytes};
         if (!Q::DecodeMemberStack(R.Take(Q::MemberStackBytes),Site.World,Rack) ||
@@ -51,7 +54,10 @@ struct Cargo
             !Q::DecodeClaims(R.Take(Q::ClaimRecordSize),Site.World,Claims)) return false;
         Transfer={F::Address(Site),R.Get(),R.Get(),R.Get(),R.Get(),{R.Get(),R.Get()}};
         ClaimRevision=R.Get();
-        return R.End();
+        const auto Pin=Echoes::ReadSite(R,Echoes::Mill,Terrain);
+        if (!Pin || !R.End() || !Pin->Past.Bay.Matches(Site)) return false;
+        Bank=*Pin;
+        return true;
     }
 };
 
@@ -124,16 +130,6 @@ struct Mill
             {I.Mark.Length,W.WidthMm,W.DepthMm},{{},{},80,60,100,100},
             {{0,0,500},0},Site.Socket,Site.OpenSocket,Site.Masonry,Site.Left,Site.Right};
         REQUIRE(Echoes::Willowbend.Matches(Survey) && A::SameBay(Survey,Site));
-        // Re-survey the owner reference bank on every host, including cold load.
-        const auto Bank=Echoes::Survey(Echoes::Mill,3,7,{17,0.,0.,60,61,true},[](double X,double)
-        {
-            const bool Wet=X>=3.;
-            return Echoes::Ground{Wet ? -.35 : .45+std::max(0.,-X-4.)*.06,0.,.06,true,Wet,false};
-        });
-        REQUIRE(Bank);
-        Room=Echoes::Interior(*Bank,{});
-        REQUIRE(A::ReadSeats(*Bank,Room,Survey) && Survey.Seats.Left.Top==2560 &&
-                Survey.Seats.Left.Width==160 && Survey.Seats.Right==Survey.Seats.Left);
         AcrossMm=Reverse ? 10 : 0;
         Piece={Cut.Product.Item,I.Mark.Length,{},false,true};
         Offer={F::Address(Site),779,89,1,7,{Cut.Product.Item,Cut.Product.History}};
@@ -143,6 +139,17 @@ struct Mill
             Load(N);
             return;
         }
+        // Only new profiles survey the reference bank. A restart must restore
+        // the admitted pin with the stock and Waymark, even after a lost reply.
+        const auto Ground=[](double X,double)
+        {
+            const bool Wet=X>=3.;
+            return Echoes::Ground{Wet ? 4.2 : 4.96+std::max(0.,-X-4.)*.06,4.55,.06,true,Wet,false};
+        };
+        auto Bank=Echoes::Survey(Echoes::Mill,3,L.Terrain,{17,0.,0.,60,61,true},Ground);
+        REQUIRE(Bank && Echoes::FromBend(*Bank,{-4.,17.,0.},Ground));
+        Goods.Bank=*Bank;
+        Mount();
         // Pre-transfer custody is the single post-cut input. There is no
         // Continuum repair generation until an actual delivery is accepted.
         Published.Number=1; // Artisan input generation
@@ -158,25 +165,37 @@ struct Mill
         REQUIRE(Q::LocateBeam(Offer,Goods.Rack,M.Stock,M.Installed,true)==Q::BeamHome::GiverRack);
     }
 
+    void Mount()
+    {
+        REQUIRE(Goods.Bank.Floor.Z*100.==Survey.Datum.Base.Z && Goods.Bank.Path.size()==37 &&
+                !Goods.Bank.Approach.empty() && Goods.Bank.Terrain==Mark.Land.Terrain);
+        Room=Echoes::Interior(Goods.Bank,{});
+        REQUIRE(A::ReadSeats(Goods.Bank,Room,Survey) && Survey.Seats.Left.Top==2560 &&
+                Survey.Seats.Left.Width==160 && Survey.Seats.Right==Survey.Seats.Left);
+    }
+
     Result ReadMark(C::Bytes Bytes,C::Mark& Out) const {return Fixture::ReadMark(Bytes,Out);}
     Result ValidateCamp(C::Bytes Bytes,const C::Repair& R,std::span<const C::Piece> Homes) const
     {
         Cargo Loaded;
-        if (!Loaded.Decode(Bytes,R.Site) || Loaded.Transfer!=Offer || R.Source!=Cut.Survey.Origin ||
+        if (!Loaded.Decode(Bytes,R.Site,Mark.Land.Terrain) ||
+            (Goods.Bank.ReachId && Loaded.Bank!=Goods.Bank) ||
+            Loaded.Bank.Floor.Z*100.!=Survey.Datum.Base.Z ||
+            Loaded.Transfer!=Offer || R.Source!=Cut.Survey.Origin ||
             R.Shaped!=Cut.Product || R.Offcut!=Cut.Spare || Loaded.Rack.Count!=1 ||
             Loaded.Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History} ||
-            A::Anchors(Survey,Homes,R.Accepted.PieceId,AcrossMm)!=A::Block::Clear ||
             Q::FindPack(Loaded.Load,Cut.Spare.Item)==Q::MaxPackNodes) return Result::Damaged;
+        const auto History=Echoes::RestoredBay(Loaded.Bank,R,{},Homes,Survey,AcrossMm);
+        if (!History || History->Coupling.State!=Echoes::Origin::Original) return Result::Damaged;
         const auto Index=Q::FindPack(Loaded.Load,R.Delivered.Item);
         if (!R.Accepted.Operation)
             return Index!=Q::MaxPackNodes && Loaded.Load.Nodes[Index].Parent==Site.SiteTile &&
                 !Loaded.ClaimRevision && Loaded.Claims==Cut.Cut.Claims &&
                 Q::LocateBeam(Offer,Loaded.Rack,R.Stock,R.Installed,true,&R.Delivered)==Q::BeamHome::StagingStack ?
                 Result::Ready : Result::Damaged;
-        const auto History=Echoes::Revisit(Echoes::Mill,R,{});
-        if (!History || History->Beam.State!=Echoes::Origin::Installed ||
+        if (History->Beam.State!=Echoes::Origin::Installed ||
             History->Beam.Operation!=Fit.Operation || History->Beam.Item!=Fit.Item ||
-            History->Beam.HistoryId!=R.Event.History || History->Coupling.State!=Echoes::Origin::Original)
+            History->Beam.HistoryId!=R.Event.History)
             return Result::Damaged;
         const auto Binding=Order(Loaded.ClaimRevision);
         const auto Receipt=R.Receipt();
@@ -196,7 +215,16 @@ struct Mill
     void Load(Key N)
     {
         REQUIRE(C::Open(Fixture::ReadFile(std::to_string(N)+".visible"),N,Mark.Land,Site,*this,Published)==Result::Ready);
-        REQUIRE(Goods.Decode(Published.Camp,Site));
+        REQUIRE(Goods.Decode(Published.Camp,Site,Mark.Land.Terrain));
+        Mount();
+        auto Bad=Goods;
+        ++Bad.Bank.Terrain;
+        auto Altered=Published;
+        Altered.Camp=Bad.Encode();
+        REQUIRE(C::Validate(Altered,Mark.Land,Site,*this)==Result::Damaged);
+        Altered.Camp=Published.Camp;
+        Altered.Camp.pop_back();
+        REQUIRE(C::Validate(Altered,Mark.Land,Site,*this)==Result::Damaged);
         Live.Generation=N;
         if (Published.Mill.Accepted.Operation)
         {
@@ -227,7 +255,7 @@ struct Mill
         REQUIRE(Moved.Status==Q::PackResult::Ready);
         R.Delivered=D.Delivered; R.Stock=D.Stock;
         G.Waymark=Fixture::BuildMark(Legacy,Site,Fit,false);
-        REQUIRE(Commit(G,{D.Rack,Moved.Graph,Goods.Claims,D.Delivered.Accepted})==Result::Ready);
+        REQUIRE(Commit(G,{D.Rack,Moved.Graph,Goods.Claims,D.Delivered.Accepted,0,Goods.Bank})==Result::Ready);
     }
 
     // Append one proposal to the fixture's already-validated HomeSave v1.
@@ -289,7 +317,7 @@ struct Mill
         R.Stock=Stage.Receipt.Stack; R.Installed=Stage.Receipt.Assembly;
         R.Event=Stage.Receipt.Event; R.Accepted=Fit;
         REQUIRE(R.Receipt()==Stage.Receipt);
-        return Commit(G,{Goods.Rack,Removed.Graph,Stage.Claims,Goods.Transfer,Bound.ClaimRevision},Damage);
+        return Commit(G,{Goods.Rack,Removed.Graph,Stage.Claims,Goods.Transfer,Bound.ClaimRevision,Goods.Bank},Damage);
     }
 };
 }

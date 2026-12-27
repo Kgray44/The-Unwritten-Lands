@@ -30,13 +30,14 @@ The Python driver connects separate scripted guest processes over private socket
 | Check | Expected observation |
 | --- | --- |
 | Join or leave | Cancel, content mismatch, stale link, changed rights, timeout and an interrupted rejoin cannot authorize a build. Host access survives. |
+| Guest approach | On arrival and after each cold host, one exposed sample gives `hidden`. Two samples of the wheel give `visible` only on an authorized visit. No discovery event is written. |
 | Before acceptance | Item 100 with history 1001 remains on rack 89. Ending the visit cancels the exact offer and Touchstone ticket. |
 | Transfer 779 | Staging stack 90 reaches revision 8. Item 100 has history 1003. A dropped guest fitter releases the hold. A remaining host fitter can cancel independently. |
 | First cold open | Generation 2 retains one loose member and no install. A rival, revoked right, expired hold and failed staged readback spend nothing. |
 | Fit 780 | One installation of piece 43 in bay 11 takes stack 90 to revision 9 and assembly 501 from 4 to 5. Members 101 and 102 remain loose. Opening 12 remains broken. The oak supports are 2,560 mm above the datum with 120 mm bearing on each end. |
 | Second cold open | Generation 3 retains source 95, history 1000 → 1001 → 1003 → 1004, offcut 103 and 200 g loss. Both endpoints read the same result even on a late retry of 779. |
 
-Each host surveys Echoes’ reference bank and uses Architect's room clearance and measured bearing check. The fitted member sits at 756 cm in the fixture. Reversing the roles also moves it 10 mm across the seat. The cold reader rejects the old 760 cm placement, even when it has the correct item, operation and piece. This fixture does not establish native collision or shelter.
+Only a new world surveys Echoes’ reference bank and builds the approach from the bend. The fixture writes the complete pin into the same Continuum generation as the transfer and repair. Each restart reads the stored site at the saved terrain digest, checks the HomeData and runs Echoes’ `RestoredBay` against Architect's measured supports. A truncated approach or altered digest fails validation. The fitted member sits at 756 cm in the fixture. Reversing the roles also moves it 10 mm across the seat. The cold reader rejects the old 760 cm placement, even when it has the correct item, operation and piece. This fixture does not establish native collision or shelter.
 
 The trace's `view` fields are generation, site, bay, untouched opening, transfer, fit, item, source item, shaped history, delivered history, installed history, stock revision, assembly revision and the fixture piece alias. A ready read requires Continuum validation, matching Homestead anchors and Quartermaster custody. Unrelated stock, private questions, albums, personal settings and hidden chart data have no fields in this projection.
 
@@ -48,6 +49,16 @@ The trace's `view` fields are generation, site, bay, untouched opening, transfer
 - Gate guest spawn on `MaySpawn()` in the opt-in route. Keep the ordinary offline branch. After First Companion sends ServerReady and the local channel status is Waiting, present the locally checked descriptor. On success `IVisitHost::Admit` re-enters the existing safe landing path. If terrain is still pending, retry on actual readiness. End the pending visit on the host's timeout. A denied guest must leave via Core's connection cleanup.
 - Call `Send` with an existing owner-issued operation reference. One command can be outstanding. The same intent resends with the original sequence. A later attempt after reconnect must use Recover. `IVisitHost::Read` can call `Fellowship::ReadMessage` with the matching sealed generation. `Execute` must resolve the exact host-bound intent and actor, compare live reach, rights and versions, and check for an existing receipt before any mutation. Never infer item ownership from a request. Use the accepted operation when notifying each participant.
 - Call `CancelVisit` on local cancellation and `EndVisit` on the host before unpossessing, revoking or travelling. EndPlay provides a fallback. `Depart` releases the owner's exact temporary claims and consent. On rejoin discard pending presentation and ask again. Shared pawn, builder, profile, UI and build sources remain with their owners.
+
+## First guest inspection
+
+[GuestSightUE.h](../../Source/UnwrittenLands/Fellowship/GuestSightUE.h) is an optional adapter for Core and Echoes. Use only a separately admitted private mill or a newly qualified reach. Echoes’ mapped review rejected 1041 and did not qualify 1053. Keep the two protected walks and known terrain intact.
+
+- Keep the existing local host on Echoes’ `ObserveFrom`. For the guest’s first inspection, check `FGuestSight::InView` against the locally mounted kit and constrained camera view before sending `Observe`. No pose, hit, pin, observer key or viewport crosses this channel.
+- Inside `IVisitHost::Read`, supply the actual remote controller, retained principal, authenticated audience, live request and admitted pin to `FGuestSight::Inspect`. The host traces from its remote pawn’s eyes along the current facing hemisphere and checks the first blocking component for both samples. It checks connection, possession, island, policy and generation again. Reject an unsuccessful first inspection without revealing site data. A receipt retry for an already authorized repair is independent of discovery.
+- The result is a draft. Keep it on the host. Core owns event identity, deduplication, commitment and delivery to the private observer after Echoes’ `MayDeliver`. Discard stale drafts. Never infer discovery from the partner's sighting. The host cannot certify the pixels on a remote display. Verify both perspectives and occlusion with two participants.
+
+The portable route uses Echoes’ actual recognition and visit checks with a synthetic obstruction. It does not test UE projection or collision. [SightSyntax.cpp](SightSyntax.cpp) exercises the native adapter with the overlay include directories and the installed UE 5.9 headers. The pinned Echoes `MillFixtureUE.h` line 171 uses `auto* Walker=PC.GetPawn()` where UE returns `TObjectPtr<APawn>`. MSVC rejected this declaration. The syntax check passed with `APawn* Walker=PC.GetPawn()` in an isolated copy. Echoes and Core must resolve this before using the combined header. No Echoes checkout was edited.
 
 ## Core integration request
 

@@ -114,6 +114,7 @@ def exercise(root, role, trace, synthetic):
     giver, fitter = ("guest", "host") if role == "forward" else ("host", "guest")
     begin = ("guest", "begin", "waiting")
     join = [begin, ("guest", "join", "joined")]
+    approach = [("guest", "behind-wall", "hidden"), ("guest", "at-bend", "visible")]
     delivered = "view 2 500 11 12 779 0 100 95 1001 1003 0 8 4 0"
     installed = "view 3 500 11 12 779 780 100 95 1001 1003 1004 9 5 43"
     reserve = (fitter, "reserve", "reserved")
@@ -128,7 +129,7 @@ def exercise(root, role, trace, synthetic):
         with start(root / "Host.exe", folder, role, 1, trace) as h:
             for rejection in ("cancel", "digest", "rights"):
                 h.connection([begin, ("guest", rejection, "refused")])
-            h.connection(join + [(giver, "offer", "offered"), ("guest", "pair", "temporary")])
+            h.connection(join + approach + [(giver, "offer", "offered"), ("guest", "pair", "temporary")])
             h.command("host", "observe", "recoverable-before")
             h.connection([begin], lose_last=True)
             h.connection(join + [(fitter, "late", "denied"), (giver, "offer", "offered"),
@@ -147,7 +148,7 @@ def exercise(root, role, trace, synthetic):
         with start(root / "Host.exe", folder, role, 2, trace) as recovered:
             check(recovered.child.pid != h.child.pid, "host process identity reused")
             recovered.command("host", "observe", delivered)
-            recovered.connection(join + [("guest", "observe", delivered), (fitter, "early", "stale"),
+            recovered.connection(join + approach + [("guest", "observe", delivered), (fitter, "early", "stale"),
                                  reserve, (fitter, "expire", "expired"), reserve,
                                  (fitter, "revoke", "released"), reserve,
                                  (fitter, "damage", "discarded"), ("guest", "observe", delivered),
@@ -159,7 +160,7 @@ def exercise(root, role, trace, synthetic):
         before = {p.name: p.read_bytes() for p in folder.iterdir()}
         with start(root / "Host.exe", folder, role, 3, trace) as cold:
             check(cold.child.pid not in (h.child.pid, recovered.child.pid), "host process identity reused")
-            cold.connection(join + replay)
+            cold.connection(join + approach + replay)
             cold.command("host", "observe", installed)
         check(before == {p.name: p.read_bytes() for p in folder.iterdir()}, "rejoin wrote to the profile")
         check(len(list(folder.glob("*.visible"))) == 2, "unexpected generation")
@@ -179,6 +180,10 @@ def main():
         exercise(root, role, trace, synthetic)
     for direction in ("forward", "reverse"):
         rows = [r for r in trace if r["role"] == direction]
+        for epoch in (1, 2, 3):
+            check([r["outcome"] for r in rows if r["epoch"] == epoch and
+                   r["phase"] in ("behind-wall", "at-bend")] == ["hidden", "visible"],
+                  "guest sightline did not require both samples after arrival")
         check([r["generation"] for r in rows if r["outcome"] in ("delivered", "installed")] == [2, 3],
               "unexpected publication count or order")
         check([r["operation"] for r in rows if r.get("ack") == "lost" and r["operation"]] == [779, 780],
