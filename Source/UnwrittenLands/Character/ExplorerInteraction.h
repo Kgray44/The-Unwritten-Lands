@@ -4,6 +4,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "ExplorerSeat.h"
+#include "ExplorerPaddle.h"
 
 // Transient game-thread targets. All calculations take place on the
 // evaluated pose. The owner of the object supplies anchors and timing.
@@ -132,6 +133,8 @@ struct FPaddleArm
 {
     FVector Pole;
     double Lower;
+    FVector LastJoint=FVector::ZeroVector;
+    double Delta=0.;
 };
 
 // Both hands use the same solve and the evaluated forearm lengths.
@@ -185,7 +188,9 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
             const FVector Hanging=Rig.ActorToMesh.RotateVector(FVector(0.,Sign*(.32-.22*Close),-1.));
             Pole=FMath::Lerp(Pole,Hanging,Fold);
             const FVector Line=Preview.GetSafeNormal();
-            const FVector Plane=(Pole-Line*(Pole|Line)).GetSafeNormal();
+            const FVector PreviewPole=Paddle->Delta>0. ?
+                ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Preview,Upper,LowerArm,Paddle->Delta) : Pole;
+            const FVector Plane=(PreviewPole-Line*(PreviewPole|Line)).GetSafeNormal();
             const FVector Fore=(Preview-Line*Arc.Along-Plane*Arc.Height).GetSafeNormal();
             const FVector Axis=-Across;
             const double Limit=FMath::Lerp(1.15,.92,Paddle->Lower);
@@ -207,6 +212,9 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
     const FVector Target=FMath::Lerp(Rest,Destination,Weight);
     const FVector Ray=(Rest-Root).GetSafeNormal();
     const FVector Bend=(Old-Ray*(Old|Ray)).GetSafeNormal();
+    if (Paddle && Paddle->Delta>0.)
+        Pole=ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Target-Root,Old.Size(),
+            (Rest-Root-Old).Size(),Paddle->Delta);
     Rig.ReachFor(Shoulder,Elbow,Wrist,Target,FMath::Lerp(Bend,Pole,Weight));
 
     auto Orient=[&](int32 Bone,const FQuat& Rotation)

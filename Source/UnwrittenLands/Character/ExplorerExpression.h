@@ -137,6 +137,10 @@ public:
 
 private:
     FExplorerSoleContact Soles[2];
+    TWeakObjectPtr<class AActor> LastBoat;
+    double LastStrokeTime=-1., LastBench=0.;
+    FVector BenchElbow[2]{FVector::ZeroVector,FVector::ZeroVector};
+    bool TrackElbow[2]{};
     FVector PreviousOrigin=FVector::ZeroVector;
     double PreviousFitTime=-1., PelvisDrop=0.;
     // Only populated for a quiet pose with a stationary movement base.

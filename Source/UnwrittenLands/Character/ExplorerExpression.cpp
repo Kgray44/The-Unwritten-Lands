@@ -1768,6 +1768,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     Super::NativePostEvaluateAnimation();
     SeatDrop=0.;
     GroundTicket.Invalidate();
+    const double PriorStroke=LastStrokeTime;
+    LastStrokeTime=-1.;
     const bool HadChair=ChairWeight>.001 || bChairRelease;
     ChairWeight=0.;
     bChairRelease=false;
@@ -1858,9 +1860,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         Bench.Surface=Boat.Seat;
         const double Side=FMath::IsFinite(Boat.GripSide) ? FMath::Clamp(Boat.GripSide,-1.,1.) :
             (Boat.Side<0 ? -1.:1.);
-        const auto Unit=[](double X){return FMath::IsFinite(X) ? FMath::Clamp(X,-1.,1.):0.;};
-        const double WindUp=Unit(Boat.WindUp),Press=Unit(Boat.Press),Follow=Unit(Boat.FollowThrough);
-        const double Free=Unit(Boat.FreeHand);
+        const double WindUp=ExplorerPaddle::Signed(Boat.WindUp),Press=ExplorerPaddle::Signed(Boat.Press);
+        const double Follow=ExplorerPaddle::Signed(Boat.FollowThrough);
         const FVector Low=FMath::Lerp(Boat.LeftGrip.GetLocation(),Boat.RightGrip.GetLocation(),.5+.5*Side);
         const FVector Hand=Boat.Seat.InverseTransformPosition(Low);
         // Follow the actual shaft through the catch and extraction.
@@ -1880,10 +1881,19 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         {
             SeatDrop=1.;
             SeatFloorZ=Boat.Seat.GetLocation().Z;
+            LastStrokeTime=Walker->GetWorld()->GetTimeSeconds();
+            const double Dt=PriorStroke>=0. && LastBoat.Get()==Walker->GetAttachParentActor() &&
+                LastBench==Boat.SeatOffsetCm ? LastStrokeTime-PriorStroke : 0.;
+            LastBoat=Walker->GetAttachParentActor();
+            LastBench=Boat.SeatOffsetCm;
             for (int S=0;S<2;++S)
             {
                 const bool RightHand=S==1;
-                const double Lower=.5+.5*(RightHand ? Side:-Side);
+                const auto& Anchor=RightHand ? Boat.RightGrip : Boat.LeftGrip;
+                const FVector Shaft=Anchor.GetRotation().GetAxisZ();
+                const FVector Between=Boat.RightGrip.GetLocation()-Boat.LeftGrip.GetLocation();
+                const ExplorerPaddle::Exchange SwapHand(RightHand,Side,Boat.FreeHand,(Between^Shaft).Size());
+                const double Lower=SwapHand.Lower;
                 const double Sign=RightHand ? 1.:-1.;
                 // The shoulder behind the T comes around the chest. The shaft
                 // shoulder reaches at the catch and drops under blade load.
@@ -1892,11 +1902,15 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 Rig.Turn(RightHand ? TEXT("clavicle_r") : TEXT("clavicle_l"),0.,-Sign*ReachYaw,-Sign*Rise);
                 const FVector Drive(-.50+.15*WindUp-.13*Follow,Sign*(.50+.10*Press),-.80+.12*Follow);
                 const FVector Guide=FMath::Lerp(FVector(.32,-.18*Sign,-1.),Drive,Lower);
-                const ExplorerInteraction::FPaddleArm Arm{Rig.ActorToMesh.RotateVector(Guide),Lower};
-                const auto& Anchor=RightHand ? Boat.RightGrip : Boat.LeftGrip;
+                ExplorerInteraction::FPaddleArm Arm{Rig.ActorToMesh.RotateVector(Guide),Lower};
+                if (TrackElbow[S] && Dt>0. && Dt<=.10)
+                {
+                    Arm.Delta=Dt;
+                    Arm.LastJoint=Body->GetComponentTransform().InverseTransformPosition(
+                        Boat.Seat.TransformPosition(BenchElbow[S]));
+                }
                 ExplorerInteraction::FHandle Bar;
                 Bar.Centre=Anchor.GetLocation();
-                const FVector Shaft=Anchor.GetRotation().GetAxisZ();
                 // Carry the wrist from the T to the shaft through a continuous
                 // orthonormal frame as the supporting hand changes sides.
                 const FVector Ahead=Anchor.GetRotation().GetAxisX();
@@ -1908,29 +1922,24 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 // Keep the supporting hand around the shaft until it nears the T.
                 // The passing hand starts to close before the swap ends.
                 // Recover the sliding hand from the roles on that last beat.
-                const bool Supporting=Sign*Free<0. || (Free==0. && Lower<.5);
-                const double Slide=Supporting ? Ease(FMath::Sqrt(2.*Lower)) : Lower;
-                const auto GripFrame=FQuat::Slerp(Top,Bottom,Slide).GetNormalized();
+                const auto GripFrame=FQuat::Slerp(Top,Bottom,SwapHand.Slide).GetNormalized();
                 Bar.Axis=GripFrame.GetAxisZ();
                 Bar.Approach=GripFrame.GetAxisX();
-                double Relax=FMath::Max(0.,Sign*Free);
-                if (!Supporting && Lower>0. && Lower<1.)
-                {
-                    // The opposite target stays on the shaft. Its normal
-                    // separation measures how far this palm is from wood.
-                    const FVector Between=Boat.RightGrip.GetLocation()-Boat.LeftGrip.GetLocation();
-                    const double Gap=(Between^Shaft).Size();
-                    Relax=FMath::Max(Relax,Ease((Gap-.2)/7.1));
-                }
+                const double Relax=SwapHand.Relax;
                 Bar.Closure=.83+.11*Lower-.63*Relax;
                 const bool Reached=ExplorerInteraction::Grip(Rig,Body->GetComponentTransform(),Bar,RightHand,&Arm);
+                const int32 JointIndex=Rig.Find(RightHand ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+                TrackElbow[S]=Reached && JointIndex>=0;
+                if (TrackElbow[S])
+                    BenchElbow[S]=Boat.Seat.InverseTransformPosition(Body->GetComponentTransform().TransformPosition(
+                        Bones[JointIndex].GetLocation()));
 #if WITH_EDITOR
                 static const bool bMeasureGrip=FParse::Param(FCommandLine::Get(),TEXT("ExplorerGripProbe"));
                 if (bMeasureGrip)
                 {
                     UE_LOG(LogTemp,Display,TEXT("EMBODY_PADDLE_GRIP side=%d hand=%d phase=%.3f wrist=%d"),
                         Boat.Side,S,Boat.Progress,int32(Reached));
-                    const int32 E=Rig.Find(RightHand ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+                    const int32 E=JointIndex;
                     const int32 W=Rig.Find(RightHand ? TEXT("hand_r") : TEXT("hand_l"));
                     const int32 M=Rig.Find(RightHand ? TEXT("middle_01_r") : TEXT("middle_01_l"));
                     const int32 I=Rig.Find(RightHand ? TEXT("index_01_r") : TEXT("index_01_l"));
