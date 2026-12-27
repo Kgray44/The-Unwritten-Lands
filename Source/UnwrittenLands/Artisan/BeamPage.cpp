@@ -177,9 +177,15 @@ public:
                         const auto& Y=View->Yield;
                         if (Y.Fit!=TimberFit::Ready) return INVTEXT("Cut blocked");
                         const auto Remain=Y.Offcut.End-Y.Offcut.Begin;
-                        const auto Extra=Remain ? Actions.Length(int32(Remain)) : FString(TEXT("none"));
-                        return FText::FromString(FString::Printf(TEXT("Beam %s · %.2f kg     /     Offcut %s · %.2f kg"),
-                            *Actions.Length(View->Intent.Mark.Length),Y.Product.Total()/1000.,*Extra,Y.Spare.Total()/1000.));
+                        FString Line=FString::Printf(TEXT("Beam %s · %.2f kg"),
+                            *Actions.Length(View->Intent.Mark.Length),Y.Product.Total()/1000.);
+                        if (!Remain) return FText::FromString(Line+TEXT("     /     No offcut"));
+                        Line+=FString::Printf(TEXT("     /     Offcut %s · %.2f kg"),
+                            *Actions.Length(int32(Remain)),Y.Spare.Total()/1000.);
+                        if (View->ClearOffcutMm<Remain)
+                            Line+=View->ClearOffcutMm ? FString::Printf(TEXT(" · Longest clear length %s"),
+                                *Actions.Length(View->ClearOffcutMm)) : FString(TEXT(" · No clear section"));
+                        return FText::FromString(Line);
                       }) ]
                     + SVerticalBox::Slot().AutoHeight()
                     [ SNew(STextBlock).Font(Font(13)).ColorAndOpacity(Ink.Mist).AutoWrapText(true)

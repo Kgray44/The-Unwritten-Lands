@@ -92,6 +92,35 @@ static Q::PackGraph Landing(const BeamAuthority& A,BankCheckpoint& Bank)
     return G;
 }
 
+// The short remainder is real length stock, even below the 500 mm billet
+// limit. Exercise Quartermaster's own selector and reservation on a copy.
+static void CheckRack(const BeamReceipt& R,const Q::PackGraph& G,Q::MemberStack Rack,Q::MaterialClaims Claims)
+{
+    const Q::StockPiece Stock{103,486,{},false,true};
+    const auto Find=[&](std::int64_t Need){
+        return FindRackOffcut(R,Rack,G,Stock,Claims,Claims.Revision,Need);
+    };
+    const auto All=Find(486);
+    CHECK(All.Choice.Status==Q::Selection::Found && All.Choice.Piece==103 &&
+        All.Choice.Hold==Q::Segment{0,486} && All.LongestMm==486 && All.FreeMm==486);
+    CHECK(Find(487).Choice.Status==Q::Selection::Unavailable);
+    CHECK(FindRackOffcut(R,Rack,G,Stock,Claims,Claims.Revision+1,1).Choice.Status==Q::Selection::Invalid);
+    Rack.Members[0].Protected=true;
+    CHECK(!Find(1).FreeMm);
+    Rack.Members[0].Protected=false;
+    ++Rack.Members[0].Ref.History;
+    CHECK(!Find(1).FreeMm);
+    --Rack.Members[0].Ref.History;
+    auto Moved=Q::MovePack(G,{91,G.Revision,103,15,true,true,true});
+    CHECK(Moved.Status==Q::PackResult::Ready);
+    CHECK(!FindRackOffcut(R,Rack,Moved.Graph,Stock,Claims,Claims.Revision,1).FreeMm);
+    const Q::ClaimOrder Order{91,Claims.Last.Sequence+1,Claims.Revision,500,781,Q::ClaimStep::Reserve,
+        All.Choice.Piece,All.Choice.Hold};
+    CHECK(Q::UpdateClaims(Claims,Order,{&Stock,1},true)==Q::ClaimResult::Applied);
+    CHECK(!Find(1).FreeMm && Find(1).Choice.Status==Q::Selection::Unavailable);
+    CHECK(Q::UpdateClaims(Claims,Order,{&Stock,1},true)==Q::ClaimResult::Replay);
+}
+
 #ifdef ARTISAN_TEST_NEIGHBORS
 static void Transfer(const BeamReceipt& R,const Q::PackGraph& G)
 {
@@ -138,6 +167,7 @@ static void Transfer(const BeamReceipt& R,const Q::PackGraph& G)
     const auto Fitted=Q::StageFittedLoad(Move.Graph,Installed,Move.Graph.Revision,15,true);
     CHECK(Fitted.Status==Q::PackResult::Ready && FindPack(Fitted.Graph,R.Product.Item)==Q::MaxPackNodes);
     CHECK(Fitted.Graph.Nodes[FindPack(Fitted.Graph,103)]==G.Nodes[FindPack(G,103)]);
+    CheckRack(R,Fitted.Graph,H.Rack,Installed.Claims);
     CHECK(Installed.Receipt.Stack.Count==2 && Installed.Receipt.Assembly.Count==1);
     Continuum::Repair Mill{};
     Mill.Site={91,4,500,6,501,11,12,14,15,90,7,8,70,3,{40},{41},{42},0,1};
@@ -208,6 +238,32 @@ static void Exercise(BankCheckpoint& Bank,Publisher Publish)
     auto Bad=A;
     Bad.Survey.Wood.Defects[0]={70,95,0,42};
     CHECK(SuggestBeam(Bad.Survey,A.Pattern).FromTail);
+    const auto Tail=OpenBeamStudy(Bad,778,3);
+    CHECK(Tail.Intent.Mark.FromTail && Tail.ClearOffcutMm==441);
+    const auto Alternate=PrepareBeam(Bad,Tail.Intent,C,G,Stock,Live);
+    CHECK(Alternate.Status==CutStatus::Ready);
+    BeamReceipt Decoded;
+    CHECK(DecodeBeam(EncodeBeam(Alternate.Receipt),91,Decoded));
+    Q::MemberStack Rack{91,89,1,70,1};
+    Rack.Members[0]={{103,1002}};
+    const auto& Claimed=Decoded.Cut.Claims;
+    const auto Inspect=[&](Q::StockPiece Piece,std::int64_t Need) {
+        return FindRackOffcut(Decoded,Rack,Alternate.Graph,Piece,Claimed,Claimed.Revision,Need);
+    };
+    const Q::StockPiece Remnant{103,486,{},false,true};
+    const auto Sound=Inspect(Remnant,441);
+    CHECK(Sound.FreeMm==461 && Sound.LongestMm==441 && Sound.Choice.Hold==Q::Segment{45,486});
+    CHECK(Inspect(Remnant,442).Choice.Status==Q::Selection::Unavailable);
+    const std::array<Q::Segment,2> Exclusions{{{0,30},{220,270}}};
+    const auto Partial=Inspect({103,486,Exclusions,false,true},175);
+    CHECK(Partial.FreeMm==391 && Partial.LongestMm==216 && Partial.Choice.Hold==Q::Segment{45,220});
+    CHECK(!Inspect({103,486,{},false,false},1).FreeMm);
+    CHECK(!Inspect({103,486,{},true,true},1).FreeMm);
+    Bad.Survey.Wood.Defects[0]={3400,3510,0,25};
+    Bad.Survey.Wood.Defects[1]={3292,3430,28,42}; // spans the kerf and overlaps the first defect
+    const auto Head=OpenBeamStudy(Bad,778,3);
+    CHECK(!Head.Intent.Mark.FromTail && Head.ClearOffcutMm==270);
+    Bad.Survey.Wood.Defects[1]={};
     Bad.Survey.Wood.Defects[0]={700,795,0,42};
     CHECK(MeasureBeam(Bad.Survey,A.Pattern,Default).Fit==TimberFit::Defect);
     CHECK(PrepareBeam(Bad,I,C,G,Stock,Live).Status!=CutStatus::Ready);
@@ -363,6 +419,10 @@ int main(int argc,char** argv)
                 std::uint64_t(Form.EnvelopeMm[0])==Piece->Facts.LengthMm);
         }
         CHECK(Loaded.Cut.Claims.Entries[0].Status==Q::ClaimStatus::Consumed);
+        Q::MemberStack Rack{91,89,1,70,1};
+        Rack.Members[0]={{103,1002}};
+        CheckRack(Loaded,Bank.Graph,Rack,Loaded.Cut.Claims);
+        std::puts("PASS cold rack: offcut 103 has 486 mm claimable once, stale and moved stock excluded");
         const LooseSource Wood{91,1020,1,13,95,69,Family::Timber,Bank.Retired[0]!=0};
         const LooseSource Rock{91,1021,1,13,96,64,Family::Stone,Bank.Retired[1]!=0};
         CHECK(MatchesRetirement(Wood,Loaded.Survey.Origin) && MatchesRetirement(Rock,Bank.Stone));

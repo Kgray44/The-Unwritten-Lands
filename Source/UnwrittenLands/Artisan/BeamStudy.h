@@ -12,10 +12,12 @@ struct BeamStudy
     BeamIntent Intent{};
     BeamYield Yield{};
     bool Selected=false;
+    std::int32_t ClearOffcutMm=0;
     void Mark(CutMark M)
     {
         Intent.Mark=M;
         Yield=MeasureBeam(Survey,Pattern,M);
+        ClearOffcutMm=std::int32_t(LayOutOffcut(Survey,Yield).Longest);
     }
     void Reset() { Mark(SuggestBeam(Survey,Pattern)); }
     void Turn() { Mark({Intent.Mark.Length,!Intent.Mark.FromTail}); }

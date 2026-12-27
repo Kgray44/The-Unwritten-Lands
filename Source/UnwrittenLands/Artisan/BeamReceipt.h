@@ -1,6 +1,7 @@
 #pragma once
 #include "BeamCut.h"
 #include "ArtisanRecords.h"
+#include "../Quartermaster/LedgerQuery.h"
 
 namespace Artisan
 {
@@ -33,6 +34,36 @@ inline bool ValidBeamReceipt(const BeamReceipt& R)
     return Match(R.Product,C.Piece,P.Output,Y.Product) && (C.Offcut.Id ?
         (R.Spare.History!=R.Product.History && Match(R.Spare,C.Offcut,P.Remnant,Y.Spare)) :
         R.Spare==ItemHistory{});
+}
+
+// Read-only view of the original offcut still on its support. The owner
+// supplies the current rack, permissions, stock exclusions and claims.
+// A historical receipt alone cannot make a missing or transferred piece
+// claimable. Requery under the owner's transaction before reserving the
+// exact returned range with UpdateClaims.
+inline Quartermaster::LedgerRun FindRackOffcut(const BeamReceipt& R,const Quartermaster::MemberStack& Rack,
+    const Quartermaster::PackGraph& Graph,const Quartermaster::StockPiece& Live,
+    const MaterialClaims& Claims,std::uint64_t ClaimRevision,std::int64_t NeedMm)
+{
+    using namespace Quartermaster;
+    const auto& I=R.Intent;
+    const auto& H=R.Spare;
+    if (!Live.LocalAndAllowed || Live.Protected || !H.Item || Live.Id!=H.Item ||
+        !ValidBeamReceipt(R) || I.World!=Rack.World || Rack.Material!=H.Material ||
+        I.World!=Graph.World || Graph.Revision<=I.GraphRevision || ValidateGraph(Graph)!=PackResult::Ready ||
+        Live.LengthMm!=R.Cut.Offcut.LengthMm) return {};
+    const auto Choice=PickMembers(Rack,{&H.Item,1},true);
+    if (Choice.Count!=1 || Choice.Items[0]!=ItemRef{H.Item,H.History}) return {};
+    const auto N=FindPack(Graph,H.Item);
+    const auto& B=R.Survey.Wood;
+    if (N==MaxPackNodes || Graph.Nodes[N]!=Artisan::Detail::Physical(H.Item,I.Support,R.Yield.Spare.Total(),
+        Live.LengthMm*B.WidthMm*B.DepthMm,{std::int32_t(Live.LengthMm),B.WidthMm,B.DepthMm}) ||
+        SealedAncestor(Graph,I.Support)) return {};
+    const auto Layout=LayOutOffcut(R.Survey,R.Yield,Live.Held);
+    if (!Layout.Valid) return {{Selection::Invalid}};
+    auto Piece=Live;
+    Piece.Held={Layout.Blocked.data(),Layout.Count};
+    return FindClaimableRun(Claims,I.World,ClaimRevision,{&Piece,1},NeedMm);
 }
 
 // Recipe and original observations travel with the receipt so a changed

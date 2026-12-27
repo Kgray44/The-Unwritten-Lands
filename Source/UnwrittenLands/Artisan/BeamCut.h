@@ -124,6 +124,61 @@ inline BeamYield MeasureBeam(const TimberSurvey& S,const BeamPattern& P,CutMark 
     return Y;
 }
 
+// The remnant keeps the original longitudinal direction even when the
+// beam was marked from the tail. Full-section stock cannot bridge a defect.
+// Merge clipped defects with the live exclusions before querying the ledger.
+struct OffcutLayout
+{
+    std::array<Quartermaster::Segment,128+8> Blocked{};
+    std::size_t Count=0;
+    std::int64_t Longest=0;
+    bool Valid=false;
+};
+
+inline OffcutLayout LayOutOffcut(const TimberSurvey& Survey,const BeamYield& Y,
+    std::span<const Quartermaster::Segment> Held={})
+{
+    using namespace Quartermaster;
+    const auto Part=Y.Offcut;
+    if (Y.Fit!=TimberFit::Ready || !HasLength(Part) || Part.End>Survey.Wood.LengthMm ||
+        !Survey.Wood.InteriorKnown || Held.size()>128) return {};
+    const auto Length=Part.End-Part.Begin;
+    OffcutLayout L;
+    std::int64_t At=0;
+    for (const auto H:Held)
+    {
+        if (!HasLength(H) || H.Begin<At || H.End>Length) return {};
+        L.Blocked[L.Count++]=H;
+        At=H.End;
+    }
+    for (const auto& D:Survey.Wood.Defects)
+    {
+        const auto First=std::max<std::int64_t>(D.BeginMm,Part.Begin);
+        const auto Last=std::min<std::int64_t>(D.EndMm,Part.End);
+        if (First<Last) L.Blocked[L.Count++]={First-Part.Begin,Last-Part.Begin};
+    }
+    std::sort(L.Blocked.begin(),L.Blocked.begin()+L.Count,[](Segment A,Segment B){return A.Begin<B.Begin;});
+    std::size_t N=0;
+    At=0;
+    for (std::size_t I=0;I<L.Count;++I)
+    {
+        const auto H=L.Blocked[I];
+        if (N && H.Begin<=At)
+            L.Blocked[N-1].End=std::max(At,H.End);
+        else
+        {
+            L.Longest=std::max(L.Longest,H.Begin-At);
+            L.Blocked[N++]=H;
+        }
+        At=L.Blocked[N-1].End;
+    }
+    if (N>128) return {};
+    L.Count=N;
+    L.Longest=std::max(L.Longest,Length-At);
+    L.Valid=true;
+    return L;
+}
+
 inline CutMark SuggestBeam(const TimberSurvey& S,const BeamPattern& P)
 {
     const CutMark Head{P.Length,false},Tail{P.Length,true};
