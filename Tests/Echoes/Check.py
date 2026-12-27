@@ -11,9 +11,9 @@ PINS = {
     "Keystone": "54d58418dbbeea64bd359be54dad680cbc92ed12",
     "Quartermaster": "9fa6802055443c91cf886a10176a6ae312e79b79",
     "Architect": "eacc388d331fc31b2874b8a61e09b8126ec0a0b4",
-    "Fellowship": "7687e9d8c8bba66e5ee93680af28d0008bb6c85d",
+    "Fellowship": "2a33a8c798da9d605930fbcb376ebde8d6d9972b",
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
-    "Headway": "ca43e6b0d5a8157268c725edff3e3c55c3ed40c8",
+    "Headway": "931382ba9f09815f260de4fefaf8d32a334aaf6c",
     "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
 }
 root = Path(__file__).resolve().parents[2]

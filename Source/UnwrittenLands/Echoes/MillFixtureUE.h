@@ -1,6 +1,12 @@
 #pragma once
 #include "GameFramework/Actor.h"
-#include "Interior.h"
+#include "Sight.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "SceneView.h"
 #include "../Engineering/Millwright.h"
 #include "Components/BoxComponent.h"
 
@@ -11,6 +17,15 @@ namespace Echoes
 {
 struct FMillFixture
 {
+    struct FTarget
+    {
+        TWeakObjectPtr<UBoxComponent> Box;
+        Trace Part;
+    };
+    TWeakObjectPtr<USceneComponent> Datum;
+    TWeakObjectPtr<UProceduralMeshComponent> Building;
+    TArray<FTarget> Evidence;
+    Site Mounted{};
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     TWeakObjectPtr<UProceduralMeshComponent> Runner, Sluice;
     FVector GateClosed=FVector::ZeroVector;
@@ -35,6 +50,7 @@ struct FMillFixture
     {
         for (const auto& P : Parts) if (P.IsValid()) P->DestroyComponent();
         Parts.Reset(); Runner.Reset(); Sluice.Reset();
+        Evidence.Reset(); Datum.Reset(); Building.Reset(); Mounted={};
     }
 
     // The owner checks the whole proposal against current protected strips,
@@ -53,7 +69,7 @@ struct FMillFixture
         if (!Admit(Pin,View,R)) return false;
         using namespace Ingenuity::Millwright;
         FJoinery House, Wheel, Gate;
-        auto Solid=[&](FVector Centre,FVector Size)
+        auto Solid=[&](FVector Centre,FVector Size,Trace Part=Trace{})
         {
             auto* Box=NewObject<UBoxComponent>(Root->GetOwner(),NAME_None,RF_Transient);
             Box->SetupAttachment(Root);
@@ -65,12 +81,13 @@ struct FMillFixture
             Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
             Box->RegisterComponent();
             Parts.Add(Box);
+            if (Subject(Part)) Evidence.Add(FTarget{Box,Part});
         };
         for (const auto& M : R.Pieces)
         {
             const auto P=Cm(M.Centre), Extent=Cm(M.Size);
             const FVector Z(0.,0.,Extent.Z*.5);
-            if (M.Solid) Solid(P,Extent);
+            if (M.Solid) Solid(P,Extent,M.Part);
             if (M.Part==Trace::Gear || M.Part==Trace::Stones || M.Part==Trace::Coupling) continue;
             House.Rail(P-Z,P+Z,Extent.X,Extent.Y,Surface(M.Skin));
         }
@@ -99,7 +116,7 @@ struct FMillFixture
         Wheel.Rim({},7.,19.,75.,Oak);
         Wheel.Rail({-55.,0.,0.},{62.,0.,0.},15.,15.,Heart);
         Wheel.Rim({36.,0.,0.},8.,20.,5.,Gunmetal);
-        Solid(Axle,{76.,245.,245.});
+        Solid(Axle,{76.,245.,245.},Trace::Wheel);
         // Outboard trestle and sluice. The collision guard covers the full
         // gate travel. No suggestion the player can stand under the blade.
         for (double Side : {-1.,1.})
@@ -129,14 +146,67 @@ struct FMillFixture
         House.Rim({97.,-106.,22.},6.,44.,44.,Surface(Finish::Fieldstone),48,FVector::UpVector);
         if (R.Sleeve) House.Rim(Cm(R.Coupling),8.,13.,38.,Bronze);
         else for (double X : {88.,124.}) House.Rim({X,0.,Axle.Z},8.,12.,6.,Gunmetal);
-        Parts.Add(House.FinishOn(Root,FieldFinish));
+        Building=House.FinishOn(Root,FieldFinish); Parts.Add(Building.Get());
         Runner=Wheel.FinishOn(Root,FieldFinish); Parts.Add(Runner.Get());
         Sluice=Gate.FinishOn(Root,FieldFinish); Parts.Add(Sluice.Get());
         for (const auto& P : Parts)
             if (!P.IsValid() || !P->IsRegistered()) {Unmount();return false;}
         Runner->SetRelativeLocation(Axle);
         Sluice->SetRelativeLocation(GateClosed);
+        Mounted=Pin;
+        Datum=Root;
         return true;
+    }
+
+    // Core calls only during an admitted, ordinary local walk. A guest
+    // requires its own verified host route. Never accept a client hit.
+    std::optional<Trace> ObserveFrom(const Site& Pin,APlayerController& PC) const
+    {
+        if (!IsInGameThread() || !PC.HasAuthority() || !PC.IsLocalController() ||
+            !Datum.IsValid() || !Datum->IsRegistered() || !Datum->GetComponentScale().Equals(FVector::OneVector) ||
+            !IsValid(Datum->GetOwner()) || Datum->GetOwner()->IsHidden() || Pin!=Mounted) return {};
+        auto* World=PC.GetWorld();
+        auto* Walker=PC.GetPawn();
+        auto* Local=PC.GetLocalPlayer();
+        if (!World || Datum->GetWorld()!=World || !IsValid(Walker) || PC.GetViewTarget()!=Walker ||
+            !Local || !Local->ViewportClient || !Local->ViewportClient->Viewport) return {};
+        for (const auto& P : Parts)
+            if (!P.IsValid() || !P->IsRegistered() || P->GetAttachParent()!=Datum.Get()) return {};
+        if (!Building.IsValid() || !Runner.IsValid() || !Building->IsVisible() || !Runner->IsVisible() ||
+            Building->bHiddenInGame || Runner->bHiddenInGame || Building->bOwnerNoSee || Runner->bOwnerNoSee ||
+            Building->bOnlyOwnerSee || Runner->bOnlyOwnerSee) return {};
+        FSceneViewProjectionData Data;
+        if (!Local->GetProjectionData(Local->ViewportClient->Viewport,Data) || !Data.IsValidViewRectangle()) return {};
+        FVector Eye;
+        FRotator Facing;
+        PC.GetPlayerViewPoint(Eye,Facing);
+        if (!Data.ViewOrigin.Equals(Eye,.1)) return {};
+        const auto& Rect=Data.GetConstrainedViewRect();
+        const FTransform Anchor=Datum->GetComponentTransform();
+        const auto Metres=[](FVector V){return Point{V.X*.01,V.Y*.01,V.Z*.01};};
+        const auto Direction=Anchor.InverseTransformVectorNoScale(Facing.Vector());
+        const Perspective View{Metres(Anchor.InverseTransformPosition(Eye)),{Direction.X,Direction.Y,Direction.Z},
+                               Metres(Anchor.InverseTransformPosition(Walker->GetActorLocation()))};
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(EchoesMillSight),false,Walker);
+        return Recognize(Metres(Runner->GetRelativeLocation()),View,[&](Trace Part,Point Sample)
+        {
+            const auto End=Anchor.TransformPosition(Cm(Sample));
+            FVector2D Pixel;
+            if (!PC.ProjectWorldLocationToScreen(End,Pixel,false) || Pixel.X<Rect.Min.X || Pixel.Y<Rect.Min.Y ||
+                Pixel.X>=Rect.Max.X || Pixel.Y>=Rect.Max.Y) return false;
+            FHitResult Hit;
+            // Continue one centimetre through the surface at the endpoint.
+            if (!World->LineTraceSingleByChannel(Hit,Eye,End+(End-Eye).GetSafeNormal(),ECC_Visibility,Params) ||
+                Hit.bStartPenetrating) return false;
+            for (const auto& T : Evidence)
+                if (T.Part==Part && T.Box.IsValid() && Hit.GetComponent()==T.Box.Get())
+                {
+                    const auto Offset=T.Box->GetComponentTransform().InverseTransformPosition(End).GetAbs();
+                    const auto Limit=T.Box->GetUnscaledBoxExtent()+FVector(.01);
+                    return Offset.X<=Limit.X && Offset.Y<=Limit.Y && Offset.Z<=Limit.Z;
+                }
+            return false;
+        });
     }
 
     // Use the shared focus owner and remapped Use/Back glyphs. The same

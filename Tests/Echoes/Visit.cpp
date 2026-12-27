@@ -3,7 +3,8 @@
 #include "Headway/JournalRecord.h"
 #include "Works.h"
 #include "Echoes/PinnedSite.h"
-#include "Echoes/Interior.h"
+#include "Echoes/Observer.h"
+#include <limits>
 #include "Headway/ObservedMill.h"
 #include "Engineering/WaterDrive.h"
 
@@ -23,36 +24,120 @@ static void Write(const char* File,C::Bytes B)
     REQUIRE(Out);
 }
 
-static void Look(bool Returning)
+// Closed, dry scene analogue for the native query. Trace against the real
+// kit envelopes, including the lintel, shaft and machinery. The target itself
+// must be the first hit. The view cone here is a fixture, not a UE camera.
+static bool Exposed(const E::Room& Kit,E::Point Eye,E::Trace Part,E::Point Q)
 {
+    const double Ahead=Q.X-Eye.X;
+    if (Ahead<=0. || std::abs(Q.Y-Eye.Y)>Ahead || std::abs(Q.Z-Eye.Z)>.70*Ahead) return false;
+    double First=2.;
+    bool Found=false;
+    const auto Hit=[&](E::Trace Id,E::Point Centre,E::Point Size)
+    {
+        double Enter=0.,Leave=1.;
+        const auto Axis=[&](double A,double B,double C,double Width)
+        {
+            const double Lo=C-.5*Width,Hi=C+.5*Width;
+            if (A==B) return A>=Lo && A<=Hi;
+            const double L=(Lo-A)/(B-A),H=(Hi-A)/(B-A);
+            Enter=std::max(Enter,std::min(L,H));
+            Leave=std::min(Leave,std::max(L,H));
+            return Enter<=Leave;
+        };
+        if (Axis(Eye.X,Q.X,Centre.X,Size.X) && Axis(Eye.Y,Q.Y,Centre.Y,Size.Y) &&
+            Axis(Eye.Z,Q.Z,Centre.Z,Size.Z) && Enter<First)
+        {
+            First=Enter;
+            Found=Id==Part && Leave>=1.;
+        }
+    };
+    for (const auto& M : Kit.Pieces)
+        if (M.Solid) Hit(M.Part,M.Centre,M.Size);
+    Hit(E::Trace::Wheel,Kit.Axle,{.76,2.45,2.45});
+    Hit(E::Trace::Gate,{Kit.Gate.X,Kit.Gate.Y,Kit.Gate.Z+.28},{1.2,.22,1.69});
+    return Found;
+}
+
+static void Look(bool Returning,const E::Site& Pin,const E::Visit& State,const C::Identity& Land,C::Key Number)
+{
+    namespace F=Fellowship;
+    const auto Kit=E::Interior(Pin,State);
+    F::Descriptor Live{{Land.World,Land.Authored,Land.Terrain},Pin.Past.Bay.World,1,1,Fixture::Site.Rules,Number};
+    REQUIRE(E::Digits(Land.World)=="0000002a0000002a0000002a0000002a" && Land.Terrain==300 && Land.Version==7);
     for (unsigned I : {1u,2u})
     {
         const char* File=I==1 ? "a.private" : "b.private";
-        const H::Reader Who{{std::string(64,char('1'+I)),"0000002a0000002a0000002a0000002a",E::JournalKey(I),7,1},true};
+        const std::string Profile(64,char('1'+I));
+        const E::Audience Player{100+I,Profile.substr(0,32),Land.World,unsigned(Land.Authored),Land.Terrain};
+        const H::Reader Who{{Profile,E::Digits(Land.World),Player.Observer,Land.Terrain,Player.Authored},true};
         const auto Data=Returning ? Fixture::ReadFile(File) : C::Buffer{};
         auto Book=H::Book::Open(Who,std::string(Data.begin(),Data.end()));
         REQUIRE(Book);
-        E::Sighting S{91,500,6,I,E::JournalKey(900+I),Who.Owner.World,Who.Owner.Observer,7,1,E::Trace::Paving,true,true};
+        const F::Link Link{Returning ? 2u : 1u,1,Player.Actor};
+        F::Visit Session(Link.Incarnation,Link.Actor);
+        F::Grant Policy{Live.World,Link.Actor,Live.Rules,Pin.Past.Bay.Site,true,true};
+        E::Observer Check{Session,Link,Live,Policy,Player};
+        const double Y=Returning ? -1.18 : 0.;
+        E::Perspective P{{I==1 ? -3.4 : -4.8,Y,I==1 ? 1.55 : 1.74},{1.,0.,0.},{-3.4,Y,1.}};
+        const auto Read=[&](const E::Site& S)
+        {
+            REQUIRE(S==Pin);
+            return E::Recognize(Kit.Axle,P,[&](E::Trace T,E::Point Q){return Exposed(Kit,P.Eye,T,Q);});
+        };
+        const auto Forbidden=[](const E::Site&)->std::optional<E::Trace>{REQUIRE(false);return {};};
+        REQUIRE(!Check.Inspect(Pin,Forbidden));
+        REQUIRE(Session.Begin(Link,Live,Policy,1,10)==F::Admission::Waiting);
+        REQUIRE(Session.Finish(Link,Live,Live,Policy,2,true)==F::Admission::Ready);
+        auto Stale=Check; ++Stale.From.Serial;
+        REQUIRE(!Stale.Inspect(Pin,Forbidden));
+        ++Live.Land.Terrain; REQUIRE(!Check.Inspect(Pin,Forbidden)); --Live.Land.Terrain;
+        auto Foreign=Pin; ++Foreign.Terrain;
+        REQUIRE(!Check.Inspect(Foreign,Forbidden));
+        REQUIRE(!Check.Inspect(Pin,[&](const auto& S){Policy.Observe=false;return Read(S);}));
+        REQUIRE(!Check.Inspect(Pin,Forbidden)); Policy.Observe=true;
+        const auto Normal=P;
+        P.Forward.X=-1.; REQUIRE(!Check.Inspect(Pin,Read)); P=Normal;
+        P.Body.X=-17.; REQUIRE(!Check.Inspect(Pin,Read)); P=Normal;
+        P.Eye.Z=std::numeric_limits<double>::quiet_NaN(); REQUIRE(!Check.Inspect(Pin,Read)); P=Normal;
+        REQUIRE(!E::Recognize(Kit.Axle,P,[](auto,auto){return false;}));
+        unsigned Samples=0;
+        REQUIRE(!E::Recognize(Kit.Axle,P,[&](auto,auto){return ++Samples==1;}));
+        REQUIRE(!E::Witness(Pin,Player,E::Trace::Paving));
+        const auto DraftSight=Check.Inspect(Pin,Read);
+        REQUIRE(DraftSight && DraftSight->Seen==(Returning ? E::Trace::Wall : E::Trace::Wheel));
+        if (Returning)
+            REQUIRE(!Exposed(Kit,P.Eye,E::Trace::Wheel,E::Faces(Kit.Axle)[0].A));
+        auto S=*DraftSight;
         auto See=[&]{
             return Book->Commit(Who,Book->Revision(),[&](H::Book& Draft){
-                return Draft.Observe(S.EventId,H::ObservedMill{E::Mill,S});
+                return Draft.Observe(S.EventId,H::ObservedMill{Pin.Past,S});
             },[&](H::Word Before,const std::string& Bytes){
                 REQUIRE(!Returning && !Before);
                 Write(File,{reinterpret_cast<const C::Byte*>(Bytes.data()),Bytes.size()});
                 return true;
             });
         };
-        REQUIRE(!See());
-        S.Seen=E::Trace::Wheel;
-        S.Visible=false; REQUIRE(!See()); S.Visible=true;
-        S.Committed=false; REQUIRE(!See()); S.Committed=true;
-        S.Observer=E::JournalKey(3-I); REQUIRE(!See()); S.Observer=Who.Owner.Observer;
-        REQUIRE(See()!=Returning);
+        REQUIRE(!S.Sequence && S.EventId.empty() && !S.Committed && !Check.MayDeliver(Pin,S) && !See());
+        // The fixture stands in only for Core's durable event admission.
+        S.EventId=E::JournalKey((Returning ? 920 : 900)+I);
+        S.Sequence=(Returning ? 20 : 0)+I;
+        REQUIRE(!Check.MayDeliver(Pin,S) && !See());
+        S.Committed=true;
+        Policy.Observe=false; REQUIRE(!Check.MayDeliver(Pin,S)); Policy.Observe=true;
+        S.Visible=false; REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Visible=true;
+        S.Generation=unsigned(Land.Version); REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Generation=Land.Terrain;
+        S.Observer=std::string(32,char('1'+3-I)); REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Observer=Player.Observer;
+        REQUIRE(Check.MayDeliver(Pin,S) && See()!=Returning);
         S.EventId=E::JournalKey(910+I); S.Sequence+=10;
         REQUIRE(!See() && Book->Observations().size()==1 && Book->Pages().empty());
         REQUIRE(Book->Revision()==1);
         if (Returning) REQUIRE(Book->Pack()==std::string(Data.begin(),Data.end()));
+        REQUIRE(Session.End(Link,[](auto){}));
+        REQUIRE(!Check.MayDeliver(Pin,S) && !Check.Inspect(Pin,Forbidden));
     }
+    std::printf("PASS %s, two views, visit rights and digest %u, one observation each\n",
+        Returning ? "jamb occludes rim" : "rim through both openings",Land.Terrain);
 }
 
 // Core fixture extends only the test payload, retaining Architect's rack and
@@ -206,7 +291,6 @@ int main(int argc,char** argv)
     const auto Untouched=E::Revisit(E::Mill,G.Mill,{});
     REQUIRE(Untouched && !Untouched->Beam.Operation && !Untouched->Coupling.Operation &&
             Untouched->Site==500 && Untouched->DriveAssembly==502);
-    Look(Returning);
     if (Fix)
     {
         if (!Returning)
@@ -228,6 +312,7 @@ int main(int argc,char** argv)
         auto Start=E::Survey(E::Mill,3,Legacy.Land.Terrain,{17,0.,0.,60,61,true},Land);
         REQUIRE(Start && E::FromBend(*Start,{-4.,17.,0.},Land));
         H.Pin=*Start;
+        Look(false,H.Pin,*Untouched,Legacy.Land,1);
         C::Writer Before;
         E::WriteSite(Before,H.Pin);
         Write("start.pin",Before.Data);
@@ -280,6 +365,7 @@ int main(int argc,char** argv)
         REQUIRE(Loaded.Stock.Graph==(Fix ? Expected.Graph : H.Stock.Graph));
         REQUIRE(Loaded.Stock.Claims==(Fix ? Expected.Claims : H.Stock.Claims));
         REQUIRE(V && V->Beam.Item==(Fix ? 100u : 0u) && V->Coupling.Item==(Fix ? 200u : 0u));
+        Look(true,*SavedPin,*V,Legacy.Land,G.Number);
         const auto Room=E::Interior(*SavedPin,*V);
         REQUIRE(Room.Sleeve==Fix && !Room.Pieces.empty());
         REQUIRE(E::Original(E::Trace::Coupling)->Condition==E::Remains::Missing);
