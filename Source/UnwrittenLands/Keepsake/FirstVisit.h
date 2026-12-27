@@ -18,7 +18,9 @@ inline bool RememberFlower(const Gathering& G, const Binding& Book, const Custod
     if (!G.IsFlower || !G.Retired || !G.Permitted || !G.FirstEncounter ||
         G.World != Book.World || G.Observer != Book.Owner) return false;
     const Flower Origin{Book,G.Member,G.Natural,G.Material,G.Variation,G.Visit};
-    Memory Candidate{Origin,1,0,G.Visit.Tick};
+    Memory Candidate{Origin};
+    Candidate.Tick = G.Visit.Tick;
+    Candidate.Current = G.Member;
     if (!Locate(Candidate,Origin,View).Event) return false;
     Out = Candidate;
     return true;

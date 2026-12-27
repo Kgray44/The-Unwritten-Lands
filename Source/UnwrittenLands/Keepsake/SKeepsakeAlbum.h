@@ -31,13 +31,15 @@ public:
     }
 
     // Called for an acknowledged edition or grant change, never every tick.
-    // Supply only VisiblePrint output for this edition. Passing {} closes the
-    // insert on revoke, reader exit, profile change or a cancelled decode.
-    void Present(Desk Next, const FieldAtlas::FFrame* Approved, int Direction,
-                 bool ReducedMotion, bool HighContrast, bool Typeset)
+    // Live is from RequestFrame after a fresh grant lookup. The comparison
+    // happens here, never on the worker. Revoke before a turn or profile swap.
+    void Present(Desk Next, const FrameTicket& Live, const FPageDecode* Decoded, int Direction,
+                 bool ReducedMotion, bool HighContrast, bool Typeset, const FText& Earliest = FText::GetEmpty())
     {
         ClearPrint();
         Model = Next.Page.Open ? Next : Desk{};
+        CheckTime = Model.Page.Own ? Earliest : FText::GetEmpty();
+        const auto* Approved = VisiblePrint(Live,Decoded);
         Contrast = HighContrast;
         UseScript = !Typeset && !Contrast && Script.IsSet();
         const bool Linked = Model.Page.Print == Picture::Photograph || Model.Page.Print == Picture::Reproduction;
@@ -68,11 +70,13 @@ public:
         Invalidate(EInvalidateWidgetReason::Paint);
     }
 
+    void Revoke() { Present({},{},nullptr,0,true,Contrast,true); }
+
     bool Invoke(Intent What)
     {
         const auto C = Command(Model,What);
         if (C == Choice::None || !RequestAction) return false;
-        if (C == Choice::Exit) Present({},nullptr,0,true,Contrast,true);
+        if (C == Choice::Exit) Revoke();
         RequestAction(C);
         return true;
     }
@@ -127,7 +131,7 @@ public:
         const float S = FMath::Min(Size.X/920.f,Size.Y/540.f);
         if (S <= 0.f) return Layer;
         const FVector2f O = (Size - FVector2f(920,540)*S)*.5f;
-        const auto Tone = [](uint8 R,uint8 B,uint8 C){return FLinearColor::FromSRGBColor(FColor(R,B,C));};
+        const auto Tone = [](uint8 Red,uint8 Green,uint8 Blue){return FLinearColor::FromSRGBColor(FColor(Red,Green,Blue));};
         const auto Ink = Contrast ? FLinearColor::Black : Tone(28,53,44);
         const auto Paper = Contrast ? FLinearColor::White : Tone(242,234,211);
         const auto Edge = Contrast ? Ink : Tone(172,147,107);
@@ -233,11 +237,13 @@ public:
                 if (Page.GathererCredited) Text(497,399,Page.Own ? TEXT("Gathered by you") :
                     TEXT("Gathered by the owner"),14,Ink);
             }
-            else if (Page.Own && (Model.State == Stage::Paused || Model.State == Stage::Pressing))
+            if (Page.Own && (Model.State == Stage::Paused || Model.State == Stage::Pressing))
             {
-                Text(500,180,TEXT("Between the sheets"),21,Ink,true);
-                Text(500,231,Model.State == Stage::Paused ? TEXT("Press paused") :
+                if (Page.Specimen == Mount::Empty) Text(500,175,TEXT("Between the sheets"),21,Ink,true);
+                Text(498,277,Model.State == Stage::Paused ? TEXT("Press paused") :
                     Model.Ready ? TEXT("Ready to mount") : TEXT("Still drying"),17,Rust);
+                if (Model.State == Stage::Pressing && !Model.Ready && !CheckTime.IsEmpty())
+                    Text(498,315,CheckTime.ToString(),15,Ink);
             }
         }
         if (Flip.Moving())
@@ -327,6 +333,7 @@ private:
     bool Running = false, Contrast = false, UseScript = false;
     float Ratio = 1.f;
     TOptional<FSlateFontInfo> Script;
+    FText CheckTime;
     FRequest RequestAction;
     TStrongObjectPtr<UTexture2D> Texture;
     TSharedPtr<FSlateImageBrush> Photo;

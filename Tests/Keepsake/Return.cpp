@@ -1,4 +1,4 @@
-// Optional combined test. The four specialist inputs are pinned in Run.ps1.
+// Optional combined test. The specialist inputs are pinned in Run.ps1.
 // The opaque Camp field is framed by this TEST adapter only. Stock Continuum
 // does not yet dispatch Keepsake in production.
 #include "Outing.h"
@@ -7,6 +7,8 @@
 #include "Echoes/Willowbend.h"
 #include "Touchstone/SharedPage.h"
 #include "Headway/JournalRecord.h"
+#include "Headway/ObservedMill.h"
+#include "Fellowship/Visit.h"
 
 namespace CT = Continuum;
 namespace TS = Touchstone;
@@ -72,15 +74,25 @@ struct Adapter
     }
 };
 
-static const Headway::Reader Local{{std::string(64,'1'),std::string(32,'2'),std::string(32,'3'),7,1},true};
+static const Headway::Reader Local{{std::string(64,'1'),"0000002a0000002a0000002a0000002a",Echoes::JournalKey(7),7,1},true};
 static const Headway::VerifiedPrint Bank{Local.Owner,{std::string(32,'a'),std::string(64,'b'),"ScreenShot00001.png"}};
+
+static Echoes::Sighting Wheel()
+{
+    const auto& B = Echoes::Mill.Bay;
+    return {B.World,B.Site,B.SiteVersion,1,Echoes::JournalKey(Outing::DayOne.Visit),Local.Owner.World,
+            Local.Owner.Observer,7,1,Echoes::Trace::Wheel,true,true};
+}
 
 static void KeepPrint()
 {
     auto Journal = Headway::Book::Open(Local,{});
     EXPECT(Journal && Journal->Commit(Local,Journal->Revision(),[](auto& Draft)
     {
-        return Draft.Ask(Bank,"The first afternoon by the stream");
+        const auto Seen = Wheel();
+        return Draft.Observe(Seen.EventId,Headway::ObservedMill{Echoes::Mill,Seen}) &&
+               Draft.Ask(Bank,"The first afternoon by the stream") &&
+               Draft.Relate(Bank.Original.PhotoId,Echoes::JournalKey(Seen.Site));
     },[](auto,const std::string& Text)
     {
         Write("private.note",{reinterpret_cast<const CT::Byte*>(Text.data()),Text.size()});
@@ -109,7 +121,18 @@ static void ReadTogether(const Outing::Host& H)
     Replaced.Original.Hash[0] = 'c';
     EXPECT(!KP::MatchJournal(*Journal,Local,Replaced));
     const auto Photo = KP::MatchJournal(*Journal,Local,Bank);
-    EXPECT(Photo && Photo == P.Link.Picture);
+    EXPECT(Photo && Photo == P.Link.Picture && Journal->Observations().size() == 1);
+    EXPECT(Journal->Observations()[0].Event == Echoes::JournalKey(H.Receipt.First.Visit));
+    EXPECT(Journal->Find(Bank.Original.PhotoId)->Site == Echoes::JournalKey(H.Receipt.First.Place));
+
+    namespace FS = Fellowship;
+    const FS::Descriptor World{{{42,42,42,42},1,300},91,1,1,4,4};
+    const FS::Link Peer{15,102,8};
+    FS::Visit Session{15,8};
+    FS::Grant Rights{91,8,4,500,true,false};
+    EXPECT(Session.Begin(Peer,World,Rights,1,3000) == FS::Admission::Waiting);
+    EXPECT(Session.Finish(Peer,World,World,Rights,2,true) == FS::Admission::Ready);
+    EXPECT(Session.Allows(Peer,World,Rights,FS::Right::Visit));
 
     const TS::Peer Reader{7,101},Guest{8,102};
     const TS::Neighbours Seats{{15,Reader,301,6,81},{15,Guest,302,7,82}};
@@ -120,14 +143,19 @@ static void ReadTogether(const Outing::Host& H)
     const KP::Reading Visit{8,101,40,true};
     const auto Render = [&](KP::Id Now)
     {
-        const bool Can = KP::SeatedView(Share,Guest,Live,E,400,Now);
-        const KP::Permission A{E.For,Can,Live.Place.Fits(),Can,500,7,Photo};
+        const bool Can = Session.Allows(Peer,World,Rights,FS::Right::Visit) &&
+                         KP::SeatedView(Share,Guest,Live,E,400,Now);
+        const auto Place = Session.Allows(Peer,World,Rights,FS::Right::Observe,500) ? KP::Id(500) : 0;
+        const KP::Permission A{E.For,Can,Live.Place.Fits(),Can,Place,7,Photo};
         const auto Ticket = KP::RequestFrame(E,Visit,A,H.Saved,H.Receipt,H.View());
         return KP::Project(E,Visit,A,H.Saved,H.Receipt,H.View(),500,Ticket);
     };
     EXPECT(Share.Show(Reader,Live,101,100));
     EXPECT(!Render(101).Open);
     EXPECT(Share.Answer({TS::Activity::Page,101,Guest,Reader},true,Live,102));
+    const auto WithoutLandmark = Render(103);
+    EXPECT(WithoutLandmark.Open && !WithoutLandmark.KnownMill && WithoutLandmark.Day == 1);
+    Rights.Observe = true;
     const auto Shared = Render(103);
     EXPECT(Shared.Open && Shared.Specimen == KP::Mount::Original && Shared.Print == KP::Picture::Photograph);
     EXPECT(Shared.When == KP::Season::Spring && Shared.KnownMill && Shared.Day == 1 && Shared.Year == 1);
@@ -144,6 +172,9 @@ static void ReadTogether(const Outing::Host& H)
     Share.Leave(Guest,102);
     EXPECT(!Share.View(Guest,102,Live,1103));
     EXPECT(!Render(1104).Open && KP::Reopen(P.Last,Outing::Book,Outing::Leaves) == 630);
+    EXPECT(Session.End(Peer,[&](const auto&){Share.Leave(Guest,102);}));
+    EXPECT(!Session.Allows(Peer,World,Rights,FS::Right::Visit));
+    std::puts("Echoes wheel witnessed once | Fellowship entry alone hides place and page");
     std::puts("winter fixture | spring 1 year 1 Willowbend | Headway link matched | Touchstone closed -> accepted -> left | owner 630");
 }
 
@@ -167,6 +198,13 @@ int main(int argc, char** argv)
         std::vector<CT::Piece> Homes;
         EXPECT(Fixture::ReadMark(G.Waymark,Mark) == Result::Ready && CT::ReadHomes(Mark,Homes) == Result::Ready);
         EXPECT(CT::PackCamp(Fixture::Outing(),G.Mill,Homes,Camp) == Result::Ready);
+        const auto Sighting = Wheel();
+        auto Unknown = Sighting;
+        Unknown.Visible = false;
+        EXPECT(!(Headway::ObservedMill{Echoes::Mill,Unknown})(Unknown.EventId,Local.Owner));
+        const auto Seen = Headway::ObservedMill{Echoes::Mill,Sighting}(Sighting.EventId,Local.Owner);
+        EXPECT(Seen && Seen->Committed && Seen->Site == Echoes::JournalKey(H.Receipt.First.Place) &&
+               Seen->Event == Echoes::JournalKey(H.Receipt.First.Visit));
         H.Gather();
         H.Step(1,KP::Action::Start,600);
         H.Step(2,KP::Action::Interrupt,610);
@@ -184,8 +222,18 @@ int main(int argc, char** argv)
         Bytes Part;
         EXPECT(Host.Split(G.Camp,H,Part) == Result::Ready && G.Mill.Event.Item == 100);
         Camp.assign(Part.begin(),Part.end());
+        CT::Mark Returned;
+        std::vector<CT::Piece> Homes;
+        EXPECT(Fixture::ReadMark(G.Waymark,Returned) == Result::Ready);
+        EXPECT(CT::ReadHomes(Returned,Homes) == Result::Ready);
+        CT::Camp C;
+        EXPECT(CT::OpenCamp(Camp,G.Mill,Homes,Fixture::Inspect,C) == Result::Ready);
         if (Winter)
         {
+            // The fixture calendar maps this later settled interval to winter.
+            // Production season length remains the world's decision.
+            EXPECT(C.Mill.Through == 7800 && C.Mill.Rack == 7);
+            EXPECT(H.Saved.Origin.First.Tick == 600 && H.Saved.Origin.First.When == KP::Season::Spring);
             EXPECT(H.Find().Slot == 630 && H.Album.Count == 1 && H.Stock.Count == 1);
             const auto Retry = H.Saved.Last;
             EXPECT(H.Apply(Retry,H.Admit(Retry,730)) == KP::Result::Replay);
@@ -196,6 +244,8 @@ int main(int argc, char** argv)
         H.Step(3,KP::Action::Resume,700);
         H.Step(4,KP::Action::Mount,720,620);
         H.Step(5,KP::Action::Move,730,630);
+        EXPECT(CT::Settle(C.Mill,Fixture::Trip(C.Mill,900,7200),C.Rules,true,C.Mill) == Result::Ready);
+        EXPECT(CT::PackCamp(C,G.Mill,Homes,Camp) == Result::Ready);
         KeepPrint();
     }
     G.Camp = Frame(Camp,H);

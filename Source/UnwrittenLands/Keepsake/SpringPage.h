@@ -50,6 +50,7 @@ struct Memory
     Id Revision{1}, Job{}, Tick{}, ReadyAt{};
     Stage State{};
     Request Last{};
+    QM::ItemRef Current{}; // also pins this installation across cancel and re-press
     bool operator==(const Memory&) const = default;
 };
 
@@ -100,7 +101,7 @@ inline Located Locate(const Memory& M, const Flower& Gather, const Custody& View
         Ref = Member.Ref;
         Slot = Member.Slot;
     }
-    if (!Ref.Item || (M.State == Stage::Loose ? Slot != 0 || M.Job || M.ReadyAt :
+    if (!Ref.Item || Ref != M.Current || (M.State == Stage::Loose ? Slot != 0 || M.Job || M.ReadyAt :
         M.State == Stage::Mounted ? !Leaf(View,Slot,B.Press) || !M.Job || M.ReadyAt :
         Slot != B.Press || !M.Job || !M.ReadyAt)) return {};
     const auto& L = M.Last;
@@ -165,7 +166,7 @@ struct Proposal
     Memory Next{};
 };
 
-enum class Result { Ready, Replay, Denied, Conflict, Invalid, NotReady, Interrupted };
+enum class Result { Ready, Replay, Denied, Conflict, Invalid, NotReady, NoSpace, Interrupted };
 
 // Call under the existing host transaction. Never expose the intermediate
 // stack between RemoveMember and InstallMember, even for a page-to-page move.
@@ -231,8 +232,12 @@ Result Propose(const Memory& M, const Flower& Gather, const Custody& View,
             Host.FirstHistory + P.Count,Host.Sequence + P.Count,Host.Place,R.Actor};
     };
     auto Prior = *Here.Event;
+    P.Next.Current = M.Current;
     if (ToPage || R.Kind == Action::Cancel)
     {
+        // RemoveMember requires a free staging position, even for an
+        // intra-book transfer. Do not invent a phantom overflow container.
+        if (P.Loose.Count == QM::MaxStackMembers) return Result::NoSpace;
         const auto Removed = QM::RemoveMember(P.Loose,P.Book,Prior,Order(Here.Slot),A);
         if (Removed.Status != QM::PackResult::Ready) return Result::Conflict;
         P.Book = Removed.Assembly;
@@ -250,6 +255,7 @@ Result Propose(const Memory& M, const Flower& Gather, const Custody& View,
     }
     if (P.Count)
     {
+        P.Next.Current = {R.Item,P.Events[P.Count-1].History};
         std::vector<QM::ItemHistory> Chain(View.History.begin(),View.History.end());
         Chain.insert(Chain.end(),P.Events.begin(),P.Events.begin()+P.Count);
         if (!Locate(P.Next,Gather,{P.Loose,P.Book,Chain,View.Pages}).Event) return Result::Invalid;

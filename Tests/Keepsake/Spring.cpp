@@ -27,6 +27,14 @@ static void AudienceChecks(const Host& H)
     };
     const auto Solo = See(Mine,Owner,Private,RequestFrame(Mine,Owner,Private,M,G,H.View()));
     EXPECT(Solo.Own && Solo.GathererCredited && Solo.Print == Picture::Photograph);
+    // Same selected photo and reader, wrong edition. The pending 620
+    // decode cannot supply a single pixel to the newly mounted 630.
+    auto PriorPage = Shared;
+    PriorPage.Entry.Page = PriorPage.For.Page = 620;
+    auto PreviousRights = Invite;
+    PreviousRights.Scope = PriorPage.For;
+    const auto Delayed = RequestFrame(PriorPage,Guest,PreviousRights,M,G,H.View());
+    EXPECT(Delayed.Selected == PriorPage && See(Shared,Guest,Invite,Delayed).Print == Picture::Unavailable);
     auto OtherSubject = Invite;
     OtherSubject.Scope.Subject = {2302,3302};
     EXPECT(See(Shared,Guest,OtherSubject,Loaded) == PageView{});
@@ -38,6 +46,7 @@ static void AudienceChecks(const Host& H)
     EXPECT(Focus(Visitor,Intent::Work,0) == Intent::Leave);
     for (int I = 0; I < int(Intent::Leave); ++I) EXPECT(Command(Visitor,Intent(I)) == Choice::None);
     Desk Own{Solo,Stage::Mounted,true,true,true,true,true};
+    EXPECT(Focus(Own,Intent::Work,0) == Intent::Next);
     EXPECT(Command(Own,Intent::Work) == Choice::None && Command(Own,Intent::Share) == Choice::Offer);
     EXPECT(Focus(Own,Intent::Next,1) == Intent::Share && Focus(Own,Intent::Previous,-1) == Intent::Leave);
     Own.Page.Specimen = Mount::Empty;
@@ -142,6 +151,12 @@ int main()
     H.Step(1,Action::Start,600);
     EXPECT(H.Find().Slot == 600 && H.Stock.Count == 1 && H.Stock.Members[0].Ref.Item == 2302);
     H.Step(2,Action::Interrupt,610);
+    const auto Repressed = Cancel.Image();
+    auto Mixed = Repressed;
+    const auto Old = Encode(H.Saved);
+    std::copy(Old.begin(),Old.end(),Mixed.begin());
+    EXPECT(!Cancel.Load(Mixed));
+    EXPECT(Cancel.Image() == Repressed);
     auto Paused = H.Image();
     Host Restored;
     Restored.Receipt = H.Receipt;
@@ -153,15 +168,37 @@ int main()
     auto MountRequest = Restored.Ask(4,Action::Mount,620);
     EXPECT(Restored.Apply(MountRequest,Restored.Admit(MountRequest,719)) == Result::NotReady);
     Restored.Step(4,Action::Mount,720,620);
+    // The private print selection belongs to the leaf, not to the moving
+    // specimen. A link on 620 survives without making a second original.
+    const Capture Selected{11,22,33,44};
+    const JournalPage Pocket{Book,620,1,Restored.Receipt.Root,Selected};
+    const auto AtPocket = [&]
+    {
+        const Edition E{Pocket,{Book,7,5,620,1,Restored.Saved.Revision,1,Restored.Receipt.Root}};
+        const Reading Owner{7,5,1,true};
+        const Permission Grant{E.For,true,false,false,500,7,Selected};
+        const auto Frame = RequestFrame(E,Owner,Grant,Restored.Saved,Restored.Receipt,Restored.View());
+        return Project(E,Owner,Grant,Restored.Saved,Restored.Receipt,Restored.View(),500,Frame);
+    };
+    EXPECT(AtPocket().Print == Picture::Photograph && AtPocket().Specimen == Mount::Original);
     auto First = Restored.Ask(5,Action::Move,630);
     auto Rival = Restored.Ask(6,Action::Move,640);
     auto A = Restored.Admit(First,730);
+    Request ViaButton;
+    EXPECT(WorkRequest(Choice::MoveHere,Restored.Saved,630,5,ViaButton) && ViaButton == First);
+    EXPECT(!WorkRequest(Choice::Offer,Restored.Saved,630,5,ViaButton));
+    auto Full = Restored;
+    for (Id I=1; I<QM::MaxStackMembers; ++I) Full.Stock.Members[I] = {{9000+I,10000+I}};
+    Full.Stock.Count = QM::MaxStackMembers;
+    const auto FullImage = Full.Image();
+    EXPECT(Full.Apply(First,A) == Result::NoSpace && Full.Image() == FullImage && Full.Find().Slot == 620);
     const auto Snapshot = Restored.Image();
     EXPECT(Restored.Apply(First,A,true) == Result::Interrupted);
     EXPECT(Snapshot == Restored.Image() && Restored.Find().Slot == 620);
     auto Broken = Restored.Ask(7,Action::Move,650);
     EXPECT(Restored.Apply(Broken,Restored.Admit(Broken,730)) == Result::Invalid);
     EXPECT(Restored.Apply(First,A) == Result::Ready);
+    EXPECT(AtPocket().Print == Picture::Photograph && AtPocket().Specimen == Mount::Reference);
     EXPECT(Restored.Apply(Rival,Restored.Admit(Rival,730)) == Result::Conflict);
     Rival.Operation = 5;
     EXPECT(Restored.Apply(Rival,Restored.Admit(Rival,730)) == Result::Conflict);

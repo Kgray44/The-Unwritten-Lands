@@ -13,8 +13,9 @@ SOURCE = Path("Source/UnwrittenLands")
 PINS = {
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
     "Touchstone": "d5f44cc180198cbfb69693c81417457333e39e05",
-    "Headway": "f9ba4937eb4205a9f801deb5c5419553e3f00943",
-    "Echoes": "03aaf6560a29bf96229162b4a0caf334960a0677",
+    "Headway": "01a7c92d801e54405e20f102d9ad4ea737d06514",
+    "Fellowship": "f4698970511aa44fd638ecb49c739e584111a432",
+    "Echoes": "4f4bd73a2ba30c3c34f095f979ee10e775115201",
 }
 
 

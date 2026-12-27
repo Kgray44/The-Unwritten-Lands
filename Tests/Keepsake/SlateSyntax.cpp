@@ -5,5 +5,6 @@
 void CheckKeepsakePage()
 {
     auto Album = SNew(Keepsake::SKeepsakeAlbum).RequestAction([](Keepsake::Choice){});
-    Album->Present({},nullptr,0,true,false,true);
+    Album->Present({},{},nullptr,0,true,false,true);
+    Album->Revoke();
 }

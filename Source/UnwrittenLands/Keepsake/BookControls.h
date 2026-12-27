@@ -46,13 +46,41 @@ inline Choice Command(const Desk& D, Intent I)
 inline Intent Focus(const Desk& D, Intent From, int Direction)
 {
     constexpr int N = int(Intent::Count);
+    if (!Direction)
+    {
+        // A vanished work action must never put Share or Take out under
+        // the same confirm button. Only deliberate navigation selects them.
+        if (Command(D,From) != Choice::None) return From;
+        if (Command(D,Intent::Next) != Choice::None) return Intent::Next;
+        if (Command(D,Intent::Previous) != Choice::None) return Intent::Previous;
+        return Intent::Leave;
+    }
     int I = int(From);
     for (int Step = 0; Step < N; ++Step)
     {
-        if (Step || Direction) I = (I + (Direction < 0 ? N-1 : 1)) % N;
+        I = (I + (Direction < 0 ? N-1 : 1)) % N;
         if (Command(D,Intent(I)) != Choice::None) return Intent(I);
     }
     return Intent::Leave;
+}
+
+inline bool WorkRequest(Choice C, const Memory& M, Id OpenPage, Id Operation, Request& Out)
+{
+    if (!Operation || !OpenPage) return false;
+    Action A;
+    switch (C)
+    {
+    case Choice::Press: A = Action::Start; break;
+    case Choice::Pause: A = Action::Interrupt; break;
+    case Choice::Resume: A = Action::Resume; break;
+    case Choice::Release: A = Action::Cancel; break;
+    case Choice::MountHere: A = Action::Mount; break;
+    case Choice::MoveHere: A = Action::Move; break;
+    default: return false;
+    }
+    Out = {Operation,M.Revision,M.Origin.Book.Owner,M.Origin.Book.Album,M.Origin.Root.Item,
+           (A == Action::Mount || A == Action::Move) ? OpenPage : 0,A};
+    return true;
 }
 
 // Travel is a paper edge across the spread. Retain only the crease during a
