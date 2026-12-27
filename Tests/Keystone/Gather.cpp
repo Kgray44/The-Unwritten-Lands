@@ -91,6 +91,16 @@ int main()
     KS_REQUIRE(MatchReceipt(a,view.Stack,dry,74)==Check::Stale);
     auto changed=wet; --changed.WaterMilligrams;
     KS_REQUIRE(MatchReceipt(a,view.Stack,changed,73)==Check::BadMass);
+    const std::span<const Q::ItemHistory> archive{view.Archive.data(),view.Count};
+    const auto proposal=ShapeTiller(view.Stack,archive,a);
+    KS_REQUIRE(proposal.Status==Q::PackResult::Ready && proposal.History.Parents[0]==wet.Ref);
+    KS_REQUIRE(proposal.Remaining[0].Count==1 && proposal.Remaining[0].Members[0].Ref==dry.Ref);
+    KS_REQUIRE(CheckProduct(a,wet.History,Finished,proposal.History,ModelRecipe,Shavings)==Check::Ready);
+    const auto trace=Q::TraceOrigins(proposal.History,archive,true);
+    KS_REQUIRE(trace.Status==Q::HistoryStatus::Complete && trace.Count==1 && trace.Origins[0]==wet.History);
+    auto reserved=view.Stack; reserved.Members[0].Reserved=true;
+    KS_REQUIRE(ShapeTiller(reserved,archive,a).Status!=Q::PackResult::Ready);
     KS_REQUIRE(Q::EncodeWorldGatherInventory(*restored)==bytes);
+    std::puts("PASS restored pickup 73 -> Artisan tiller 1100, 74 untouched, reserved 1001 refused");
     std::puts("PASS source registry reordered, pickup 73/74, retired once, both exact mass receipts restored; -1 mg refused");
 }

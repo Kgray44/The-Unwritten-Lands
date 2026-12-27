@@ -46,6 +46,15 @@ inline constexpr Specimen Finished{70,100,1000,1100,1,ModelTiller,Oak,Grade::Mod
 inline constexpr Removed Shavings{12000,5640};
 inline constexpr Key ModelRecipe=621;
 
+inline Artisan::IndividualRecipePlan ShapeTiller(const QM::MemberStack& stack,
+    std::span<const QM::ItemHistory> archive, const Specimen& twig)
+{
+    const auto selection=QM::PickMembers(stack,{&twig.Item,1},true);
+    const Artisan::RecipeSpec recipe{70,ModelRecipe,ModelTiller.Code,1,{{{NaturalTwig.Code,1}}}};
+    const std::array inputs{Artisan::CraftStackInput{&stack,selection,true}};
+    return Artisan::PlanIndividualRecipe(recipe,{70,1101,1100,3,45,9},inputs,archive,{true,true,true,true,true});
+}
+
 // Willowbend, one repair. These are external fixture inputs, not stock grants.
 inline constexpr Artisan::Billet Log{91,95,1,3780,80,80,11200,250000,true,{},2800};
 inline constexpr Specimen Prepared{91,0,1020,100,1,MillStock,Oak,Grade::MillSurveyed,

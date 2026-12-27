@@ -54,6 +54,8 @@ inline Check Inspect(const Specimen& s)
     if (!s.World || !s.Source || !s.Item || !s.Revision || s.Source==s.Item)
         return Check::BadIdentity;
     if (s.Material!=(def.Form==Rock ? Stone : Oak)) return Check::WrongMaterial;
+    if (s.Class>Grade::MillSurveyed || (def.Form==Rock && s.Class!=Grade::Unknown) ||
+        ((def.Form==Twig || def.Form==Tiller) && s.Class==Grade::MillSurveyed)) return Check::WrongMaterial;
     if ((def.Form==Twig || def.Form==Tiller) && (!s.ParentTree || s.ParentTree==s.Item || s.ParentTree==s.Source))
         return Check::BadIdentity;
     const auto& d=s.Dimensions;

@@ -1,7 +1,5 @@
 #include "Samples.h"
 #include "Homestead/HomePhysics.h"
-#include "Quartermaster/StockLength.h"
-#include <algorithm>
 #include <vector>
 
 using namespace Samples;

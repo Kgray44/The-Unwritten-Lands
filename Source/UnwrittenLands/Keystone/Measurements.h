@@ -71,7 +71,7 @@ inline std::optional<Reading> Display(Microns length, Unit unit)
     return Reading{length, text + (metres ? " m" : " mm"), false};
 }
 
-enum class Fit { Within, Measure, Outside, Invalid, WrongForm, WrongSpecies, WrongGrade, Wet, Stale };
+enum class Fit { Within, Measure, Outside, Invalid, WrongForm, WrongSpecies, WrongGrade, Wet, Stale, Unavailable };
 inline Fit Compare(Microns actual, Microns uncertainty, Microns target, Microns tolerance)
 {
     if (actual <= 0 || actual > MaxLength || target <= 0 || target > MaxLength ||

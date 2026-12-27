@@ -96,12 +96,9 @@ static void Twigs()
     KS_REQUIRE(MatchGather(*a,stack,{1001,1012},wrong)==Check::WrongParent);
     wrong=history[0]; wrong.Facts.Known|=Q::KnownMass; wrong.Facts.MassGrams=29;
     KS_REQUIRE(CheckInventory(*a,wrong)==Check::InconsistentHistory);
-    const auto choice=Q::PickMembers(stack,{&a->Item,1},true);
     KS_REQUIRE(Q::WetMass(wet)==29 && !(history[0].Facts.Known&Q::KnownMass));
     KS_REQUIRE(Q::WetMass(dry)==22 && history[1].Facts.MassGrams==22);
-    const Artisan::RecipeSpec recipe{70,ModelRecipe,ModelTiller.Code,1,{{{NaturalTwig.Code,1}}}};
-    const std::array inputs{Artisan::CraftStackInput{&stack,choice,true}};
-    const auto proposal=Artisan::PlanIndividualRecipe(recipe,{70,1101,1100,3,45,9},inputs,history,{true,true,true,true,true});
+    const auto proposal=ShapeTiller(stack,history,*a);
     KS_REQUIRE(proposal.Status==Q::PackResult::Ready && proposal.Remaining[0].Count==1);
     KS_REQUIRE(proposal.Remaining[0].Members[0]==stack.Members[1]);
     const auto& tiller=proposal.History;

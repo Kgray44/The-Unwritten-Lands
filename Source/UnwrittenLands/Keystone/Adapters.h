@@ -58,7 +58,9 @@ Check MatchReceipt(const Specimen& s, const QM::MemberStack& stack,
     if (evidence.Status!=decltype(evidence.Status)::Ready || !evidence.DomainSourceRetired ||
         !transaction || k.Transaction!=transaction || k.World!=s.World || k.Source!=s.Source ||
         k.Stack!=stack.Id || k.Actor!=evidence.History.Actor || s.Binding!=NaturalTwig ||
-        evidence.StackAfter>stack.Revision || evidence.CurrentMembers!=stack.Count)
+        !evidence.StackBefore || evidence.StackAfter<=evidence.StackBefore ||
+        evidence.StackAfter-evidence.StackBefore!=1 || evidence.StackAfter>stack.Revision ||
+        evidence.CurrentMembers!=stack.Count)
         return Check::Stale;
     if (evidence.DryMilligrams!=s.Weight.DryMg || evidence.WaterMilligrams!=s.Weight.WaterMg)
         return Check::BadMass;
