@@ -67,6 +67,16 @@ inline void CheckVoyage(const Journey& J)
     const auto Grip=FitPaddle(P,E[2],E[3],G,Seat,true);
     VOYAGE(Grip==Seat && Q::FindPack(G,Grip.Canoe)<G.Count);
     VOYAGE(!FitPaddle(P,E[2],E[3],G,Seat,false).Member.Item);
+    auto FalseLength=E[3];
+    FalseLength.Facts.Known|=Q::KnownLength;
+    FalseLength.Facts.LengthMm=1500;
+    VOYAGE(!FitPaddle(P,E[2],FalseLength,G,Seat,true).Member.Item);
+    for (auto Missing : {1u,26u,27u,999u})
+    {
+        auto Invalid=Seat;
+        Invalid.Canoe=Missing;
+        VOYAGE(!FitPaddle(P,E[2],E[3],G,Invalid,true).Member.Item);
+    }
     auto Other=Seat;
     Other.Member.History=1007;
     VOYAGE(!FitPaddle(P,E[2],E[3],G,Other,true).Member.Item);

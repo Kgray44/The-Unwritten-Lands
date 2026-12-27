@@ -5,6 +5,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SCompoundWidget.h"
@@ -72,7 +73,10 @@ public:
             const float At=(X(D.BeginMm)+X(D.EndMm))*.5f;
             const float W=FMath::Max(6.f,(X(D.EndMm)-X(D.BeginMm))*.5f);
             for (float Sign : {-1.f,1.f})
-                Stroke({{At-W,43.f-13.f*Sign},{At+W,43.f+13.f*Sign}},Paper,3.f);
+            {
+                Stroke({{At-W,43.f-13.f*Sign},{At+W,43.f+13.f*Sign}},Shadow,7.f);
+                Stroke({{At-W,43.f-13.f*Sign},{At+W,43.f+13.f*Sign}},Paper,2.f);
+            }
         }
         return Layer+1;
     }
@@ -82,6 +86,7 @@ class SBeamPage final : public SCompoundWidget
 {
     TSharedPtr<BeamStudy> View;
     TSharedPtr<SBeamRule> Rule;
+    TSharedPtr<SButton> Prepare,Back,Turn;
     FBeamPageActions Actions;
     FString Result;
     bool Closed=false;
@@ -101,6 +106,8 @@ class SBeamPage final : public SCompoundWidget
             else if (Delta==2) View->Reset();
             else View->Step(Delta);
             Rule->Invalidate(EInvalidateWidgetReason::Paint);
+            if ((Delta==1 || Delta==-1) && !View->CanStep(Delta))
+                return FocusMark();
         }
         return FReply::Handled();
     }
@@ -115,10 +122,18 @@ class SBeamPage final : public SCompoundWidget
             else if (Status==BeamResult::PublicationFailed)
                 Result=TEXT("The cut could not be saved. Inspect the timber again.");
             else Result=TEXT("Cut refused. Check the stock and your reservation.");
+            return FReply::Handled().SetUserFocus(Back.ToSharedRef(),EFocusCause::Navigation);
         }
         return FReply::Handled();
     }
 public:
+    FReply FocusMark() const
+    {
+        const auto Target=Closed ? Back : (Reason().IsEmpty() ? Prepare : Turn);
+        return FReply::Handled().SetUserFocus(Target.ToSharedRef(),EFocusCause::Navigation);
+    }
+    bool SupportsKeyboardFocus() const override { return true; }
+    FReply OnFocusReceived(const FGeometry&,const FFocusEvent&) override { return FocusMark(); }
     SLATE_BEGIN_ARGS(SBeamPage) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,const WayfinderII::FFieldInk& Ink,const BeamStudy& Study,FBeamPageActions In)
@@ -133,12 +148,14 @@ public:
         const auto SizeText=FString::Printf(TEXT("Usable %s    /    %s × %s    /    %.1f%% condition    /    %.1f%% moisture"),
             *Actions.Length(Study.Yield.Useful),*Actions.Length(B.WidthMm),*Actions.Length(B.DepthMm),
             Study.Survey.ConditionPpm/10000.,B.MoisturePpm/10000.);
-        const auto Tool=[&](const TCHAR* Title,int32 Delta) {
+        const auto Tool=[&](const FString& Title,int32 Delta) {
             return SNew(SButton).ContentPadding(FMargin(12,8))
                 .IsEnabled_Lambda([this,Delta]{ return !Closed && (Delta==0 || Delta==2 || View->CanStep(Delta)); })
                 .OnClicked(this,&SBeamPage::Edit,Delta)
                 [ SNew(STextBlock).Font(Font(13)).ColorAndOpacity(FSlateColor::UseForeground()).Text(FText::FromString(Title)) ];
         };
+        Turn=Tool(TEXT("Other end"),0);
+        const auto Step=Actions.Length(1);
         ChildSlot
         [
             SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Ink.Deep)
@@ -158,7 +175,7 @@ public:
                     [ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(Ink.Brass).AutoWrapText(true)
                       .Text_Lambda([this]{
                         const auto& Y=View->Yield;
-                        if (Y.Fit!=TimberFit::Ready) return INVTEXT("No cut marked");
+                        if (Y.Fit!=TimberFit::Ready) return INVTEXT("Cut blocked");
                         const auto Remain=Y.Offcut.End-Y.Offcut.Begin;
                         const auto Extra=Remain ? Actions.Length(int32(Remain)) : FString(TEXT("none"));
                         return FText::FromString(FString::Printf(TEXT("Beam %s · %.2f kg     /     Offcut %s · %.2f kg"),
@@ -174,11 +191,11 @@ public:
                       }) ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,14)
                     [
-                        SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot().AutoWidth()[ Tool(TEXT("Other end"),0) ]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(6,0)[ Tool(TEXT("Shorter"),-1) ]
-                        + SHorizontalBox::Slot().AutoWidth()[ Tool(TEXT("Longer"),1) ]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(6,0)[ Tool(TEXT("Suggested"),2) ]
+                        SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6,6))
+                        + SWrapBox::Slot()[ Turn.ToSharedRef() ]
+                        + SWrapBox::Slot()[ Tool(FString(TEXT("Shorter  "))+Step,-1) ]
+                        + SWrapBox::Slot()[ Tool(FString(TEXT("Longer  "))+Step,1) ]
+                        + SWrapBox::Slot()[ Tool(TEXT("Suggested"),2) ]
                     ]
                     + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)
                     [ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(Ink.Ivory).AutoWrapText(true)
@@ -188,13 +205,15 @@ public:
                         }) ]
                     + SVerticalBox::Slot().AutoHeight()
                     [
-                        SNew(SHorizontalBox)
-                        + SHorizontalBox::Slot().AutoWidth()
-                        [ SNew(SButton).ContentPadding(FMargin(18,10)).Text(INVTEXT("Prepare beam"))
-                            .IsEnabled_Lambda([this]{return Reason().IsEmpty();}).OnClicked(this,&SBeamPage::Cut) ]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(12,0)
-                        [ SNew(SButton).ContentPadding(FMargin(18,10)).Text(INVTEXT("Back"))
-                            .OnClicked_Lambda([this]{ Closed=true; if (Actions.Back) Actions.Back(); return FReply::Handled(); }) ]
+                        SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(12,6))
+                        + SWrapBox::Slot()
+                        [ SAssignNew(Prepare,SButton).ContentPadding(FMargin(18,10))
+                            .IsEnabled_Lambda([this]{return Reason().IsEmpty();}).OnClicked(this,&SBeamPage::Cut)
+                            [ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(FSlateColor::UseForeground()).Text(INVTEXT("Prepare beam")) ] ]
+                        + SWrapBox::Slot()
+                        [ SAssignNew(Back,SButton).ContentPadding(FMargin(18,10))
+                            .OnClicked_Lambda([this]{ Closed=true; if (Actions.Back) Actions.Back(); return FReply::Handled(); })
+                            [ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(FSlateColor::UseForeground()).Text(INVTEXT("Back")) ] ]
                     ]
                 ]
             ]

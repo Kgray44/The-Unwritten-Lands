@@ -198,6 +198,10 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
     const auto Y=MeasureBeam(A.Survey,A.Pattern,Default);
     CHECK(Y.Fit==TimberFit::Ready && Y.Useful==3730 && Y.Beam==Q::Segment{50,3290} && Y.Offcut==Q::Segment{3294,3780});
     CHECK(Y.Product==TimberMass{9600,2400} && Y.Spare==TimberMass{1440,360} && Y.Waste==TimberMass{160,40});
+    auto Sliver=A.Survey;
+    Sliver.TailLoss=489;
+    CHECK(MeasureBeam(Sliver,A.Pattern,Default).Fit==TimberFit::Length);
+    CHECK(SuggestBeam(Sliver,A.Pattern)==CutMark{3241,false});
     CHECK(!(BeamFacts(100,{321,10},930000).Known&Q::KnownMoisture));
     auto Bad=A;
     Bad.Survey.Wood.Defects[0]={70,95,0,42};
@@ -215,6 +219,11 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
     CHECK(BeamBlocker(Page,Bad,3) && PrepareBeam(Bad,I,C,G,Stock,Live).Status==CutStatus::Denied);
     Bad=A; Bad.Survey.Wood.ExactWaterGrams=2799; Bad.Survey.Origin.Facts.MassGrams=13999;
     CHECK(!SurveyMatches(Bad.Survey));
+    auto WrongProject=C;
+    WrongProject.Last.Project=WrongProject.Entries[0].Project=501;
+    Bad=A; Bad.Consume.Project=501;
+    CHECK(Q::ValidClaims(WrongProject));
+    CHECK(PrepareBeam(Bad,I,WrongProject,G,Stock,Live).Status==CutStatus::Conflict);
     auto Lost=C;
     CHECK(UpdateClaims(Lost,{91,3,2,500,42,Q::ClaimStep::Release},Stock,true)==Q::ClaimResult::Applied);
     CHECK(PrepareBeam(A,I,Lost,G,Stock,Live).Status!=CutStatus::Ready);
@@ -259,6 +268,9 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
     CHECK(ConfirmBeam(Bad,I,C,G,{},{},&Saved,Commit,Read)==BeamResult::Denied && Writes==1);
     const auto Bytes=EncodeBeam(Saved);
     CHECK(DecodeBeam(Bytes,91,Restored) && Restored==Saved);
+    auto WrongSite=Saved;
+    WrongSite.Intent.Site=501;
+    CHECK(!ValidBeamReceipt(WrongSite));
     auto Mixed=Bytes; Mixed.back()^=1;
     CHECK(!DecodeBeam(Mixed,91,Restored) && !DecodeBeam(Bytes,92,Restored));
     for (std::size_t N=0;N<Bytes.size();++N)

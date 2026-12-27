@@ -18,7 +18,7 @@ inline bool ValidBeamReceipt(const BeamReceipt& R)
         I.World!=B.World || I.Source!=ItemRef{B.Id,R.Survey.Origin.History} || I.SourceRevision!=B.Revision ||
         I.Recipe!=P.Recipe || I.PatternRevision!=P.Revision || Y.Fit!=TimberFit::Ready ||
         Y!=MeasureBeam(R.Survey,P,I.Mark) || !ValidCutReceipt(C) || C.Claims.World!=I.World ||
-        C.Order.SourceId!=B.Id || C.Order.SourceMm!=B.LengthMm || C.Order.FinishedMm!=I.Mark.Length ||
+        C.Order.Consume.Project!=I.Site || C.Order.SourceId!=B.Id || C.Order.SourceMm!=B.LengthMm || C.Order.FinishedMm!=I.Mark.Length ||
         C.Order.KerfMm!=Y.Kerf+R.Survey.HeadLoss+R.Survey.TailLoss ||
         C.Offcut.LengthMm!=Y.Offcut.End-Y.Offcut.Begin) return false;
     const auto Match=[&](const ItemHistory& H,const CutOutput& O,std::uint64_t Material,TimberMass M) {

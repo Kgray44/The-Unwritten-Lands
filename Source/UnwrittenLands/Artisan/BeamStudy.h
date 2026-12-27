@@ -39,7 +39,9 @@ struct BeamStudy
         case TimberFit::Wet: return "Let the wood dry before cutting";
         case TimberFit::Section: return "Choose a matching cross section";
         case TimberFit::Length: return "Leave room for the cut and both ends";
-        case TimberFit::Defect: return "A knot crosses the beam. Try the other end";
+        case TimberFit::Defect:
+            return MeasureBeam(Survey,Pattern,{Intent.Mark.Length,!Intent.Mark.FromTail}).Fit==TimberFit::Ready ?
+                "A defect crosses this cut. Try the other end" : "A defect crosses both cuts. Choose another billet";
         case TimberFit::Ready: return Intent.Mark.FromTail ? "Measure from the right end" : "Measure from the left end";
         default: return "Inspect a suitable billet";
         }

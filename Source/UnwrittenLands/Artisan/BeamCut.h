@@ -127,7 +127,15 @@ inline BeamYield MeasureBeam(const TimberSurvey& S,const BeamPattern& P,CutMark 
 inline CutMark SuggestBeam(const TimberSurvey& S,const BeamPattern& P)
 {
     const CutMark Head{P.Length,false},Tail{P.Length,true};
-    return MeasureBeam(S,P,Head).Fit==TimberFit::Defect && MeasureBeam(S,P,Tail).Fit==TimberFit::Ready ? Tail : Head;
+    const auto First=MeasureBeam(S,P,Head);
+    if (First.Fit==TimberFit::Length && First.Useful>P.Length)
+    {
+        // A sliver thinner than one kerf need not be sawn if the approved
+        // tolerance already accepts the entire useful length.
+        const CutMark Whole{First.Useful,false};
+        if (MeasureBeam(S,P,Whole).Fit==TimberFit::Ready) return Whole;
+    }
+    return First.Fit==TimberFit::Defect && MeasureBeam(S,P,Tail).Fit==TimberFit::Ready ? Tail : Head;
 }
 
 struct BeamIntent
@@ -187,7 +195,7 @@ inline PreparedBeam PrepareBeam(const BeamAuthority& A,const BeamIntent& I,
     if (!F.Reachable || !F.Access.Authorized || !F.Access.OutputReady || !F.Access.ToolReady ||
         !A.HandsFree || !A.LocalSupport || !A.FreshIds) return {CutStatus::Denied};
     if (!I.Operation || !I.Rules || !I.Assembly || !I.Neighbor || I.Neighbor==I.Bay || !I.Site || !I.SiteRevision || !I.Bay || !I.Actor || !I.Support ||
-        I!=MarkBeam(A,I.Operation,Graph.Revision,I.Mark)) return {CutStatus::Conflict};
+        A.Consume.Project!=I.Site || I!=MarkBeam(A,I.Operation,Graph.Revision,I.Mark)) return {CutStatus::Conflict};
     const auto& B=A.Survey.Wood;
     const auto& P=A.Pattern;
     const auto Y=MeasureBeam(A.Survey,P,I.Mark);
