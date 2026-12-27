@@ -7,12 +7,13 @@ import sys
 
 BASE = "0137dd5dfc35f273d7cf38dbfc05e8cb9919f6fe"
 PINS = {
-    "Artisan": "e69837c9f4f1bdcd3dd8defc1cdc18abff4e6aa7",
-    "Keystone": "d7f28cdb12934adff0ed8be6a377d6bf02a98808",
-    "Quartermaster": "ee91a05885e0238bd2c63bb46975cfa1f7a25b72",
-    "Architect": "533d3b256aa42f723a3ab380fc386ff9146e4b99",
+    "Artisan": "245d0cd83d51c46bff0d52fa5ef1e60636b46a3a",
+    "Keystone": "54d58418dbbeea64bd359be54dad680cbc92ed12",
+    "Quartermaster": "9fa6802055443c91cf886a10176a6ae312e79b79",
+    "Architect": "eacc388d331fc31b2874b8a61e09b8126ec0a0b4",
+    "Fellowship": "7687e9d8c8bba66e5ee93680af28d0008bb6c85d",
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
-    "Headway": "01a7c92d801e54405e20f102d9ad4ea737d06514",
+    "Headway": "ca43e6b0d5a8157268c725edff3e3c55c3ed40c8",
     "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
 }
 root = Path(__file__).resolve().parents[2]
@@ -45,6 +46,8 @@ def prepare():
         files = git("diff", "--diff-filter=AM", "--name-only", BASE, rev, "--",
                     *(p.as_posix() for p in paths)).decode().splitlines()
         for file in files:
+            if file.startswith("Source/") and not file.endswith(".h"):
+                continue
             dest = stage / file
             assert dest.resolve().is_relative_to(stage) and dest.suffix in (".h", ".cpp", ".py")
             dest.parent.mkdir(exist_ok=True, parents=True)
@@ -73,6 +76,9 @@ def owners():
     run(stage / "Beam.exe", "prepare", "forward", "first.stage", "ok")
     run(stage / "Beam.exe", "fit", "forward", "second.stage", "ok")
     run(stage / "Beam.exe", "rejoin", "forward", "third.stage", "ok")
+    # Independent roof control. The EC01 copies use only generations 1 and 2.
+    run(stage / "Beam.exe", "roof", "forward", "cover.stage", "ok")
+    run(stage / "Beam.exe", "cover", "forward", "verify.stage", "ok")
 
 
 def walks():
@@ -99,7 +105,9 @@ def walks():
 if __name__ == "__main__":
     prepare()
     os.environ["TMP"] = os.environ["TEMP"] = str(stage)
-    for case in ("Bay", "Interior", "Rosewater"):
+    if len(sys.argv) > 2 and sys.argv[2] != "--owners-only":
+        raise ValueError("expected --owners-only")
+    for case in (() if len(sys.argv) > 2 else ("Bay", "Interior", "Rosewater")):
         build(case, root / ("Tests/Echoes/" + case + ".cpp"))
         run(stage / (case + ".exe"))
     owners()

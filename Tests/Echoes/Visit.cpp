@@ -74,12 +74,23 @@ struct Host
         if (!E::Willowbend.Matches(R.Site)) return Result::DifferentWorld;
         if (Original.empty())
         {
+            Q::PackGraph Pack;
+            if (Payload.size()<Q::PackGraphRecordSize ||
+                !Q::DecodePackGraph(Payload.first(Q::PackGraphRecordSize),R.Site.World,Pack)) return Result::Damaged;
+            const auto Beam=Q::FindPack(Pack,R.Delivered.Item);
+            const auto Spare=Q::FindPack(Pack,R.Offcut.Item);
+            if (Spare>=Pack.Count || Pack.Nodes[Spare].Parent!=R.Site.StockTile ||
+                (R.Accepted.Operation ? Beam!=Q::MaxPackNodes :
+                    Beam>=Pack.Count || Pack.Nodes[Beam].Parent!=R.Site.SiteTile)) return Result::Damaged;
+            Payload=Payload.subspan(Q::PackGraphRecordSize);
             Q::MemberStack Rack;
             Q::MaterialClaims Claims;
             return Payload.size()>Q::MemberStackBytes &&
                 Q::DecodeMemberStack(Payload.first(Q::MemberStackBytes),91,Rack) &&
                 Q::DecodeClaims(Payload.subspan(Q::MemberStackBytes),91,Claims) &&
-                Rack.Count==1 && Rack.Members[0].Ref.Item==R.Offcut.Item ? Result::Ready : Result::Damaged;
+                Rack.Count==1 && Rack.Members[0].Ref.Item==R.Offcut.Item &&
+                (!R.Accepted.Operation || (Claims.Last.Step==Q::ClaimStep::Consume &&
+                    Claims.Last.Id==R.Accepted.Operation)) ? Result::Ready : Result::Damaged;
         }
         C::Reader In{Payload};
         const auto Prefix=In.Take(Original.size());
