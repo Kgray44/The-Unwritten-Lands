@@ -2,7 +2,7 @@
 // Disposable Core publication and clearance fixture for the pinned owner
 // returns. Nothing here discovers a user slot or opens a network endpoint.
 #include "Fellowship/Willowbend.h"
-#include "Architect/Repair.h"
+#include "Architect/Willowbend.h"
 #include "Artisan/BeamReceipt.h"
 #include "Echoes/Willowbend.h"
 #include "Keystone/Stock.h"
@@ -90,6 +90,7 @@ struct Mill
     Artisan::BeamReceipt Cut;
     C::Mark Mark;
     A::Survey Survey;
+    K::Specimen Beam;
     C::Generation Published;
     Cargo Goods;
     Q::StockPiece Piece;
@@ -110,7 +111,7 @@ struct Mill
         const auto& I=Cut.Intent;
         const auto& W=Cut.Survey.Wood;
         const auto& Mass=Cut.Yield.Product;
-        const K::Specimen Beam{I.World,0,Cut.Survey.Origin.NaturalSource,Cut.Product.Item,1,K::MillStock,K::Oak,
+        Beam={I.World,0,Cut.Survey.Origin.NaturalSource,Cut.Product.Item,1,K::MillStock,K::Oak,
             K::Grade::MillSurveyed,{I.Mark.Length*1000,W.WidthMm*1000,W.DepthMm*1000,0,0},
             {Key(Mass.Dry*1000),Key(Mass.Water*1000),Cut.Product.Facts.MoisturePpm}};
         REQUIRE(K::CheckInventory(Beam,Cut.Product)==K::Check::Ready && K::CheckFit(Beam,1,K::MillJoint)==K::Fit::Within);
@@ -158,6 +159,11 @@ struct Mill
                 !Loaded.ClaimRevision && Loaded.Claims==Cut.Cut.Claims &&
                 Q::LocateBeam(Offer,Loaded.Rack,R.Stock,R.Installed,true,&R.Delivered)==Q::BeamHome::StagingStack ?
                 Result::Ready : Result::Damaged;
+        const auto History=Echoes::Revisit(Echoes::Mill,R,{});
+        if (!History || History->Beam.State!=Echoes::Origin::Installed ||
+            History->Beam.Operation!=Fit.Operation || History->Beam.Item!=Fit.Item ||
+            History->Beam.HistoryId!=R.Event.History || History->Coupling.State!=Echoes::Origin::Original)
+            return Result::Damaged;
         const auto Binding=Order(Loaded.ClaimRevision);
         const auto Receipt=R.Receipt();
         return R.Accepted==Fit && Index==Q::MaxPackNodes && Loaded.Claims.Last.Id==Fit.Operation &&
@@ -204,7 +210,7 @@ struct Mill
         REQUIRE(Commit(G,{D.Rack,Moved.Graph,Goods.Claims,D.Delivered.Accepted})==Result::Ready);
     }
 
-    Result Install(const Q::BeamHold& Hold,const Q::BeamFit& Bound,bool Damage)
+    Result Install(const F::Participant& Caller,const Q::BeamHold& Hold,const Q::BeamFit& Bound,bool Damage)
     {
         auto G=Published;
         auto& R=G.Mill;
@@ -213,13 +219,20 @@ struct Mill
         REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Old)==Result::Ready);
         A::Fieldbook Book;
         Book.Select(Survey);
-        REQUIRE(A::Review(Book.View(),Survey,R,Fit,Old,true,[](A::Pose){return A::Block::Clear;})==A::Block::Clear);
         G.Waymark=Fixture::BuildMark(Legacy,Site,Fit,true);
         REQUIRE(Fixture::ReadMark(G.Waymark,After)==Result::Ready && C::ReadHomes(After,New)==Result::Ready);
-        REQUIRE(A::Appended(Survey,Fit,Old,New));
+        Q::BeamArrival Arrival{R.Delivered,Goods.Transfer};
+        A::VisitView Access{Caller.Session,Caller.From,Live,Caller.Current,A::Provenance::Delivered};
+        const A::MillView Owners{Echoes::Mill,Cut,Beam,Arrival,Goods.Rack,R,Access};
+        // Homestead's physical clearance is the only fixture verdict here.
+        const auto Review=[&]{return A::ValidateFit(Owners,Book.View(),Survey,Fit,Before,After,A::Block::Clear);};
+        ++Access.Link.Serial;
+        REQUIRE(Review()==A::Block::Rights);
+        Access.Link=Caller.From;
+        REQUIRE(Review()==A::Block::Clear);
         Q::BeamInstallation Stage;
         REQUIRE(Q::StageBeamInstall(F::Address(Site),Hold,Bound,Goods.Claims,Piece,Goods.Rack,R.Stock,R.Installed,
-            Q::BeamArrival{R.Delivered,Goods.Transfer},{91,501,4,8,11,1004,4,15,Fit.Actor},{true,true,true,true},12,Stage)==Q::Result::Applied);
+            Arrival,{91,501,4,8,11,1004,4,15,Fit.Actor},{true,true,true,true},12,Stage)==Q::Result::Applied);
         auto Removed=Q::StageFittedLoad(Goods.Load,Stage,Goods.Load.Revision,Site.SiteTile,true);
         REQUIRE(Removed.Status==Q::PackResult::Ready);
         R.Stock=Stage.Receipt.Stack; R.Installed=Stage.Receipt.Assembly;

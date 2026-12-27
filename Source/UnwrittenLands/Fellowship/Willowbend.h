@@ -1,5 +1,5 @@
 #pragma once
-#include "Visit.h"
+#include "Fellowship/Visit.h"
 #include "Quartermaster/BeamDelivery.h"
 #include "Continuum/Generation.h"
 

@@ -249,7 +249,7 @@ struct Route : Mill
         {
             auto Claim=Hold.Confirm(P.Current(Live),Live,Site,Goods.Transfer,Fit,Binding,12);
             REQUIRE(Claim);
-            auto Status=Install(*Claim,Binding,Action=="damage");
+            auto Status=Install(P.Current(Live),*Claim,Binding,Action=="damage");
             if (Action=="damage")
             {
                 REQUIRE(Status==Result::Damaged && Hold.Release(P.Connection,Goods.Claims)==Q::Result::Applied);
