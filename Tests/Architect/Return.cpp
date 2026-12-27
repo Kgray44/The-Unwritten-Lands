@@ -1,5 +1,6 @@
 // Specialist only. Compile on the same source tree as the four owner returns.
 #include "Architect/Repair.h"
+#include "Architect/Formwork.h"
 #include "Keystone/Stock.h"
 #include "Artisan/BeamReceipt.h"
 #include "Quartermaster/BeamDelivery.h"
@@ -39,8 +40,8 @@ struct Store
     }
     Result Promote(Key Previous,Key Number) const
     {
-        REQUIRE(Previous+1==Number && Number<=2);
-        if (Previous && !fs::exists("1.visible")) return Result::Stale;
+        REQUIRE(Previous+1==Number && Number<=3);
+        if (Previous && !fs::exists(std::to_string(Previous)+".visible")) return Result::Stale;
         if (Fault=="before") std::_Exit(71);
         std::error_code Error;
         fs::create_hard_link(Temp,std::to_string(Number)+".visible",Error);
@@ -84,6 +85,29 @@ struct Host
         return Result::Ready;
     }
 };
+
+// The native path uses EncodeHome. This dry tagged Waymark fixture carries
+// the actual edited pieces through Continuum's independent v1 reader.
+static Buffer Project(const Buffer& Empty,const C::Guid& World,const std::vector<C::Piece>& Parts)
+{
+    C::Writer Data;
+    Data.Put(0x01014d48,4); Data.Id(World); Data.Put(Parts.size(),1);
+    for (const auto& P : Parts)
+    {
+        Data.Id(P.Id); Data.Id(P.Builder); Data.Id(P.Base);
+        for (double V : P.At) Data.Put(std::bit_cast<Key>(V));
+        for (auto V : {P.Kind,P.Turn,P.Socket,P.Active,P.Finish}) Data.Put(V,1);
+    }
+    Data.Put(C::Checksum(Data.Data),4);
+    C::Writer W;
+    W.Add(C::Bytes(Empty).first(Empty.size()-13));
+    Fixture::Name(W,"HomeData"); Fixture::Name(W,"ArrayProperty"); W.Put(1,4);
+    Fixture::Name(W,"ByteProperty"); W.Put(0,4);
+    W.Put(Data.Data.size()+4,4); W.Put(0,1);
+    W.Put(Data.Data.size(),4); W.Add(Data.Data);
+    W.Add(C::Bytes(Empty).last(13));
+    return W.Data;
+}
 
 int main(int argc,char** argv)
 {
@@ -156,11 +180,51 @@ int main(int argc,char** argv)
         return 0;
     }
     const bool Read=Mode=="rejoin" || Mode=="retry";
-    REQUIRE(C::Open(Fixture::ReadFile(Read ? "2.visible" : "1.visible"),Read ? 2 : 1,Land.Land,B,Authority,G)==Result::Ready);
+    const Key Number=Mode=="cover" ? 3 : Read || Mode=="roof" ? 2 : 1;
+    REQUIRE(C::Open(Fixture::ReadFile(std::to_string(Number)+".visible"),Number,Land.Land,B,Authority,G)==Result::Ready);
     auto& R=G.Mill;
     C::Mark Before;
     std::vector<C::Piece> Homes;
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
+    if (Mode=="roof" || Mode=="cover")
+    {
+        REQUIRE(R.Receipt().Transaction==780 && A::Anchors(S,Homes,Fit.PieceId)==A::Block::Clear);
+        const auto Mask=[&]()
+        {
+            unsigned Posts=0;
+            for (const auto& P : Homes) if (P.Base==B.Masonry && P.Kind==15) Posts|=1u<<P.Socket;
+            return Posts;
+        };
+        if (Mode=="roof")
+        {
+            // Free construction fixture on the same datum. No claim of a
+            // manufactured roof kit, weather simulation or terrain clearance.
+            REQUIRE(!A::RoofHolds(0,Mask(),S.Stock.Depth));
+            for (C::Byte Side : std::array<C::Byte,2>{1,2})
+            {
+                auto Frame=S.Datum;
+                Frame.Turn=6*Side;
+                const auto At=Frame.Local(A::Edge,A::Edge,0);
+                Homes.push_back({{C::Word(45+Side)},Fit.Builder,B.Masonry,{At.X,At.Y,At.Z},15,C::Byte(Frame.Turn),Side});
+            }
+            REQUIRE(A::RoofHolds(0,Mask(),S.Stock.Depth));
+            const auto Top=S.Datum.Local(0,0,A::BearingHeight);
+            Homes.push_back({{48},Fit.Builder,B.Masonry,{Top.X,Top.Y,Top.Z},10});
+            G.Waymark=Project(Legacy,Land.Land.World,Homes);
+            G.Number=3;
+            REQUIRE(C::Publish(G,2,Land.Land,B,Authority,Disk)==Result::Ready);
+        }
+        else
+        {
+            REQUIRE(A::RoofHolds(0,Mask(),S.Stock.Depth) && Homes.size()==9 && Homes.back().Kind==10);
+            const auto& Roof=Homes.back().At;
+            const auto Covered=[&](double X,double Y){return A::UnderRoof(X-Roof[0],Y-Roof[1],600-Roof[2]);};
+            REQUIRE(Covered(0,120) && !Covered(0,210));
+            REQUIRE(R.Stock.Count==2 && R.Installed.Count==1 && R.Offcut.Item==103);
+            std::puts("PASS cold roof footprint: sheltered at 120 cm, exposed at 210 cm");
+        }
+        return 0;
+    }
     if (Read)
     {
         const auto Reply=C::Rejoin(R,B,Fit,Peer.Allows(Link,Live,Grant,F::Right::Observe,B.Site));
@@ -201,7 +265,20 @@ int main(int argc,char** argv)
     Book.Select(S);
     REQUIRE(Check(Homes,Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site))==A::Block::Clear);
     C::Mark After;
-    auto Next=Fixture::BuildMark(Legacy,B,Fit,true);
+    const auto Proposed=A::Inspect(Book.View(),S,9,[](auto){return A::Block::Clear;});
+    const auto At=Proposed.Centre;
+    REQUIRE(Proposed.Fit.Ready());
+    Changed=Homes;
+    Changed.push_back({Fit.PieceId,Fit.Builder,S.Masonry,{At.X,At.Y,At.Z},16,C::Byte(S.Datum.Turn),C::Byte(S.Socket)});
+    auto Next=Project(Legacy,Land.Land.World,Changed);
+    // Use the measured 80 mm stock and the surveyed length to cut a
+    // reversible shoulder preview. Never alter the accepted member.
+    namespace Shape=A::Formwork;
+    const auto Size=S.Stock;
+    const Shape::Layer Wood{Fit.Item,Spec.Revision,Cut.Product.Material,B.SiteTile};
+    const Shape::Geometry Member{{Wood,{{0,0,0},{Size.Width,Size.Length,Size.Depth}}}};
+    const auto Cutout=Shape::Mortise(Member,Wood,{{20,0,20},{60,50,60}},1,16);
+    REQUIRE(Cutout && Cutout->Volume()==42*42*50 && Member[0].Shape.Volume()==20736000);
     REQUIRE(Fixture::ReadMark(Next,After)==Result::Ready && C::ReadHomes(After,Changed)==Result::Ready);
     REQUIRE(A::Appended(S,Fit,Homes,Changed) && Check(Changed)==A::Block::Stale);
     Changed.back().At[2]+=.25;

@@ -47,6 +47,9 @@ for role in ("forward", "reverse"):
             installed = (folder / "2.visible").read_bytes()
             step("retry", folder)
             step("rejoin", folder)
+            if control == "race":
+                step("roof", folder)
+                step("cover", folder)
             for name, expected in (("1.visible", prior), ("2.visible", installed), ("legacy.sav", legacy)):
                 if (folder / name).read_bytes() != expected:
                     raise RuntimeError(f"{name} changed during replay")
