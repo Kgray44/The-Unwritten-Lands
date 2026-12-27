@@ -12,6 +12,7 @@ struct BeamPattern
     std::int32_t Length=0,Width=0,Depth=0,Kerf=0;
     std::int64_t MaxMoisturePpm=0;
     std::uint64_t MinimumConditionPpm=0;
+    std::int32_t ScribeAllowance=0; // explicit pattern tolerance, never an inferred shortening
     bool operator==(const BeamPattern&) const = default;
 };
 
@@ -87,13 +88,13 @@ inline BeamYield MeasureBeam(const TimberSurvey& S,const BeamPattern& P,CutMark 
     if (!SurveyMatches(S) || !P.Recipe || !P.Revision || !P.Output || !P.Remnant ||
         S.Origin.Material!=P.Input || S.DefinitionRevision!=P.DefinitionRevision ||
         !MoisturePpmValid(P.MaxMoisturePpm) || P.MinimumConditionPpm>1000000 ||
-        P.Kerf<=0 || P.Kerf>B.LengthMm || P.Length<=0 || P.Length>5000) return Y;
+        P.Kerf<=0 || P.Kerf>B.LengthMm || P.Length<=0 || P.Length>5000 || P.ScribeAllowance<0 || P.ScribeAllowance>5000-P.Length) return Y;
     Y.Useful=B.LengthMm-S.HeadLoss-S.TailLoss;
     if (!B.InteriorKnown) Y.Fit=TimberFit::Inspect;
     else if (S.ConditionPpm<P.MinimumConditionPpm) Y.Fit=TimberFit::Condition;
     else if (B.MoisturePpm>P.MaxMoisturePpm) Y.Fit=TimberFit::Wet;
     else if (B.WidthMm!=P.Width || B.DepthMm!=P.Depth) Y.Fit=TimberFit::Section;
-    else if (Mark.Length<P.Length || Mark.Length>Y.Useful) Y.Fit=TimberFit::Length;
+    else if (Mark.Length<P.Length || Mark.Length>P.Length+P.ScribeAllowance || Mark.Length>Y.Useful) Y.Fit=TimberFit::Length;
     else
     {
         // The default keeps the requested bearing length. Detail may retain
@@ -192,7 +193,7 @@ inline PreparedBeam PrepareBeam(const BeamAuthority& A,const BeamIntent& I,
     const auto Y=MeasureBeam(A.Survey,P,I.Mark);
     if (Y.Fit!=TimberFit::Ready || !ValidRef(A.Product) ||
         (Y.Spare.Dry ? !ValidRef(A.Spare) : A.Spare!=ItemRef{})) return {};
-    if (!Detail::BilletOnBench(Graph,B)) return {CutStatus::Conflict};
+    if (!Artisan::Detail::BilletOnBench(Graph,B)) return {CutStatus::Conflict};
     const auto Loss=Y.Kerf+A.Survey.HeadLoss+A.Survey.TailLoss;
     // QM accounts for the full removed length. Keep tool kerf separate
     // from the surveyed end trims in the receipt above.
@@ -205,7 +206,7 @@ inline PreparedBeam PrepareBeam(const BeamAuthority& A,const BeamIntent& I,
     PackTransform T{B.World,Graph.Revision,B.Id,I.Support,Y.Waste.Total(),Remain ? 2u : 1u};
     std::array<OutputHistorySpec,2> Outputs{};
     const auto Piece=[&](std::size_t Index,ItemRef Ref,std::uint64_t Material,std::int64_t L,TimberMass Mass) {
-        T.Outputs[Index]=Detail::Physical(Ref.Item,I.Support,Mass.Total(),L*B.WidthMm*B.DepthMm,
+        T.Outputs[Index]=Artisan::Detail::Physical(Ref.Item,I.Support,Mass.Total(),L*B.WidthMm*B.DepthMm,
             {std::int32_t(L),B.WidthMm,B.DepthMm});
         Outputs[Index]={Ref.Item,Ref.History,Material,BeamFacts(std::uint64_t(L),Mass,A.Survey.ConditionPpm)};
     };

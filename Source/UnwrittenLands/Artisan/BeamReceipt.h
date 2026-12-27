@@ -37,7 +37,7 @@ inline bool ValidBeamReceipt(const BeamReceipt& R)
 
 // Recipe and original observations travel with the receipt so a changed
 // catalog cannot rewrite a historical cut. Derived yields are recomputed.
-constexpr std::size_t BeamBytes=4+1+8*(11+4+12)+Detail::BilletSize+
+constexpr std::size_t BeamBytes=4+1+8*(11+4+13)+Detail::BilletSize+
     Quartermaster::CutRecordSize+3*Quartermaster::ItemHistoryBytes;
 using BeamRecord=std::array<std::uint8_t,BeamBytes>;
 inline BeamRecord EncodeBeam(const BeamReceipt& R)
@@ -51,11 +51,11 @@ inline BeamRecord EncodeBeam(const BeamReceipt& R)
     W.Put(I.Rules); W.Put(I.Assembly); W.Put(I.Neighbor);
     W.Put(I.Site); W.Put(I.SiteRevision); W.Put(I.Bay); W.Put(I.Mark.Length); W.Put(I.Mark.FromTail,1);
     const auto& S=R.Survey;
-    Detail::PutBillet(W,S.Wood);
+    Artisan::Detail::PutBillet(W,S.Wood);
     W.Put(S.DefinitionRevision); W.Put(S.ConditionPpm); W.Put(S.HeadLoss); W.Put(S.TailLoss);
     const auto& P=R.Pattern;
     W.Put(P.Recipe); W.Put(P.Revision); W.Put(P.Input); W.Put(P.Output); W.Put(P.Remnant); W.Put(P.DefinitionRevision);
-    W.Put(P.Length); W.Put(P.Width); W.Put(P.Depth); W.Put(P.Kerf); W.Put(P.MaxMoisturePpm); W.Put(P.MinimumConditionPpm);
+    W.Put(P.Length); W.Put(P.Width); W.Put(P.Depth); W.Put(P.Kerf); W.Put(P.MaxMoisturePpm); W.Put(P.MinimumConditionPpm); W.Put(P.ScribeAllowance);
     for (auto X:EncodeCut(R.Cut)) W.Put(X,1);
     for (const auto* H:{&S.Origin,&R.Product,&R.Spare})
         for (auto X:EncodeItemHistory(*H)) W.Put(X,1);
@@ -75,14 +75,14 @@ inline bool DecodeBeam(std::span<const std::uint8_t> Data,std::uint64_t World,Be
     I.Site=Q.Get(); I.SiteRevision=Q.Get(); I.Bay=Q.Get(); I.Mark.Length=Q.Nonnegative<std::int32_t>();
     I.Mark.FromTail=Q.Bit();
     auto& S=R.Survey;
-    S.Wood=Detail::GetBillet(Q);
+    S.Wood=Artisan::Detail::GetBillet(Q);
     S.DefinitionRevision=Q.Get(); S.ConditionPpm=Q.Get();
     S.HeadLoss=Q.Nonnegative<std::int32_t>(); S.TailLoss=Q.Nonnegative<std::int32_t>();
     auto& P=R.Pattern;
     P.Recipe=Q.Get(); P.Revision=Q.Get(); P.Input=Q.Get(); P.Output=Q.Get(); P.Remnant=Q.Get(); P.DefinitionRevision=Q.Get();
     P.Length=Q.Nonnegative<std::int32_t>(); P.Width=Q.Nonnegative<std::int32_t>();
     P.Depth=Q.Nonnegative<std::int32_t>(); P.Kerf=Q.Nonnegative<std::int32_t>();
-    P.MaxMoisturePpm=Q.Nonnegative<std::int64_t>(); P.MinimumConditionPpm=Q.Get();
+    P.MaxMoisturePpm=Q.Nonnegative<std::int64_t>(); P.MinimumConditionPpm=Q.Get(); P.ScribeAllowance=Q.Nonnegative<std::int32_t>();
     if (!Q.Valid || !DecodeCut(Data.subspan(Q.At,CutRecordSize),World,R.Cut)) return false;
     Q.At+=CutRecordSize;
     for (auto* H:{&S.Origin,&R.Product,&R.Spare})

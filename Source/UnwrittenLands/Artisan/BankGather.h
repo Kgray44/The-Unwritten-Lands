@@ -50,6 +50,16 @@ inline GatherCue InspectSource(const LooseSource& S,const GatherFocus& F,const Q
     return S.Kind==Family::Timber ? GatherCue::Timber : GatherCue::Stone;
 }
 
+// Reconcile a durable world retirement with its accepted gather event on
+// return. A missing inventory node alone never authorizes despawn or regrowth.
+inline bool MatchesRetirement(const LooseSource& S,const Quartermaster::ItemHistory& Event)
+{
+    return S.Retired && S.Revision && S.Ground && Quartermaster::ValidItemHistory(Event) &&
+        Event.Kind==Quartermaster::HistoryKind::Gathered && Event.World==S.World &&
+        Event.NaturalSource==S.Natural && Event.Item==S.Item && Event.Material==S.Material &&
+        (Event.Facts.Known&Quartermaster::KnownMass);
+}
+
 struct GatherIntent
 {
     LooseSource Seen{};
