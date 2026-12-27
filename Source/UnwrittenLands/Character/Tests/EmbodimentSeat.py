@@ -219,7 +219,9 @@ def tick(dt):
             assert dress.portrait.get_editor_property("owner_no_see") and dress.cloak.get_editor_property("owner_no_see")
             assert abs(cam.z+3.51)<3. and abs(cam.x-30.)<2.,cam
             if reading:
-                assert expr.reading_turn()==-1. and drop>.999
+                assert expr.reading_turn()>=0. and drop>.999
+        elif i==377 and reading:
+            assert expr.reading_turn()==-1. and drop>.999
         elif i==379:
             assert hands.request_stand(current) and not hands.request_stand(current)
         elif i==396:

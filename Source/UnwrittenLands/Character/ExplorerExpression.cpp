@@ -383,6 +383,7 @@ bool UExplorerExpression::PresentReading(FGuid Ticket,double SeatStart,const Exp
         if (!ReadHomePose(*Walker,Home) || Home.Action!=1 || Home.StartSeconds!=SeatStart) return false;
     }
     const bool Same=Reading && Reading->Ticket==Ticket && Reading->SeatStart==SeatStart;
+    if (Same && Cue.Begin<Reading->Cue.Begin) return false;
     if (!Cue.FreeLeft || !Cue.FreeRight ||
         ExplorerReading::Evaluate(Cue,0.,12.).State==ExplorerReading::Result::Invalid)
     {
@@ -390,8 +391,8 @@ bool UExplorerExpression::PresentReading(FGuid Ticket,double SeatStart,const Exp
         return false;
     }
     // A delayed update must not undo cancellation on the same reach.
-    if (Same && (Cue.Begin<Reading->Cue.Begin || (Cue.Begin==Reading->Cue.Begin &&
-        (Reading->Cue.Cancel>=0. || !Reading->Cue.FreeLeft)))) return false;
+    if (Same && Cue.Begin==Reading->Cue.Begin &&
+        (Reading->Cue.Cancel>=0. || !Reading->Cue.FreeLeft)) return false;
     if (!Reading) Reading=MakeShared<FExplorerBook>();
     if (!Reading->Build(*Walker)) return false;
     Reading->Ticket=Ticket;
@@ -513,6 +514,8 @@ bool UExplorerExpression::CanOfferGreeting(ACharacter* Companion) const
 
 void UExplorerExpression::OnRep_Expression(const FExplorerGestureState& Previous)
 {
+    if (Reading && Reading->Ticket.IsValid() && Reading->Ticket!=Expression.Ticket)
+        Reading->Hide(); // also clear the eye offset on a skipped pose
     ReleasedSeat.Invalidate();
     StandReceived=-1.;
     if (Previous.Gesture==EExplorerGesture::Sit && Expression.Gesture==EExplorerGesture::Idle &&
@@ -1544,7 +1547,7 @@ struct FPose
             if (B<0 || W<0 || M<0 || I<0 || P<0 ||
                 ((At(M)-At(W))^(At(P)-At(I))).SizeSquared()<1.) return {};
             const auto Grip=Shape.Hand(S,(At(M)-At(W)).Size(),Sample.Lift);
-            const auto V=[](ExplorerReading::Point P){ return FVector(P.X,P.Y,P.Z); };
+            const auto V=[](ExplorerReading::Point Value){ return FVector(Value.X,Value.Y,Value.Z); };
             Fit.Palm[S]=Surface*FRotationMatrix::MakeFromZY(V(Grip.Along),V(Grip.Across)).ToQuat();
             Fit.Contact[S]=Seat.TransformPosition(V(Shape.Palm[S]));
             Fit.Wrist[S]=Seat.TransformPosition(V(Grip.Wrist));

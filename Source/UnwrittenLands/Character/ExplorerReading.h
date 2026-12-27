@@ -107,7 +107,7 @@ struct Book
             const double Side=I ? 1. : -1.;
             Palm[I]=Paper(Side*Cover,-3.,Side*(Width-1.),-1.35);
         }
-        const Point Corner=Paper(Leaf,-5.,Width-2.,0.)+Point{-std::sin(Pitch)*.24,0.,std::cos(Pitch)*.24};
+        const Point Corner=Paper(Leaf,5.,Width-3.,0.)+Point{-std::sin(Pitch)*.24,0.,std::cos(Pitch)*.24};
         // Retract over the top of the paper, clear of the spine.
         Palm[1]=Palm[1]+(Corner-Palm[1])*F.Lift;
         Palm[1].Z+=4.*F.Lift*(1.-F.Lift)*6.;

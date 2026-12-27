@@ -30,6 +30,7 @@ int main()
     assert(Evaluate(stopped,2.04,9.96).Reach==Evaluate(c,2.04,9.96).Reach);
     assert(!Evaluate(stopped,2.61,9.39).Visible());
     assert(!Evaluate(stopped,5.,7.).Visible());
+    double separation=100.;
     double residual=0.,peak=0.,turnPeak=0.,hold=0.,maxCancel=0.;
     int contacts=0,refused=0;
     for (int fps:{24,30,60,90,120})
@@ -46,6 +47,8 @@ int main()
             const double t=double(i)/fps;
             auto frame=Evaluate(c,t,12.-t);
             const Book book(frame,49.*scale,knee);
+            if (frame.State==Result::Turning)
+                separation=std::min(separation,(book.Palm[0]-book.Palm[1]).Length());
             assert(book.Leaf>=book.Cover && book.Leaf<=Pi-book.Cover+1.e-8);
             for (int s=0;s<2;++s)
             {
@@ -87,6 +90,8 @@ int main()
     std::printf("contact samples=%d refused=%d residual=%.9f cm left_drift=%.9f cm peak_target_step=%.3f cm turn=%.3f cm cancel_delta=%.4f\n",
         contacts,refused,residual,hold,peak,turnPeak,maxCancel);
     assert(contacts>10000 && !refused && residual<1.e-6 && hold<1.e-6);
+    std::printf("minimum palm spacing on turn %.3f cm\n",separation);
+    assert(separation>8.);
     assert(peak<6. && turnPeak<5. && maxCancel<.09);
     c.Padding=0.;
     for (double t:{1.62,2.04,2.48,3.55,4.35,5.15,6.1,10.1,10.7})

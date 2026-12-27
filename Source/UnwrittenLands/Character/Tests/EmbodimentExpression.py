@@ -119,8 +119,10 @@ def check(dt):
             reel.frame(u,host,now)
         if reading and stage in ("reading_reach", "side_by_side", "guest_stood", "both_up"):
             if "-ReadingReel" in args:
-                for w in (host, peer):
-                    u.SystemLibrary.execute_console_command(w, "Shot", gs.get_player_controller(w, 0))
+                # PIE shares one global screenshot request. Capture the active
+                # viewport only and verify its identity in the resulting take.
+                w = peer if "-ReadingGuestView" in args else host
+                u.SystemLibrary.execute_console_command(w, "Shot", gs.get_player_controller(w, 0))
         if now < due or now < 1.:
             return
         teams = [gs.get_all_actors_of_class(world, u.Character) for world in (host, peer)]

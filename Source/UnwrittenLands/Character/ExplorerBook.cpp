@@ -1,4 +1,5 @@
 #include "ExplorerBook.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "ExplorerCutterArt.h"
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInterface.h"
