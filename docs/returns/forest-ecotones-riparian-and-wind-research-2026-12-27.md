@@ -26,7 +26,7 @@ A separate experimental gravity-capillary surface model uses finite-depth disper
 
 `ω² = (gk + σk³/ρ) tanh(kh)`
 
-where `k` is wavenumber, `h` physical depth, `σ` surface tension and `ρ` water density. This is a surface optical study, not a new hydraulic or boat-force solver. Directional components should use actual shared wind and gusts, real fetch and depth, and coherent world-fixed regions rather than a repeated Cartesian grid. Explicitly retain the existing water and sailing-force owners. See [ECMWF's wave model documentation](https://www.ecmwf.int/en/elibrary) for operational spectral-wave modeling context. No optical acceptance follows from a mathematical fixture alone.
+where `k` is wavenumber, `h` physical depth, `σ` surface tension and `ρ` water density. This is a surface optical study, not a new hydraulic or boat-force solver. Directional components should use actual shared wind and gusts, real fetch and depth, and coherent world-fixed regions rather than a repeated Cartesian grid. Explicitly retain the existing water and sailing-force owners. See [ECMWF's wave model energy/action balance](https://www.ecmwf.int/en/elibrary/79883-wave-model) and [Elfouhaily et al.'s directional-spectrum study](https://ntrs.nasa.gov/citations/20000038164) for operational spectral-wave modeling context. No optical acceptance follows from a mathematical fixture alone.
 
 ## Validation required
 
