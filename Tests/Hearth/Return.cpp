@@ -57,6 +57,7 @@ struct View
     std::array<Box,2> Chairs{Chair(-87,-76,23),Chair(-84,75,1)};
     Box Door{511,360,9,161,1,0}, Fire{255,0,58,58,1,0};
     Box Bookcase{-110,340,22,60,1,0};
+    bool DoorOpen=true;
     std::array<Point,4> Floors{{{-20,0},{-20,360},{340,360},{700,360}}};
     bool Walk(Point A,Point B) const
     {
@@ -74,7 +75,7 @@ struct View
     Access Paths(const Links<Guid>& Binding) const
     {
         if (!Matches(Binding)) return {};
-        const Corner Room{Door,Table.Frame,Fire,Chairs,{},42.,85.,true};
+        const Corner Room{Door,Table.Frame,Fire,Chairs,{},42.,85.,DoorOpen};
         return Inspect(Room,[&](Point A,Point B){return Walk(A,B);},[](int,Point){return true;});
     }
     bool EditAllowed=true,Visible=true,Sweep=true;
@@ -190,6 +191,13 @@ void Negative(View V,const Arrangement& A,const Record& Bytes)
     auto Other=L;
     Other.World[3]++;
     assert(!Restore(Bytes,Other,V,Held).Ready());
+    // A closed door defers the return. Opening it retries the same
+    // bytes without taking ownership of the door or erasing the setting.
+    V.DoorOpen=false;
+    Arrangement Pending{};
+    assert(Restore(Bytes,L,V,Pending).Why==Fit::Passage && Pending==Arrangement{});
+    V.DoorOpen=true;
+    assert(Restore(Bytes,L,V,Pending).Ready() && Pending==A);
     const auto Safe=V.Table;
     V.Table.Frame={27,11,62,40,0,1};
     assert(Restore(Bytes,L,V,Held).Why==Fit::Passage && Held==A);
@@ -246,6 +254,7 @@ void ReadHome(std::ifstream& Input,View& V,Trial::House& H)
     assert(Pieces[4].Id==L.Fire && Pieces[5].Id==L.Door && Pieces[5].Active);
     V.Fire={Pieces[4].At[0],Pieces[4].At[1],58,58,1,0};
     V.Door={Pieces[5].At[0],Pieces[5].At[1],9,161,1,0};
+    V.DoorOpen=Pieces[5].Active!=0;
     V.Table.Frame={Pieces[2].At[0],Pieces[2].At[1],62,40,-1,0};
     assert(Pieces[4].Kind==1 && Pieces[5].Kind==7 && Pieces[9].Id==Shelf && Pieces[9].Base==Guid{32});
     V.Bookcase.X=Pieces[9].At[0];
@@ -301,9 +310,14 @@ void ComeBack(Trial::House& H,View& V,const Arrangement& A,bool GuestFirst)
     assert(!Use(One) && !Use(Two) && H.Uses.empty());
     V.Floors[3]=Porch;
     assert(Use(One) && Use(Two) && H.Uses.size()==2);
+    H.Saved.Pieces[0].Active=V.DoorOpen=false;
+    ++H.Saved.Serial;
     assert(Use(One) && H.Uses.size()==1 && H.Uses[0].Player==Second.Player);
+    assert(!Use(One) && H.Uses.size()==1);
+    H.Saved.Pieces[0].Active=V.DoorOpen=true;
+    ++H.Saved.Serial;
     assert(Use(Two) && H.Uses.empty() && V.Paths(A.Room).Ready());
-    std::puts("Revisit PASS | restored chairs, missing porch denied, fresh claims, separate departures");
+    std::puts("Revisit PASS | restored chairs, missing porch denied, fresh claims, stand through door closure");
 }
 #endif
 
