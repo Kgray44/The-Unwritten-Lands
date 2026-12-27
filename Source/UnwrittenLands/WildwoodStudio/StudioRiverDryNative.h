@@ -4,6 +4,7 @@
 #include "ForestArtNative.h"
 #include "StudioRiverDryPopulation.h"
 #include "StudioRiverSedimentFragments.h"
+#include "StudioBankShelfNative.h"
 #include "Async/Future.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
@@ -26,6 +27,7 @@ private:
  bool Small008Attempted=false,Small008Passed=false;
  TMap<FIntPoint,std::vector<ForestArt::Placement>> Near,CanopyPlans;
  TMap<FIntPoint,DryPlan> Frozen;
+ FStudioBankShelfNative BankShelf;
  bool SedimentActive=false,SedimentPlanning=false,SedimentDrop=false,SedimentReady=false;
  std::vector<SedimentFragments::Form> SedimentForms;
  struct FSedimentJob {SedimentFragments::Plan Plan;bool GeometryExact=false;};

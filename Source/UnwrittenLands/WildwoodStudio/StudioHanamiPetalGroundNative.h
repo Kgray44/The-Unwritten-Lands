@@ -10,6 +10,7 @@
 #include "StudioHanamiSpringCarpetNative.h"
 #include "StudioHanamiPetalDepositMaskNative.h"
 #include "HanamiCrownFallFloor.h"
+#include "StudioHanamiPetalAggregateNative.h"
 #include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -42,6 +43,7 @@ struct FInitialGroundOwner
     using Group=UHierarchicalInstancedStaticMeshComponent;
     TStrongObjectPtr<UStaticMesh> Palette[3];
     SpringCarpet::FNative Carpet;
+    AggregateNative::FOwner Aggregate;
     SpringCarpet::DepositUndercoat::FMaskOwner DepositMask;
     using FDepositMask=SpringCarpet::DepositUndercoat::Mask;
     using FCrownFootprint=SpringCarpet::DepositUndercoat::CrownFall::CrownFootprint;
@@ -59,6 +61,7 @@ struct FInitialGroundOwner
     {
         FIntPoint Key;std::vector<Token> Plan;std::size_t Index=0;SpringCarpet::FNative::Work CarpetWork;bool CarpetComplete=false,DepositSubmitted=false;
         TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;std::vector<FCrownFootprint> DepositCrowns;
+        AggregateNative::Snapshot AggregateContext;bool AggregatePrepared=false;
         TArray<FTransform> Poses[3];TArray<uint64> Ids[3];uint64 Digest=0;unsigned Sources=0,Reentry=0;
         unsigned CommitIndex=0,Committed=0,ActualCore=0;double Area=0.;TMap<uint64,unsigned> CoreCounts;TMap<uint64,double> CoreAreas;
         TArray<TWeakObjectPtr<Group>> Groups;unsigned SourcePockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;
@@ -75,9 +78,12 @@ struct FInitialGroundOwner
         if(!ReviewedNativeDerivative||!Active||!Carpet.Active||DepositEnabled||Pending||!Counts.IsEmpty())return false;
         if(!DepositMask.Begin(Material))return false;Carpet.CaptureDepositSeats=DepositEnabled=true;CrownFallEnabled=WildwoodStudio::HanamiPreview02CrownFallUndercoat();return true;
     }
+    bool BeginAggregate(const WildwoodStudio::AdaptiveMesh& Mesh,FVector2D Spawn,double Yaw,const AggregateNative::RoutePoint& Approach,const AggregateNative::RoutePoint& Grove,const AggregateNative::RoutePoint& Bank){
+        return Active&&PhysicalMantle&&DepositEnabled&&CrownFallEnabled&&WildwoodStudio::HanamiPreview02ArtCarpetBankApronScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPetalAggregateSurface"))&&Aggregate.Begin(Mesh,Spawn,Yaw,Approach,Grove,Bank);
+    }
     void FinishDepositPlanning(){if(DepositPlanning.IsValid()){DepositPlanning.Wait();DepositPlanning.Reset();}}
     void FinishPlanning(){if(Planning.IsValid()){Planning.Wait();Planning.Reset();}}
-    void ResetPending(){if(DepositPlanning.IsValid())DepositDiscarded=true;if(Pending){if(DepositEnabled&&!DepositMask.Retire(Pending->Key))Failed=true;Carpet.Drop(Pending->CarpetWork);Carpet.Retire(Pending->Key);for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
+    void ResetPending(){if(DepositPlanning.IsValid())DepositDiscarded=true;if(Pending){Aggregate.Retire(Pending->Key);if(DepositEnabled&&!DepositMask.Retire(Pending->Key))Failed=true;Carpet.Drop(Pending->CarpetWork);Carpet.Retire(Pending->Key);for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
     bool Begin()
     {
         const bool TypedBloom=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::BloomPockets);
@@ -184,10 +190,13 @@ struct FInitialGroundOwner
     bool ContactSeat(UPrimitiveComponent& Surface,const Sample& Query,Group* G,int32 Index,const FVector& Target,FTransform& End,const AActor* Walker)const
     {
         const auto* Key=GroupTiles.Find(G);
+        const FVector Local=Surface.GetComponentTransform().InverseTransformPosition(Target);
+        if(Aggregate.Blocks(Local.X*.01,Local.Y*.01))return false; // no new loose-petal seat on fixed visual aggregate; stock unchanged
         auto* Mesh=G?G->GetStaticMesh().Get():nullptr;
         return CanDisturb(G,Index)&&Key&&Mesh&&SeatLocal(Surface,Query,*Key,*Mesh,Target,End,Walker);
     }
     void Retire(FIntPoint Key){
+        Aggregate.Retire(Key);
         if(Pending&&Pending->Key==Key)ResetPending();
         if(auto* Groups=Resident.Find(Key))for(const auto& W:*Groups)if(auto* G=W.Get()){GroupIds.Remove(G);GroupTiles.Remove(G);Destroy(G);}
         Resident.Remove(Key);Counts.Remove(Key);Carpet.Retire(Key);if(DepositEnabled&&!DepositMask.Retire(Key))Failed=true;
@@ -198,7 +207,7 @@ struct FInitialGroundOwner
             if(!stale.IsSet()||q.Key.X<stale.GetValue().X||(q.Key.X==stale.GetValue().X&&q.Key.Y<stale.GetValue().Y))stale=q.Key;
         if(stale.IsSet()){TArray<Group*> groups;AddContactGroups(stale.GetValue(),groups);Contact.ReleaseGroups(groups);Retire(stale.GetValue());}
     }
-    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;CrownFallEnabled=false;PhysicalMantle=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
+    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();Aggregate.End();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;CrownFallEnabled=false;PhysicalMantle=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
     bool ReadyAt(FIntPoint Key)const{
         if(!Requested)return true;if(!Active||Failed)return false;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(!Counts.Contains(Key+FIntPoint(X,Y))||(DepositEnabled&&!DepositMask.IdleAt(Key+FIntPoint(X,Y))))return false;
@@ -211,6 +220,7 @@ struct FInitialGroundOwner
     void Tick(AActor& Owner,UPrimitiveComponent& Surface,const TileMap& Near,const TileMap& Structural,const FVector& Eye,const Sample& Query,double Now,const AActor* Walker)
     {
         if(!Active||Failed)return;
+        Aggregate.PollDiscard();
         if(DepositEnabled&&!DepositMask.Tick()){Failed=true;return;}
         if(DepositDiscarded){if(DepositPlanning.IsValid()&&!DepositPlanning.IsReady())return;if(DepositPlanning.IsValid())DepositPlanning.Consume();DepositDiscarded=false;}
         const FTransform Frame=Surface.GetComponentTransform();
@@ -223,6 +233,12 @@ struct FInitialGroundOwner
             if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
             Pending=MakeUnique<FWork>();Pending->Key=job.Key;Pending->Sources=job.Sources;Pending->Plan=MoveTemp(job.Tokens);Pending->CarpetWork.Source=MoveTemp(job.CarpetPlan);
             Pending->DepositObstacles=MoveTemp(job.DepositObstacles);Pending->DepositCover=MoveTemp(job.DepositCover);Pending->DepositSolid=MoveTemp(job.DepositSolid);Pending->DepositCrowns=MoveTemp(job.DepositCrowns);
+            if(Aggregate.IsTarget(Pending->Key)){
+                Pending->AggregateContext.Crowns=Pending->DepositCrowns;Pending->AggregateContext.Cover=Pending->DepositCover;Pending->AggregateContext.Solid=Pending->DepositSolid;
+                for(const auto& WorldBox:Pending->DepositObstacles){const FBox B=WorldBox.TransformBy(Frame.Inverse());
+                    if(!B.IsValid||B.Min.ContainsNaN()||B.Max.ContainsNaN()){ResetPending();Failed=true;return;}
+                    Pending->AggregateContext.Solid.push_back({B.Min.X*.01-.03,B.Min.Y*.01-.03,B.Max.X*.01+.03,B.Max.Y*.01+.03});}
+            }
             Pending->SourcePockets=job.Pockets;Pending->RejectedSpacing=job.RejectedSpacing;Pending->RejectedHabitat=job.RejectedHabitat;Pending->RejectedCover=job.RejectedCover;Pending->CoverBoxes=job.CoverBoxes;Pending->SolidBoxes=job.SolidBoxes;
         }
         if(!Pending){
@@ -376,6 +392,18 @@ struct FInitialGroundOwner
             if(Pending->Ids[I].Num()!=Pending->Poses[I].Num()||!ScaleRead||!AllPoses||!Batch->IsRegistered()||Batch->GetInstanceCount()!=Pending->Poses[I].Num()||Batch->GetStaticMesh().Get()!=Palette[I].Get()||Batch->IsQueryCollisionEnabled()||Batch->bEvaluateWorldPositionOffset||Batch->GetGenerateOverlapEvents()||Batch->CanEverAffectNavigation()){Destroy(Batch);ResetPending();Failed=true;return;}
             Pending->Committed+=unsigned(Batch->GetInstanceCount());Pending->Groups.Add(Batch);GroupIds.Add(Batch,MoveTemp(Pending->Ids[I]));GroupTiles.Add(Batch,Key);
             if(BloomTrial)return;
+        }
+        if(Aggregate.IsTarget(Key)){
+            if(!Pending->AggregatePrepared){
+                const auto* CarpetTile=Carpet.Tiles.Find(Key);
+                if(!CarpetTile||!AggregateNative::FOwner::CaptureOverlay(CarpetTile->Groups,Frame,Pending->AggregateContext)||
+                   !AggregateNative::FOwner::CaptureOverlay(Pending->Groups,Frame,Pending->AggregateContext)){
+                    ResetPending();Failed=true;return;}
+                Pending->AggregatePrepared=true;
+            }
+            const auto Step=Aggregate.Advance(Owner,Surface,Key,MoveTemp(Pending->AggregateContext),Query);
+            if(Step==AggregateNative::Step::Waiting)return;
+            if(Step==AggregateNative::Step::Hold){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PETAL_AGGREGATE_HOLD tile=%d,%d actual_source_or_registered_support=0"),Key.X,Key.Y);ResetPending();Failed=true;return;}
         }
         const unsigned Count=Pending->Committed;
         if(BloomTrial)for(auto& weak:Pending->Groups)if(auto* batch=weak.Get())batch->SetVisibility(true);

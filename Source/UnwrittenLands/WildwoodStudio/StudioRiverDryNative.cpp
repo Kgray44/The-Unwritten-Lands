@@ -189,9 +189,11 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
  ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
  ShoreBands=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands"));
  if(ShoreBands){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||(!HanamiPreview02ArtSurfaceRiparianScope()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive)))return false;}
+ if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiS07BankShelf"))&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour")))return false;
  if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))&&!ShoreArt)return true;
  if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SedimentContour"))){
   FString Profile;if(!NativeCC0||!HanamiPreview02SedimentContour()||!ShoreBands||FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))||!ProfileScope(Owner,Profile)||!BeginSediment(Owner,Profile))return false;
+  if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiS07BankShelf"))){FString Extra;const bool Admitted=HanamiPreview02ArtSurfaceRiparianScope()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiS07BankShelf="),Extra);if(!BankShelf.Begin(Owner,Profile,Admitted))return false;}
   Active=SedimentActive=true;return true; // contour exclusively replaces this owner, not canonical terrain/vegetation
  }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -255,10 +257,21 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
 #endif
 }
 void FStudioRiverDryOwner::Remember(FIntPoint Key,bool IsCanopy,const ForestArt::TilePlan& Plan){if(Active)(IsCanopy?CanopyPlans:Near).Add(Key,Plan.Items);}
-void FStudioRiverDryOwner::Forget(AActor& Owner,FIntPoint Key,bool IsCanopy){if(!Active)return;if(SedimentActive&&FMath::Max(FMath::Abs(Key.X-SedimentKey.X),FMath::Abs(Key.Y-SedimentKey.Y))<=1){SedimentDrop=true;if(SedimentReady){ClearSedimentPending();SedimentReady=false;}}(IsCanopy?CanopyPlans:Near).Remove(Key);for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Retire(Owner,Key+FIntPoint(X,Y));}
+void FStudioRiverDryOwner::Forget(AActor& Owner,FIntPoint Key,bool IsCanopy){if(!Active)return;if(BankShelf.Active())BankShelf.InvalidateHalo(Key);if(SedimentActive&&FMath::Max(FMath::Abs(Key.X-SedimentKey.X),FMath::Abs(Key.Y-SedimentKey.Y))<=1){SedimentDrop=true;if(SedimentReady){ClearSedimentPending();SedimentReady=false;}}(IsCanopy?CanopyPlans:Near).Remove(Key);for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Retire(Owner,Key+FIntPoint(X,Y));}
 void FStudioRiverDryOwner::Retire(AActor& Owner,FIntPoint Key){if(auto* Old=Residents.Find(Key)){for(auto& Ref:Old->Components)if(auto* Component=Ref.Get()){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();}Residents.Remove(Key);UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_RETIRE tile=%d,%d"),Key.X,Key.Y);}}
 bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy){
- if(!Active||Failed)return false;if(SedimentActive)return AdvanceSediment(Owner,Surface,Walker,Spawn,SpawnYaw,Seed,Terrain,LiveNear,LiveCanopy);if(Now<Next)return false;Next=Now+.18;
+ if(!Active||Failed)return false;
+ if(BankShelf.Active()){
+  const auto ClearShelf=[&](const FBox& Envelope,const FTransform& Pose,const FBox& Bounds)->int32{
+   const auto Frame=Surface.GetComponentTransform();const auto Local=Frame.InverseTransformPosition(Envelope.GetCenter())*.01;
+   const FIntPoint Key(int32(FMath::FloorToInt(Local.X/16.)),int32(FMath::FloorToInt(Local.Y/16.)));
+   FShoreInterleaveReadback Proof;const auto C=LiveClearance(Key,Envelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,Bounds,Pose,Frame,false,1.486,Proof);
+   if(C==ELiveClear::Blocked){UE_LOG(LogTemp,Display,TEXT("STUDIO_S07_SHELF_ROOT_PROP_HOLD role=%u id=%016llx reason=%s"),Proof.BlockRole,Proof.BlockId,Proof.Reason);return -1;}
+   return C==ELiveClear::Clear?1:0;
+  };
+  if(BankShelf.Advance(Owner,Surface,Terrain,Seed,Walker,ClearShelf))return true;
+ }
+ if(SedimentActive)return AdvanceSediment(Owner,Surface,Walker,Spawn,SpawnYaw,Seed,Terrain,LiveNear,LiveCanopy);if(Now<Next)return false;Next=Now+.18;
  if(!FMath::IsFinite(Walker.X+Walker.Y)||FMath::Abs(Walker.X)>=256.||FMath::Abs(Walker.Y)>=256.)return false;
  const FIntPoint Focus(int32(FMath::FloorToInt(Walker.X/16.)),int32(FMath::FloorToInt(Walker.Y/16.)));
  const int32 RadiusTiles=ShoreArt?2:1;
@@ -420,7 +433,7 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
  if(ShoreArt&&HaloNotReady&&Now>=NextHaloLog){NextHaloLog=Now+1.;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_HALO_DEFER focus=%d,%d unavailable=%u"),Focus.X,Focus.Y,HaloNotReady);}
  return false;
 }
-void FStudioRiverDryOwner::End(AActor& Owner){if(SedimentPlanning){SedimentFuture.Wait();SedimentPlanning=false;}ClearSedimentPending();SedimentReady=false;SedimentDrop=false;SedimentGeometryChecked=false;SedimentExpectedGeometry.Reset();SedimentExpectedRecipe.Reset();SedimentExpectedSeed=0;SedimentExpectedVertices=SedimentExpectedIndices=0;SedimentLastFrame=MAX_uint64;SedimentFrozen.Empty();SedimentForms.clear();SedimentActive=false;TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();if(Small008.IsValid()){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_END attempted=%d pass=%d persisted=0 release=0"),int32(Small008Attempted),int32(Small008Passed));}Small008.Reset();Small008Attempted=false;Small008Passed=false;Active=false;ShoreArt=false;ShoreBands=false;}
+void FStudioRiverDryOwner::End(AActor& Owner){BankShelf.End(Owner);if(SedimentPlanning){SedimentFuture.Wait();SedimentPlanning=false;}ClearSedimentPending();SedimentReady=false;SedimentDrop=false;SedimentGeometryChecked=false;SedimentExpectedGeometry.Reset();SedimentExpectedRecipe.Reset();SedimentExpectedSeed=0;SedimentExpectedVertices=SedimentExpectedIndices=0;SedimentLastFrame=MAX_uint64;SedimentFrozen.Empty();SedimentForms.clear();SedimentActive=false;TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();if(Small008.IsValid()){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_END attempted=%d pass=%d persisted=0 release=0"),int32(Small008Attempted),int32(Small008Passed));}Small008.Reset();Small008Attempted=false;Small008Passed=false;Active=false;ShoreArt=false;ShoreBands=false;}
 bool FStudioRiverDryOwner::BeginSediment(AActor& Owner,const FString& Dir)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -529,6 +542,7 @@ bool FStudioRiverDryOwner::AdvanceSediment(AActor& Owner,UPrimitiveComponent& Su
   const FBox LocalBounds(FVector(F.MinX,F.MinY,F.MinZ)*100.,FVector(F.MaxX,F.MaxY,F.MaxZ)*100.);
   if(!SourcePose.GetScale3D().Equals(FVector::OneVector,.000001))return Fatal(TEXT("source_frame_scale"));
   const auto ClearLive=[&](double Crest){FShoreInterleaveReadback Proof;const auto Envelope=LocalBounds.TransformBy(DesiredPose).ExpandBy(FVector(12.,12.,5.));
+    if(BankShelf.BlocksEnvelope(Envelope,Frame))return false;
    const auto Result=LiveClearance(SedimentKey,Envelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,LocalBounds,DesiredPose,Frame,true,Crest,Proof);
    if(Result!=ELiveClear::Clear)UE_LOG(LogTemp,Display,TEXT("STUDIO_SEDIMENT_CLEAR_HOLD id=%016llx rejecting_role=%u rejecting_id=%016llx reason=%s"),static_cast<uint64>(P.Id),Proof.BlockRole,static_cast<uint64>(Proof.BlockId),Proof.Reason);
    return Result==ELiveClear::Clear&&(!Proof.Roots||ShoreOrnamentalCrestFits(Proof.CrestLimitM,Crest));};
