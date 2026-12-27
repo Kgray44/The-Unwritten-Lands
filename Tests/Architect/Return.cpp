@@ -187,7 +187,9 @@ int main(int argc,char** argv)
                                   {1.68,0.,2.60},{.02,.04,.04},true});
     REQUIRE(!Options().CanAlign && !Try.AlignChecked(Options()));
     namespace F=Fellowship;
-    const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,1};
+    const bool Read=Mode=="rejoin" || Mode=="retry";
+    const Key Number=Mode=="cover" ? 3 : Read || Mode=="roof" ? 2 : 1;
+    const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,Number};
     F::Grant Grant{S.World,Fit.Actor,S.Rules,S.Site,true,true,false,true,true};
     F::Visit Peer(10,Fit.Actor);
     const F::Link Link{10,1,Fit.Actor};
@@ -223,13 +225,61 @@ int main(int argc,char** argv)
         REQUIRE(C::Publish(G,0,Land.Land,B,Authority,Disk)==Result::Ready);
         return 0;
     }
-    const bool Read=Mode=="rejoin" || Mode=="retry";
-    const Key Number=Mode=="cover" ? 3 : Read || Mode=="roof" ? 2 : 1;
     REQUIRE(C::Open(Fixture::ReadFile(std::to_string(Number)+".visible"),Number,Land.Land,B,Authority,G)==Result::Ready);
     auto& R=G.Mill;
     C::Mark Before;
     std::vector<C::Piece> Homes;
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
+    if (Read || Mode=="cover")
+    {
+        // Same-generation recovery through the actual owner channel. The
+        // offered member, claim revision and site come from this fixture's
+        // immutable inputs. The recovering client supplies no inventory.
+        Q::MemberStack SavedRack;
+        Q::PackGraph SavedGraph;
+        Q::MaterialClaims SavedClaims;
+        auto Contents=C::Bytes(G.Camp);
+        REQUIRE(Q::DecodePackGraph(Contents.first(Q::PackGraphRecordSize),91,SavedGraph));
+        Contents=Contents.subspan(Q::PackGraphRecordSize);
+        REQUIRE(Q::DecodeMemberStack(Contents.first(Q::MemberStackBytes),91,SavedRack));
+        REQUIRE(Q::DecodeClaims(Contents.subspan(Q::MemberStackBytes),91,SavedClaims));
+        const Q::StockPiece Spare{103,486,{},false,true};
+        const auto CheckSpare=[&](std::int64_t Length){
+            return Artisan::FindRackOffcut(Cut,SavedRack,SavedGraph,Spare,SavedClaims,SavedClaims.Revision,Length);
+        };
+        const auto Run=CheckSpare(486);
+        REQUIRE(Run.Choice.Status==Q::Selection::Found && Run.Choice.Piece==103 && Run.LongestMm==486 &&
+                Run.FreeMm==486 && CheckSpare(487).Choice.Status==Q::Selection::Unavailable);
+        const Q::BeamFit Bound{Bay,Fit.Operation,Fit.Actor,Fit.StockRevision,Fit.SiteRevision,
+                               Cut.Cut.Claims.Revision,S.Delivered};
+        const F::Participant Receiver{Peer,Link,Grant,Fit.Builder,true};
+        F::Inbox Inbox;
+        F::Outbox Outbox;
+        const auto Recover=[&](const F::Request& Query){
+            return F::ReadMessage(Receiver,Live,Land.Land,G,B,Authority,SavedRack,Offer,Bound,Query);
+        };
+        F::Request Query{F::Action::Recover,0,1,B.Site,B.Slot,Fit.Item,Fit.History,Fit.Operation};
+        const auto Route=[&]{return Inbox.Route(Peer,Link,F::AddressOf(Link),Live,Grant,Query);};
+        REQUIRE(Outbox.Prepare(Query) && Route()==F::Path::Recover);
+        const auto Ack=Recover(Query);
+        REQUIRE(Ack.Status==F::Outcome::Committed && Ack.View.Generation==G.Number && Ack.View.Piece==Fit.PieceId &&
+                Ack.View.Installed==R.Event.History && Ack.View.Operation==780 && Ack.View.Neighbor==12);
+        // Drop the reply, resend unchanged, then try to reuse the same
+        // sequence with a different history. Neither can stage a debit.
+        REQUIRE(Outbox.Prepare(Query) && Route()==F::Path::Recover);
+        const auto Retried=Recover(Query);
+        REQUIRE(Retried.Status==F::Outcome::Committed && Retried.View==Ack.View &&
+                Outbox.Receive(Query.Sequence,Retried) && Outbox.Latest().View==Ack.View);
+        ++Query.History;
+        REQUIRE(Route()==F::Path::Conflict && Recover(Query).Status==F::Outcome::Conflict);
+        --Query.History;
+        Grant.Observe=false;
+        REQUIRE(Route()==F::Path::Refuse && Recover(Query).Status==F::Outcome::Denied);
+        Grant.Observe=true;
+        SavedRack.Members[0].Protected=true;
+        REQUIRE(!CheckSpare(1).FreeMm);
+        if (Mode=="cover") std::puts("PASS recovered channel reply, changed history refused, 486 mm rack run");
+    }
     if (Mode=="roof" || Mode=="cover")
     {
         REQUIRE(R.Receipt().Transaction==780 && A::Anchors(S,Homes,Fit.PieceId,Offset)==A::Block::Clear);
