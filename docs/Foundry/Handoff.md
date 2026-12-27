@@ -9,12 +9,12 @@
 Commit one focused linear change to Kgray44/The-Unwritten-Lands. Use the parent of the **first** included commit as the base. Example for one commit on this host, in PowerShell
 
 ```powershell
-python -B D:\UnwrittenLands\IntegrationTools\Tools\Foundry.py submit --base HEAD^ --project "Quartermaster" --description "Delivery receipt ordering" --checks "Bank tests passed" --tests Quartermaster --expected "Five deliveries survive a restart" --route "F10 Developer, delivery practice, E at rail" --rollback "Omit the receipt commit" --profile default --compatibility "Solo Windward"
+python -B ".\Tools\Foundry.py" submit --base HEAD^ --project "Quartermaster" --description "Delivery receipt ordering" --checks "Bank tests passed" --tests Quartermaster --expected "Five deliveries survive a restart" --route "F10 Developer, delivery practice, E at rail" --rollback "Omit the receipt commit" --profile default --compatibility "Solo Windward"
 ```
 
 The command resolves the repository, base, HEAD and changed paths. Use --head for another revision. Repeat --depends with submission IDs, --assets with local requirements and --tests with check names. Describe other checks in plain language for separate routing. Use --tests none for docs. --sample writes only to Archive.
 
-Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. There is no polling service. The root is D:\UnwrittenLands\Coordination\Integration. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
+Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. No service is installed. The separately reviewed [local automation](Automation.md) can admit eligible handoffs within a Core-approved standing checkout/domain policy and dispatch trusted exact requests automatically; handoffs remain data, not commands. Core verifies the configured queue root before use. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
 
 Before submission, run relevant portable tests and cheap deterministic checks. Include results, the ordinary player route, first visible difference, acceptance thresholds and rollback. Specify editor target, map, startup flags, renderer, input, profile, restart or peer requirements and any asset identifiers under compatibility or the matching fields. Keep private assets and saves local.
 
@@ -96,7 +96,7 @@ Pin required revisions in dependencies. Declare any required prior case, carried
 
 ## Local queue
 
-The verified Windows root is `D:\UnwrittenLands\Coordination\Integration`. Use the path Core verifies on the host. The existing local Foundry environment preview is unrelated. Do not repurpose it.
+Use the host path Core verifies in the trusted Foundry submission tool. The existing local Foundry environment preview is unrelated. Do not repurpose it.
 
 | Directory | Responsibility |
 | --- | --- |

@@ -1,10 +1,17 @@
 """Read one fresh log, never reuse a token from another case or process."""
+import math
 import re
 
 NAMES = ("Material", "Quartermaster", "Artisan")
-BEGIN = re.compile(r"FOUNDRY_BEGIN pid=(\d+) index=(\d+) case=(\w+) world=(\d+) clean=1$")
-RESULT = re.compile(r"FOUNDRY_RESULT pid=(\d+) index=(\d+) case=(\w+) phase=(Write|Read) "
-                    r"outcome=(pass|fail) seconds=(\d+\.\d+) detail=(.+)$")
+# Native UE log prefix or bare token used by isolated portable fixtures.
+PREFIX = r"(?:\[[0-9.:-]+\]\[\s*[0-9]+\])?"
+LOG = PREFIX + r"LogTemp: Display: "
+BEGIN = re.compile(r"(?:" + LOG + r")?FOUNDRY_BEGIN pid=([0-9]+) index=([0-9]+) case=(\w+) world=([0-9]+) clean=1")
+RESULT = re.compile(r"(?:" + LOG + r")?FOUNDRY_RESULT pid=([0-9]+) index=([0-9]+) case=(\w+) phase=(Write|Read) "
+                    r"outcome=(pass|fail) seconds=([0-9]+\.[0-9]+) detail=(.+)")
+END = re.compile(r"(?:" + LOG + r")?FOUNDRY_END pid=([0-9]+) count=([0-9]+)")
+EXIT = re.compile(PREFIX + r"LogExit: Exiting\.")
+MARKER = re.compile(r"FOUNDRY_(?:BEGIN|RESULT|END|ABORT)")
 
 
 def outcomes(data, pid, cases, phase, code):
@@ -12,42 +19,73 @@ def outcomes(data, pid, cases, phase, code):
     records = {}
     pending = None
     ensure = None
-    unscoped_error = False
+    invalid = (type(pid) is not int or pid <= 0 or not cases or len(set(cases)) != len(cases)
+               or not set(cases) <= set((*NAMES, "Fault")) or phase not in ("Write", "Read") or type(code) is not int)
+    ended = exited = False
     for line in data.splitlines():
-        if "FOUNDRY_BEGIN " in line:
-            match = BEGIN.search(line)
-            if not match or pending is not None:
-                break
-            pending = match.groups()
+        marks = MARKER.findall(line)
+        exiting = "LogExit: Exiting" in line
+        # One exact protocol token per line. Even a malformed or duplicate
+        # terminal token after an otherwise complete session invalidates it.
+        if len(marks) > 1 or (marks and exiting):
+            invalid = True
+            break
         if "Ensure condition failed" in line:
-            if not pending:
-                unscoped_error = True
+            if not pending or ended or exited:
+                invalid = True
                 break
             ensure = line[:512]
-        if "FOUNDRY_RESULT " not in line:
+        if exiting:
+            if not EXIT.fullmatch(line) or not ended or exited or pending is not None:
+                invalid = True
+                break
+            exited = True
+        if not marks:
             continue
-        result = RESULT.search(line)
+        marker = marks[0]
+        if ended or exited or marker == "FOUNDRY_ABORT":
+            invalid = True
+            break
         i = len(records)
-        if not result or not pending or i >= len(cases):
-            break
-        expected = (str(pid), str(i), cases[i])
-        if pending[:3] != expected or result.groups()[:4] != (*expected, phase):
-            break
-        status, duration, detail = result.groups()[4:]
-        if ensure:
-            status, detail = "fail", ensure
-            ensure = None
-        records[cases[i]] = dict(outcome=status, seconds=float(duration), actual=detail,
-                                 world=int(pending[3]), clean=True)
-        pending = None
+        if marker == "FOUNDRY_BEGIN":
+            match = BEGIN.fullmatch(line)
+            if not match or pending is not None or i >= len(cases):
+                invalid = True
+                break
+            pending = match.groups()
+            if pending[:3] != (str(pid), str(i), cases[i]) or len(pending[3]) > 10 or not 0 < int(pending[3]) <= 2**32-1:
+                invalid = True
+                break
+        elif marker == "FOUNDRY_RESULT":
+            result = RESULT.fullmatch(line)
+            if not result or not pending or i >= len(cases):
+                invalid = True
+                break
+            expected = (str(pid), str(i), cases[i])
+            if pending[:3] != expected or result.groups()[:4] != (*expected, phase):
+                invalid = True
+                break
+            status, duration, detail = result.groups()[4:]
+            seconds = float(duration)
+            if not math.isfinite(seconds) or not detail.strip():
+                invalid = True
+                break
+            if ensure:
+                status, detail = "fail", ensure
+                ensure = None
+            records[cases[i]] = dict(outcome=status, seconds=seconds, actual=detail,
+                                     world=int(pending[3]), clean=True)
+            pending = None
+        elif marker == "FOUNDRY_END":
+            match = END.fullmatch(line)
+            if not match or match.groups() != (str(pid), str(len(cases))) or pending is not None or i != len(cases):
+                invalid = True
+                break
+            ended = True
     # The editor can exit zero after RequestExitWithStatus(1). Case receipts decide.
     exit_ok = code == 0 or (code == 1 and any(r["outcome"] == "fail" for r in records.values()))
-    ok = (pid and exit_ok
-          and len(records) == len(cases) and data.count("FOUNDRY_BEGIN ") == len(cases)
-          and data.count("FOUNDRY_RESULT ") == len(cases)
-          and f"FOUNDRY_END pid={pid} count={len(cases)}" in data
-          and "LogExit: Exiting" in data and "Fatal error" not in data
-          and "FOUNDRY_ABORT" not in data and not unscoped_error)
+    ok = (not invalid and exit_ok and ended and exited and pending is None
+          and len(records) == len(cases) and "Fatal error" not in data)
     for name in cases:
         if interrupted or not ok:
             reason = "yield or timeout" if interrupted else "incomplete or inconsistent session"

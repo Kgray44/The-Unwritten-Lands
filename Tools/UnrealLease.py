@@ -17,7 +17,20 @@ def reserve(c, d):
             "-EstimatedDBytes", str(d)], check=True)
 
 
+def gaming_requested():
+    """Owner's existing explicit gate. Unreadable inventory is not admission."""
+    try:
+        (host.ROOT / "gaming-mode.gate").lstat()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
 def busy(*, profiling=False):
+    if gaming_requested():
+        return True
     if host.playing() or host.ACTIVE.exists() or (host.PENDING.exists() and not host.review_during_deferral()):
         return True
     for process in psutil.process_iter(["name"]):
@@ -38,7 +51,18 @@ def busy(*, profiling=False):
     return False
 
 
-def run(role, job, c, d, command, wait=0):
+def run(role, job, c, d, command, wait=0, extra_owner=None):
+    def owner_contended():
+        if gaming_requested():
+            return True
+        if extra_owner is None:
+            return False
+        try:
+            return bool(extra_owner())
+        except (OSError, psutil.Error):
+            return True
+    if owner_contended():
+        return 75
     reserve(c, d)
     revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     with contextlib.ExitStack() as locks:
@@ -58,7 +82,7 @@ def run(role, job, c, d, command, wait=0):
                 reserve(c, d)
             registry = locks.enter_context(contextlib.ExitStack())
             registry.enter_context(host.lock("registry"))
-            if busy(profiling=role == "optimization"):
+            if owner_contended() or busy(profiling=role == "optimization"):
                 return 75
         except (PermissionError, psutil.AccessDenied):
             return 75
@@ -71,10 +95,22 @@ def run(role, job, c, d, command, wait=0):
             record.update(heartbeat=time.time(), expires=time.time()+150)
             host.write(receipt, record)
 
+        # A gate may arrive after the earlier reservation. No command starts
+        # without a final admission check under the same held locks.
+        if owner_contended():
+            record.update(finished=time.time(), outcome="deferred", code=75,
+                          gamingRequested=gaming_requested())
+            stamp()
+            return 75
         stamp()
         signal = receipt.with_suffix(".yield")
         env = {**os.environ, "UNWRITTEN_REVIEW_ROOT": str(host.ROOT),
                "UNWRITTEN_REVIEW_YIELD": str(signal)}
+        if owner_contended():
+            record.update(finished=time.time(), outcome="deferred", code=75,
+                          gamingRequested=gaming_requested())
+            stamp()
+            return 75
         with sp.Popen(command, env=env,
                       creationflags=sp.CREATE_NO_WINDOW |
                       sp.BELOW_NORMAL_PRIORITY_CLASS) as child:
@@ -85,9 +121,21 @@ def run(role, job, c, d, command, wait=0):
                 reserve(c, d)
                 stamp()
 
+            gaming_seen = False
+
+            def contended_owner():
+                nonlocal gaming_seen
+                gaming_seen = gaming_seen or gaming_requested()
+                return gaming_seen or owner_contended() or host.playing(review_pid=child.pid)
+
+            # Signal the exact owned child, retain the lease while it exits.
+            # An opaque compile phase may finish safely in place; never kill
+            # arbitrary processes or mark its contested receipt accepted.
             code, contended = wait_for_phase(
-                child, lambda: host.playing(review_pid=child.pid),
-                lambda: host.write(signal, {"yieldRequested": True}), renew)
+                child, contended_owner,
+                lambda: host.write(signal, {"yieldRequested": True,
+                                            "gamingRequested": gaming_seen}), renew)
+            record["gamingRequested"] = gaming_seen
             record.update(finished=time.time(), outcome="released", code=code,
                           childCode=child.returncode, contended=contended)
             stamp()
