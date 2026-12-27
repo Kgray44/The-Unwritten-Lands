@@ -9,6 +9,7 @@ source = root / "Source" / "UnwrittenLands"
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("--touchstone", help="Optional local commit with FieldActions and SharedPage")
 p.add_argument("--continuum", help="Optional local commit with WaymarkView")
+p.add_argument("--tailor", help="Optional local commit with the Tailor window hook")
 p.add_argument("cases", nargs="*")
 args = p.parse_args()
 
@@ -40,6 +41,9 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
     if args.continuum:
         borrow(out, "Continuum", args.continuum, ["WaymarkView"])
         options.append("/DHEARTH_CONTINUUM")
+    if args.tailor:
+        borrow(out, "Tailor", args.tailor, ["Fitting", "Return", "Sew", "Textile"])
+        options.append("/DHEARTH_TAILOR")
     tests = sorted(Path(__file__).resolve().parent.glob("*.cpp"))
     if args.cases:
         tests = [case for case in tests if case.stem in args.cases]
@@ -49,4 +53,5 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
         subprocess.run(["cl.exe", "/nologo", "/W4", "/WX", "/permissive-", "/std:c++20",
                         "/EHsc", "/utf-8", "/I"+tmp, "/I"+str(source), "/I"+str(source/"Hearth"),
                         *options, case], cwd=out, check=True)
-        subprocess.run([out/(case.stem+".exe")], cwd=out, check=True, timeout=20)
+        for role in ([[], ["host"], ["guest"]] if case.stem == "Return" else [[]]):
+            subprocess.run([out/(case.stem+".exe"), *role], cwd=out, check=True, timeout=20)
