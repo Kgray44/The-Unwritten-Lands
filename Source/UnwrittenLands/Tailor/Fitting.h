@@ -58,15 +58,17 @@ struct Body
     // Measured at the current pose. Includes seated hip clearance and turn.
     int ChestExpansionMm{}, FreeDropMm{};
 };
-enum class Advice { Ready, MissingContact, MoreEase, ShorterHem, DifferentSleeve, RollCape, OuterStrap, StowPack };
+enum class Advice { Ready, TryRidge, MissingContact, MoreEase, ShorterHem, DifferentSleeve, RollCape, OuterStrap, StowPack, FoldWing };
 
 struct GearContact
 {
     const ExplorerDrape::Tunic* Shirt{};
-    std::array<ExplorerDrape::Sleeve,2> Arms{};
+    std::array<ExplorerDrape::Sleeve,4> Arms{};
     // Current and alternative points in the same yawing shoulder frame, cm.
     ExplorerDrape::Point Strap{}, Outer{};
     bool Glider=false, OuterApproved=false, UsingOuter=false, CapeRolled=false;
+    // Kestrel supplies the result of its own sweep for each route.
+    bool WingClear=false, OuterWingClear=false;
 };
 
 inline Advice CheckFit(const Pattern& P,const Fabric& F,const Body& B,
@@ -78,6 +80,7 @@ inline Advice CheckFit(const Pattern& P,const Fabric& F,const Body& B,
         B.ChestMm<400 || B.ChestMm>2000 || B.TorsoMm<=0 || B.ReachMm<=0 || B.ReachMm>1500 ||
         B.UpperArmMm<=0 || B.UpperArmMm>1000 || B.ChestExpansionMm<0 || B.ChestExpansionMm>400 ||
         B.FreeDropMm<=0) return Advice::MissingContact;
+    if (!(Identity::V1::Coverage(Look)&1)) return Advice::TryRidge;
     const int Layers=P.Lined ? 2 : 1;
     const int Bulk=(7*Layers*F.ThicknessMicrons+999)/1000;
     if (P.Width*2<B.ChestMm+B.ChestExpansionMm+60+Bulk || P.Length<B.TorsoMm) return Advice::MoreEase;
@@ -98,8 +101,10 @@ inline Advice CheckFit(const Pattern& P,const Fabric& F,const Body& B,
             if (!(Arm.Radius>0.f && Pos.x+Padding<=Arm.Clearance(Pos,Tunic::Empty))) return false;
         return true;
     };
-    if (Gear.UsingOuter) return Gear.OuterApproved && Clear(Gear.Outer) ? Advice::Ready : Advice::StowPack;
-    if (Clear(Gear.Strap)) return Advice::Ready;
-    return Gear.OuterApproved && Clear(Gear.Outer) ? Advice::OuterStrap : Advice::StowPack;
+    const bool Outer=Gear.OuterApproved && (!Gear.Glider || Gear.OuterWingClear) && Clear(Gear.Outer);
+    const auto Fallback=Gear.Glider && !Pack ? Advice::FoldWing : Advice::StowPack;
+    if (Gear.UsingOuter) return Outer ? Advice::Ready : Fallback;
+    if ((!Gear.Glider || Gear.WingClear) && Clear(Gear.Strap)) return Advice::Ready;
+    return Outer ? Advice::OuterStrap : Fallback;
 }
 }

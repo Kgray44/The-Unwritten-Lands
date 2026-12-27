@@ -27,7 +27,7 @@ inline Advice PosedFit(USkeletalMeshComponent& BodyMesh,const FTransform& Should
         return Advice::MissingContact;
     Surface.Finish();
     Contact.Shirt=&Surface;
-    Contact.Arms={Pose.Sleeves[0],Pose.Sleeves[2]};
+    Contact.Arms=Pose.Sleeves;
     return CheckFit(CutToFit,Stock,Measurements,Look.Id,Contact);
 }
 
@@ -38,7 +38,17 @@ class FClothView
 {
     TWeakObjectPtr<USkeletalMeshComponent> Layer;
     TStrongObjectPtr<UMaterialInstanceDynamic> Previous;
-    TWeakObjectPtr<UMaterialInstanceDynamic> Trial;
+    TStrongObjectPtr<UMaterialInstanceDynamic> Trial;
+    bool Showing=false;
+    FLinearColor Dry=FLinearColor::White;
+    FLinearColor Gain=FLinearColor::White;
+
+    void Compare()
+    {
+        if (auto* Mesh=Layer.Get(); Showing && Mesh && Trial.IsValid() && Mesh->GetMaterial(0)==Trial.Get())
+            Mesh->SetMaterial(0,Previous.Get());
+        Showing=false;
+    }
 public:
     FClothView()=default;
     FClothView(const FClothView&)=delete;
@@ -47,11 +57,27 @@ public:
 
     void Release()
     {
-        if (auto* Mesh=Layer.Get(); Mesh && Trial.IsValid() && Mesh->GetMaterial(0)==Trial.Get())
-            Mesh->SetMaterial(0,Previous.Get());
+        Compare();
+        Gain=FLinearColor::White;
         Trial.Reset();
         Layer.Reset();
         Previous.Reset();
+    }
+
+    // From Embodiment after changing NearView or exposure. WetWhite is
+    // RainDye(White, current fabric wetness, .57f) from the garment owner.
+    // The original MID remains the only writer of the undyed parameters.
+    void Refresh(const FLinearColor& WetWhite)
+    {
+        Gain=WetWhite;
+        if (!Trial.IsValid() || !Previous.IsValid()) return;
+        if (!Layer.IsValid() || Layer->GetMaterial(0)!=(Showing ? Trial.Get() : Previous.Get()))
+        {
+            Release();
+            return;
+        }
+        Trial->CopyParameterOverrides(Previous.Get());
+        Trial->SetVectorParameterValue(TEXT("Russet"),Dry*Gain);
     }
 
     bool Show(UExplorerWardrobe& Wardrobe,const Identity::FLook& Look,std::uint32_t Rgb)
@@ -63,7 +89,7 @@ public:
             Release();
             return false;
         }
-        if (Layer.IsValid() && (Layer.Get()!=Mesh || Mesh->GetMaterial(0)!=Trial.Get()))
+        if (Trial.IsValid() && (Layer.Get()!=Mesh || Mesh->GetMaterial(0)!=(Showing ? Trial.Get() : Previous.Get())))
         {
             Release();
             return false;
@@ -79,16 +105,19 @@ public:
             Copy->CopyParameterOverrides(Original);
             Previous.Reset(Original);
             Layer=Mesh;
-            Trial=Copy;
-            Mesh->SetMaterial(0,Copy);
+            Trial.Reset(Copy);
         }
-        Trial->SetVectorParameterValue(TEXT("Russet"),DyeColor(Rgb));
+        Dry=DyeColor(Rgb);
+        Trial->SetVectorParameterValue(TEXT("Russet"),Dry*Gain);
+        if (!Showing) Mesh->SetMaterial(0,Trial.Get());
+        Showing=true;
         return true;
     }
 
     bool Inspect(Identity::FCreatorFitting& Fitting,ACharacter& Player,const TryOn& Draft)
     {
-        if (!Draft.Open || Draft.Original) { Release(); return true; }
+        if (!Draft.Open) { Release(); return true; }
+        if (Draft.Original) { Compare(); return true; }
         auto* Wardrobe=Player.FindComponentByClass<UExplorerWardrobe>();
         Identity::FCreatorState State;
         if (!Player.IsLocallyControlled() || !Wardrobe || Draft.Choice.Shape.Product!=Use::Jacket ||

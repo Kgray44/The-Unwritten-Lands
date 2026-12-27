@@ -144,7 +144,8 @@ inline Layout Cut(const Pattern& P, int RollWidth, int Length)
     }
     else
     {
-        if (P.Product!=Use::Curtain || P.Pockets || P.Lined) return Reject(Problem::Seam,Part::Drop);
+        if (P.Product!=Use::Curtain || P.Pockets || P.Lined ||
+            P.Sleeve!=Pattern{}.Sleeve || P.Armhole!=Pattern{}.Armhole) return Reject(Problem::Seam,Part::Drop);
         if (P.Down!=Grain::WarpDown && P.Down!=Grain::WeftDown) return Reject(Problem::GrainDirection,Part::Drop);
         int W=P.Width+A, H=P.Length+A+60; // rod pocket
         if (P.Down==Grain::WeftDown) std::swap(W,H);

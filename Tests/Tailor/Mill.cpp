@@ -1,4 +1,5 @@
 #include "Tailor/Return.h"
+#include "Tailor/FittingInput.h"
 #include <fstream>
 #include <string>
 #ifdef TAILOR_NEIGHBORS
@@ -18,6 +19,10 @@ void Geometry()
 {
     Pattern P;
     P.Lined=P.Pockets=true;
+    Pattern Invalid;
+    Invalid.Product=Use::Curtain;
+    Invalid.Armhole=-1;
+    assert(Cut(Invalid,1500,1800).Error==Problem::Seam);
     const auto Full=Cut(P,1500,4600);
     assert(Full.Error==Problem::None && Full.Count==12 && Full.At==Part::Back);
     assert(Full.Sewn+Full.Usable+Full.Waste==6900000);
@@ -49,7 +54,7 @@ Quote Order(bool Curtain)
     }
     const Key N=Curtain ? 1 : 0;
     return {{P,Curtain ? Madder : Indigo},{{11+N,111+N},Canvas,1500,Curtain ? 1600 : 2400},
-        {21+N,121+N},World,51,1+N,52,1+N,600+N,90+N};
+        {21+N,121+N},World,51,1+N,52,1+N,600+N,90+N,Curtain ? Mill : Mount{},Curtain ? Rail : Rod{},N};
 }
 struct MillBench
 {
@@ -68,7 +73,7 @@ struct MillBench
             }
     }
 
-    Problem Make(Quote Q,bool Interrupt=false,bool Allowed=true,bool Collision=false,Problem Fit=Problem::None)
+    Problem Make(Quote Q,bool Interrupt=false,bool Allowed=true,bool Collision=false,Problem Fit=Problem::None,bool ClothAccess=true,bool DyeAccess=true,const Quote* SeenQuote=nullptr)
     {
         const bool IsDrop=Q.Style.Shape.Product==Use::Curtain;
         const Key Base=IsDrop ? 60 : 30;
@@ -77,14 +82,14 @@ struct MillBench
         for (int I=0;I<L.Returned;++I) Ids[I]={Base+2+I,Base+102+I};
         if (Collision) Ids[0]=Q.Source.Id;
         const Bench B{Stock,Dyes,Archive,{Allowed,true,true,true,true},
-            {World,Base+100,Base,Key(Writes+2),7,99},{Ids.data(),std::size_t(L.Returned)}};
+            {World,Base+100,Base,Key(Writes+2),7,99},{Ids.data(),std::size_t(L.Returned)},ClothAccess,DyeAccess};
         const auto Mounting=IsDrop ? Mill : Mount{};
         if (IsDrop) Fit=Measure(Q.Style.Shape,Mounting,Rail);
-        return Confirm(Q,Q,B,Fit,[&](const Quote& Seen,const Result& R)
+        return Confirm(SeenQuote ? *SeenQuote : Q,Q,B,Fit,[&](const Quote& Seen,const Result& R)
         {
             if (Interrupt) return false;
             const auto& H=R.Craft.History;
-            const auto T=Label(Seen,{H.Item,H.History},Mounting);
+            const auto T=Label(Seen,{H.Item,H.History});
             assert(Matches(T,Seen,H));
             auto Trace=QM::TraceOrigins(H,Archive,true);
             assert(Trace.Status==QM::HistoryStatus::Complete && Trace.Count==2);
@@ -96,7 +101,7 @@ struct MillBench
                 const auto Piece=R.Remnant(I);
                 assert(Piece.Cloth==Canvas && Piece.Width>=100 && Piece.Length>=100);
                 assert(R.Scraps[I].Parents[0]==Seen.Source.Id && R.Scraps[I].Count==1);
-                Remaining.Members[Remaining.Count++]={Piece.Id};
+                assert(QM::PickMembers(Remaining,{&Piece.Id.Item,1},true).Items[0]==Piece.Id);
             }
             assert(QM::ValidMemberStack(Remaining));
             // Atomic owner stand-in. Nothing above this point mutates custody.
@@ -111,6 +116,60 @@ struct MillBench
         });
     }
 };
+
+void Interactions()
+{
+    struct Pad
+    {
+        int Current;
+        int BoundKey(int Logical) const { return Logical==10 ? Current : Logical; }
+    } Player{20};
+    assert(ComparePressed(Player,10,20,true,false));
+    Player.Current=24;
+    assert(!ComparePressed(Player,10,20,true,false) && ComparePressed(Player,10,24,true,false));
+    assert(!ComparePressed(Player,10,24,false,false) && !ComparePressed(Player,10,24,true,true));
+    SwatchKeys Keys;
+    const auto First=Keys.Resolve(Action::Dye,Indigo.Lot);
+    const auto Other=Keys.Resolve(Action::Dye,Indigo.Lot+(1ull<<32));
+    assert(First && Other && First!=Other && Keys.Resolve(Action::Dye,Indigo.Lot)==First);
+    WayfinderII::FitFocus Focus{*First};
+    Focus.Offer(0,*Other,true,true);
+    Focus.Offer(1,*First,false,true);
+    assert(Focus.Best==1);
+
+    MillBench M;
+    const auto Q=Order(false);
+    TryOn D{Q.Style};
+    const auto Stock=M.Stock, Dyes=M.Dyes;
+    bool Visible=true, Interrupt=true, OnScreen=false;
+    int Calls=0;
+    auto Press=[&](Action A,Key Painted=2,bool Repeat=false)
+    {
+        return Activate(D,A,Madder,Q,Advice::Ready,2,Painted,Repeat,[&](const TryOn& Next)
+        {
+            OnScreen=Visible && Next.Open && !Next.Original;
+            return Visible;
+        },[&](const Quote& Request){ ++Calls; return M.Make(Request,Interrupt); });
+    };
+    assert(Press(Action::Dye)==Problem::None && OnScreen);
+    assert(Press(Action::Confirm)==Problem::Fit); // quote predates dye change
+    assert(Press(Action::DepthNext)==Problem::None && D.Choice.Color==Madder);
+    assert(Press(Action::Compare)==Problem::None && !OnScreen);
+    assert(Press(Action::Confirm)==Problem::Fit);
+    assert(Press(Action::Cancel)==Problem::None && !OnScreen && !D.Open);
+    assert(Press(Action::Confirm)==Problem::Changed);
+    D=TryOn{Q.Style};
+    Visible=false;
+    assert(!CanCut(D,Q.Source,Advice::Ready,false) && Press(Action::Confirm)==Problem::Fit);
+    Visible=true;
+    assert(Press(Action::Confirm,1)==Problem::Changed && Press(Action::Confirm,2,true)==Problem::Changed);
+    assert(!Calls && Press(Action::Confirm)==Problem::Changed);
+    assert(D.Open && M.Stock==Stock && M.Dyes==Dyes && !M.Writes);
+    Interrupt=false;
+    assert(Press(Action::Confirm)==Problem::None && !D.Open && !OnScreen);
+    assert(Press(Action::Confirm)==Problem::Changed && M.Writes==1 && Calls==2);
+    puts("mapped input, focus, preview loss, cancel, stale layout, interrupted confirm and one debit passed");
+}
 
 void Fitting()
 {
@@ -134,17 +193,25 @@ void Fitting()
         P.Width+=Size*50; P.Length+=Size*40; P.Sleeve+=Size*40;
         P.Armhole+=Size*15;
         Body B{980+Size*100,620+Size*40,P.Sleeve,320+Size*30,0,800+Size*40};
+        Look[Identity::Coat]=1;
+        assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::TryRidge);
+        Look[Identity::Coat]=0;
         for (int Frame=0;Frame<24;++Frame)
         {
             const float Yaw=Frame*.2617994f;
             const float Back=-14.f-Size-2.f*std::sin(Yaw);
             Shirt.Clear();
             Shirt.Include(Back,0,-18,true); Shirt.Finish();
-            Gear.Arms[0].Fit({-1,-18,-6},{-6,-21,-32},6);
-            Gear.Arms[1].Fit({-1,18,-6},{-6,21,-32},6);
+            const float Swing=5.f*std::sin(Yaw);
+            const ExplorerDrape::Frame::Arms Points{{{-1,-18,-6},{Swing,-21,-32},{Swing,-25,-50},
+                {-1,18,-6},{-Swing,21,-32},{-Swing,25,-50}}};
+            ExplorerDrape::Frame Sample;
+            Sample.FitSleeves(Points,Points,1.f);
+            Gear.Arms=Sample.Sleeves;
             Gear.Strap={Back+1,0,-18}; Gear.Outer={Back-3,0,-18};
             Gear.OuterApproved=true; Gear.UsingOuter=false; Gear.CapeRolled=false;
             Gear.Glider=Frame>=18;
+            Gear.OuterWingClear=Gear.Glider;
             B.ChestExpansionMm=Frame>=6 && Frame<12 ? 36 : 12;
             B.FreeDropMm=P.Length+(Frame>=12 && Frame<18 ? 8 : 80);
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::RollCape);
@@ -152,6 +219,13 @@ void Fitting()
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::OuterStrap);
             Gear.UsingOuter=true;
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::Ready);
+            if (Gear.Glider)
+            {
+                Gear.OuterWingClear=false;
+                Look[Identity::TrailPack]=0;
+                assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::FoldWing);
+                Look[Identity::TrailPack]=1;
+            }
             Gear.OuterApproved=false;
             assert(CheckFit(P,Canvas,B,Look,Gear)==Advice::StowPack);
         }
@@ -287,6 +361,7 @@ void WindowReturn(const Tag& T)
 void Outbound(const char* Path)
 {
     Geometry();
+    Interactions();
 #ifdef TAILOR_NEIGHBORS
     using Pin=Keystone::Pin;
 #else
@@ -314,6 +389,8 @@ void Outbound(const char* Path)
     assert(M.Make(J,false,false)==Problem::Access);
     assert(M.Make(J,false,true,true)==Problem::Stock);
     assert(M.Make(J,false,true,false,Problem::Fit)==Problem::Fit);
+    assert(M.Make(J,false,true,false,Problem::None,true,false)==Problem::Access);
+    assert(M.Make(J,false,true,false,Problem::None,false,true)==Problem::Access);
     M.Stock.Members[0].Reserved=true;
     assert(M.Make(J)==Problem::Access);
     M.Stock.Members[0].Reserved=false;
@@ -322,6 +399,10 @@ void Outbound(const char* Path)
     assert(M.Make(J)==Problem::Changed);
     Bad=C; Bad.Source=J.Source;
     assert(M.Make(Bad)==Problem::Access);
+    Bad=C; Bad.Target.ReverseFace=false;
+    assert(M.Make(C,false,true,false,Problem::None,true,true,&Bad)==Problem::Changed);
+    Bad=C; ++Bad.SupportRevision;
+    assert(M.Make(C,false,true,false,Problem::None,true,true,&Bad)==Problem::Changed);
     assert(M.Make(C)==Problem::None && M.Writes==2);
     assert(M.Jacket.Cloth!=M.Curtain.Cloth && M.Stock.Count==5 && M.Dyes.Count==0);
     std::ofstream Out(Path,std::ios::binary);
@@ -368,6 +449,24 @@ void Inbound(const char* Path)
         auto Corrupt=B; Corrupt[I]^=1;
         assert(!Restore(Corrupt,World,Order(true),C,Mill));
     }
+    auto Shuffled=Archive;
+    std::reverse(Shuffled.begin(),Shuffled.end());
+    Key Usable=0;
+    for (std::size_t I=0;I<Stock.Count;++I)
+    {
+        const auto Id=Stock.Members[I].Ref;
+        const auto A1=Offcut(*Jacket,Order(false),J,Shuffled,Id);
+        const auto B1=Offcut(*Curtain,Order(true),C,Shuffled,Id);
+        assert(bool(A1)!=bool(B1));
+        const auto& Piece=A1 ? *A1 : *B1;
+        Usable+=Key(Piece.Width)*Piece.Length;
+    }
+    assert(Usable==2364528);
+    auto Scraps=Offcut(*Jacket,Order(false),J,Archive,Stock.Members[0].Ref);
+    Pattern Small; Small.Product=Use::Curtain; Small.Width=480; Small.Length=550;
+    assert(Scraps && Cut(Small,Scraps->Width,Scraps->Length).Error==Problem::None);
+    assert(!Offcut(*Jacket,Order(false),J,std::span(Archive).first(8),Stock.Members[0].Ref));
+    assert(!Offcut(*Jacket,Order(false),J,Archive,Jacket->Cloth));
     WindowReturn(*Curtain);
     puts("cold fixture return: 2 tags, 11 histories, 5 remnants, 176 corruptions rejected");
 }

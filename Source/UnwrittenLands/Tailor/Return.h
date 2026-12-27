@@ -4,26 +4,6 @@
 
 namespace Tailor
 {
-// Store all four words of a Homestead identifier. No truncation or reliance
-// on spawn order. Site and bracket identities belong to Hearth and Architect.
-struct Id
-{
-    std::uint32_t A{},B{},C{},D{};
-    bool operator==(const Id&) const = default;
-};
-template<class Guid> Id Words(const Guid& G) { return {G.A,G.B,G.C,G.D}; }
-
-struct Mount
-{
-    Id Site{}, Window{}, Rod{};
-    bool ReverseFace=false;
-    bool operator==(const Mount&) const = default;
-    bool Valid() const
-    {
-        return Site!=Id{} && Window!=Id{} && Rod!=Id{} && Site!=Window && Rod!=Window && Rod!=Site;
-    }
-};
-
 // Optional extension for the existing world transaction. The profile alone
 // never proves possession. Stock geometry and dye stay in the source receipt.
 struct Tag
@@ -35,10 +15,10 @@ struct Tag
     Mount Hung{};
     bool operator==(const Tag&) const = default;
 };
-inline Tag Label(const Quote& Q,Ref Made,Mount M={})
+inline Tag Label(const Quote& Q,Ref Made)
 {
     return {Q.World,Q.Recipe,Q.OutputMaterial,Q.Source.Cloth.Material,Q.Source.Cloth.Revision,
-        Q.Style.Color.Lot,Made,Q.Source.Id,Q.Sachet,Q.Style.Shape,Q.Style.Color.Rgb,M};
+        Q.Style.Color.Lot,Made,Q.Source.Id,Q.Sachet,Q.Style.Shape,Q.Style.Color.Rgb,Q.Target};
 }
 
 inline bool Matches(const Tag& T,const Quote& Original,const Quartermaster::ItemHistory& H)
@@ -47,9 +27,44 @@ inline bool Matches(const Tag& T,const Quote& Original,const Quartermaster::Item
     const auto L=Cut(T.Shape,Original.Source.Width,Original.Source.Length);
     return ValidItemHistory(H) && H.Kind==HistoryKind::Crafted && H.World==T.World &&
         H.Material==T.ProductMaterial && H.Context==T.Recipe && H.Count==2 &&
-        T==Label(Original,{H.Item,H.History},T.Hung) && H.Parents[0]==T.Cloth && H.Parents[1]==T.Dye &&
+        T==Label(Original,{H.Item,H.History}) && H.Parents[0]==T.Cloth && H.Parents[1]==T.Dye &&
         L.Error==Problem::None && Original.Source.Cloth.Valid() && Original.Style.Color.Covers(L.Sewn) &&
         (T.Shape.Product==Use::Curtain ? T.Hung.Valid() : T.Hung==Mount{});
+}
+
+// Recover the exact rectangle from a complete authorized view of the
+// transaction, including offcuts no longer in local custody. Re-check
+// ownership via PickMembers before using it. This lookup never grants it.
+inline std::optional<Piece> Offcut(const Tag& T,const Quote& Original,const Quartermaster::ItemHistory& Product,
+    std::span<const Quartermaster::ItemHistory> Archive,Ref Wanted)
+{
+    using namespace Quartermaster;
+    if (!Matches(T,Original,Product) || !ValidRef(Wanted) || Archive.size()>4096) return {};
+    const auto Plan=Cut(T.Shape,Original.Source.Width,Original.Source.Length);
+    std::array<const ItemHistory*,12> Sorted{};
+    int Count=0;
+    for (const auto& H:Archive)
+    {
+        if (H.World!=T.World || H.Kind!=HistoryKind::Crafted || H.Material!=T.FabricMaterial ||
+            H.Parents[0]!=T.Cloth) continue;
+        if (Count>=Plan.Returned || !ValidItemHistory(H) || H.Count!=1 || H.Context!=T.Recipe ||
+            H.Sequence!=Product.Sequence || H.Actor!=Product.Actor || H.Place!=Product.Place ||
+            H.Item==T.Made.Item || H.History==T.Made.History) return {};
+        for (int I=0;I<Count;++I)
+            if (Sorted[I]->Item==H.Item || Sorted[I]->History==H.History) return {};
+        Sorted[Count++]=&H;
+    }
+    if (Count!=Plan.Returned) return {};
+    std::sort(Sorted.begin(),Sorted.begin()+Count,[](auto* A,auto* B){ return A->Item<B->Item; });
+    std::optional<Piece> Found;
+    for (int I=0;I<Count;++I)
+    {
+        const auto& H=*Sorted[I];
+        const auto& R=Plan.Offcuts[I];
+        if (!(H.Facts.Known&KnownLength) || H.Facts.LengthMm!=Key(R.Length)) return {};
+        if (Ref{H.Item,H.History}==Wanted) Found=Piece{Wanted,Original.Source.Cloth,R.Width,R.Length};
+    }
+    return Found;
 }
 
 using TagBytes=std::array<std::uint8_t,176>;
@@ -94,25 +109,6 @@ inline std::optional<Tag> Restore(std::span<const std::uint8_t> Bytes,Key World,
     return T;
 }
 
-// The room owner supplies this measured bracket in the current window's
-// local frame, after access, support, shutter and daylight checks.
-struct Rod
-{
-    Id Anchor{};
-    int SpanMm{}, FreeDropMm{};
-    double OutCm{}, CenterCm{}, HeightCm{};
-};
-
-inline Problem Measure(const Pattern& P,const Mount& M,const Rod& R)
-{
-    if (P.Product!=Use::Curtain || !M.Valid() || R.Anchor!=M.Rod ||
-        R.SpanMm<=0 || R.SpanMm>5000 || R.FreeDropMm<=0 ||
-        !std::isfinite(R.OutCm) || !std::isfinite(R.CenterCm) || !std::isfinite(R.HeightCm) ||
-        P.Width<R.SpanMm || P.Width>2*R.SpanMm || P.Length>R.FreeDropMm ||
-        Cut(P,10000,100000).Error!=Problem::None) return Problem::Mount;
-    return Problem::None;
-}
-
 struct Drape
 {
     Rod Rail;
@@ -138,7 +134,7 @@ template<class Links,class Ledger,class Kind>
 std::optional<Drape> Hang(const Tag& T,const Links& Room,const Ledger& Home,Kind WindowKind,
     const Rod& R,bool Visible,std::optional<double> LocalBreezeMps,bool ReducedMotion)
 {
-    if (!Visible || !Room.Valid() || Room.World!=Home.World || Home.Serial<=0 ||
+    if (!Visible || !Quartermaster::ValidRef(T.Made) || !Room.Valid() || Room.World!=Home.World || Home.Serial<=0 ||
         Words(Room.Site)!=T.Hung.Site || Words(Room.Window)!=T.Hung.Window ||
         Measure(T.Shape,T.Hung,R)!=Problem::None) return {};
     const auto* W=Home.Find(Room.Window);
