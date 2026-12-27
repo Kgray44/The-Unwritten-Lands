@@ -94,17 +94,29 @@ public:
     Update Advance(const Window& W,double Now,const Room& R,std::span<const Visitor> People,Probe&& Support)
     {
         if (!Active || !Matches(W)) return Update::Stale;
-        if (!W.Enabled || !Valid(R,People) || !CanFurnish(R) || !std::isfinite(Now))
+        if (Now<=Last || R.Revision<Live[0].Revision) return Update::Stale;
+        if (!W.Enabled || !Valid(R,People) || !std::isfinite(Now))
         {
             Suspend();
             return Update::Suspended;
         }
-        if (Now<=Last) return Update::Stale;
         // Never simulate a backlog or resume an old offer across a gap.
         if (Now-Last>.5)
         {
             Suspend();
             return Update::Suspended;
+        }
+        // Preflight both before changing either. A chair, removed floor
+        // or flooded room must invalidate even a stationary greeting.
+        for (auto& L : Live)
+        {
+            L.Queries=0;
+            Lane<Probe> Path{R,People,nullptr,Support,L.Queries};
+            if (!Fits(R,L.Feet,L.Feet) || !Path.Supported(L.Feet,L.Feet))
+            {
+                Suspend();
+                return Update::Suspended;
+            }
         }
         const double Dt=std::min(.1,Now-Last);
         Last=Now;
@@ -115,7 +127,6 @@ public:
             const Guid Previous=L.Contact;
             const bool Edited=L.Revision!=R.Revision;
             L.Revision=R.Revision;
-            L.Queries=0;
             Lane<Probe> Path{R,People,&Live[1-I].Feet,Support,L.Queries};
             const auto S=Sense(I,D,L,People);
             Choose(L,D,S,R.Disturbed,Now,Dt);

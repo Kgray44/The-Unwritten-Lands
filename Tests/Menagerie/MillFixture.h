@@ -61,6 +61,7 @@ struct Yard
                 CHECK_MN(Length(D.Feet-Old[I].Feet)<=1.56*Dt);
                 CHECK_MN(std::abs(D.Cues.ForeWeight-Old[I].Cues.ForeWeight)<=2.01*Dt);
                 CHECK_MN(std::abs(D.Cues.Ear-Old[I].Cues.Ear)<=4.01*Dt);
+                CHECK_MN(std::abs(D.Cues.GazeYaw-D.Yaw)<=.88001);
                 CHECK_MN(!D.Asking || (D.Contact==Guid{} && D.Action==Intent::Approach));
             }
             CHECK_MN(Length(Pet(0).Feet-Pet(1).Feet)>=Radius*2.);

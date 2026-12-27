@@ -32,7 +32,7 @@ struct Dog
     double Age{},Speed{},Yaw{},Attention{},Calm{},Settled{},SpaceFor{};
     XY ApproachSide{},EscapeTo{};
     Guid Watching{},Contact{};
-    Key Revision{};
+    Key Revision{},WatchingVisit{};
     Place Bed{};
     Scores Options{};
     Pose Cues{};
@@ -44,7 +44,7 @@ struct Senses
 {
     const Visitor* Focus{};
     std::array<XY,4> Offsets{};
-    int Count{},Close{};
+    int Count{},Close{},Familiar{};
     double Distance=100.;
     bool Crowded{},Noise{};
 };
@@ -72,10 +72,15 @@ inline Senses Sense(int Slot,const Individual& D,const Dog& Live,std::span<const
             continue;
         }
         if (!P.Interested || P.Player==Guid{} || !P.Visit) continue;
-        const double Rank=.5*D.Knows(P.Player)-Range+(Live.Watching==P.Player ? .55 : 0.);
+        // A credit changes the next visit only, including distance and
+        // target ranking. A mid-greeting step could break hand contact.
+        int Prior=0;
+        for (const auto& F : D.Friends)
+            if (F.Player==P.Player) { Prior=F.Trust-int(F.Visit==P.Visit); break; }
+        const double Rank=.5*Prior-Range+(Live.Watching==P.Player ? .55 : 0.);
         if (!S.Focus || Rank>Best || (Rank==Best && P.Player<S.Focus->Player))
         {
-            S.Focus=&P; S.Distance=Range; Best=Rank;
+            S.Focus=&P; S.Distance=Range; S.Familiar=Prior; Best=Rank;
         }
     }
     S.Crowded|=S.Close>1;
@@ -86,9 +91,11 @@ inline void Choose(Dog& Live,const Individual& D,const Senses& S,bool Disturbed,
 {
     const auto* P=S.Focus;
     const Guid Who=P ? P->Player : Guid{};
-    if (Who!=Live.Watching)
+    const Key Visit=P ? P->Visit : 0;
+    if (Who!=Live.Watching || Visit!=Live.WatchingVisit)
     {
         Live.Watching=Who;
+        Live.WatchingVisit=Visit;
         Live.Attention=Live.Calm=0.;
         Live.ApproachSide={};
         Live.Asking=false;
@@ -98,12 +105,7 @@ inline void Choose(Dog& Live,const Individual& D,const Senses& S,bool Disturbed,
     const bool Quiet=P && Wilds::StillAtAnchor(P->Speed,0.) && P->StillFor>=.5 &&
                      !S.Crowded && !Disturbed && !S.Noise;
     Live.Calm=Quiet ? Live.Calm+Dt : 0.;
-    double Familiar=D.Knows(Who);
-    // Reward this encounter on a later visit, never flip a refusal to an
-    // invitation just because the visitor waited for a counter to advance.
-    if (P)
-        for (const auto& F : D.Friends)
-            if (F.Player==Who && F.Visit==P->Visit && F.Trust) Familiar-=1.;
+    const double Familiar=S.Familiar;
     const bool Alert=S.Crowded || Disturbed;
     Live.SpaceFor=Alert ? 3. : std::max(0.,Live.SpaceFor-Dt);
     const bool CanGreet=Quiet && Live.SpaceFor==0. && Live.Calm>=.8 && S.Close<2;
@@ -157,11 +159,18 @@ inline void Express(Dog& L,const Individual& D,const Senses& S,double Now,double
     // can sample these same channels at either camera distance.
     Ease(C.Ear,Away ? -.85 : S.Focus || S.Noise ? .9 : .07*Beat,4.);
     Ease(C.Down,Resting ? 1. : 0.,1.7);
-    Ease(C.Bow,L.Action==Intent::Play ? .7+.25*std::sin(3.*L.Age) : 0.,2.);
-    Ease(C.ForeWeight,Away ? -.6 : Moving ? .42 : L.Action==Intent::Approach ? .72 : -.12,2.);
+    Ease(C.Bow,L.Action==Intent::Play && C.Down<.1 ? .7+.25*std::sin(3.*L.Age) : 0.,2.);
+    const bool Lean=L.Action==Intent::Approach && !L.Blocked;
+    Ease(C.ForeWeight,Away ? -.6 : Moving ? .42 : Lean ? .72 : -.12,2.);
     C.Chest=(1.+.2*C.Down)*Beat;
     const auto To=S.Focus ? S.Focus->Feet-L.Feet : XY{};
-    C.GazeYaw=Turn(C.GazeYaw,S.Focus && !Away ? std::atan2(To.Y,To.X) : L.Yaw,4.*Dt);
+    const double Look=S.Focus && !Away ? std::atan2(To.Y,To.X) : L.Yaw;
+    // Never ask the neck alone to follow a visitor all the way around.
+    // During a walk the feet still steer the body.
+    if (S.Focus && !Away && !Moving && C.Down<.1 && L.Attention>.18 &&
+        (L.Action==Intent::Observe || (Lean && S.Distance<=1.32)))
+        L.Yaw=Turn(L.Yaw,Look,2.8*Dt);
+    C.GazeYaw=Turn(L.Yaw,Turn(C.GazeYaw,Look,4.*Dt),.88);
     C.PawPhase=std::fmod(C.PawPhase+L.Speed*Dt/.74,1.);
 }
 
@@ -193,7 +202,7 @@ void Travel(Dog& L,const Individual& D,const Room& R,int Slot,const Senses& S,co
     else if (L.Action==Intent::Approach && S.Focus)
     {
         const auto To=S.Focus->Feet-L.Feet;
-        const double Gap=1.04+.28*(1.-.01*D.Confidence)-.03*std::min(2,D.Knows(L.Watching));
+        const double Gap=1.04+.28*(1.-.01*D.Confidence)-.03*std::min(2,S.Familiar);
         if (S.Distance>Gap+.02)
         {
             // Try a shoulder to either side when the direct line grazes
@@ -256,7 +265,10 @@ inline void Respond(Dog& L,Individual& D,const Senses& S,bool Edited,Guid Previo
                     (L.Action==Intent::Observe || L.Action==Intent::Approach);
     if (Calm) D.Remember(P->Player,P->Visit);
     if (L.Settled>=3. && D.Favorite==Place::None) D.Favorite=L.Bed;
-    const bool Ready=!Edited && P && S.Count==1 && L.Action==Intent::Approach && !L.Blocked &&
+    const XY Face{std::cos(L.Yaw),std::sin(L.Yaw)};
+    const bool Ready=!Edited && P && Face.Dot((P->Feet-L.Feet).Unit())>.96 &&
+                     (!P->Target || P->Target==D.Id) && S.Count==1 &&
+                     L.Action==Intent::Approach && !L.Blocked &&
                      L.Speed==0. && L.Age>=1.2 && L.Calm>=2. && S.Distance<=1.32 &&
                      L.Cues.Ear>.5 && L.Cues.ForeWeight>.5 && P->ReachClear;
     Guid Next{};

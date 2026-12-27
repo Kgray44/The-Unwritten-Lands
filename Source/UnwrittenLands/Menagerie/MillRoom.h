@@ -105,6 +105,11 @@ struct Lane
             if (Yield && (P.Feet-A).Dot(B-A)<=1.e-7) continue;
             if (Separation2(A,B,P.Feet)<Min*Min) return false;
         }
+        return Supported(A,B);
+    }
+
+    bool Supported(XY A,XY B) const
+    {
         ++Queries;
         // Wilds must validate the full supported corridor against this edit,
         // including the stopping footprint. Unknown ground is never clear.
