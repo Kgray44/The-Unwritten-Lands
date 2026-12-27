@@ -118,6 +118,37 @@ def valid_routine(r):
     require(type(r["cases"]) is list and r["cases"] and len(set(r["cases"]))==len(r["cases"]) and set(r["cases"])<=CASES,"Only existing trusted Foundry native cases")
     return r
 
+def enabled_routines(reg):
+    """Validate the complete registry before selecting any executable routine.
+
+    Retain the known receipt-only entry unchanged. It cannot be registered,
+    enabled or dispatched through valid_routine in the ordinary worker.
+    """
+    require(type(reg) is dict and set(reg)=={"version","generation","routines"}
+            and type(reg["version"]) is int and reg["version"]==1
+            and type(reg["generation"]) is int and reg["generation"]>=0
+            and type(reg["routines"]) is dict, "Invalid routine registry")
+    enabled={}
+    for key,r in reg["routines"].items():
+        require(type(r) is dict and type(key) is str and ROUTINE.fullmatch(key)
+                and r.get("id")==key, "Routine key mismatch")
+        if "kind" in r:
+            from FoundryFirstValleyReview import KIND, CASE, COMPATIBILITY
+            require(set(r)=={"id","baseline","profile","assets","cases","max_batch",
+                             "enabled","compatibility","kind","reviewed_source"}
+                    and r["enabled"] is False and r["kind"]==KIND
+                    and r["cases"]==[CASE] and r["compatibility"]==COMPATIBILITY
+                    and r["profile"]=="default" and r["assets"]==[]
+                    and type(r["max_batch"]) is int and r["max_batch"]==1
+                    and type(r["reviewed_source"]) is str and SHA.fullmatch(r["reviewed_source"])
+                    and type(r["baseline"]) is str and SHA.fullmatch(r["baseline"])
+                    and r["baseline"]!=r["reviewed_source"],
+                    "Only an exact disabled First Valley record may be retained")
+        elif valid_routine(r)["enabled"]:
+            enabled[key]=r
+    return enabled
+
+
 def register_routine(root,routine,expected_generation):
     r=valid_routine(dict(routine))
     with mutex(root):

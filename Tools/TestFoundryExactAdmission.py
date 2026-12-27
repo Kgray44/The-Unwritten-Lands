@@ -108,6 +108,59 @@ class ExactTests(unittest.TestCase):
     def batch(self, c):
         return Q.inspect_batch(self.root, c)
 
+    def test_disabled_specialized_first_in_registry(self):
+        import FoundryFirstValleyReview as V
+
+        reg = S.registry(self.root)
+        dormant = dict(self.routine, id="archived", kind=V.KIND, enabled=False,
+                       compatibility=V.COMPATIBILITY, cases=[V.CASE], reviewed_source="f"*40)
+        reg["routines"][dormant["id"]] = dormant
+        S.atomic(S.directory(self.root) / "Registry.json", reg)
+        self.assertEqual(next(iter(S.registry(self.root)["routines"])), "archived")
+        self.assertEqual(S.enabled_routines(reg), {"fixture": self.routine})
+        with self.assertRaises(ValueError):
+            S.valid_routine(dormant)
+        with self.assertRaises(ValueError):
+            self.arm()  # the complete registry bytes changed
+        self.state = E.review(*self.args)
+        self.approval = self.state["approval"]
+        self.arrive()
+        self.assertEqual(self.tick(), "ready")
+        self.assertEqual(self.calls, ["freeze"])
+        self.assertEqual(S.registry(self.root)["routines"]["archived"], dormant)
+
+    def test_no_short_circuit_or_unknown_dormant_entries(self):
+        import FoundryFirstValleyReview as V
+
+        r = dict(self.routine, id="other", kind=V.KIND, enabled=False,
+                 compatibility=V.COMPATIBILITY, cases=[V.CASE], reviewed_source="a"*40)
+        for changes in (dict(enabled=True), dict(enabled=0), dict(kind="unknown"),
+                        dict(command="forbidden"), dict(max_batch=True), dict(id="mismatch"),
+                        dict(reviewed_source="short"), dict(cases=["Material"]), dict(assets=["x"])):
+            for first in (True, False):
+                entries = [("other", dict(r, **changes)), ("fixture", self.routine)]
+                reg = dict(version=1, generation=1, routines=dict(entries if first else entries[::-1]))
+                with self.subTest(changes=changes, first=first), self.assertRaises(ValueError):
+                    S.enabled_routines(reg)
+        self.assertFalse(S.enabled_routines(dict(version=1, generation=1, routines={"other": r})))
+
+    def test_windows_wake_distinguishes_arrival_from_timeout(self):
+        import os
+        import threading
+
+        if os.name != "nt":
+            self.skipTest("Windows directory notification")
+        self.assertEqual(Q.wait_change(self.root, .2), "timeout")
+        staged = self.root.parent / "arrival"
+        staged.write_bytes(self.record.read_bytes())
+        timer = threading.Timer(.4, staged.rename, args=(self.target,))
+        timer.start()
+        try:
+            self.assertEqual(Q.wait_change(self.root, 5), "notification")
+        finally:
+            timer.join()
+        self.assertEqual(self.target.read_bytes(), self.record.read_bytes())
+
     def test_freeze_and_retire(self):
         self.arrive()
         self.assertEqual(self.tick(), "ready")

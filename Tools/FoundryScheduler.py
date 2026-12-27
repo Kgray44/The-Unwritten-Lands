@@ -489,9 +489,13 @@ def wait_change(root,seconds=15):
         k.FindCloseChangeNotification.argtypes=[wintypes.HANDLE]
         handle=k.FindFirstChangeNotificationW(str(root),True,1|2|16)
         if handle not in (None,ctypes.c_void_p(-1).value):
-            try:k.WaitForSingleObject(handle,int(seconds*1000));return
+            try:
+                result=k.WaitForSingleObject(handle,int(seconds*1000))
+                if result==0:return "notification"
+                if result==258:return "timeout"
             finally:k.FindCloseChangeNotification(handle)
     time.sleep(seconds)
+    return "fallback"
 
 def serve(root=ROOT,runner=None,*,lifecycle_token=None):
     import FoundryLifecycle as lifecycle
@@ -505,7 +509,13 @@ def serve(root=ROOT,runner=None,*,lifecycle_token=None):
                 except ValueError as e:
                     print("Foundry scheduler hold:",e,flush=True);status="hold"
                 if status=="lifecycle-stop" or lifecycle.should_stop(root,token):clean=True;break
-                if status not in ("ready","completed"):wait_change(root)
+                if status=="exact-idle":
+                    # The worker log lives inside the watched directory. Write
+                    # only after closing the notifier to avoid waking ourselves.
+                    awaiting=time.time_ns()
+                    wake=wait_change(root)
+                    print("exact-wake",awaiting,time.time_ns(),wake,flush=True)
+                elif status not in ("ready","completed"):wait_change(root)
         finally:lifecycle.finish(root,token,clean=clean)
             # A completed batch can immediately admit the next compatible cohort;
             # each phase rechecks the existing owner/native/queue/gaming guards.

@@ -57,14 +57,13 @@ def current(root):
 
 def registry(root, routine_id):
     reg, raw = bounded(S.directory(root) / "Registry.json")
-    routine = S.valid_routine(reg["routines"][routine_id])
+    enabled = S.enabled_routines(reg)
+    require(set(enabled) == {routine_id}, "One enabled singleton routine required")
+    routine = enabled[routine_id]
     require(
-        reg["version"] == 1
-        and routine["enabled"]
-        and routine["max_batch"] == 1
+        routine["max_batch"] == 1
         and len(routine["cases"]) == 1
-        and not routine["assets"]
-        and not any(r["enabled"] for k, r in reg["routines"].items() if k != routine_id),
+        and not routine["assets"],
         "One enabled singleton routine required",
     )
     require(

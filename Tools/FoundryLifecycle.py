@@ -57,7 +57,7 @@ def trusted(root):
     root=Path(root);repo=Path(__file__).resolve().parents[1]
     S.require(os.name=="nt" and root==ROOT and repo==CORE and repo.resolve()==repo and root.resolve()==root,"Worker launch only from installed trusted Core Windows checkout and actual queue")
     reg=S.registry(root)
-    S.require(reg["version"]==1 and any(S.valid_routine(r)["enabled"] for r in reg["routines"].values()),"Install an enabled exact trusted routine before worker startup")
+    S.require(S.enabled_routines(reg),"Install an enabled exact trusted routine before worker startup")
     S.validate_control(S.read_control(root))
     def git(*args):return sp.check_output(["git","--no-lazy-fetch",*args],cwd=repo,text=True).strip()
     remote=git("remote","get-url","origin").removesuffix(".git")
