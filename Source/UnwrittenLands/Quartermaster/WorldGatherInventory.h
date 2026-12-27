@@ -133,6 +133,64 @@ inline WorldGatherSourceDisposition ReadWorldGatherSource(const WorldGatherInven
         if(S.Prior[N].Kind==HistoryKind::Gathered&&S.Prior[N].Context==Object)return WorldGatherSourceDisposition::Retired;
     return WorldGatherSourceDisposition::NotRetired; // not proof of physical source existence
 }
+// Read-only projection of one exact accepted domain receipt. The ordinary
+// world/inventory owner must authorize the read and independently prove
+// actual source removal, real custody and durable native save. This contains
+// no native assertion, grants no item, and persists no second history.
+enum class WorldGatherEvidenceStatus : std::uint8_t {Invalid,Denied,Missing,Ready};
+struct WorldGatherEvidenceKey {
+    std::uint64_t World=0,Stack=0,Actor=0,Transaction=0,Source=0;
+};
+struct WorldGatherCommittedEvidence {
+    WorldGatherEvidenceStatus Status=WorldGatherEvidenceStatus::Invalid;
+    WorldGatherEvidenceKey Key{};
+    ItemRef Ref{};
+    ItemHistory History{};
+    std::uint64_t WorldBefore=0,WorldAfter=0,StackBefore=0,StackAfter=0;
+    std::size_t MembersBefore=0,MembersAfter=0,CurrentMembers=0;
+    std::uint64_t DryMilligrams=0,WaterMilligrams=0,LengthMillimetres=0,ConditionPpm=0;
+    bool DomainSourceRetired=false;
+};
+inline WorldGatherCommittedEvidence ReadWorldGatherCommittedEvidence(const WorldGatherInventory& S,
+    WorldGatherEvidenceKey K,bool Authorized)
+{
+    using E=WorldGatherEvidenceStatus;
+    const auto Refuse=[](E Status){WorldGatherCommittedEvidence R;R.Status=Status;return R;};
+    if(!Authorized)return Refuse(E::Denied);
+    if(!K.World||!K.Stack||!K.Actor||!K.Transaction||!K.Source||
+       K.World!=S.World||K.Stack!=S.Baseline.Id)return Refuse(E::Invalid);
+    WorldGatherView V;
+    if(!WorldGatherDetail::BuildView(S,V))return Refuse(E::Invalid);
+    for(std::size_t N=0;N<S.ReceiptCount;++N){
+        const auto& R=S.Receipts[N];const auto& I=R.Intent;
+        if(I.Transaction!=K.Transaction)continue;
+        if(I.World!=K.World||I.Stack!=K.Stack||I.Actor!=K.Actor||I.Source!=K.Source||
+           R.Source.Object!=K.Source||I.WorldRevision==UINT64_MAX||I.StackRevision==UINT64_MAX)
+            return Refuse(E::Missing);
+        const auto& H=V.Archive[S.PriorCount+N];
+        const ItemRef Ref{I.Item,I.History};
+        if(H.Item!=Ref.Item||H.History!=Ref.History||H.Kind!=HistoryKind::Gathered||
+           H.Context!=K.Source||H.NaturalSource!=R.Source.Tree||H.Actor!=K.Actor||
+           H.Material!=R.Source.Material||H.World!=K.World)return Refuse(E::Invalid);
+        const auto End=V.Stack.Members.begin()+V.Stack.Count;
+        // In this bounded gather-only phase, every accepted receipt has an
+        // exact current member. Later crafting/transport must provide their
+        // own accepted custody transition, never infer it from this view.
+        if(std::count_if(V.Stack.Members.begin(),End,[&](const StackMember& M){return M.Ref==Ref;})!=1)
+            return Refuse(E::Invalid);
+        WorldGatherCommittedEvidence Out;
+        Out.Status=E::Ready;Out.Key=K;Out.Ref=Ref;Out.History=H;
+        Out.WorldBefore=I.WorldRevision;Out.WorldAfter=I.WorldRevision+1;
+        Out.StackBefore=I.StackRevision;Out.StackAfter=I.StackRevision+1;
+        Out.MembersBefore=S.Baseline.Count+N;Out.MembersAfter=Out.MembersBefore+1;
+        Out.CurrentMembers=V.Stack.Count;
+        Out.DryMilligrams=R.Source.DryMilligrams;Out.WaterMilligrams=R.Source.WaterMilligrams;
+        Out.LengthMillimetres=R.Source.LengthMillimetres;Out.ConditionPpm=R.Source.ConditionPpm;
+        Out.DomainSourceRetired=true;
+        return Out;
+    }
+    return Refuse(E::Missing);
+}
 constexpr std::size_t GatherReceiptBytes=20*8+4;
 constexpr std::size_t WorldGatherInventoryBytes=4+4*8+MemberStackBytes+MaxGatherPriorHistory*ItemHistoryBytes+MaxGatherTransactions*GatherReceiptBytes;
 using WorldGatherInventoryRecord=std::array<std::uint8_t,WorldGatherInventoryBytes>;

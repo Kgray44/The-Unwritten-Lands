@@ -82,3 +82,30 @@ Debug stack safety: rebuild uses one caller-owned bounded scratch view and boole
 internal guards, preserving canonical invalid public reads instead of creating
 large return temporaries at each early failure. This does not raise the native
 thread/portable executable stack limit and does not modify save/image semantics.
+
+## Read-only accepted evidence and first missing native source
+
+ReadWorldGatherCommittedEvidence projects one exact domain receipt, keyed by
+authorized world, stack, accepted actor, transaction and world source identity.
+It verifies the complete replayed image, current exact member and linked
+gathered history, before/after world/stack revision/member counts and exact
+dry/water mass/length/condition. The accepted actor is not a substitute for
+proof of native custody ownership. DomainSourceRetired means that the
+authoritative bounded gather image has a tombstone, **not** a rendered native
+source removal or a durable disk write. Its key persists through this domain
+codec without adding another mutable ledger. The separate portable fixture
+does not imply native gathering, bench transfer or cold process save recovery.
+
+Actual reviewed native UseFieldTarget is construction-only. Verdant Relics'
+WindfallScene and Debris use event/ordinal stable scene identities and source
+contact, but uprooted spruce and maple/spruce twig mesh codes 407/408 are not
+fallen oak material. NurseLogUE displays grouped collision-free instances,
+not a pickable, individually persistent stock node. Soil moisture is not
+material water mass. Do not promote decorative HISM visibility, seeded practice
+history or source geometry to native material authority. A actual oak twig
+source (approved material/geometry, exact event + ordinal, real wet mass,
+current registration, reach/permissions and persistent world/node mapping)
+must land first. Bind the existing ordinary field interaction to that
+source owner after proof, then atomically publish inventory/tombstone and
+only then observe this receipt. The UWaymark full-world identity and aggregate
+save migration remains gated by that actual owner. No production save change.
