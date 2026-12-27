@@ -5,9 +5,28 @@
 #include "../../Source/UnwrittenLands/Hearth/Table.h"
 #include "../../Source/UnwrittenLands/Hearth/ArrangementRecord.h"
 #include "../../Source/UnwrittenLands/Hearth/Evening.h"
+#ifdef HEARTH_TOUCHSTONE
+#include <Touchstone/NativeUse.h>
+#endif
 
 namespace Hearth
 {
+#ifdef HEARTH_TOUCHSTONE
+void CheckFieldUse(AHorizonController& PC,UHomeBuilder& Builder,const UHomestead& Homes,
+                   const Links<FGuid>& Room,FLevelPassage& Path,Touchstone::FFieldRoute& Route,
+                   Touchstone::Context Input,FKey Binding,Touchstone::Id Object,
+                   const Touchstone::FLooseSource& Bank)
+{
+    RoomChecks<FLevelPassage> Live{Homes,Path};
+    Seats<UHomeBuilder,FGuid,decltype(Live)> Actions{Builder,Room,Live};
+    const auto Read=[&]{ return Touchstone::FFieldSample::Read(PC,Input,Binding,Actions,Object,Bank); };
+    const auto Frame=Read();
+    const auto Cue=Route.Draw(PC,Frame);
+    if (Route.Press(Frame,Cue.Physical,1)==Touchstone::Edge::Locked)
+        Route.Commit(Read(),Cue.Physical,Actions);
+}
+#endif
+
 struct FDisplayOwnerSyntax
 {
     bool Matches(const Links<Guid>&) const;
