@@ -307,7 +307,7 @@ bool FJournal::Preview(SWayfinderMenu& Menu,const FKeyEvent& Event)
     if (Pad || Key==EKeys::Gamepad_FaceButton_Right || Key==EKeys::Escape)
     {
         Menu.FocusMenu();
-        Menu.FocusRow(Pad ? 2 : 1);
+        Menu.FocusRow(Pad ? 2 : Menu.Rows.Num()-1);
         return true;
     }
     return false;
@@ -351,15 +351,14 @@ void FJournal::Build(SWayfinderMenu& Menu)
             if (!View.Current(*Menu.Session)) { Leave(Menu); return; }
             const auto Access=PrivateNotes::Local(*Menu.Session);
             auto Latest=PrivateNotes::Read(PrivateNotes::Path(*Menu.Session,Access.Owner),Access);
-            if (Latest && Latest->CanOpen(Access,{Access.Owner,View.Selected}) &&
-                (!View.Entry() || Latest->Find(View.Selected.PhotoId)))
+            if (Latest && View.Notes->CanResumeDraft(*Latest,View.Selected,View.Planning))
             {
                 View.Notes=std::move(Latest);
                 View.Block=View.Entry() ? int32(View.Entry()->Lines.size())-1 : 0;
                 View.Retry=false;
                 View.Message=TEXT("Review the saved lines before you save your draft.");
             }
-            else View.Message=TEXT("Reload unavailable. Copy your draft before leaving.");
+            else View.Message=TEXT("The page changed or is unavailable. Copy your draft before reopening.");
             Menu.Show(Menu.Page);
         });
         Menu.Add(TEXT("Cancel"),[&Menu]{ Back(Menu); });
@@ -373,13 +372,15 @@ void FJournal::Build(SWayfinderMenu& Menu)
         const auto& Entries=View.Notes->Pages();
         if (Entries.empty()) Menu.Detail=TEXT("Open a photograph and choose Keep a question.");
         constexpr int32 Sheet=6;
-        const int32 Count=int32(Entries.size());
+        const auto Order=View.Notes->Index(View.Picking ? View.Selected.PhotoId : std::string{});
+        const int32 Count=int32(Order.size());
         const int32 End=FMath::Min(Offset+Sheet,Count);
         for (int32 I=Offset; I<End; ++I)
         {
-            const auto It=Entries.rbegin()+I;
-            if (View.Picking && It->Original.PhotoId==View.Selected.PhotoId) continue;
-            Menu.Add(PrivateNotes::Wide(It->Lines.front()),[&Menu,&View,Shot=It->Original]{
+            const auto& Item=Entries[Order[I]];
+            const auto Label=FString::Printf(TEXT("Page %d   ·   Print %s\n%s"),int32(Order[I])+1,
+                *PrivateNotes::Wide(Item.Original.Leaf).Mid(10).LeftChop(4),*PrivateNotes::Wide(Item.Lines.front()));
+            Menu.Add(Label,[&Menu,&View,Shot=Item.Original]{
                 if (View.Picking)
                 {
                     const bool Saved=PrivateNotes::Apply(*Menu.Session,*View.Notes,[&](Book& Next){
@@ -395,7 +396,7 @@ void FJournal::Build(SWayfinderMenu& Menu)
                 View.Block=0;
                 View.Message.Reset();
                 Menu.Show(EFieldPage::Read);
-            },It->Status==State::Open ? TEXT("") : It->Status==State::Dismissed ? TEXT("Set aside") : TEXT("Answered"));
+            },Item.Status==State::Open ? TEXT("") : Item.Status==State::Dismissed ? TEXT("Set aside") : TEXT("Answered"));
         }
         if (Offset) Menu.Add(TEXT("Newer questions"),[&Menu,&Offset]{ Offset-=Sheet; Menu.Show(Menu.Page); });
         if (End<Count) Menu.Add(TEXT("Earlier questions"),[&Menu,&Offset]{ Offset+=Sheet; Menu.Show(Menu.Page); });

@@ -135,6 +135,27 @@ public:
             (!Find(Selected.Original.PhotoId) || Matches(Access,Selected.Original.PhotoId,Selected));
     }
 
+    // A display ordinal is not an address. Filter first, then paginate so
+    // excluding the active page cannot leave an empty last sheet.
+    std::vector<size_t> Index(std::string_view Exclude={}) const
+    {
+        std::vector<size_t> Result;
+        Result.reserve(Entries.size());
+        for (size_t I=Entries.size(); I>0; --I)
+            if (Entries[I-1].Original.PhotoId!=Exclude) Result.push_back(I-1);
+        return Result;
+    }
+
+    bool CanResumeDraft(const Book& Updated,const Print& Selected,bool Planning) const
+    {
+        const auto* Old=Find(Selected.PhotoId);
+        const auto* Now=Updated.Find(Selected.PhotoId);
+        if (Identity!=Updated.Identity || Updated.Serial<Serial || !Selected.Valid()) return false;
+        if (!Old || !Now) return !Old && !Now && !Planning;
+        return Old->Original==Selected && Now->Original==Selected && Now->Status==State::Open &&
+            (!Planning || Old->Intention==Now->Intention);
+    }
+
     bool Ask(const VerifiedPrint& Selected, const std::string& Text)
     {
         if (Selected.Owner!=Identity || !Selected.Original.Valid() || Find(Selected.Original.PhotoId) ||

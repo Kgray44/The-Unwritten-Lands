@@ -64,6 +64,15 @@ static void Negatives(const Book& Original, const std::string& Bytes)
     Book Copy=Original;
     const auto Target=Bank.Original.PhotoId;
     CHECK(!Copy.Ask(Bank,Question));
+    const auto Blank=Book::Open(Me,{});
+    CHECK(Blank && !Blank->CanResumeDraft(Copy,Bank.Original,false));
+    CHECK(Blank->CanResumeDraft(Copy,Reeds.Original,false));
+    Book ChangedPlan=Copy;
+    CHECK(ChangedPlan.Plan(Target,"Wait for spring."));
+    CHECK(!Copy.CanResumeDraft(ChangedPlan,Bank.Original,true));
+    CHECK(Copy.CanResumeDraft(ChangedPlan,Bank.Original,false));
+    CHECK(ChangedPlan.Set(Target,State::Dismissed));
+    CHECK(!Copy.CanResumeDraft(ChangedPlan,Bank.Original,false));
     CHECK(!Copy.Ask({Me.Owner,{Id('7'),Bank.Original.Hash,"../ScreenShot00001.png"}},Question));
     CHECK(!Copy.Add(Target," ") && !Copy.Add(Target,std::string(181,'x')));
     CHECK(!Copy.Add(Target,"one\ntwo") && !Copy.Add(Target,"\xc0\x80"));
@@ -230,6 +239,10 @@ int main(int Argc, char** Argv)
                 for (size_t N=1; N<Book::MaxLines; ++N) CHECK(Full.Add(More.Original.PhotoId,Maximum));
                 CHECK(!Full.Add(More.Original.PhotoId,"over limit"));
             }
+            const auto Order=Full.Index(Target);
+            CHECK(Order.size()==101 && Order.back()==1 && Order.front()==101);
+            CHECK(Full.Pages()[Order.back()].Original==Reeds.Original);
+            CHECK(Full.Pages()[Order.back()].Lines.front()==First.Lines.front());
             const auto Large=Full.Pack();
             CHECK(Large.size()>Book::MaxBytes);
             CHECK(!Full.Commit(Me,Full.Revision(),[](Book& Next){return Next.SetCues(true);},
