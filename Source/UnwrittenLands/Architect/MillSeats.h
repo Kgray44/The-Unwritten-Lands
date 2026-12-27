@@ -63,5 +63,27 @@ inline Block RoomClearance(const Echoes::Room& Room,const Survey& S,Pose P)
     }
     return Block::Clear;
 }
+
+// Check the proposed shed against the retained kit, including visible slats
+// with no collision. Report the first conflict. All coordinates are local cm.
+inline Block PatchClearance(const Echoes::Room& Room,int CurbMm)
+{
+    if (CurbMm<=0 || CurbMm>200) return Block::Invalid;
+    for (const auto& Part : Patch(CurbMm))
+    {
+        const double Margin=Part.Slope>0. ? 2. : 0.;
+        for (const auto& M : Room.Pieces)
+        {
+            const auto C=M.Centre,D=M.Size;
+            if (!(D.X>0. && D.Y>0. && D.Z>0.) || !std::isfinite(C.X+C.Y+C.Z+D.X+D.Y+D.Z))
+                return Block::Invalid;
+            if (std::abs(Part.X-100.*C.X)<Part.Width*.5+50.*D.X-1.e-6 &&
+                std::abs(Part.Y-100.*C.Y)<Part.HalfY()+Margin+50.*D.Y-1.e-6 &&
+                std::abs(Part.Z+BearingHeight*.1-100.*C.Z)<Part.HalfZ()+Margin+50.*D.Z-1.e-6)
+                return Block::Collision;
+        }
+    }
+    return Block::Clear;
+}
 }
 #endif

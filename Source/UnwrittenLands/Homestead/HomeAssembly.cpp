@@ -217,18 +217,28 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
             }
         }
     }
+    else if (V==K::Roof && P.CurbMm)
+    {
+        for (const auto& Part : HomeSpan::Patch(P.CurbMm))
+        {
+            const FVector C(Part.X,Part.Y,Part.Z),Size(Part.Width,Part.Length,Part.Depth);
+            const FRotator Slope(0.,0.,-FMath::RadiansToDegrees(FMath::Atan(Part.Slope)));
+            const bool Sheet=Part.Slope>0.;
+            Shape(Sheet ? Metal : Part.Length>300. ? Dark : Wood,C,Size,Slope);
+            Solid(C,Size,Slope);
+            if (Sheet)
+            {
+                // Raised copper seams and folded downhill edge.
+                for (int I=-4;I<=4;++I)
+                    Shape(Copper,C+Slope.RotateVector({I*44.,0.,4.}),{2.,Part.Length,1.5},Slope);
+                Shape(Copper,C+Slope.RotateVector({0.,-Part.Length*.5,0.}),{Part.Width,2.,9.},Slope);
+            }
+        }
+    }
     else if (V==K::Roof || V==K::Tent)
     {
         const bool Tent=V==K::Tent;
-        const double Eave=Tent ? HomePhysics::TentEave : P.CurbMm*.1;
-        if (!Tent && P.CurbMm)
-        {
-            for (double X : {-171.,171.}) for (double Y : {-171.,171.})
-            {
-                Shape(Wood,{X,Y,Eave*.5},{18.,18.,Eave});
-                Solid({X,Y,Eave*.5},{18.,18.,Eave});
-            }
-        }
+        const double Eave=Tent ? HomePhysics::TentEave : 0.;
         const double Rise=Tent ? HomePhysics::TentRidge-Eave : 72.,Run=Tent ? HomePhysics::TentRun : 186.;
         if (Tent && GetNetMode()!=NM_DedicatedServer)
         {

@@ -261,7 +261,7 @@ void UHomestead::IndexCover(const FHomePiece& P)
     const auto Position=Island().GetActorLocation()+P.At;
     const auto Lo=HomeCover::Cell(Position-FVector(270.));
     const auto Hi=HomeCover::Cell(Position+FVector(270.));
-    const FShade Shade{Position,P.Facing().Vector(),P.Kind==EHomeKind::Tent};
+    const FShade Shade{Position,P.Facing().Vector(),P.Kind==EHomeKind::Tent,P.CurbMm>0};
     for (int X=Lo.X;X<=Hi.X;++X)
         for (int Y=Lo.Y;Y<=Hi.Y;++Y)
             ShelterCells.FindOrAdd(FIntPoint(X,Y)).Add(Shade);
@@ -282,7 +282,7 @@ float UHomestead::CoverAt(FVector WorldPoint) const
         {
             if (HomePhysics::TentInterior(X,Y,V.Z)) Cover=.8f;
         }
-        else if (HomeSpan::UnderRoof(X,Y,V.Z)) return 1.f;
+        else if (HomeSpan::UnderRoof(X,Y,V.Z,S.Patched)) return 1.f;
     }
     return Cover;
 }

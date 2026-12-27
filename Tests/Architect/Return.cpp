@@ -238,8 +238,23 @@ int main(int argc,char** argv)
             }
             REQUIRE(Intrusions==2);
             std::puts("BLOCKED full roof on intact Echoes kit: 2 existing lean-to timbers in clearance box");
-            // Separate clear-space fixture on the same datum. No removal,
-            // stock, weather simulation or terrain clearance is implied.
+            // The replacement sheet overlaps the old boards in plan. Neither
+            // the sheet nor its supports may remove or penetrate the old kit.
+            REQUIRE(A::PatchClearance(Room,Curb)==A::Block::Clear);
+            REQUIRE(A::PatchClearance(Room,Curb+20)==A::Block::Collision);
+            const auto Patch=A::Patch(Curb);
+            const auto& Sheet=Patch.back();
+            REQUIRE(Sheet.Slope>0. && Sheet.Y-Sheet.HalfY()<-120. && Sheet.Y+Sheet.HalfY()>186.);
+            const auto& Tie=Patch[7];
+            REQUIRE(Tie.X==171 && Tie.Z-Tie.HalfZ()==Curb*.1);
+            REQUIRE(std::abs(Offset)+S.Stock.Width/2<=Tie.Width*5);
+            int Laps=0;
+            for (const auto& M : Room.Pieces)
+                if (M.Part==Echoes::Trace::Roof && M.Centre.Y*100.>A::Apron &&
+                    M.Centre.Y*100.<0. && M.Centre.Z*100.+M.Size.Z*50.<260.+Sheet.Z-Sheet.HalfZ()) ++Laps;
+            REQUIRE(Laps>0);
+            std::printf("PASS patch clears %zu modules, overlaps %d board centrelines, no removals\n",Room.Pieces.size(),Laps);
+            // Four posts and patch are fixture pieces, with no roof debit.
             REQUIRE(!A::RoofHolds(0,Mask(),Curb));
             for (C::Byte Side : std::array<C::Byte,2>{1,2})
             {
@@ -259,8 +274,9 @@ int main(int argc,char** argv)
         {
             REQUIRE(A::RoofHolds(0,Mask(),Curb) && Homes.size()==9 && Homes.back().Kind==10);
             const auto& Roof=Homes.back().At;
-            const auto Covered=[&](double X,double Y){return A::UnderRoof(X-Roof[0],Y-Roof[1],600-Roof[2]);};
-            REQUIRE(Covered(0,120) && !Covered(0,210));
+            const auto Covered=[&](double X,double Y){return A::UnderRoof(X-Roof[0],Y-Roof[1],600-Roof[2],true);};
+            REQUIRE(Covered(0,120) && !Covered(0,210) && !Covered(0,-145) && Covered(0,-100));
+            REQUIRE(A::PatchClearance(Room,Curb)==A::Block::Clear);
             REQUIRE(R.Stock.Count==2 && R.Installed.Count==1 && R.Offcut.Item==103);
             std::puts("PASS 2560 mm Echoes seats, 40 mm curb, cold roof footprint at 120 cm, exposed at 210 cm");
         }

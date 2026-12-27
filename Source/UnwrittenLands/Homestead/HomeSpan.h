@@ -109,8 +109,39 @@ inline bool RoofHolds(unsigned Walls,unsigned Posts,int CurbMm)
 {
     return CurbMm>=0 && CurbMm<=200 && HomePhysics::RoofBearing(CurbMm ? 0 : Walls,Posts);
 }
-inline bool UnderRoof(double X,double Y,double Z)
+// Repair roof in the socket frame, centimetres above the post tops.
+// The lower edge laps over the old boards. The plate stays below them,
+// while the uprights stand in the opening. Keep the original gable intact
+// on homes without a fitted beam. Z is the centre of each section.
+inline constexpr double Apron=-120., Head=186., HalfWidth=187., Pitch=.17;
+struct Section
 {
-    return Z>=-450. && Z<=0. && std::abs(X)<179. && std::abs(Y)<179.;
+    double X,Y,Z,Width,Length,Depth,Slope=0.;
+    double HalfY() const { return (Length+std::abs(Slope)*Depth)*.5/std::hypot(1.,Slope); }
+    double HalfZ() const { return (Depth+std::abs(Slope)*Length)*.5/std::hypot(1.,Slope); }
+};
+inline std::array<Section,11> Patch(int CurbMm)
+{
+    const double Pad=CurbMm*.1;
+    const auto Sheet=[&](double Y){return Pad+20.+Pitch*(Y-Apron);};
+    std::array<Section,11> Parts{};
+    int I=0;
+    for (double X : {-171.,171.})
+    {
+        for (double Y : {-171.,171.}) Parts[I++]={X,Y,Pad*.5,18.,18.,Pad};
+        Parts[I++]={X,0.,Pad+1.5,16.,360.,3.};
+        for (double Y : {-25.,171.})
+        {
+            const double Bottom=Pad+3.,Top=Sheet(Y)-2.;
+            Parts[I++]={X,Y,(Top+Bottom)*.5,14.,14.,Top-Bottom};
+        }
+    }
+    const double Mid=(Head+Apron)*.5;
+    Parts[I]={0.,Mid,Sheet(Mid),HalfWidth*2.,(Head-Apron)*std::hypot(1.,Pitch),7.,Pitch};
+    return Parts;
+}
+inline bool UnderRoof(double X,double Y,double Z,bool Patched=false)
+{
+    return Z>=-450. && Z<=0. && std::abs(X)<179. && Y<179. && Y>(Patched ? Apron+7. : -179.);
 }
 }

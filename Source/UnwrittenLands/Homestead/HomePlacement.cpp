@@ -122,7 +122,13 @@ FString UHomestead::Fit(FHomePiece& P,bool Loading) const
             if (!Parent || Parent->Kind==K::Dock || !Post(Parent->Kind)) return TEXT("Pier needs a shore footing");
         }
         Attach(P,*Support);
-        if (V==K::Roof) P.CurbMm=Curb(Ledger,P.Base);
+        if (V==K::Roof)
+        {
+            P.CurbMm=Curb(Ledger,P.Base);
+            if (P.CurbMm && Ledger.Pieces.ContainsByPredicate([&](const FHomePiece& Beam)
+                {return Beam.Fitted() && Beam.Base==P.Base && Beam.Socket!=P.Socket;}))
+                return TEXT("Turn the patch to follow the fitted timber");
+        }
         if (P.CurbMm && !Braced(Ledger,P)) return TEXT("Support the roof above the beam with four corner posts");
         if (!Braced(Ledger,P)) return V==K::Roof ? TEXT("Add opposite walls or four posts") : TEXT("Add both corner posts first");
     }
@@ -185,15 +191,32 @@ bool UHomestead::Clear(const FHomePiece& P,bool Loading) const
     const FVector Origin=Island().GetActorLocation();
     const double TopZ=Deck(P.Kind) ? 195. : B.High;
     const double LowZ=Post(P.Kind) ? ((P.Kind==K::Dock || P.Kind==K::Deck) ? -235. : P.Kind==K::Platform ? -180. : -80.) : B.Low;
-    GetWorld()->OverlapMultiByChannel(Hits,Origin+P.Point(0,0,(LowZ+TopZ)*.5),P.Facing().Quaternion(),
-        ECC_Pawn,FCollisionShape::MakeBox(FVector{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2}),Query);
-    for (const auto& H : Hits)
+    auto Room=[&](FVector Centre,FVector Half)
     {
-        if (!H.bBlockingHit || Cast<UGenesisTerrain>(H.GetComponent()) || Cast<AHomeAssembly>(H.GetActor())) continue;
-        if (Loading && Cast<APawn>(H.GetActor())) continue; // landing capsule is validated after realization
-        return false;
+        Hits.Reset();
+        GetWorld()->OverlapMultiByChannel(Hits,Origin+Centre,P.Facing().Quaternion(),
+            ECC_Pawn,FCollisionShape::MakeBox(Half),Query);
+        for (const auto& H : Hits)
+        {
+            if (!H.bBlockingHit || Cast<UGenesisTerrain>(H.GetComponent()) || Cast<AHomeAssembly>(H.GetActor())) continue;
+            if (Loading && Cast<APawn>(H.GetActor())) continue; // landing capsule is validated after realization
+            return false;
+        }
+        return true;
+    };
+    if (P.Kind==K::Roof && P.CurbMm)
+    {
+        // Conservatively bound each piece in socket coordinates. Preserve
+        // the lower roof between the ties, including its original collision.
+        for (const auto& Part : HomeSpan::Patch(P.CurbMm))
+        {
+            const double Margin=Part.Slope>0. ? 2. : 0.;
+            if (!Room(P.Point(Part.X,Part.Y,Part.Z),
+                {Part.Width*.5-.2,Part.HalfY()+Margin-.2,FMath::Max(.02,Part.HalfZ()+Margin-.2)})) return false;
+        }
+        return true;
     }
-    return true;
+    return Room(P.Point(0,0,(LowZ+TopZ)*.5),{B.X-.2,B.Y-.2,(TopZ-LowZ)*.5-.2});
 }
 
 bool UHomestead::CanChange(const FHomePiece& P) const

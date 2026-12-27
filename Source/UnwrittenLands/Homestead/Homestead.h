@@ -247,7 +247,7 @@ private:
     struct FShade
     {
         FVector Origin,Axis;
-        bool Tent;
+        bool Tent,Patched;
     };
     TMap<FIntPoint,TArray<FShade>> ShelterCells;
     void IndexCover(const FHomePiece& P);
