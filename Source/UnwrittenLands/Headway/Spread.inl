@@ -56,6 +56,8 @@ void FJournal::Compose(SWayfinderMenu& Menu)
                     return FReply::Handled();
                 })[Text(Direction<0 ? TEXT("‹") : TEXT("›"),20,Ink.Brass)];
         };
+        auto Value=Text(Row.Value,13,Ink.Brass);
+        if (Writing && Row.Change) View.DialLabel=Value;
         Menu.ChapterScroll->AddSlot().Padding(0,2)
         [ SNew(SButton).ButtonStyle(Flat).IsFocusable(false).ContentPadding(0)
             .HAlign(HAlign_Fill).VAlign(VAlign_Fill)
@@ -79,7 +81,7 @@ void FJournal::Compose(SWayfinderMenu& Menu)
                     [ SAssignNew(Label,STextBlock).Text(FText::FromString(Row.Label)).Font(Font("Regular",16))
                         .AutoWrapText(true).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping).ColorAndOpacity(Ink.Ivory) ]
                     + SHorizontalBox::Slot().AutoWidth()[Arrow(-1)]
-                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(Row.Value,13,Ink.Brass)]
+                    + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Value]
                     + SHorizontalBox::Slot().AutoWidth()[Arrow(1)] ] ] ];
     }
     Actions->AddSlot().AutoHeight().Padding(0,10,0,0)[Text(Menu.Detail,15,Ink.Brass)];
@@ -122,7 +124,7 @@ void FJournal::Compose(SWayfinderMenu& Menu)
     [ SNew(SBorder).BorderImage(Paper).BorderBackgroundColor(Ink.Deep).Padding(FMargin(32,24))
         .Visibility_Lambda([Weak,Version,Visible]{
             auto M=Weak.Pin();
-            return M && M->Generation==Version && M->Curiosity && (!Visible || M->Curiosity->Current(*M->Session)) ?
+            return M && M->Generation==Version && M->Curiosity && (!Visible || M->Curiosity->Bound(*M->Session)) ?
                 EVisibility::Visible : EVisibility::Collapsed;
         })
         [ SNew(SHorizontalBox)

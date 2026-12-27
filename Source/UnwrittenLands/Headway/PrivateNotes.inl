@@ -24,7 +24,7 @@ inline Reader Local(const FWayfinderSession& User)
     if (!PC || !PC->IsLocalController() || PC->GetNetMode()!=NM_Standalone ||
         !User.HUD.IsValid() || User.HUD->GetOwningPlayerController()!=PC ||
         !PC->GetLocalPlayer() || !Preferences || Preferences->GetLocalPlayer()!=PC->GetLocalPlayer() ||
-        !Island || !Island->Ready || Island->AuthoredRevision<=0 || User.FrontDoor || !User.IsReady()) return {};
+        !Island || !Island->Ready || Island->AuthoredRevision<=0 || User.FrontDoor || !IsValid(PC->GetCharacter())) return {};
     const auto Root=FPaths::ConvertRelativePathToFull(Preferences->Directory());
     const FTCHARToUTF8 Bytes(*Root);
     const auto Profile=Narrow(LexToString(FBlake3::HashBuffer(Bytes.Get(),Bytes.Length())).ToLower());

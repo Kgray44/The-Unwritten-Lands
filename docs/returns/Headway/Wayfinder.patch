@@ -15,19 +15,33 @@
      FString Question, Accept, Receipt;
 --- a/Source/UnwrittenLands/UI/WayfinderMenu.cpp
 +++ b/Source/UnwrittenLands/UI/WayfinderMenu.cpp
-@@ -43,4 +43,5 @@
+@@ -43,4 +43,9 @@
      if (LiveFitting || ChartOpen) return FReply::Unhandled();
      const FKey Key = Event.GetKey();
-+    if (Curiosity && Headway::FJournal::Preview(*this,Event)) return FReply::Handled();
++    if (Curiosity)
++    {
++        if (Headway::FJournal::Preview(*this,Event)) return FReply::Handled();
++        if (HasFocusedDescendants()) return FReply::Unhandled();
++    }
      if ((Page==EFieldPage::Notes || Page==EFieldPage::Album) && BrowseCount>0)
      {
-@@ -470,4 +471,5 @@
+@@ -158,4 +163,9 @@
+ {
+     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
++    if (Curiosity && Next!=EFieldPage::Read && Next!=EFieldPage::Write)
++    {
++        Curiosity.Reset();
++        DraftNote.Reset();
++    }
+     Building = true;
+     WoodlandPreview.Reset();
+@@ -470,4 +480,5 @@
          Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
          Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
 +        Headway::FJournal::OfferIndex(*this);
          OfferChart();
          if (!Session->FrontDoor && Session->Solo() && Session->IsReady())
-@@ -530,5 +532,6 @@
+@@ -530,5 +541,6 @@
      case EFieldPage::Write:
      case EFieldPage::Read:
 -        Notes();
@@ -35,7 +49,7 @@
 +        else Notes();
          break;
      case EFieldPage::Settings:
-@@ -717,4 +720,5 @@
+@@ -717,4 +729,5 @@
      RequestTimer.Reset();
      Pending = nullptr;
 +    if (Curiosity) { Headway::FJournal::Back(*this); return; }

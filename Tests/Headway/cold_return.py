@@ -9,3 +9,7 @@ with tempfile.TemporaryDirectory(prefix="headway-") as folder:
     path = Path(folder) / "test.book"
     for phase in ("ford", "restart", "mill", "return", "verify"):
         subprocess.run([exe, phase, path], check=True)
+    if len(sys.argv) == 3:
+        paired = Path(sys.argv[2]).resolve(strict=True)
+        for phase in ("ford", "mill", "return", "verify"):
+            subprocess.run([paired, phase, path.with_suffix(".paired")], check=True)

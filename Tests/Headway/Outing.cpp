@@ -110,7 +110,13 @@ static void Negatives(const Book& Original, const std::string& Bytes)
     Album.erase(Album.begin());
     CHECK(Found()==Album.end());
     Album[0]=Bank;
+    CHECK(Copy.CanOpen(Me,Bank) && Copy.CanOpen(Me,Reeds));
+    CHECK(!Copy.CanOpen(Guest,Bank));
+    Album[0].Original.Leaf=Reeds.Original.Leaf;
+    CHECK(!Copy.CanOpen(Me,Album[0]));
+    Album[0]=Bank;
     Album[0].Original.Hash=Reeds.Original.Hash;
+    CHECK(!Copy.CanOpen(Me,Album[0]));
     CHECK(Found()==Album.end());
     Album[0]=Bank;
     Album[0].Original.PhotoId=Reeds.Original.PhotoId;

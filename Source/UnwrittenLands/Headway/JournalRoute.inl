@@ -11,16 +11,37 @@ struct FJournalState
     WayfinderPrints::FOrigin Origin;
     Print Selected;
     bool FromAlbum=false, ReadingPrint=false, Discard=false;
-    int32 OpeningRow=0, Letter=0, Block=0;
+    int32 Offset=0, Letter=0, Block=0, ReturnRow=0;
+    bool Loading=false, Retry=false;
+    TWeakObjectPtr<AIsland> Island;
+    TWeakObjectPtr<APawn> Pawn;
+    TWeakObjectPtr<UWayfinderPreferences> Preferences;
+    int32 LocalIndex=INDEX_NONE;
+    TSharedPtr<STextBlock> DialLabel;
     TSharedPtr<SWidget> Image;
     TSharedPtr<SScrollBox> Scroll;
     FString Message;
     static constexpr const TCHAR* Dial=TEXT("abcdefghijklmnopqrstuvwxyz ?.,!'-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
 
+    // Visibility is evaluated even when nothing changes. Avoid hashing paths,
+    // sampling terrain or iterating actors from a Slate attribute.
+    bool Bound(const FWayfinderSession& User) const
+    {
+        const auto* PC=User.PC.Get();
+        const auto* Prefs=Preferences.Get();
+        return Notes && PC && Origin.Player==User.PC && PC->GetWorld()==Origin.Level.Get() &&
+            PC->GetNetMode()==NM_Standalone && PC->IsLocalController() && User.HUD.IsValid() &&
+            User.HUD->GetOwningPlayerController()==PC && Prefs && Preferences==User.Preferences &&
+            PC->GetLocalPlayer() && Prefs->GetLocalPlayer()==PC->GetLocalPlayer() &&
+            PC->GetLocalPlayer()->GetLocalPlayerIndex()==LocalIndex &&
+            Pawn.IsValid() && PC->GetPawn()==Pawn.Get() && Island.IsValid() && Island->Ready &&
+            Island->WorldId==Origin.Island && Island->Digest==Notes->Owner().Generation &&
+            Island->AuthoredRevision==int32(Notes->Owner().Authored) && !User.FrontDoor;
+    }
     bool Current(const FWayfinderSession& User) const
     {
         const auto Now=WayfinderPrints::Origin(User);
-        return Notes && Now && Origin.Matches(*Now) && PrivateNotes::Local(User).Allows(Notes->Owner());
+        return Bound(User) && Now && Origin.Matches(*Now) && PrivateNotes::Local(User).Allows(Notes->Owner());
     }
     const Page* Entry() const { return Notes ? Notes->Find(Selected.PhotoId) : nullptr; }
 };
@@ -39,7 +60,8 @@ void FJournal::OfferPrint(SWayfinderMenu& Menu,const FFieldPrint& Shot)
     if (!Access.Allows(Access.Owner) || PrivateNotes::Guid(Shot.World)!=Access.Owner.World ||
         Shot.JournalCaption(Menu.SelectedPrint,Menu.Archive->Hash).IsEmpty()) return;
     Menu.Add(TEXT("Keep a question"),[&Menu,Shot]{ Enter(Menu,&Shot); },TEXT("Private"));
-    Menu.Rows.Last().Hint=TEXT("Write a curiosity or reopen this print’s page.");
+    Menu.Rows.Last().Hint=Menu.PrintStatus.IsEmpty() ?
+        TEXT("Write a curiosity or reopen this print’s page.") : Menu.PrintStatus;
 }
 
 void FJournal::Enter(SWayfinderMenu& Menu,const FFieldPrint* Shot)
@@ -51,7 +73,10 @@ void FJournal::Enter(SWayfinderMenu& Menu,const FFieldPrint* Shot)
     auto StatePtr=MakeShared<FJournalState>();
     auto& View=*StatePtr;
     View.Origin=*Origin;
-    View.OpeningRow=Menu.Focus;
+    View.Island=User.Island();
+    View.Pawn=User.PC->GetPawn();
+    View.Preferences=User.Preferences;
+    View.LocalIndex=User.PC->GetLocalPlayer()->GetLocalPlayerIndex();
     View.FromAlbum=Shot!=nullptr;
     View.Notes=PrivateNotes::Read(PrivateNotes::Path(User,Access.Owner),Access);
     if (Shot)
@@ -66,6 +91,13 @@ void FJournal::Enter(SWayfinderMenu& Menu,const FFieldPrint* Shot)
             Menu.Show(Menu.Page,Menu.Focus);
             return;
         }
+        if (View.Notes && !View.Notes->CanOpen(Access,{Access.Owner,View.Selected}))
+        {
+            Menu.PrintStatus=TEXT("This print doesn’t match. Open Curiosities to read the saved page.");
+            Menu.Show(Menu.Page,Menu.Focus);
+            return;
+        }
+        Menu.PrintStatus.Reset();
         View.Image=Menu.PrintImage;
     }
     Menu.Curiosity=StatePtr;
@@ -80,6 +112,7 @@ void FJournal::Write(SWayfinderMenu& Menu)
     Menu.DraftNote.Reset();
     View.Message.Reset();
     View.Discard=false;
+    View.Retry=false;
     View.ReadingPrint=false;
     Menu.Show(EFieldPage::Write);
     Menu.Choose(0);
@@ -106,7 +139,11 @@ void FJournal::Save(SWayfinderMenu& Menu)
         Menu.Show(EFieldPage::Read);
         return;
     }
-    else View.Message=TEXT("Couldn’t save. Keep your draft and retry, or copy it before reopening.");
+    else
+    {
+        View.Retry=true;
+        View.Message=TEXT("Couldn’t save. Reload to check for changes. Your draft stays here.");
+    }
     Menu.Show(EFieldPage::Write,1);
 }
 
@@ -139,13 +176,20 @@ void FJournal::Back(SWayfinderMenu& Menu)
         }
         if (!View.Entry()) { Leave(Menu); return; }
     }
-    else if (View.ReadingPrint) View.ReadingPrint=false;
+    else if (View.ReadingPrint)
+    {
+        View.ReadingPrint=false;
+        View.Loading=false;
+        View.Message.Reset();
+        Menu.Show(EFieldPage::Read);
+        return;
+    }
     else if (!View.FromAlbum && View.Entry()) View.Selected={};
     else { Leave(Menu); return; }
     View.Image.Reset();
     View.Block=0;
     View.Message.Reset();
-    Menu.Show(EFieldPage::Read);
+    Menu.Show(EFieldPage::Read,View.Entry() ? 0 : View.ReturnRow);
 }
 
 void FJournal::Reopen(SWayfinderMenu& Menu)
@@ -156,6 +200,7 @@ void FJournal::Reopen(SWayfinderMenu& Menu)
     View.Image.Reset();
     View.ReadingPrint=true;
     const bool Wait=Busy->exchange(true);
+    View.Loading=!Wait;
     View.Message=Wait ? TEXT("Another print is opening. Try again.") : TEXT("Opening the original…");
     Menu.Show(EFieldPage::Read);
     if (Wait) return;
@@ -178,6 +223,7 @@ void FJournal::Reopen(SWayfinderMenu& Menu)
             if (!Active.Current(*Target->Session) || !Active.ReadingPrint ||
                 !Active.Notes->Matches(PrivateNotes::Local(*Target->Session),Active.Selected.PhotoId,{Owner,Expected}))
             { Leave(*Target); return; }
+            Active.Loading=false;
             if (Frame) Active.Image=WayfinderII::ContactImage(*Frame);
             Active.Message=Active.Image ? TEXT("Original photograph") : TEXT("Print unavailable. Your words are safe.");
             Target->Show(EFieldPage::Read);
@@ -206,6 +252,7 @@ bool FJournal::Preview(SWayfinderMenu& Menu,const FKeyEvent& Event)
 {
     const auto Key=Event.GetKey();
     auto& View=*Menu.Curiosity;
+    if (View.Notes && !View.Bound(*Menu.Session)) { Leave(Menu); return true; }
     if (Menu.Page!=EFieldPage::Write)
     {
         const bool Up=Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder;
@@ -262,9 +309,25 @@ void FJournal::Build(SWayfinderMenu& Menu)
         Menu.Choice(TEXT("Letter"),[&Menu,&View](int32 D){
             const int32 N=FCString::Strlen(View.Dial);
             View.Letter=(View.Letter+D+N)%N;
-            Menu.Show(Menu.Page,2);
+            Menu.Rows[2].Value=View.Dial[View.Letter]==' ' ? TEXT("Space") : FString::Chr(View.Dial[View.Letter]);
+            if (View.DialLabel) View.DialLabel->SetText(FText::FromString(Menu.Rows[2].Value));
         },View.Dial[View.Letter]==' ' ? TEXT("Space") : FString::Chr(View.Dial[View.Letter]));
         Menu.Rows.Last().Execute=[&Menu]{ Type(Menu,false); };
+        if (View.Retry) Menu.Add(TEXT("Reload and review"),[&Menu,&View]{
+            if (!View.Current(*Menu.Session)) { Leave(Menu); return; }
+            const auto Access=PrivateNotes::Local(*Menu.Session);
+            auto Latest=PrivateNotes::Read(PrivateNotes::Path(*Menu.Session,Access.Owner),Access);
+            if (Latest && Latest->CanOpen(Access,{Access.Owner,View.Selected}) &&
+                (!View.Entry() || Latest->Find(View.Selected.PhotoId)))
+            {
+                View.Notes=std::move(Latest);
+                View.Block=View.Entry() ? int32(View.Entry()->Lines.size())-1 : 0;
+                View.Retry=false;
+                View.Message=TEXT("Review the saved lines before you save your draft.");
+            }
+            else View.Message=TEXT("Reload unavailable. Copy your draft before leaving.");
+            Menu.Show(Menu.Page);
+        });
         Menu.Add(TEXT("Cancel"),[&Menu]{ Back(Menu); });
         return;
     }
@@ -273,15 +336,22 @@ void FJournal::Build(SWayfinderMenu& Menu)
     {
         const auto& Entries=View.Notes->Pages();
         if (Entries.empty()) Menu.Detail=TEXT("Open a photograph and choose Keep a question.");
-        for (auto It=Entries.rbegin(); It!=Entries.rend(); ++It)
+        constexpr int32 Sheet=6;
+        const int32 Count=int32(Entries.size());
+        const int32 End=FMath::Min(View.Offset+Sheet,Count);
+        for (int32 I=View.Offset; I<End; ++I)
         {
+            const auto It=Entries.rbegin()+I;
             Menu.Add(PrivateNotes::Wide(It->Lines.front()),[&Menu,&View,Shot=It->Original]{
+                View.ReturnRow=Menu.Focus;
                 View.Selected=Shot;
                 View.Block=0;
                 View.Message.Reset();
                 Menu.Show(EFieldPage::Read);
             },It->Status==State::Open ? TEXT("") : It->Status==State::Dismissed ? TEXT("Set aside") : TEXT("Answered"));
         }
+        if (View.Offset) Menu.Add(TEXT("Newer questions"),[&Menu,&View]{ View.Offset-=Sheet; Menu.Show(Menu.Page); });
+        if (End<Count) Menu.Add(TEXT("Earlier questions"),[&Menu,&View]{ View.Offset+=Sheet; Menu.Show(Menu.Page); });
         Menu.Add(TEXT("Quiet cues"),[&Menu,&View]{
             const bool Changed=PrivateNotes::Apply(*Menu.Session,*View.Notes,[](Book& Next){return Next.SetCues(!Next.Cues());});
             View.Message=Changed ? TEXT("") : TEXT("Couldn’t save this preference.");
@@ -291,7 +361,9 @@ void FJournal::Build(SWayfinderMenu& Menu)
     else if (View.ReadingPrint)
     {
         Menu.Title=TEXT("The original print");
-        if (!View.Image) Menu.Add(TEXT("Try again"),[&Menu]{ Reopen(Menu); });
+        if (View.Image && Entry->Status==State::Open)
+            Menu.Add(TEXT("Add observation"),[&Menu]{ Write(Menu); });
+        if (!View.Image && !View.Loading) Menu.Add(TEXT("Try again"),[&Menu]{ Reopen(Menu); });
     }
     else
     {

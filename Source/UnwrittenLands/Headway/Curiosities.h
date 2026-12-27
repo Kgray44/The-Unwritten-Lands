@@ -129,6 +129,12 @@ public:
         return Entry && Access.Allows(Identity) && Candidate.Owner==Identity && Candidate.Original==Entry->Original;
     }
 
+    bool CanOpen(const Reader& Access, const VerifiedPrint& Selected) const
+    {
+        return Access.Allows(Identity) && Selected.Owner==Identity && Selected.Original.Valid() &&
+            (!Find(Selected.Original.PhotoId) || Matches(Access,Selected.Original.PhotoId,Selected));
+    }
+
     bool Ask(const VerifiedPrint& Selected, const std::string& Text)
     {
         if (Selected.Owner!=Identity || !Selected.Original.Valid() || Find(Selected.Original.PhotoId) ||
