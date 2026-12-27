@@ -197,6 +197,28 @@ void OpenOriginal()
     Turn(0); // Existing verified reader, never substitute a newer print on failure.
 }
 
+FString PrintHeading(int32 Index) const
+{
+    if (!Record || !Record->Photos.IsValidIndex(Index)) return TEXT("Photograph");
+    const auto& Shot=Record->Photos[Index];
+    const auto When=FDateTime(Shot.Utc).ToString(TEXT("%d %b %Y   %H:%M:%S UTC"));
+    return FString::Printf(TEXT("Print %d of %d   ·   %s"),Index+1,Record->Photos.Num(),*When);
+}
+
+void SketchInk()
+{
+    const Meridian::Point Tip{-Centre.Y,Centre.X,0.};
+    if (!Pencil.End && !Tip.Valid()) { Tell(TEXT("Pan back onto the sheet.")); return; }
+    Pencil.Place(Tip);
+    if (const auto Line=Pencil.Reading<Journey::FSurveyLine>())
+    {
+        const FString Span=Distance(*Session->Preferences.Get(),Line->Horizontal,1);
+        Tell(Line->HasBearing ? FString::Printf(TEXT("Sketch   %03d° true   ·   %s   ·   unverified"),
+            Line->Degrees(),*Span) : FString(TEXT("Sketch   ·   points coincide")));
+    }
+    else Tell(Pencil.Start ? TEXT("Pan or select a mark, then sketch the other end.") : TEXT("Sketch cleared."));
+}
+
 bool SelectedPlaceValid()
 {
     if (Sheet.Places.IsValidIndex(SelectedPlace)) return true;
@@ -232,11 +254,7 @@ void InkAction(EInk Command)
     case EInk::Name: BeginName(); break;
     case EInk::Print: OpenOriginal(); break;
     case EInk::Sight: SightInk(); break;
-    case EInk::Sketch:
-        Pencil.Place({-Centre.Y,Centre.X,0.});
-        Tell(Pencil.End ? TEXT("Pencil only · sketch again to erase") :
-            Pencil.Start ? TEXT("Pan, then sketch the other end.") : TEXT("Sketch cleared."));
-        break;
+    case EInk::Sketch: SketchInk(); break;
     case EInk::Track: WriteInk(false,true); break;
     case EInk::Read: if (SelectedPlaceValid()) Turn(0); break;
     default: break;

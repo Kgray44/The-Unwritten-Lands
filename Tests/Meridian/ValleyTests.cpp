@@ -1,5 +1,10 @@
-#include "Headway/JournalRecord.h"
+#if __has_include("../../Source/UnwrittenLands/Headway/JournalRecord.h")
+#include "../../Source/UnwrittenLands/Headway/JournalRecord.h"
+#else
+#include "UnwrittenLands/Headway/JournalRecord.h"
+#endif
 #include "../../Source/UnwrittenLands/Meridian/MillView.h"
+#include "UnwrittenLands/Headway/VisitingMill.h"
 #include <cstdlib>
 #include <iostream>
 
@@ -8,6 +13,7 @@
 namespace K=Kestrel;
 namespace E=Echoes;
 namespace H=Headway;
+namespace F=Fellowship;
 namespace Q=Quartermaster;
 using namespace Meridian;
 static int SightChecks=0;
@@ -38,7 +44,7 @@ int main()
     for (int I=0;I<10;++I) CHECK(K::StepDeployment(Wing,K::StockRig(),.125,Clear));
     const auto Flight=K::FlightReadout(true,Wing,Wing.Open,true,14.,-1.,900.);
     CHECK(Flight.Mode==K::ReadoutMode::Flying);
-    const std::string Observer(32,'2');
+    const std::string Observer=E::JournalKey(101);
     Look View{B.World,Observer,80,{-74,2,50},{0,-.38,0},1.35,16./9.,210,true};
     Hit River{B.World,Observer,80,{66,2,0},true,true,true};
     Hit House{B.World,Observer,80,{0,0,5},true,true,true};
@@ -95,8 +101,40 @@ int main()
     Again.Visible=true; Again.Observer=E::JournalKey(2); CHECK(Read(781)==Match::None);
     Again.Observer=First.Observer; ++Again.Version; CHECK(Read(781)==Match::None);
     --Again.Version;
+    // For a visitor, the host's current observation grant is required
+    // before dispatch. Only the local side can consult its own journal.
+    F::Descriptor Live{{{42,42,42,42},1,7},B.World,1,1,2,3};
+    F::Visit Guest(15,101);
+    F::Link Peer{15,9,101};
+    F::Grant Grant{B.World,101,2,B.Site,true,true};
+    int Callbacks=0;
+    auto Received=[&](F::Link Address){
+        if (!H::MayDeliverMill(E::Mill,Again,Address,Guest,Peer,Live,Grant)) return Match::None;
+        ++Callbacks;
+        return Read(781);
+    };
+    CHECK(H::AddressOf(Live.Land,Peer.Actor).Matches(Author.Owner));
+    CHECK(Guest.Begin(Peer,Live,Grant,1,100)==F::Admission::Waiting);
+    CHECK(Received(Peer)==Match::None);
+    CHECK(Guest.Finish(Peer,Live,Live,Grant,2,true)==F::Admission::Ready);
+    CHECK(Received(Peer)==Match::VisibleRepair);
+    Grant.Observe=false;
+    CHECK(Received(Peer)==Match::None);
+    Grant.Observe=true;
+    ++Live.Land.Terrain;
+    CHECK(Received(Peer)==Match::None);
+    --Live.Land.Terrain;
+    const auto Old=Peer;
+    CHECK(Guest.End(Peer,[](F::Link){}));
+    CHECK(Received(Old)==Match::None);
+    ++Peer.Serial;
+    CHECK(Guest.Begin(Peer,Live,Grant,3,100)==F::Admission::Waiting);
+    CHECK(Guest.Finish(Peer,Live,Live,Grant,4,true)==F::Admission::Ready);
+    CHECK(Received(Old)==Match::None && Callbacks==1);
+    CHECK(Received(Peer)==Match::VisibleRepair && Callbacks==2);
     CHECK(K::Apply(Wing,{B.World,101,1,2,K::Command::Fold},Clear)==K::IntentResult::Applied);
     CHECK(Read(781)==Match::None && Return(River)==Match::None);
     CHECK(Journal->Pack()==Original && Journal->Observations().size()==1);
-    std::cout<<"Willowbend air sight: "<<SightChecks<<" checks. 11 rejected views before lookup. No discovery writes.\n";
+    std::cout<<"Willowbend air sight: "<<SightChecks<<" checks. 11 rejected views before lookup. "
+        "Visitor grant and reconnect checked. No discovery writes.\n";
 }

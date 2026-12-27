@@ -76,6 +76,11 @@ void GroundInk(const Journey::FMapLive& Now,FVector2f Size,Fill Box,Line Stroke,
     {
         const auto A=Plot(FVector(Pencil.Start->North,Pencil.Start->East,0));
         const auto B=Pencil.End ? Plot(FVector(Pencil.End->North,Pencil.End->East,0)) : C;
+        // A square at the tail and a hollow diamond at the far end keep
+        // direction legible even on monochrome paper.
+        if (Visible(A,5.f)) Box(3,A-FVector2f(3,3),{6,6},Ink);
+        if (Pencil.End && Visible(B,8.f)) Stroke(3,{B+FVector2f(0,-6),B+FVector2f(6,0),B+FVector2f(0,6),
+            B+FVector2f(-6,0),B+FVector2f(0,-6)},Ink,2.f);
         const int Count=FMath::Clamp(FMath::CeilToInt((B-A).Size()/12.f),1,512);
         for (int I=0;I<Count;++I)
         {
@@ -131,7 +136,7 @@ void CompassInk(FVector2f Size,const FFieldInk& Ink,Fill Box,Line Stroke,Type La
     const FString Message=ShowHelp ? Help : Feedback;
     Label(Message,18,Size.Y-119,13,ShowHelp ? Ink.Mist : Ink.Brass);
     const TCHAR* Names[]={TEXT("R · Mark"),TEXT("N · Name"),TEXT("P · First print"),TEXT("H · Sight"),
-        TEXT("G · Sketch"),Recording ? TEXT("T · End walk") : TEXT("T · Track"),
+        Pencil.End ? TEXT("G · Erase") : TEXT("G · Sketch"),Recording ? TEXT("T · End walk") : TEXT("T · Track"),
         TEXT("Enter / X · Read"),TEXT("F10 · Walk")};
     const float W=Size.X*.25f;
     for (int I=0;I<8;++I)

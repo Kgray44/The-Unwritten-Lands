@@ -41,6 +41,15 @@
      const FVector At=J->Here();
      if (MapRules::Measured(Book,At))
      {
+@@ -320,7 +335,7 @@
+             Result.Notes.Add(FMapNote{E.Utc,E.Text,E.Kind==EEvent::Together,Visit});
+         }
+         if (E.Kind==EEvent::Photo)
+-            if (auto Link=Book.PhotoLink(I,Id)) Result.Photos.Add(FMapPrint{Link->PhotoId,MoveTemp(Link->Leaf)});
++            if (auto Link=Book.PhotoLink(I,Id)) Result.Photos.Add(FMapPrint{Link->PhotoId,MoveTemp(Link->Leaf),E.Utc});
+     }
+     return Result;
+ }
 @@ -434,7 +449,7 @@
          {
              Result.Lens=J->RelativeMetres(Pin->Position);
@@ -62,6 +71,15 @@
      TOptional<FVector> Walker, PersonalPin;
      TOptional<FMapReturn> ToLatestVisit; // only while both ends are measured
  };
+@@ -97,7 +100,7 @@
+     int32 VisitRow=INDEX_NONE; // co-recorded annotation only. Text is never survey evidence.
+ };
+ // Album lookup only. Do not pass the world-bearing FPrintLink to UI.
+-struct FMapPrint { FGuid PhotoId; FString Leaf; };
++struct FMapPrint { FGuid PhotoId; FString Leaf; int64 Utc=0; };
+ struct FMapVisit { int64 Utc; FVector At; int32 VisitRow=INDEX_NONE; };
+ struct FMapRecord
+ {
 --- a/Source/UnwrittenLands/Exploration/ExplorerJourney.h
 +++ b/Source/UnwrittenLands/Exploration/ExplorerJourney.h
 @@ -101,6 +101,7 @@

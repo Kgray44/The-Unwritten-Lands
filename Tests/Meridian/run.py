@@ -14,8 +14,9 @@ RETURNS = ROOT / "docs/returns/Meridian"
 SRC = "Source/UnwrittenLands/"
 JOURNEY = "7a5a6f5fe089667ccf48841b6b671a0a5059799b"
 COMPASS = "b2bf0efaf2e6903e35e43e8f9757324ae0cb018e"
-HEADWAY = "ca43e6b0d5a8157268c725edff3e3c55c3ed40c8"
-ECHOES = "4f4bd73a2ba30c3c34f095f979ee10e775115201"
+HEADWAY = "5e0dbef0634030ad849430226c48da896a35b165"
+FELLOWSHIP = "2a33a8c798da9d605930fbcb376ebde8d6d9972b"
+ECHOES = "5eab0f739a8b420f7192096902ed4ce938bf3327"
 
 
 def git(repo, *args):
@@ -63,7 +64,10 @@ def stage(folder, owner, settings):
     chart = (target / "UI/WayfinderII/SurveyChart.h").read_text(encoding="utf-8")
     assert "GroundInk(Live,Size" in chart and "if (InkKey(E))" in chart and "SameReader()" in chart
     assert chart.count(".ShowPosition") == 3 and "if (ReportChanged) { ShowReport=false;" in chart
-    assert "Access.Photo(" in (target / "UI/WayfinderII/Chart.cpp").read_text(encoding="utf-8")
+    assert "if (Again && OpenAgain)" in chart and "Pick(Index,true)" in chart
+    assert "Pick((SelectedPlace+1)%Sheet.Places.Num());" in chart
+    pages = (target / "UI/WayfinderII/Chart.cpp").read_text(encoding="utf-8")
+    assert "Access.Photo(" in pages and pages.count("PrintHeading(") == 5
     assert "ReadSurveyPrint(" in (target / "UI/WayfinderAlbum.cpp").read_text(encoding="utf-8")
     assert "JourneyOwner->Record(true)" in (target / "Meridian/ChartActions.inl").read_text(encoding="utf-8")
     print("Isolated Journey + Wayfinder patches applied, reverse checked", flush=True)
@@ -82,28 +86,69 @@ def methods(folder, path):
         '#include "Source/UnwrittenLands/Exploration/' + header + '.h"'
         for header in ("Survey", "TrailInk", "WaterRecord", "MapRules", "NorthUp")
     ]
+    camera = ROOT / SRC / "Equipment/FieldPrint.cpp"
     export += [
+        "namespace FieldPrint {",
+        section(camera, "static bool NumericLeaf(", "static TOptional<FieldAtlas::FPreview> PreviewLeaf"),
+        "}",
+        section(camera, "FString FFieldPrint::LightLabel(", "FString UFieldCamera::CaptionForPreview("),
+        section(camera, "TOptional<FieldAtlas::FPin> FieldAtlas::Pin(", "namespace FieldPrint"),
         section("Trail.h", "namespace Journey").replace("private:", "public:"),
         "namespace Journey {",
         section("Trail.cpp", "FIntPoint FTrail::Cell", "FGuid FTrail::Landmark"),
-        section("Trail.cpp", "static bool SplitPrint", "void FTrail::Open"),
+        # Explicit synthetic key. Real region hashing and engine file APIs need Core.
+        "static FBlake3Hash RegionHash(const FRegion& R){return {R.World.Id+R.World.Id};}",
+        section("Trail.cpp", "static void Code("),
+        "namespace Journey {",
         section("JourneyMap.h", "enum class EMapState", "// Optional historical point layer."),
         section("JourneyMap.cpp", "namespace MapRules", "FMapAccess FMapAccess::Open"),
         r"""
-struct Local { FTrail Book; FGuid Selected;
+struct Local {
+    struct Land {
+        FGuid WorldId;
+        bool IsValid()const{return WorldId.IsValid();}
+        const Land* operator->()const{return this;}
+        const Land* Get()const{return this;}
+        FVector GetActorLocation()const{return {1200000,-630000,1500};}
+    } Island;
+    FTrail Book;
+    FGuid Selected,Trip;
+    int64 Started=100,SelectedSince=103;
+    bool Admitted=true;
+    bool Refresh()const{return Admitted;}
+    void Commit(const FEntry& E){Book.Append(E);}
+    void OnPrint(const FFieldPrint& Print);
+    FVector RelativeMetres(const FVector& WorldCm)const;
+""",
+        section("ExplorerJourney.h", "float PhotoRadiusM=", ";") + ";",
+        r"""
     FGuid SharedCreek;
     TOptional<FVector> Pin,SharedPin;
     double PinExpiry=0.,ShareExpiry=0.,Now=0.;
-    FVector Here()const{return {66,2,0};}
-    bool HasTrip()const{return false;}
+    TestCamera Camera;
+    struct { int Generation=0; } Token;
+    ACharacter Walker;
+    FEntry Reading;
+    const ACharacter* GetOwner()const{return &Walker;}
+    FVector Here()const{return Reading.At;}
+    FEntry Sample()const{return Reading;}
+    bool SelectKnownPlace(FGuid Id){Selected=Id;return true;}
+    bool HasTrip()const{return Trip.IsValid();}
     const Local* GetWorld()const{return this;}
     double GetTimeSeconds()const{return Now;}
-    FVector RelativeMetres(FVector P)const{return P;}
     bool Explored(FGuid World,FVector P)const{
-        return World==Book.Region.World && Book.Survey.Contains(Book.SurveyCell(P));
+        return World==Book.Region.World && Book.Survey.Contains(Book.SurveyCell(RelativeMetres(P)));
     }
 };
-struct AHorizonController { Local* Reader; FRegion Actual; bool LocalOwner,SamePlayer; };
+using UExplorerJourney=Local;
+""",
+        section("ExplorerJourney.cpp", "FVector UExplorerJourney::RelativeMetres(", "bool UExplorerJourney::Explored("),
+        section("ExplorerJourney.cpp", "void UExplorerJourney::OnPrint(", "void UExplorerJourney::TickComponent("),
+        r"""
+struct AHorizonController {
+    Local* Reader; FRegion Actual; bool LocalOwner,SamePlayer;
+    TestCamera PlayerCameraManager{};
+};
 struct FMapAccess {
     FGuid BoundArrival{};
     Local* Resolve(AHorizonController* P)const {
@@ -112,13 +157,14 @@ struct FMapAccess {
     }
     bool Read(AHorizonController*,FMapSheet&)const;
     FMapLive Live(AHorizonController*)const;
+    bool Activate(AHorizonController*,FGuid)const;
+    TOptional<FVisitSight> Sight(AHorizonController*,int32,int32)const;
     TOptional<FMapRecord> Detail(AHorizonController*)const;
     FMapPhoto Photo(AHorizonController*,FGuid,FGuid,const FString&,const FBlake3Hash*,const FFieldPrint*)const;
 };
 """,
         section("JourneyMap.cpp", "FMapLive FMapAccess::Live", "ERiverRead FMapAccess::ReadRivers"),
-        section("JourneyMap.cpp", "bool FMapAccess::Read(", "bool FMapAccess::Activate"),
-        section("JourneyMap.cpp", "TOptional<FMapRecord> FMapAccess::Detail"),
+        section("JourneyMap.cpp", "bool FMapAccess::Read("),
         r"""
 namespace Terra::Province { constexpr unsigned Producer=22; }
 namespace Journey {
@@ -152,18 +198,20 @@ namespace SurveySource {
     (folder / "Replay.inc").write_text("\n".join(export), encoding="utf-8")
 
 
-def fixture(folder, path):
+def fixture(folder, path, exe):
     audit = runpy.run_path(str(path / "Tests/check_trail.py"))
     # Same synthetic Bank and Reeds IDs as Headway's HW01. No camera bytes.
     zero, bank, reeds, place = "0"*32, "a"*32, "b"*32, "e"*32
-    key = b"synthetic-region".ljust(32, b".")
+    key = bytes.fromhex("3"*64)
     rows = []
     raw = bytearray()
 
     def row(kind, n, e, text="", photo=zero, feature=0):
         mark = place if kind in (3, 4, 5, 6) else zero
         tick = 100 + len(rows)
-        rows.append(f'{kind} {n} {e} {feature} {tick} {mark} {photo} "{text}"\n')
+        # Callback receives shutter identity only. It must create both links.
+        command = "" if kind == 6 else text
+        rows.append(f'{kind} {n} {e} {feature} {tick} {mark} {photo} "{command}"\n')
         data = audit["ROW"].pack(0x554c0101, key, kind, bytes.fromhex("1"*32),
             bytes.fromhex(mark), bytes.fromhex(photo), tick, n, e, 0, 0, 0, 0,
             feature, 1, len(text)) + text.encode("utf-16-le")
@@ -180,14 +228,21 @@ def fixture(folder, path):
     row(1, 70, 6)
     row(1, 66, 6)
     row(1, 66, 2)
-    row(3, 66, 2, "Waymark")
+    row(3, 66, 2, "Cherry bend")
     row(2, 122, -6)
     row(1, 126, -6)
     row(8, 126, -6)
-    # Independent Win64 v1 audit of these same synthetic events.
+    # Only the writer gets scripted commands. The next process can read
+    # nothing from it except the closed v1 file.
+    subprocess.run([exe, "walk"], cwd=folder, input="".join(rows).encode("ascii"), check=True)
+    trail = Path("Atlas-v1") / (key.hex() + ".trail")
+    written = (folder / "A" / trail).read_bytes()
+    if written != raw:
+        raise AssertionError("writer output differs from independent v1 encoding")
+    raw = written
     report = audit["audit"](raw, key, folder, province=True)
     assert report["places"] == 1 and report["visits"] == 2 and report["breaks"] == 1
-    print("v1 fixture", json.dumps(report), "bytes", len(raw), flush=True)
+    print("v1 writer verified", json.dumps(report), "bytes", len(raw), flush=True)
     for name, blob, identity in (("wrong fingerprint", raw, b"x"*32),
                                  ("truncation", raw[:-1], key), ("damaged row", raw[:-1]+b"!", key)):
         try:
@@ -195,7 +250,14 @@ def fixture(folder, path):
         except ValueError:
             continue
         raise AssertionError(name)
-    (folder / "events.txt").write_text("".join(rows), encoding="ascii")
+    for label, destination, data in (("truncated", trail, raw[:-1]),
+                                     ("damaged", trail, raw[:-1]+b"!"),
+                                     ("copied", Path("Atlas-v1") / ("8"*64+".trail"), raw)):
+        out = folder / label / destination
+        out.parent.mkdir(parents=True)
+        out.write_bytes(data)
+    subprocess.run([exe, "restart"], cwd=folder, stdin=subprocess.DEVNULL, check=True)
+    assert (folder / "A" / trail).read_bytes() == raw
 
 
 def willow(folder):
@@ -207,12 +269,19 @@ def willow(folder):
     hook = git(ROOT, "show", HEADWAY + ":docs/returns/Headway/Wayfinder.patch")
     subprocess.run(["git", "apply", "--no-index", "-"], cwd=folder, input=hook, check=True)
     for revision, paths in ((HEADWAY, ("Headway/Curiosities.h", "Headway/JournalRecord.h",
-                                      "Headway/ObservedMill.h")),
+                                      "Headway/ObservedMill.h", "Headway/VisitingMill.h")),
+                            (FELLOWSHIP, ("Fellowship/Visit.h",)),
                             (ECHOES, ("Echoes/MillHistory.h", "Echoes/Willowbend.h"))):
         for path in paths:
-            dest = folder / path
-            dest.parent.mkdir(exist_ok=True)
+            dest = folder / "UnwrittenLands" / path
+            dest.parent.mkdir(exist_ok=True, parents=True)
             dest.write_bytes(git(ROOT, "show", revision + ":" + SRC + path))
+    qm = folder / "UnwrittenLands/Quartermaster"
+    qm.mkdir()
+    for header in ("InstallationReceipt", "InstalledMembers", "IndividualHistory", "QuartermasterRecords",
+                   "CargoJourney", "SupplyOrder", "TransportMath", "PackGraph", "TravelFit"):
+        dest = qm / (header + ".h")
+        dest.write_bytes((ROOT / SRC / "Quartermaster" / dest.name).read_bytes())
     subprocess.run([compile_test(folder, "ValleyTests")], cwd=folder, check=True)
 
 
@@ -229,9 +298,7 @@ def main():
             source = stage(folder, opts.journey.resolve(), opts.compass.resolve())
             methods(folder, source)
             exe = compile_test(folder, "ReturnTests")
-            fixture(folder, source)
-            for phase in ("walk", "restart"):
-                subprocess.run([exe, phase], cwd=folder, check=True)
+            fixture(folder, source, exe)
         if opts.willow:
             willow(folder)
 

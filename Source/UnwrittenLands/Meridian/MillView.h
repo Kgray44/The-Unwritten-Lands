@@ -1,6 +1,10 @@
 #pragma once
 #include "Overlook.h"
-#include "Headway/ObservedMill.h"
+#if __has_include("../Headway/ObservedMill.h")
+#include "../Headway/ObservedMill.h"
+#else
+#include "UnwrittenLands/Headway/ObservedMill.h"
+#endif
 
 // Optional joint hook. Called only for a current visible mill hit after the
 // site owner resolves the sighting and latest installation in the same frame.

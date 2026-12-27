@@ -1,3 +1,49 @@
+--- a/Source/UnwrittenLands/UI/WayfinderII/Chart.cpp
++++ b/Source/UnwrittenLands/UI/WayfinderII/Chart.cpp
+@@ -91,7 +91,7 @@
+     }
+     else if (Record->Photos.IsValidIndex(P))
+     {
+-        ShowRecord(TEXT("Photograph"),TEXT("Opening the original..."));
++        ShowRecord(PrintHeading(P),TEXT("Opening the original..."));
+         RequestPrint(P);
+     }
+     else
+@@ -121,7 +121,7 @@
+         if (FPlatformTime::Seconds()>=Expiry)
+         {
+             Cancel->store(true);
+-            Self->ShowRecord(TEXT("Photograph"),TEXT("Opening took too long. Turn the page to try again."));
++            Self->ShowRecord(Self->PrintHeading(Index),TEXT("Opening took too long. Turn the page to try again."));
+             return EActiveTimerReturnType::Stop;
+         }
+         if (Started || Busy->load()) return EActiveTimerReturnType::Continue;
+@@ -150,7 +150,7 @@
+                 { Target->Clear(); return; }
+                 Target->Stop.Reset();
+                 if (FPlatformTime::Seconds()>=Expiry)
+-                { Target->ShowRecord(TEXT("Photograph"),TEXT("Opening took too long. Turn the page to try again.")); return; }
++                { Target->ShowRecord(Target->PrintHeading(Index),TEXT("Opening took too long. Turn the page to try again.")); return; }
+                 const auto View=Target->Access.Photo(Target->Session->PC.Get(),Place,Link.PhotoId,Link.Leaf,
+                     Result.Hash ? &Result.Hash.GetValue() : nullptr,Result.Lens ? &Result.Lens.GetValue() : nullptr);
+                 using Photo=Journey::EMapPhoto;
+@@ -166,13 +166,13 @@
+                             Target->Bearing=View.Bearing;
+                             Target->Centre=Plane(*View.Lens);
+                         }
+-                        Target->ShowRecord(TEXT("Photograph   ")+Result.Lens->Utc.ToString(TEXT("%d %b %Y")),Located ?
+-                            FString::Printf(TEXT("Lens bearing   %03d degrees"),FMath::RoundToInt(View.Bearing)%360) :
++                        Target->ShowRecord(Target->PrintHeading(Index),Located ?
++                            FString::Printf(TEXT("Lens bearing   %03d° true"),FMath::RoundToInt(View.Bearing)%360) :
+                             FString(TEXT("Lens outside the survey")),Image);
+                         return;
+                     }
+                 }
+-                Target->ShowRecord(TEXT("Photograph"),View.State==Photo::Missing ?
++                Target->ShowRecord(Target->PrintHeading(Index),View.State==Photo::Missing ?
+                     TEXT("Original unavailable.") : TEXT("This photograph could not be verified."));
+             });
+         });
 --- a/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
 +++ b/Source/UnwrittenLands/UI/WayfinderII/SurveyChart.h
 @@ -1,6 +1,14 @@
@@ -68,7 +114,7 @@
              else if (Sheet.Bounds) Centre=FVector2D(2.*(Sheet.Bounds->Max.Y+Sheet.Bounds->Min.Y+1),
                  -2.*(Sheet.Bounds->Max.X+Sheet.Bounds->Min.X+1));
          }
-@@ -94,7 +112,7 @@
+@@ -94,12 +112,12 @@
          Invalidate(EInvalidateWidgetReason::Paint);
          return EActiveTimerReturnType::Stop;
      }
@@ -77,6 +123,21 @@
      static bool InChart(FVector2D P,FVector2D Size)
      {
          return Inside(P.Y,Size.Y) && P.X>=0 && P.X<Size.X;
+     }
+-    void Pick(int I)
++    void Pick(int I,bool OpenAgain=false)
+     {
+         if (!Sheet.Places.IsValidIndex(I)) return;
+         const auto Id=Sheet.Places[I].Id;
+@@ -107,7 +125,7 @@
+         if (Access.Activate(Session->PC.Get(),Id) && Sync() && Sheet.Places.IsValidIndex(SelectedPlace))
+         {
+             Centre=Plane(Sheet.Places[SelectedPlace].At);
+-            if (Again) Turn(0);
++            if (Again && OpenAgain) Turn(0);
+         }
+     }
+     void Magnify(float Factor,FVector2D Offset)
 @@ -126,9 +144,10 @@
          Session=Player;
          Access=Bound;
@@ -155,6 +216,15 @@
          {
              int Index=INDEX_NONE;
              double D=20.;
+@@ -225,7 +257,7 @@
+                 const double Test=(P-Down).Size();
+                 if (Test<D) { Index=I; D=Test; }
+             }
+-            Pick(Index);
++            Pick(Index,true);
+         }
+         return FReply::Handled().ReleaseMouseCapture();
+     }
 @@ -248,23 +280,12 @@
          };
          Box(0,{0,0},Size,Ink.Deep);

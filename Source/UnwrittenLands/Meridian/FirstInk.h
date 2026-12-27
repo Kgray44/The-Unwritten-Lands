@@ -70,10 +70,17 @@ struct Ruler
     std::optional<Point> Start,End;
     void Place(Point P)
     {
-        if (!P.Valid()) return;
         if (End) { Start.reset(); End.reset(); }
+        else if (!P.Valid()) return;
         else if (Start) End=P;
         else Start=P;
+    }
+    // Use the same true-north convention as Journey. A pencil line knows
+    // no elevation, intervening terrain, route or current walker position.
+    template<class SurveyLine> std::optional<SurveyLine> Reading() const
+    {
+        if (!Start || !End) return {};
+        return SurveyLine(End->North-Start->North,End->East-Start->East,0.);
     }
 };
 
