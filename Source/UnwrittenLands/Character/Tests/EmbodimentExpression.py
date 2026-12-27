@@ -65,6 +65,46 @@ if record:
     deadline += 45
 early = None
 shared_hair = {}
+watch = {}
+
+
+def observe_reader(now):
+    # Record the actual post-evaluation pose independently in each world.
+    # Bone drift is distinct from ground clearance or skin contact.
+    if now == watch.get("last"):
+        return
+    watch["last"] = now
+    for name,(p,other,o,viewer) in watch["readers"].items():
+        data = watch.setdefault(name,{})
+        turn = o.reading_turn()
+        if turn<0.:
+            assert not data, (name,"lost book",now)
+            continue
+        assert turn>=data.get("turn",0.),(name,turn,data.get("turn"))
+        data["turn"] = turn
+        hip = p.mesh.get_socket_location("pelvis")-o.expression.focus_point
+        n = o.seated_normal()
+        height = hip.x*n.x+hip.y*n.y+hip.z*n.z
+        feet = [p.mesh.get_socket_location(b) for b in ("foot_l","ball_l","foot_r","ball_r")]
+        drift = max((v-w).length() for v,w in zip(feet,data.setdefault("plant",feet)))
+        wrists = [p.mesh.get_socket_location(b) for b in ("hand_l","hand_r")]
+        step = max((v-w).length() for v,w in zip(wrists,data.get("wrists",wrists)))
+        data["wrists"] = wrists
+        dt = now-data.get("at",now)
+        data["at"] = now
+        width,high = viewer.get_viewport_size()
+        points = wrists+[other.mesh.get_socket_location("pelvis")]
+        projected = [viewer.project_world_location_to_screen(v,False) for v in points]
+        framed = all(q and 0.<q.x<width and 0.<q.y<high for q in projected)
+        if .05<turn<.95:
+            data["middle"] = True
+            if "-ReadingReel" in args:
+                assert framed, (name,"check viewport",projected)
+        u.log(f"WREN_VIEW viewer={name} t={now:.4f} dt={dt:.4f} page={turn:.4f} "
+              f"hip_cm={height:.3f} boot_drift_cm={drift:.3f} wrist_step_cm={step:.3f} framed={int(framed)}")
+        assert abs(height-14.5)<.3 and drift<.75 and math.isfinite(step), (name,height,drift,step)
+        if "-ReadingReel" in args and dt:
+            assert abs(dt-1./24.)<.001, (name,dt)
 
 
 def finish(result):
@@ -117,7 +157,10 @@ def check(dt):
         now = gs.get_time_seconds(host)
         if reel is not None:
             reel.frame(u,host,now)
-        if reading and stage in ("reading_reach", "side_by_side", "guest_stood", "both_up"):
+        if reading and stage in ("walk_to_fire","approach_stop","seat_ready","guest_seated",
+                                 "reading_reach","side_by_side","guest_stood","both_up"):
+            if stage in ("side_by_side","guest_stood"):
+                observe_reader(now)
             if "-ReadingReel" in args:
                 # PIE shares one global screenshot request. Capture the active
                 # viewport only and verify its identity in the resulting take.
@@ -261,7 +304,7 @@ def check(dt):
                 (owner.get_control_rotation().pitch, owner.get_control_rotation().yaw)]
 
         def capture():
-            if not record and "-ExplorerShots" in args:
+            if not record and "-ReadingReel" not in args and "-ExplorerShots" in args:
                 u.SystemLibrary.execute_console_command(host, "Shot", pc)
 
         def key(action):
@@ -1100,15 +1143,36 @@ def check(dt):
             assert all_are(G.IDLE)
             for i,p in enumerate((a,b)):
                 side = 1-i if reverse_seats else i
-                assert p.teleport(u.Vector(2000,17920+side*160,16104),u.Rotator(yaw=0.))
-            next_step("seat_ready",1.65)
+                start = 1760 if reading and i==0 else 2000
+                assert p.teleport(u.Vector(start,17920+side*160,16104+.12*(2000-start)),u.Rotator(yaw=0.))
+            next_step("walk_to_fire" if reading else "seat_ready",1.65)
+
+        elif stage=="walk_to_fire":
+            # Start on the uphill side of the test pad. Walk the last
+            # stretch into either lane with the ordinary owner binding.
+            pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-10.))
+            client.set_control_rotation(u.Rotator(yaw=0.,pitch=-10.))
+            assert abs(a.get_actor_location().x-1760.)<5.
+            u.SystemLibrary.execute_console_command(host,"Input.+key W",pc)
+            next_step("approach_stop",.10)
+
+        elif stage=="approach_stop":
+            if a.get_actor_location().x<1950.:
+                return
+            u.SystemLibrary.execute_console_command(host,"Input.-key W",pc)
+            next_step("seat_ready",1.1)
 
         elif stage=="seat_ready":
             assert all_are(G.IDLE)
             for i,p in enumerate(pawns):
                 side = 1-i%2 if reverse_seats else i%2
-                radius = 2. if reading else 1.
-                assert (p.get_actor_location()-u.Vector(2000,17920+side*160,16092)).length()<radius,p.get_actor_location()
+                pos = p.get_actor_location()
+                if reading and i%2==0:
+                    assert 1945.<pos.x<2110. and abs(pos.y-(17920+side*160))<5.,pos
+                    assert abs(pos.z-16092.+.12*(pos.x-2000.))<2.,pos
+                    u.log(f"WREN_WALK copy={i} position={pos} approach_cm={pos.x-1760.:.2f}")
+                else:
+                    assert (pos-u.Vector(2000,17920+side*160,16092)).length()<(2. if reading else 1.),pos
             seat_angles = orientations()
             ready = [o.can_express() for o in components]
             assert all(ready), ready
@@ -1131,6 +1195,7 @@ def check(dt):
             # Neither copy of B receives any cue or journal contents.
             for o in (x,other_x):
                 assert o.preview_reading(False)
+            watch["readers"] = {"host":(a,b,x,pc),"guest":(c,d,other_x,client)}
             next_step("side_by_side",3.90)
 
         elif stage=="side_by_side":
@@ -1178,6 +1243,7 @@ def check(dt):
                 for i in (0,2):
                     assert components[i].reading_turn()>.999
                     assert components[i].expression.ticket.export_text()==seated_tickets[i].export_text()
+                assert all(watch[name].get("middle") for name in ("host","guest"))
                 u.log(f"WREN_TURN settled with original tickets t={now:.4f}")
             assert hands[0].request_stand(seated_tickets[0])
             next_step("both_up",.93)

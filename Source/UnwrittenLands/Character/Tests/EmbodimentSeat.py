@@ -16,6 +16,7 @@ gs = u.GameplayStatics
 G = u.ExplorerGesture
 reel = "-SeatReel" in args
 reading = "-ExplorerReading" in args
+reel_frames = 490 if reading else 312
 deadline = time.monotonic()+150.
 done = False
 first = None
@@ -241,16 +242,16 @@ def tick(dt):
             assert drop==0. and pos.x>origin.x+35.
         elif i==502:
             assert pawn.get_velocity().length()<1. and expr.can_express()
-            assert samples==(312 if reel else len(stills))
+            assert samples==(reel_frames if reel else len(stills))
             cmd("Wanderer sit")
             assert expr.expression.gesture==G.SIT
             cmd("Wanderer stand")
             assert expr.expression.gesture==G.IDLE
             if reel:
-                u.log("EMBODY_FILM PASS seat 312 frames")
+                u.log(f"EMBODY_FILM PASS seat {reel_frames} frames")
             finish("ROUTE seat downhill uphill across raised ledge wall step timed rise first person stand movement preview")
             return
-        if (i<312 if reel else i in stills):
+        if (i<reel_frames if reel else i in stills):
             cmd("Shot")
             samples += 1
     except Exception:
