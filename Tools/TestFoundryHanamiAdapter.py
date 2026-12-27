@@ -103,6 +103,41 @@ class AdapterTests(unittest.TestCase):
     def test_optical_marker_mismatch(self):
         payload=self.valid_payload();payload['independent_feature_evidence']['actual_bank_crown_over_water_optical']['actual_result'][0]['largest']='16'
         with self.assertRaises(ValueError):self.result(actual=payload)
+    def test_header_only_optical_png_with_updated_digest_rejected(self):
+        payload=self.valid_payload();pic=self.p['profile']/'Saved/BankOpticalWitness/actual-lit.png'
+        pic.write_bytes(pic.read_bytes()[:33])
+        payload['independent_feature_evidence']['actual_bank_crown_over_water_optical']['artifacts']['actual-lit.png']=dict(bytes=33,sha256=A.sha(pic))
+        with self.assertRaises(ValueError):self.result(actual=payload)
+    def test_header_only_group_png_with_updated_digest_rejected(self):
+        screen=self.p['profile']/'Saved/Screenshots';screen.mkdir(parents=True);pic=screen/'x.png';pic.write_bytes(self.png()[:33])
+        with self.assertRaises(ValueError):self.result(status='HOLD_ACTUAL_COHESIVE_ART_NATIVE',actual={'actual_images':{'x.png':A.sha(pic)}})
+    def test_png_complete_scanlines_and_damage_rejection(self):
+        pic=self.e/'codec.png'
+        def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+        head=self.png(4,3)[:33];end=chunk(b'IEND',b'');stride=13
+        good=b''.join(bytes([i])+b'\x12'*12 for i in (1,2,4));compressed=zlib.compress(good)
+        # Correctly split IDAT is accepted; all filter bytes must be legal.
+        valid=head+chunk(b'IDAT',compressed[:3])+chunk(b'IDAT',compressed[3:])+end
+        pic.write_bytes(valid);self.assertEqual(A.verified_png(pic,A.sha(pic),4,3),len(valid))
+        damaged=bytearray(valid);damaged[42]^=1
+        cases=[
+            bytes(damaged),valid[:-1],valid+b'X',head+end,
+            head+chunk(b'IDAT',compressed[:-1])+end,
+            head+chunk(b'IDAT',compressed+zlib.compress(b'x'))+end,
+            head+chunk(b'IDAT',zlib.compress(good[:-1]))+end,
+            head+chunk(b'IDAT',zlib.compress(good+b'X'))+end,
+            head+chunk(b'IDAT',zlib.compress(b'\x05'+good[1:]))+end,
+            head+chunk(b'IDAT',compressed[:3])+chunk(b'tEXt',b'a\0b')+chunk(b'IDAT',compressed[3:])+end,
+            head+chunk(b'acTL',b'\0'*8)+chunk(b'IDAT',compressed)+end,
+        ]
+        for bad in cases:
+            pic.write_bytes(bad)
+            with self.assertRaises(ValueError):A.verified_png(pic,A.sha(pic),4,3)
+    def test_valid_rgba8_png(self):
+        def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+        pic=self.e/'rgba.png';pic.write_bytes(bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',struct.pack('>IIBBBBB',4,2,8,6,0,0,0))+
+            chunk(b'IDAT',zlib.compress((b'\0'+b'\xff'*16)*2))+chunk(b'IEND',b''))
+        self.assertEqual(A.verified_png(pic,A.sha(pic),4,2),pic.stat().st_size)
     def test_identity_mismatch(self):
         with self.assertRaises(ValueError):self.result(dll_sha256='c'*64)
 

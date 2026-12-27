@@ -4,7 +4,7 @@ executable route is the already reviewed Hanami grouped driver; its existing
 Package worker lock and runtime/asset/native gates remain sole authority.
 """
 from pathlib import Path
-import hashlib, json, re, sys, struct
+import hashlib, json, re, sys, struct, zlib
 
 KIND = 'foundry_hanami_grouped_v1'
 CASE = 'HanamiArtCarpetBankTechnical'
@@ -103,6 +103,66 @@ def proof_roster(payload):
     require(all(type(v) is str and bool(v.strip()) for v in held.values()),'actual hold reasons required')
     return passed,held
 
+def verified_png(path, digest, width, height):
+    """Decode the complete native noninterlaced 8-bit RGB/RGBA PNG stream.
+    A CRC-checked header or a valid hash alone cannot prove an image exists.
+    Exact dimensions bound deflate output; no external codec or subprocess.
+    """
+    limit=32<<20
+    require(type(digest) is str and DIGEST.fullmatch(digest),'exact PNG digest required')
+    require(path.is_file() and path.resolve()==path and 0<path.stat().st_size<=limit,'exact local bounded PNG required')
+    with path.open('rb') as f:data=f.read(limit+1)
+    require(0<len(data)<=limit and hashlib.sha256(data).hexdigest()==digest,'PNG bytes or digest changed')
+    require(data[:8]==bytes.fromhex('89504e470d0a1a0a'),'PNG signature required')
+    off=8;header=False;palette=False;transparency=False;ended=False;pixels=[];idat=False;idat_closed=False;channels=0;chunks=0
+    while off<len(data):
+        chunks+=1
+        require(chunks<=4096 and off+12<=len(data),'PNG chunk count or truncated chunk')
+        n=struct.unpack_from('>I',data,off)[0];kind=data[off+4:off+8];end=off+12+n
+        require(end<=len(data) and n<=limit and re.fullmatch(rb'[A-Za-z]{2}[A-Z][A-Za-z]',kind),'PNG chunk length/type')
+        payload=data[off+8:off+8+n];crc=struct.unpack_from('>I',data,off+8+n)[0]
+        require((zlib.crc32(kind+payload)&0xffffffff)==crc,'PNG chunk CRC mismatch')
+        require(not ended and (header or kind==b'IHDR'),'PNG first/final chunk order')
+        if kind==b'IHDR':
+            require(not header and n==13,'PNG exact single IHDR')
+            w,h,depth,color,compression,filtering,interlace=struct.unpack('>IIBBBBB',payload)
+            require((w,h)==(width,height) and depth==8 and color in (2,6) and compression==filtering==interlace==0,
+                    'PNG expected native RGB/RGBA8 noninterlaced raster')
+            channels=3 if color==2 else 4;header=True
+        elif kind==b'PLTE':
+            require(not idat and not palette and 0<n<=768 and n%3==0,'PNG palette ordering/length')
+            palette=True
+        elif kind==b'tRNS':
+            require(not idat and not transparency and channels==3 and n==6,'PNG transparency ordering/length')
+            require(all(v<256 for v in struct.unpack('>HHH',payload)),'PNG transparency sample range')
+            transparency=True
+        elif kind==b'IDAT':
+            require(not idat_closed,'PNG IDAT must be consecutive')
+            idat=True;pixels.append(payload)
+        elif kind==b'IEND':
+            require(idat and n==0 and end==len(data),'PNG missing data or trailing bytes after IEND')
+            ended=True
+        else:
+            # Ancillary metadata cannot substitute for image data. Reject any
+            # unrecognized critical chunk or animated/multiple-frame payload.
+            require(kind[0]&32 and kind not in (b'acTL',b'fcTL',b'fdAT'),'PNG unsupported critical/animated chunk')
+        if idat and kind!=b'IDAT':idat_closed=True
+        off=end
+    require(header and idat and ended and any(pixels),'PNG complete IHDR/IDAT/IEND required')
+    stride=1+width*channels;expected=height*stride
+    try:
+        z=zlib.decompressobj()
+        raster=z.decompress(b''.join(pixels),expected+1)
+    except zlib.error as exc:
+        raise ValueError('PNG invalid deflate stream') from exc
+    require(len(raster)==expected and z.eof and not z.unused_data and not z.unconsumed_tail,
+            'PNG truncated, overlong or incomplete scanline stream')
+    # Every byte of every scanline is present, with a legal PNG filter.
+    # Filters 0..4 have a total deterministic modulo-256 inverse for RGB8/
+    # RGBA8; no pixel-color inference is made for optical or visual claims.
+    require(all(v<=4 for v in raster[::stride]),'PNG invalid scanline filter')
+    return len(data)
+
 def screenshot_files(profile, images):
     require(type(images) is dict and 0<len(images)<=512,'actual screenshot map required')
     screen=profile/'Saved/Screenshots';seen=set()
@@ -113,10 +173,7 @@ def screenshot_files(profile, images):
                 and parts[-1].lower().endswith('.png'),'unsafe screenshot path')
         canonical='/'.join(parts).casefold()
         require(canonical not in seen,'duplicate screenshot identity');seen.add(canonical)
-        file=pin(screen.joinpath(*parts),digest,32<<20)
-        with file.open('rb') as f: head=f.read(33)
-        require(len(head)==33 and head[:8]==bytes.fromhex('89504e470d0a1a0a') and head[8:16]==bytes.fromhex('0000000d49484452')
-                and struct.unpack('>II',head[16:24])==(1280,720),'actual native 1280x720 PNG header required')
+        verified_png(screen.joinpath(*parts),digest,1280,720)
     actual={q.relative_to(screen).as_posix().casefold() for q in screen.rglob('*.png') if q.is_file()}
     require(actual==seen,'screenshot manifest must cover exact local PNG inventory')
     return len(seen)
@@ -144,13 +201,13 @@ def verify_crown(profile, payload, native):
     for name,n in expected.items():
         row=a[name];require(type(row) is dict and type(row.get('bytes')) is int and row['bytes']>0 and
                            (n is None or n==row['bytes']),'actual crown artifact byte count')
-        f=pin(profile/'Saved/BankOpticalWitness'/name,row.get('sha256'),32<<20)
-        require(f.stat().st_size==row['bytes'],'actual crown artifact size changed')
+        path=profile/'Saved/BankOpticalWitness'/name
         if name=='actual-lit.png':
-            with f.open('rb') as fd:head=fd.read(33)
-            require(len(head)==33 and head[:16]==bytes.fromhex('89504e470d0a1a0a0000000d49484452') and
-                    struct.unpack('>II',head[16:24])==(512,512),'actual independent 512px witness PNG')
-        elif name=='receipt.txt':
+            require(verified_png(path,row.get('sha256'),512,512)==row['bytes'],'actual crown PNG size changed')
+            continue
+        f=pin(path,row.get('sha256'),32<<20)
+        require(f.stat().st_size==row['bytes'],'actual crown artifact size changed')
+        if name=='receipt.txt':
             rec=dict(re.findall(r'(\w+)=([^\s]+)',f.read_text(encoding='utf-8-sig')))
             exact={'id':result['id'],'width':'512','height':'512','min_crown_pixels':'64','min_control_pixels':'64',
                    'frame':result['game_frame'],'crown_pass':'1','woody_branch_material_hold':'1','calibrated':'1'}
