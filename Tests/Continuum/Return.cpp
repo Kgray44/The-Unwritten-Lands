@@ -171,7 +171,7 @@ static void Controls(const Buffer& Legacy,const Identity& Land)
     REQUIRE(TryOpen(Land,Foreign)==Result::DifferentWorld);
     for (std::size_t Length=0; Length<Blob.size(); Length+=137)
         REQUIRE(Open(Bytes(Blob).first(Length),2,Land,Site,Host{},Candidate)==Result::Damaged);
-    Blob[4]++;
+    Blob[4]=99;
     REQUIRE(TryOpen(Land)==Result::Future);
     REQUIRE(Candidate==First);
     auto Mixed=Next;
@@ -301,6 +301,70 @@ static void Compare(const Generation& G,const Buffer& Legacy)
                 static_cast<unsigned long long>(R.Accepted.Operation));
 }
 
+// Interoperate with Foundry's separate prepared-stock probe. All stock,
+// operation, slot, party and provenance keys below come from its receipt.
+// The GVAS mapping and Homestead bearings are private Continuum fixtures.
+static void RackReturn(const Buffer& Legacy,const Identity& Land,bool Write,PrivateStore& Store)
+{
+    constexpr Bay Target{1,4,500,6,900,2,3,3000,5000,30,9,10,70,3,{40},{41},{42},0,1};
+    constexpr Intent Order{77,1,2,101,1001,10,{43},{74}};
+    QM::MemberStack Rack{1,20,1,70,2},Delivery{1,30,1,70};
+    Rack.Members[0]={{100,1000}};
+    Rack.Members[1]={{101,1001}};
+    const auto Selection=QM::PickMembers(Rack,{&Order.Item,1},true);
+    const auto Moved=QM::MoveMembers(Rack,Delivery,Selection,1,true,true,true);
+    REQUIRE(Moved.Status==QM::PackResult::Ready);
+    REQUIRE(QM::MoveMembers(Moved.Source,Moved.Destination,Selection,1,true,true,true).Status==QM::PackResult::Stale);
+    Repair Ready;
+    Ready.Site=Target;
+    Ready.Rack=Moved.Source;
+    Ready.Stock=Moved.Destination;
+    Ready.Installed={1,900,1};
+    Ready.Delivered={1,1001,101,70,1,3000,4000,9,QM::HistoryKind::Gathered};
+    Ready.Delivered.Facts={QM::KnownLength|QM::KnownMass,24000,2400};
+    Generation Before{1,BuildMark(Legacy,Target,Order,false),Ready,{}};
+    Generation After{2,BuildMark(Legacy,Target,Order,true),{},{}};
+    Mark A,B;
+    REQUIRE(ReadMark(Before.Waymark,A)==Result::Ready && ReadMark(After.Waymark,B)==Result::Ready);
+    REQUIRE(StageRepair(Ready,Target,Order,A,B,{true,true,true,true},true,1100,2,After.Mill)==Result::Ready);
+    if (Write)
+    {
+        REQUIRE(Publish(Before,0,Land,Target,Host{},Store)==Result::Ready);
+        REQUIRE(Publish(After,1,Land,Target,Host{},Store)==Result::Ready);
+        return;
+    }
+    Generation Read;
+    REQUIRE(Open(ReadFile(Slot(1)),1,Land,Target,Host{},Read)==Result::Ready && Read==Before);
+    REQUIRE(Open(ReadFile(Slot(2)),2,Land,Target,Host{},Read)==Result::Ready && Read==After);
+    const auto& R=Read.Mill;
+    REQUIRE(R.Rack.Count==1 && R.Rack.Members[0]==Rack.Members[0] && R.Stock.Count==0);
+    REQUIRE(R.Installed.Count==1 && R.Installed.Members[0].Ref.Item==101);
+    REQUIRE(Rejoin(R,Target,Order,true).Remaining==1);
+    auto Mixed=Read;
+    Mixed.Mill.Rack=Rack;
+    REQUIRE(Validate(Mixed,Land,Target,Host{})==Result::Damaged);
+    Mixed.Mill.Rack.Revision=2;
+    REQUIRE(Validate(Mixed,Land,Target,Host{})==Result::Damaged);
+    // Compare every owner record when paired with an independently compiled writer.
+    if (fs::exists("receipt.bin"))
+    {
+        const auto Same=[](const char* File,const auto& Record)
+        {
+            auto Data=ReadFile(File);
+            REQUIRE(std::equal(Data.begin(),Data.end(),Record.begin(),Record.end()));
+        };
+        Same("prepared.bin",QM::EncodeItemHistory(R.Delivered));
+        Same("before.bin",QM::EncodeMemberStack(Rack));
+        Same("remaining.bin",QM::EncodeMemberStack(R.Rack));
+        Same("delivered.bin",QM::EncodeMemberStack(Before.Mill.Stock));
+        Same("site.bin",QM::EncodeMemberStack(R.Stock));
+        Same("frame.bin",QM::EncodeInstalledSet(R.Installed));
+        Same("receipt.bin",QM::EncodeInstallationReceipt(R.Receipt()));
+        std::puts("Foundry seven records byte-identical");
+    }
+    std::puts("rack=100 site=empty frame=900 slot=2 installed=101 op=77 event=1100");
+}
+
 int main(int argc,char** argv)
 {
     REQUIRE(argc==2 || argc==3);
@@ -316,6 +380,11 @@ int main(int argc,char** argv)
     }
     if (Mode=="controls") { Controls(Legacy,Land); return 0; }
     PrivateStore Store{argc==3 ? argv[2] : ""};
+    if (Mode=="rack-write" || Mode=="rack-read")
+    {
+        RackReturn(Legacy,Land,Mode=="rack-write",Store);
+        return 0;
+    }
     if (Mode=="prepare")
     {
         REQUIRE(Publish(Initial(Legacy),0,Land,Site,Host{},Store)==Result::Ready);

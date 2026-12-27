@@ -66,7 +66,7 @@ struct Camp
 
 inline bool Linked(const Camp& C,const Repair& R,std::span<const Piece> Homes)
 {
-    if (!R.Accepted.Operation || C.Mount!=R.Site.Masonry || !C.Ticket || !C.CraftRevision ||
+    if (!R.Accepted.Operation || !Consistent(R) || C.Mount!=R.Site.Masonry || !C.Ticket || !C.CraftRevision ||
         C.Craft==Guid{} || C.Mooring==Guid{} || C.Craft==C.Mooring || C.Tent==C.Fire ||
         C.Inventory.World!=R.Site.World || C.Delivery.Destination!=C.Hold ||
         C.Delivery.Phase!=QM::CargoPhase::Arrived || !QM::ValidCargo(C.Delivery,C.Inventory) ||
@@ -83,6 +83,8 @@ inline bool Linked(const Camp& C,const Repair& R,std::span<const Piece> Homes)
     {
         const Key Item=C.Inventory.Nodes[I].Id;
         if (Item==R.Source.Item || Item==R.Delivered.Item || Item==R.Offcut.Item) return false;
+        for (std::size_t J=0; J<R.Rack.Count; ++J)
+            if (Item==R.Rack.Members[J].Ref.Item) return false;
         for (std::size_t J=0; J<R.Stock.Count; ++J)
             if (Item==R.Stock.Members[J].Ref.Item) return false;
     }

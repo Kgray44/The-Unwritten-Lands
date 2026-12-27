@@ -40,7 +40,7 @@ def check(ok, reason):
         raise RuntimeError(reason)
 
 
-def run(exe, root, legacy):
+def run(exe, root, legacy, foundry):
     origin = legacy.read_bytes() if legacy else synthetic()
     digest = sha256(origin).digest()
     processes = 0
@@ -108,7 +108,7 @@ def run(exe, root, legacy):
             slot = f"{number}.published"
             data = bytearray((primary / slot).read_bytes())
             if case == "future" and number == 2:
-                data[4] += 1
+                data[4] = 99
             elif number == 2 or case == "damaged":
                 data[-6] ^= 1
             (folder / slot).write_bytes(data)
@@ -148,6 +148,19 @@ def run(exe, root, legacy):
     check((primary / "4.published").read_bytes() == (folder / "4.published").read_bytes(),
           "trip changed serialized identity")
     print("camp bytes", (primary / "4.published").stat().st_size)
+    rack = setup("rack")
+    if foundry:
+        for case in ("write", "read"):
+            result = subprocess.run([foundry, case], cwd=rack, check=True, capture_output=True,
+                                    text=True, timeout=30)
+            print("owner probe", result.stdout.strip().splitlines()[-1])
+    step(rack, "rack-write")
+    sealed = snapshot(rack)
+    receipt = step(rack, "rack-read")
+    check(sealed == snapshot(rack), "stock read wrote to disk")
+    if foundry:
+        check("seven records byte-identical" in receipt, "owner records missing")
+    print(receipt)
     for saved in root.glob("*/legacy.sav"):
         check(sha256(saved.read_bytes()).digest() == digest, "fixture source changed")
     if legacy:
@@ -161,8 +174,10 @@ if __name__ == "__main__":
     cli.add_argument("exe", type=Path)
     cli.add_argument("--legacy", type=Path)
     cli.add_argument("--scratch", type=Path)
+    cli.add_argument("--foundry", type=Path, help="optional trusted portable Beam executable")
     args = cli.parse_args()
     if args.legacy:
         check(0 < args.legacy.stat().st_size <= 65536, "invalid slot length")
     with tempfile.TemporaryDirectory(dir=args.scratch, prefix="continuum-") as temp:
-        run(args.exe.resolve(strict=True), Path(temp), args.legacy)
+        run(args.exe.resolve(strict=True), Path(temp), args.legacy,
+            args.foundry.resolve(strict=True) if args.foundry else None)

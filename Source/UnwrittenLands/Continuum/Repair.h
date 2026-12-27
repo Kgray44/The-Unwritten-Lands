@@ -32,7 +32,9 @@ struct Repair
     Bay Site;
     QM::ItemHistory Source,Shaped,Offcut,Delivered;
     Key LossGrams=0;
-    QM::MemberStack Stock;
+    // When Quartermaster moves a member between distinct stacks, both
+    // revisions must survive. An empty Rack means one stock location (v1).
+    QM::MemberStack Stock,Rack;
     QM::InstalledSet Installed;
     Intent Accepted;
     QM::ItemHistory Event;
@@ -53,6 +55,12 @@ inline bool ValidChain(const Repair& R)
     const auto& M=R.Shaped;
     const auto& O=R.Offcut;
     const auto& D=R.Delivered;
+    // A prepared-member handoff may have only a gathered root. Preserve it
+    // verbatim and never fabricate a cut, waste, actor or transfer event.
+    if (D.Kind==Kind::Gathered)
+        return R.Rack.Id && QM::ValidItemHistory(D) && D.World==B.World && D.Material==B.Material &&
+            D.Place==B.StockTile && D.Facts.LengthMm && D.Facts.MassGrams && !R.LossGrams &&
+            S==QM::ItemHistory{} && M==QM::ItemHistory{} && O==QM::ItemHistory{};
     const std::array History{S,M,O,D};
     for (const auto& H : History)
         if (H.World!=B.World || !QM::ValidItemHistory(H)) return false;
@@ -104,6 +112,23 @@ inline bool Consistent(const Repair& R)
     if (!ValidChain(R) || !QM::ValidMemberStack(R.Stock) || !QM::ValidInstalledSet(R.Installed) ||
         R.Stock.World!=B.World || R.Stock.Id!=B.Stack || R.Stock.Material!=B.Material ||
         R.Installed.World!=B.World || R.Installed.Assembly!=B.Assembly) return false;
+    if (R.Rack.Id)
+    {
+        if (!QM::ValidMemberStack(R.Rack) || R.Rack.World!=B.World || R.Rack.Material!=B.Material ||
+            R.Rack.Id==R.Stock.Id || R.Rack.Revision<2) return false;
+        for (std::size_t I=0; I<R.Rack.Count; ++I)
+        {
+            const auto Ref=R.Rack.Members[I].Ref;
+            if (Ref.Item==R.Delivered.Item || Ref.History==R.Delivered.History ||
+                Ref.Item==R.Offcut.Item || Ref.Item==R.Source.Item) return false;
+            for (std::size_t J=0; J<R.Stock.Count; ++J)
+                if (Ref.Item==R.Stock.Members[J].Ref.Item || Ref.History==R.Stock.Members[J].Ref.History) return false;
+            for (std::size_t J=0; J<R.Installed.Count; ++J)
+                if (Ref.Item==R.Installed.Members[J].Ref.Item || Ref.History==R.Installed.Members[J].Ref.History)
+                    return false;
+        }
+    }
+    else if (R.Rack!=QM::MemberStack{}) return false;
     bool Loose=false;
     for (std::size_t I=0; I<R.Stock.Count; ++I)
     {
@@ -148,7 +173,7 @@ inline Reply Rejoin(const Repair& Durable,const Bay& Target,const Intent& Reques
     if (QM::ReadInstallationReceipt(Durable.Receipt(),Durable.Stock,Durable.Installed,true,true)
         !=QM::InstallationReadback::Exact) return {Result::Conflict};
     return {Result::Replay,Request.Operation,Request.Item,Durable.Installed.Revision,
-            Durable.Stock.Count,Durable.Event.History,Request.PieceId};
+            Durable.Stock.Count+Durable.Rack.Count,Durable.Event.History,Request.PieceId};
 }
 
 // Inputs are authoritative snapshots, not client claims. Only Core may publish

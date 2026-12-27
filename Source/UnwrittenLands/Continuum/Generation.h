@@ -9,7 +9,7 @@ namespace Continuum
 // practice bank import, filesystem access, world mutation or client writer.
 constexpr std::size_t MaxBytes=65536;
 constexpr Word Magic=0x47434c55u; // ULCG
-constexpr Word Schema=1;
+constexpr Word SingleStack=1, RackAndSite=2;
 
 struct Generation
 {
@@ -36,7 +36,15 @@ inline Bay GetBay(Reader& R)
 inline void PutRepair(Writer& W,const Repair& R)
 {
     PutBay(W,R.Site);
-    for (auto* H : {&R.Source,&R.Shaped,&R.Offcut,&R.Delivered}) W.Add(QM::EncodeItemHistory(*H));
+    const bool PreparedOnly=R.Delivered.Kind==QM::HistoryKind::Gathered;
+    if (R.Rack.Id)
+    {
+        W.Add(QM::EncodeMemberStack(R.Rack));
+        W.Put(PreparedOnly,1);
+    }
+    if (!PreparedOnly)
+        for (auto* H : {&R.Source,&R.Shaped,&R.Offcut}) W.Add(QM::EncodeItemHistory(*H));
+    W.Add(QM::EncodeItemHistory(R.Delivered));
     W.Put(R.LossGrams);
     const auto& A=R.Accepted;
     W.Put(A.Operation);
@@ -52,13 +60,23 @@ inline void PutRepair(Writer& W,const Repair& R)
     }
 }
 
-inline Result GetRepair(Reader& In,const Bay& Target,Repair& R)
+inline Result GetRepair(Reader& In,Word Format,const Bay& Target,Repair& R)
 {
     R.Site=GetBay(In);
     if (!In.Good) return Result::Damaged;
     if (R.Site!=Target) return Result::DifferentWorld;
-    for (auto* H : {&R.Source,&R.Shaped,&R.Offcut,&R.Delivered})
-        if (!QM::DecodeItemHistory(In.Take(QM::ItemHistoryBytes),Target.World,*H)) return Result::Damaged;
+    bool PreparedOnly=false;
+    if (Format==RackAndSite)
+    {
+        if (!QM::DecodeMemberStack(In.Take(QM::MemberStackBytes),Target.World,R.Rack)) return Result::Damaged;
+        const auto Mode=In.Get(1);
+        if (Mode>1) return Result::Future;
+        PreparedOnly=Mode==1;
+    }
+    if (!PreparedOnly)
+        for (auto* H : {&R.Source,&R.Shaped,&R.Offcut})
+            if (!QM::DecodeItemHistory(In.Take(QM::ItemHistoryBytes),Target.World,*H)) return Result::Damaged;
+    if (!QM::DecodeItemHistory(In.Take(QM::ItemHistoryBytes),Target.World,R.Delivered)) return Result::Damaged;
     R.LossGrams=In.Get();
     auto& A=R.Accepted;
     A.Operation=In.Get();
@@ -102,7 +120,7 @@ Result Seal(const Generation& G,const Identity& Expected,const Bay& Target,const
     if (G.Waymark.size()>MaxBytes || G.Camp.size()>MaxBytes) return Result::Full;
     if (auto Code=Validate(G,Expected,Target,Host); Code!=Result::Ready) return Code;
     Writer W;
-    W.Put(Magic,4); W.Put(Schema,4); W.Put(G.Number);
+    W.Put(Magic,4); W.Put(G.Mill.Rack.Id ? RackAndSite : SingleStack,4); W.Put(G.Number);
     W.Put(G.Waymark.size(),4); W.Put(G.Camp.size(),4);
     PutRepair(W,G.Mill);
     if (W.Data.size()+G.Waymark.size()+G.Camp.size()+4>MaxBytes) return Result::Full;
@@ -118,13 +136,14 @@ Result Open(Bytes Data,Key Number,const Identity& Expected,const Bay& Target,con
     if (Data.size()<28 || Data.size()>MaxBytes) return Result::Damaged;
     Reader In{Data.first(Data.size()-4)};
     if (In.U32()!=Magic) return Result::Damaged;
-    if (In.U32()!=Schema) return Result::Future; // never silently downgrade an unknown format
+    const Word Format=In.U32();
+    if (Format!=SingleStack && Format!=RackAndSite) return Result::Future;
     if (Reader{Data.last(4)}.U32()!=Checksum(Data.first(Data.size()-4))) return Result::Damaged;
     Generation G;
     G.Number=In.Get();
     if (!Number || Number!=G.Number) return Result::Conflict;
     const Word MarkSize=In.U32(), CampSize=In.U32();
-    if (auto Code=GetRepair(In,Target,G.Mill); Code!=Result::Ready) return Code;
+    if (auto Code=GetRepair(In,Format,Target,G.Mill); Code!=Result::Ready) return Code;
     const Bytes Native=In.Take(MarkSize), Extra=In.Take(CampSize);
     if (!In.End()) return Result::Damaged;
     G.Waymark.assign(Native.begin(),Native.end());
