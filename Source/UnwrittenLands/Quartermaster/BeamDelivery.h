@@ -25,11 +25,16 @@ struct BeamConsent
     std::uint64_t Giver=0,Receiver=0;
     bool Authorized=false,InReach=false,Accepted=false,Capacity=false,FreshIds=false;
 };
+// A transferred history alone has no bay or recipient. Resolve this pair
+// from Core's accepted operation before offering the delivered piece.
+struct BeamArrival : ItemHistory
+{
+    BeamOffer Accepted{};
+};
 struct BeamDelivery
 {
     MemberStack Rack{},Stock{};
-    ItemHistory Delivered{};
-    BeamOffer Accepted{};
+    BeamArrival Delivered{};
 };
 namespace BeamDetail
 {
@@ -103,7 +108,7 @@ inline Result StageBeamDelivery(const BeamBay& Target,const MemberStack& Rack,co
     for (std::size_t I=0; I<Move.Destination.Count; ++I)
         if (Move.Destination.Members[I].Ref==Offer.Prepared)
             Move.Destination.Members[I].Ref.History=Event;
-    Out={Move.Source,Move.Destination,H,Offer};
+    Out={Move.Source,Move.Destination,{H,Offer}};
     return Result::Applied;
 }
 
@@ -132,6 +137,13 @@ inline bool Matches(const BeamFit& Fit,const ItemHistory& H)
         H.Actor==B.StockOwner && H.Place==B.StockTile && H.Material==B.Material &&
         Fit.Member==ItemRef{H.Item,H.History};
 }
+inline bool Bound(const BeamFit& Fit,const BeamArrival& Arrival)
+{
+    const auto& Offer=Arrival.Accepted;
+    return Offer.Bay==Fit.Bay && Offer.Operation==Arrival.Context &&
+           Offer.Prepared==Arrival.Parents[0] && Offer.Rack && Offer.RackRevision &&
+           Offer.StockRevision && Offer.StockRevision<Fit.StockRevision && Matches(Fit,Arrival);
+}
 inline bool Held(const MaterialClaims& Claims,const BeamHold& Hold,ClaimStatus Status)
 {
     const auto& I=Hold.Intent;
@@ -155,7 +167,7 @@ inline ClaimResult Advance(MaterialClaims& Claims,const BeamFit& I,ClaimStep Ste
 // own exclusivity across projects. No reservation changes the loose stock.
 inline Result ReserveBeam(MaterialClaims& Claims,BeamHold& Hold,const BeamBay& Target,
     const BeamFit& I,const MemberStack& Stock,const InstalledSet& Frame,
-    const ItemHistory& Delivered,const StockPiece& Piece,std::uint64_t Actor,
+    const BeamArrival& Delivered,const StockPiece& Piece,std::uint64_t Actor,
     std::uint64_t Now,std::uint64_t Expires,bool Authorized)
 {
     using namespace BeamDetail;
@@ -164,7 +176,8 @@ inline Result ReserveBeam(MaterialClaims& Claims,BeamHold& Hold,const BeamBay& T
     if (Target!=I.Bay || I.StockRevision!=Stock.Revision || I.AssemblyRevision!=Frame.Revision ||
         Stock.Id!=Target.Stack || Stock.World!=Target.World || Stock.Material!=Target.Material)
         return Result::Stale;
-    if (!Matches(I,Delivered) || Piece.Id!=I.Member.Item || Piece.LengthMm<=0 ||
+    if (!Bound(I,Delivered)) return Result::Conflict;
+    if (Piece.Id!=I.Member.Item || Piece.LengthMm<=0 ||
         !Open(Target,Frame) || !ValidMemberStack(Stock)) return Result::Invalid;
     if (Hold.Intent.Operation)
     {
@@ -199,7 +212,7 @@ struct BeamInstallation
 // together, clearing the transient hold. InstallMember owns the sole debit.
 inline Result StageBeamInstall(const BeamBay& Target,const BeamHold& Hold,const BeamFit& I,
     const MaterialClaims& Claims,const StockPiece& Piece,const MemberStack& Rack,const MemberStack& Stock,
-    const InstalledSet& Frame,const ItemHistory& Delivered,const InstallationOrder& Order,
+    const InstalledSet& Frame,const BeamArrival& Delivered,const InstallationOrder& Order,
     InstallationAccess Access,std::uint64_t Now,BeamInstallation& Out)
 {
     using namespace BeamDetail;
@@ -210,7 +223,9 @@ inline Result StageBeamInstall(const BeamBay& Target,const BeamHold& Hold,const 
         Order.StackRevision!=I.StockRevision || Order.AssemblyRevision!=I.AssemblyRevision ||
         Stock.Revision!=I.StockRevision || Frame.Revision!=I.AssemblyRevision ||
         Now>=Hold.Expires || !Held(Claims,Hold,ClaimStatus::Reserved)) return Result::Stale;
-    if (!Matches(I,Delivered) || Piece.Id!=I.Member.Item || Piece.LengthMm!=Hold.Whole.End ||
+    if (!Bound(I,Delivered) || Rack.Id!=Delivered.Accepted.Rack ||
+        Rack.Revision<=Delivered.Accepted.RackRevision || Rack.Material!=Target.Material ||
+        Piece.Id!=I.Member.Item || Piece.LengthMm!=Hold.Whole.End ||
         !Separate(Rack,Stock,Frame) || !Open(Target,Frame) || Present(Rack,0,Order.History))
         return Result::Conflict;
     const auto Choice=PickMembers(Stock,{&I.Member.Item,1},true);
@@ -233,14 +248,14 @@ inline PackPlan StageBeamLoad(const PackGraph& G,const BeamDelivery& D,const Ite
     std::uint64_t Revision,std::uint64_t From,std::uint64_t To,BeamConsent Consent)
 {
     const auto& E=D.Delivered;
-    const auto& B=D.Accepted.Bay;
+    const auto& B=E.Accepted.Bay;
     if (!Consent.Authorized || !Consent.Accepted || !Consent.InReach || !Consent.Capacity ||
         E.Actor!=Consent.Giver || Consent.Giver!=B.StockOwner || Consent.Receiver!=B.Owner)
         return {PackResult::Denied,G};
     if (!BeamDetail::ValidTarget(B) || E.World!=B.World || E.Material!=B.Material ||
-        D.Accepted.Operation!=E.Context || D.Accepted.Prepared!=E.Parents[0] ||
-        From!=B.StockTile || To!=B.SiteTile || D.Stock.Id!=B.Stack || D.Rack.Id!=D.Accepted.Rack ||
-        D.Stock.Revision!=D.Accepted.StockRevision+1 || D.Rack.Revision!=D.Accepted.RackRevision+1)
+        E.Accepted.Operation!=E.Context || E.Accepted.Prepared!=E.Parents[0] ||
+        From!=B.StockTile || To!=B.SiteTile || D.Stock.Id!=B.Stack || D.Rack.Id!=E.Accepted.Rack ||
+        D.Stock.Revision!=E.Accepted.StockRevision+1 || D.Rack.Revision!=E.Accepted.RackRevision+1)
         return {PackResult::Stale,G};
     if (ValidateGraph(G)!=PackResult::Ready || !ValidItemHistory(E) || !ValidItemHistory(Prepared) ||
         E.Kind!=HistoryKind::Transferred || Prepared.Kind!=HistoryKind::Crafted ||

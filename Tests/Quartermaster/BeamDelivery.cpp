@@ -85,6 +85,9 @@ void ExerciseFailures(const BeamDelivery& D)
     auto Wrong=Fit; Wrong.Bay.Slot=12;
     assert(Reserve(Wrong,8)==Result::Stale);
     assert(Reserve(Fit,7)==Result::Denied);
+    Wrong.Bay.Slot=13;
+    assert(ReserveBeam(C,H,Wrong.Bay,Wrong,D.Stock,Frame,D.Delivered,Timber,8,10,30,true)==Result::Conflict);
+    assert(!C.Revision && !H.Intent.Operation);
     assert(Reserve(Fit,8)==Result::Applied);
     const auto Original=C;
     assert(Reserve(Fit,8)==Result::Replay && C==Original);
@@ -97,6 +100,11 @@ void ExerciseFailures(const BeamDelivery& D)
     assert(Mask.Members[0].Reserved && !PickMembers(Mask,{&Timber.Id,1},true).Count);
     assert(!D.Stock.Members[0].Reserved);
     assert(Install(Wrong,Allowed,13)==Result::Stale);
+    auto Misdirected=H; Misdirected.Intent=Wrong;
+    auto MovedOrder=Order; MovedOrder.Slot=13;
+    assert(StageBeamInstall(Wrong.Bay,Misdirected,Wrong,C,Timber,D.Rack,D.Stock,Frame,D.Delivered,
+                            MovedOrder,Allowed,13,Unchanged)==Result::Conflict);
+    assert(!Unchanged.Receipt.Transaction && C==Original);
     assert(Install(Fit,Allowed,30)==Result::Stale);
     assert(ReleaseBeam(C,H,Rival,true)==Result::Stale);
     assert(ReleaseBeam(C,H,Fit,false)==Result::Denied && C==Original);
