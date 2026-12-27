@@ -1886,7 +1886,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         });
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
-    if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){
+    if((PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long||
+        (PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Geography&&WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()))&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){
         // Both matched cold-start arms begin from the real spawn and
         // identical curtain. Do not teleport to the route before all
         // native arrival tiles, renderer readiness and HUD reveal.
