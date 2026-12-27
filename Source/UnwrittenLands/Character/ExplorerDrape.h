@@ -428,12 +428,21 @@ struct Cloth
         return true;
     }
 
-    // A loaded pack can push a point forward again after separation.
-    // Keep depth between the layers without lowering a point into a
-    // different sleeve or boot contact.
-    static void ClearPackFold(Point& p,Point upper)
+    // Under the pack the free direction is down the panel, not back into
+    // the leather. Recheck the new height against the sleeve and shirt.
+    static void ClearPackFold(Point& p,Point upper,const Frame& f,float bound,float depth,bool display)
     {
-        const float excess=Height(p)-Height(upper)+Gap;
+        float excess=Height(p)-Height(upper)+Gap;
+        if (excess<=0.f) return;
+        if (display && depth<75.f && p.z>f.Hips.z+2.f && std::abs(p.y)<18.f)
+        {
+            for (int pass=0;pass<2 && excess>0.f;++pass)
+            {
+                p.z=std::max(f.Floor+2.f,p.z-excess);
+                Project(p,f,bound,depth);
+                excess=Height(p)-Height(upper)+Gap;
+            }
+        }
         if (excess>0.f) p.x-=excess/Slope;
     }
 
@@ -568,6 +577,12 @@ struct Cloth
                 p=pin+(p-pin).Limit(Tether[k]);
                 Project(p,f,bound,-Rest[k].z);
             }
+            else if (f.Pack && p.z>f.Hips.z+2.f && std::abs(p.y)<18.f)
+            {
+                // Equip can arrive on a zero-step render. Project the same
+                // loaded panel without touching the Verlet history.
+                Project(p,f,bound,-Rest[k].z);
+            }
             else
             {
                 p.x=std::min(p.x,f.BackLimit(p.y,p.z));
@@ -582,7 +597,7 @@ struct Cloth
         }
         if (f.Rail.Active) Tuck(surface,nullptr,f,bound);
         if ((changed || f.Rail.Active) && f.Aerodynamics)
-            SeparateLayers(surface,nullptr,f,bound);
+            SeparateLayers(surface,nullptr,f,bound,!moving && f.Pack);
         if (f.Chair) ClearChair(surface,nullptr,f);
     }
 
@@ -680,7 +695,7 @@ struct Cloth
         }
     }
 
-    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
+    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack,bool staticPack=false) const
     {
         const float load=TurnLoad(f);
         // Project each strip only where a triangle threatens to go
@@ -694,7 +709,7 @@ struct Cloth
             {
                 row[i].z=std::max(row[i].z,f.Floor+2.f);
                 if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack,-Rest[base+i].z);
-                if (f.Pack) ClearPackFold(row[i],upper[i]);
+                if (f.Pack) ClearPackFold(row[i],upper[i],f,sleeveBack,-Rest[base+i].z,staticPack);
             }
             if (load>0.f) EaseEdge(surface,prior,f,sleeveBack,base,load);
             for (int pass=0;pass<3;++pass)
@@ -720,7 +735,7 @@ struct Cloth
                     const Point before=p;
                     p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack,-Rest[base+i].z);
-                    if (f.Pack) ClearPackFold(p,upper[i]);
+                    if (f.Pack) ClearPackFold(p,upper[i],f,sleeveBack,-Rest[base+i].z,staticPack);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
                 }
             }
@@ -745,6 +760,11 @@ struct Cloth
         }
         for (int i=0;i<W;++i) Position[i]=Seam(i,f,PinWeights[i]);
         if (f.Aerodynamics) AirPressure(f,c,s);
+        // Once the wearer stops, ease displaced pleats toward their cut
+        // depth. A squat can otherwise leave the skirt folded onto itself
+        // long after the load comes off. Fade out under airflow or movement.
+        const float calm=f.Aerodynamics && !f.Pack && !f.Chair && !f.Rail.Active ?
+            std::max(0.f,1.f-(f.Wind.Square()+f.Velocity.Square())/(90.f*90.f)-std::abs(f.YawRate)) : 0.f;
         for (int k=W;k<N;++k)
         {
             const float v=float(k/W)/(H-1);
@@ -768,7 +788,8 @@ struct Cloth
             const float collar=std::max(0.f,1.f-3.5f*v);
             const float quiet=std::max(0.f,1.f-slip.Square()/(f.Aerodynamics ? 112000.f : 160000.f));
             const float recovery=f.Aerodynamics ? 34.f*collar*collar+52.f*quiet*quiet : 10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet;
-            const Point fold=(Rest[k]-p)*recovery;
+            Point fold=(Rest[k]-p)*recovery;
+            fold.x+=calm*quiet*quiet*(Rest[k].x-p.x)*52.f*v*(1.f-underwater);
             const Point gravity={0,0,-980.f+1090.f*underwater};
             const float friction=f.Aerodynamics ? 1.95f-.87f*v : 2.65f;
             Point damping=(f.Velocity-velocity)*(friction+1.55f*wet+(f.Aerodynamics ? 5.3f : 4.f)*quiet*quiet);

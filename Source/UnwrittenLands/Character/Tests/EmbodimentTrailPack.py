@@ -19,6 +19,9 @@ deadline=time.monotonic()+125.
 captures=[]
 hem_steps=[]
 last_hem=None
+turn="-packturn" in args
+turn_sign=-1. if "-reversepackturn" in args else 1.
+yaw_samples={}
 
 
 def finish(result):
@@ -68,14 +71,41 @@ def tick(_):
         else:
             assert abs(now-last-1./60.)<.0005
         last=now
-        assert p==walker and p.capsule_component.get_scaled_capsule_half_height()==base
+        assert p==walker
+        height=p.capsule_component.get_scaled_capsule_half_height()
+        if not turn or frame<=590 or frame>=748:
+            assert height==base
+        if turn and frame>=590:
+            # Continue on the same walker, using the ordinary stance and
+            # movement bindings. Require real pawn rotation at both changes.
+            if frame in (590,592,620,705,715,717):
+                key="C" if frame in (590,592,715,717) else "W"
+                edge="+" if frame in (590,620,715) else "-"
+                u.SystemLibrary.execute_console_command(world,"Input."+edge+"key "+key,pc)
+            if frame==620:
+                yaw_samples["start"]=pc.get_control_rotation().yaw
+            if 620<=frame<=700:
+                facing=turn_sign*(frame-620)*1.65+yaw_samples["start"]
+                pc.set_control_rotation(u.Rotator(yaw=facing,pitch=-12.))
+                yaw_samples[frame]=p.get_actor_rotation().yaw
+                assert height<base-5.
+                if frame in (648,682):
+                    change=(yaw_samples[frame]-yaw_samples[frame-6]+180.)%360.-180.
+                    assert change*turn_sign>2.,(frame,change)
+                u.log(f"EMBODY_PACK_TURN f={frame} facing={yaw_samples[frame]} height={height} hem={dress.hem}")
+            if frame in (691,724):
+                pc.toggle_view()
+            if frame==710:
+                assert pc.local_walk_state().first_person and not gear.pack
+            if frame==760:
+                assert not pc.local_walk_state().first_person and not dress.has_pack_contact()
         assert pieces==(dress.portrait,dress.tunic,dress.boots,dress.cloak)
         if 501<=frame<=516:
             if last_hem is not None:
                 hem_steps.append((dress.hem-last_hem).length())
             last_hem=dress.hem.copy()
-        if frame in (15,77,176,312,352,442,507,543):
-            equip=frame in (15,176,352,507)
+        if frame in (15,77,176,312,352,442,507,543) or (turn and frame in (648,682)):
+            equip=frame in (15,176,352,507,648)
             weather=gear.fabric_wetness,dress.hem_wetness,dress.shoulder_wetness
             begin=time.perf_counter()
             assert gear.set_trail_pack(equip)
@@ -108,7 +138,7 @@ def tick(_):
             assert gear.pack.get_editor_property("owner_no_see")==pc.local_walk_state().first_person
         if frame in (410,518):
             u.SystemLibrary.execute_console_command(world,"Input."+("+" if frame==410 else "-")+"key W",pc)
-        if frame in (13,62,89,167,198,251,301,358,408,441,476,506,507,508,509,510,517,578):
+        if frame in (13,62,89,167,198,251,301,358,408,441,476,506,507,508,509,510,517,578) or (turn and frame in (635,647,648,649,657,681,682,683,710,750)):
             parts=[item for item in p.get_components_by_class(u.StaticMeshComponent)
                    if item.get_editor_property("static_mesh") and
                    item.get_editor_property("static_mesh").get_name()=="SM_TrailPack"]
@@ -126,6 +156,7 @@ def tick(_):
             assert dress.cloth_steps>steps and not gear.pack and not dress.has_pack_contact()
             assert len(hem_steps)==15 and all(math.isfinite(x) for x in hem_steps)
             u.log(f"EMBODY_PACK_RUN hem_steps_cm={hem_steps}")
+        if frame==(760 if turn else 590):
             # The standalone fixture owns this specific actor. End play
             # with the item mounted and check the component survives no longer.
             assert gear.set_trail_pack(True) and dress.has_pack_contact()
