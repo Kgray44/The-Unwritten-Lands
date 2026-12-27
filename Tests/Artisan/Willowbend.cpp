@@ -4,6 +4,7 @@
 #include "../../Source/UnwrittenLands/Integration/MaterialPractice.h"
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <string_view>
 
@@ -170,7 +171,8 @@ static void Transfer(const BeamReceipt& R,const Q::PackGraph& G)
 }
 #endif
 
-static BeamRecord Exercise(BankCheckpoint& Bank)
+template<class Publisher>
+static void Exercise(BankCheckpoint& Bank,Publisher Publish)
 {
     const auto A=Survey();
     auto G=Landing(A,Bank);
@@ -248,6 +250,7 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
     bool Fail=true;
     const auto Commit=[&](const PreparedBeam& Plan) {
         if (Fail || Plan.Receipt.Intent.GraphRevision!=G.Revision || Writes) return false;
+        if (!Publish(Plan)) return false;
         ++Writes;
         Saved=Plan.Receipt; G=Plan.Graph; C=Saved.Cut.Claims;
         return true;
@@ -255,7 +258,13 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
     CHECK(ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read)==BeamResult::PublicationFailed);
     CHECK(G==Initial && C==Held && !Writes && Read==BeamReceipt{});
     Fail=false;
-    CHECK(ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read)==BeamResult::Accepted);
+    const auto Reply=ConfirmBeam(A,I,C,G,Stock,Live,nullptr,Commit,Read);
+    if (Reply==BeamResult::PublicationFailed)
+    {
+        CHECK(G==Initial && C==Held && !Writes && Read==BeamReceipt{});
+        std::exit(42); // A different writer won the fixture's create-if-absent race.
+    }
+    CHECK(Reply==BeamResult::Accepted);
     CHECK(G.Count==6 && G.Revision==4 && FindPack(G,95)==Q::MaxPackNodes && FindPack(G,100)<G.Count &&
         FindPack(G,103)<G.Count && G.Nodes[FindPack(G,96)]==Initial.Nodes[3]);
     CHECK(Saved==Read && Saved.Yield==Y && C.Entries[0].Status==Q::ClaimStatus::Consumed);
@@ -281,7 +290,6 @@ static BeamRecord Exercise(BankCheckpoint& Bank)
 #endif
     std::printf("PASS W01-03 fixture: operations 776/777/778, beam 3240 mm, spare 486 mm, trim 50 + kerf 4 mm, receipt %zu bytes\n",Bytes.size());
     Bank.Graph=G;
-    return Bytes;
 }
 
 int main(int argc,char** argv)
@@ -292,17 +300,22 @@ int main(int argc,char** argv)
     if (!Read)
     {
         BankCheckpoint Bank;
-        const auto Beam=Exercise(Bank);
         CHECK(Tray->ChooseMember(103,true));
         CHECK(!Tray->CraftAtFieldBench(false,false,{203,209}) && !Tray->Next);
         CHECK(Tray->CraftAtFieldBench(true,false,{209,203}));
         const auto Basket=Tray->Encode();
         CHECK(!Basket.empty());
-        if (argc==3 && std::string_view(argv[1])=="write")
-        {
+        // Test-only publication barrier. The caller owns a new private folder
+        // with unique stage names. The complete snapshot becomes visible once.
+        Exercise(Bank,[&](const PreparedBeam& Plan) {
+            if (argc==1) return true;
+            const bool Trial=argc==5 && std::string_view(argv[1])=="trial";
+            CHECK(Trial || (argc==3 && std::string_view(argv[1])=="write"));
+            if (Trial) CHECK(!std::filesystem::exists(argv[2]));
             std::ofstream File(argv[2],std::ios::binary);
+            const auto Beam=EncodeBeam(Plan.Receipt);
             File.write(reinterpret_cast<const char*>(Beam.data()),Beam.size());
-            const auto Graph=Q::EncodePackGraph(Bank.Graph);
+            const auto Graph=Q::EncodePackGraph(Plan.Graph);
             const auto Stone=Q::EncodeItemHistory(Bank.Stone);
             File.write(reinterpret_cast<const char*>(Graph.data()),Graph.size());
             File.write(reinterpret_cast<const char*>(Stone.data()),Stone.size());
@@ -310,7 +323,17 @@ int main(int argc,char** argv)
             File.write(reinterpret_cast<const char*>(Basket.data()),Basket.size());
             File.close();
             CHECK(File.good());
-        }
+            if (!Trial) return true;
+            const std::string_view Fault=argv[4];
+            if (Fault=="before") std::_Exit(71);
+            CHECK(Fault=="after" || Fault=="none");
+            std::error_code Error;
+            std::filesystem::create_hard_link(argv[2],argv[3],Error);
+            if (Error==std::errc::file_exists) return false;
+            CHECK(!Error);
+            if (Fault=="after") std::_Exit(72);
+            return true;
+        });
     }
     else
     {
@@ -330,6 +353,16 @@ int main(int argc,char** argv)
         File.read(reinterpret_cast<char*>(Bank.Retired.data()),Bank.Retired.size());
         CHECK(Q::DecodePackGraph(Graph,91,Bank.Graph) && Q::DecodeItemHistory(Stone,91,Bank.Stone));
         CHECK(Bank.Retired[0]==1 && Bank.Retired[1]==1);
+        CHECK(Bank.Graph.Count==6 && Bank.Graph.Revision==Loaded.Intent.GraphRevision+1);
+        for (const auto* Piece : {&Loaded.Product,&Loaded.Spare})
+        {
+            const auto N=Q::FindPack(Bank.Graph,Piece->Item);
+            CHECK(N<Bank.Graph.Count && Bank.Graph.Nodes[N].Parent==Loaded.Intent.Support);
+            const auto& Form=Bank.Graph.Nodes[N].Shell;
+            CHECK(std::uint64_t(Form.MassGrams)==Piece->Facts.MassGrams &&
+                std::uint64_t(Form.EnvelopeMm[0])==Piece->Facts.LengthMm);
+        }
+        CHECK(Loaded.Cut.Claims.Entries[0].Status==Q::ClaimStatus::Consumed);
         const LooseSource Wood{91,1020,1,13,95,69,Family::Timber,Bank.Retired[0]!=0};
         const LooseSource Rock{91,1021,1,13,96,64,Family::Stone,Bank.Retired[1]!=0};
         CHECK(MatchesRetirement(Wood,Loaded.Survey.Origin) && MatchesRetirement(Rock,Bank.Stone));
