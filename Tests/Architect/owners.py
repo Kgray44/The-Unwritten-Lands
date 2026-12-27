@@ -10,10 +10,10 @@ import zipfile
 
 PINS = {
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
-    "Echoes": "34ac949c98f53e424756f641c4402c8dee2b18e7",
+    "Echoes": "052f742fe496745d7735207c16d0d7407fff5cd0",
     "Keystone": "54d58418dbbeea64bd359be54dad680cbc92ed12",
     "Quartermaster": "9fa6802055443c91cf886a10176a6ae312e79b79",
-    "Fellowship": "c1be75a741c4a35a07679e5408b493e70b6d7b8f",
+    "Fellowship": "764e7e19f7926daf602b32aadad3f132d4fdbe3b",
     "Artisan": "c5926ba940ba64f03a6a07fa0b49ee70b87d03fa",
 }
 target = Path(sys.argv[1]).resolve()

@@ -9,6 +9,8 @@
 #include "Fixture.h"
 #include "Echoes/Willowbend.h"
 #include "Approach.h"
+#include "Echoes/PinnedSite.h"
+#include "Echoes/RestoredBay.h"
 #include "Fellowship/Visit.h"
 #include <io.h>
 
@@ -57,23 +59,42 @@ struct Store
 // Continuum's shaped-chain v1 excludes the offcut from its staging stack.
 // Retain the actual Quartermaster rack and consumed claims in the optional
 // fixture payload under the same publication barrier, never a second save.
-Buffer Payload(const Q::MemberStack& Rack,const Q::MaterialClaims& Claims,const Q::PackGraph& Pack)
+constexpr auto CargoBytes=Q::PackGraphRecordSize+Q::MemberStackBytes+Q::ClaimRecordSize;
+Buffer Payload(const Q::MemberStack& Rack,const Q::MaterialClaims& Claims,const Q::PackGraph& Pack,
+               const Echoes::Site& Pin,int AcrossMm)
 {
     C::Writer W;
     W.Add(Q::EncodePackGraph(Pack)); W.Add(Q::EncodeMemberStack(Rack)); W.Add(Q::EncodeClaims(Claims));
+    W.Put(std::bit_cast<C::Word>(AcrossMm),4);
+    Echoes::WriteSite(W,Pin);
     return W.Data;
+}
+
+static std::optional<Echoes::Site> ReadPin(C::Bytes B,Key Terrain,int& AcrossMm)
+{
+    if (B.size()<=CargoBytes+4) return {};
+    C::Reader Input{B.subspan(CargoBytes)};
+    const int Offset=std::bit_cast<int>(Input.U32());
+    auto Pin=Echoes::ReadSite(Input,Echoes::Mill,Terrain);
+    if (!Pin || !Input.End() || Pin->Recipe!=3 || Pin->Approach.empty()) return {};
+    AcrossMm=Offset;
+    return Pin;
 }
 struct Host
 {
     A::Survey Survey;
-    int AcrossMm;
+    Key Terrain;
     Result ReadMark(C::Bytes B,C::Mark& M) const {return Fixture::ReadMark(B,M);}
     Result ValidateCamp(C::Bytes B,const C::Repair& R,std::span<const C::Piece> Homes) const
     {
         Q::MemberStack Rack;
         Q::MaterialClaims Claims;
         Q::PackGraph Pack;
-        if (B.size()<Q::PackGraphRecordSize+Q::MemberStackBytes ||
+        int AcrossMm=0;
+        const auto Pin=ReadPin(B,Terrain,AcrossMm);
+        if (!Pin || (!R.Accepted.Operation && AcrossMm) ||
+            !A::Same(Survey.Datum.Base,{100.*Pin->Floor.X,100.*Pin->Floor.Y,100.*Pin->Floor.Z}) ||
+            !Echoes::RestoredBay(*Pin,R,{},Homes,Survey,AcrossMm) ||
             !Q::DecodePackGraph(B.first(Q::PackGraphRecordSize),R.Site.World,Pack)) return Result::Damaged;
         B=B.subspan(Q::PackGraphRecordSize);
         const auto At=Q::FindPack(Pack,R.Delivered.Item);
@@ -81,9 +102,9 @@ struct Host
         if (Spare==Q::MaxPackNodes || Pack.Nodes[Spare].Parent!=R.Site.StockTile ||
             (R.Accepted.Operation ? At!=Q::MaxPackNodes : At==Q::MaxPackNodes || Pack.Nodes[At].Parent!=R.Site.SiteTile) ||
             !Q::DecodeMemberStack(B.first(Q::MemberStackBytes),R.Site.World,Rack) ||
-            !Q::DecodeClaims(B.subspan(Q::MemberStackBytes),R.Site.World,Claims) ||
-            Rack.Count!=1 || Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History} ||
-            A::Anchors(Survey,Homes,R.Accepted.PieceId,AcrossMm)!=A::Block::Clear) return Result::Damaged;
+            !Q::DecodeClaims(B.subspan(Q::MemberStackBytes,Q::ClaimRecordSize),R.Site.World,Claims) ||
+            Rack.Count!=1 || Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History})
+            return Result::Damaged;
         if (R.Accepted.Operation && (Claims.Last.Step!=Q::ClaimStep::Consume ||
             Claims.Last.Id!=R.Accepted.Operation)) return Result::Damaged;
         return Result::Ready;
@@ -147,14 +168,35 @@ int main(int argc,char** argv)
         {{},{},80,60,100,100},
         {{0,0,500},0},B.Socket,B.OpenSocket,B.Masonry,B.Left,B.Right};
     REQUIRE(A::SameBay(S,B) && Echoes::Willowbend.Matches(B) && Echoes::Willowbend.Matches(S));
-    // Echoes' own interior on its dry reference bank. Actual pad dimensions
-    // are projected on every process, including both cold readers.
-    const auto Site=Echoes::Survey(Echoes::Mill,3,7,{17,0.,0.,60,61,true},[](double X,double)
+    const bool Read=Mode=="rejoin" || Mode=="retry";
+    const Key Number=Mode=="cover" ? 3 : Read || Mode=="roof" ? 2 : 1;
+    Host Authority{S,Land.Land.Terrain};
+    C::Generation G;
+    std::optional<Echoes::Site> Site;
+    int Recorded=0;
+    if (Mode=="prepare")
     {
-        const bool Wet=X>=3.;
-        return Echoes::Ground{Wet ? -.35 : .45+std::max(0.,-X-4.)*.06,0.,.06,true,Wet,false};
-    });
-    REQUIRE(Site);
+        // The same level, synthetic 5 m floor used by the Fellowship fixture.
+        // Only first admission can survey it. Never pick a new site on reload.
+        const auto Sample=[](double X,double)
+        {
+            const bool Wet=X>=3.;
+            return Echoes::Ground{Wet ? 4.2 : 4.96+std::max(0.,-X-4.)*.06,4.55,.06,true,Wet,false};
+        };
+        Site=Echoes::Survey(Echoes::Mill,3,Land.Land.Terrain,{17,0.,0.,60,61,true},Sample);
+        REQUIRE(Site && Echoes::FromBend(*Site,{-4.,17.,0.},Sample));
+    }
+    else
+    {
+        const auto Data=Fixture::ReadFile(std::to_string(Number)+".visible");
+        REQUIRE(C::Open(Data,Number,Land.Land,B,Authority,G)==Result::Ready);
+        Site=ReadPin(G.Camp,Land.Land.Terrain,Recorded);
+        int Ignored=0;
+        REQUIRE(!ReadPin(G.Camp,Land.Land.Terrain+1,Ignored));
+        REQUIRE(!ReadPin(C::Bytes(G.Camp).first(G.Camp.size()-1),Land.Land.Terrain,Ignored));
+        REQUIRE(Recorded==(G.Mill.Accepted.Operation && Reverse ? 10 : 0));
+    }
+    REQUIRE(Site && Site->Path.size()==37 && !Site->Approach.empty() && Site->Floor.Z*100.==S.Datum.Base.Z);
     const auto Room=Echoes::Interior(*Site,{});
     REQUIRE(A::ReadSeats(*Site,Room,S));
     REQUIRE(S.Seats.Left.Top==2560 && S.Seats.Left.Width==160 && S.Seats.Right==S.Seats.Left);
@@ -188,8 +230,6 @@ int main(int argc,char** argv)
                                   {1.68,0.,2.60},{.02,.04,.04},true});
     REQUIRE(!Options().CanAlign && !Try.AlignChecked(Options()));
     namespace F=Fellowship;
-    const bool Read=Mode=="rejoin" || Mode=="retry";
-    const Key Number=Mode=="cover" ? 3 : Read || Mode=="roof" ? 2 : 1;
     const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,Number};
     F::Grant Grant{S.World,Fit.Actor,S.Rules,S.Site,true,true,false,true,true};
     F::Visit Peer(10,Fit.Actor);
@@ -200,10 +240,8 @@ int main(int argc,char** argv)
     Q::PackGraph Original;
     REQUIRE(Product.size()>=Artisan::BeamBytes+Q::PackGraphRecordSize &&
         Q::DecodePackGraph(C::Bytes(Product).subspan(Artisan::BeamBytes,Q::PackGraphRecordSize),91,Original));
-    const int Offset=Reverse ? 10 : 0; // independent host pin for the accepted pose
-    Host Authority{S,Offset};
+    const int Offset=Mode=="fit" && Reverse ? 10 : Recorded;
     Store Disk{argv[3],argv[4]};
-    C::Generation G;
     if (Mode=="prepare")
     {
         G.Number=1;
@@ -222,16 +260,20 @@ int main(int argc,char** argv)
         const auto Move=Q::StageBeamLoad(Original,Transfer,R.Shaped,Original.Revision,B.StockTile,B.SiteTile,
             {B.StockOwner,B.Owner,true,true,true,true,true});
         REQUIRE(Move.Status==Q::PackResult::Ready);
-        G.Camp=Payload(Transfer.Rack,Cut.Cut.Claims,Move.Graph);
+        G.Camp=Payload(Transfer.Rack,Cut.Cut.Claims,Move.Graph,*Site,0);
         REQUIRE(C::Publish(G,0,Land.Land,B,Authority,Disk)==Result::Ready);
         return 0;
     }
-    REQUIRE(C::Open(Fixture::ReadFile(std::to_string(Number)+".visible"),Number,Land.Land,B,Authority,G)==Result::Ready);
     auto& R=G.Mill;
     C::Mark Before;
     std::vector<C::Piece> Homes;
     REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Homes)==Result::Ready);
     REQUIRE(Approach::CheckRoute(Room,S,Homes));
+    auto WrongPin=G.Camp;
+    WrongPin[CargoBytes]^=1;
+    REQUIRE(Authority.ValidateCamp(WrongPin,R,Homes)==Result::Damaged);
+    if (Mode=="cover") std::printf("PASS restored Echoes site %llu, approach %zu, offset %d mm\n",
+        Site->ReachId,Site->Approach.size(),Recorded);
     if (Mode=="cover") std::puts("PASS level 320 cm west lane, both lip views clear, lintel and blocked lane refused");
     if (Read || Mode=="cover")
     {
@@ -245,7 +287,7 @@ int main(int argc,char** argv)
         REQUIRE(Q::DecodePackGraph(Contents.first(Q::PackGraphRecordSize),91,SavedGraph));
         Contents=Contents.subspan(Q::PackGraphRecordSize);
         REQUIRE(Q::DecodeMemberStack(Contents.first(Q::MemberStackBytes),91,SavedRack));
-        REQUIRE(Q::DecodeClaims(Contents.subspan(Q::MemberStackBytes),91,SavedClaims));
+        REQUIRE(Q::DecodeClaims(Contents.subspan(Q::MemberStackBytes,Q::ClaimRecordSize),91,SavedClaims));
         const Q::StockPiece Spare{103,486,{},false,true};
         const auto CheckSpare=[&](std::int64_t Length){
             return Artisan::FindRackOffcut(Cut,SavedRack,SavedGraph,Spare,SavedClaims,SavedClaims.Revision,Length);
@@ -440,7 +482,7 @@ int main(int argc,char** argv)
     REQUIRE(Q::DecodePackGraph(C::Bytes(G.Camp).first(Q::PackGraphRecordSize),91,Pack));
     Q::BeamArrival Arrival{R.Delivered,Offer};
     Q::MaterialClaims Claims;
-    REQUIRE(Q::DecodeClaims(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize+Q::MemberStackBytes),91,Claims));
+    REQUIRE(Q::DecodeClaims(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize+Q::MemberStackBytes,Q::ClaimRecordSize),91,Claims));
     Q::MemberStack Rack;
     REQUIRE(Q::DecodeMemberStack(C::Bytes(G.Camp).subspan(Q::PackGraphRecordSize,Q::MemberStackBytes),91,Rack));
     A::VisitView Rights{Peer,Link,Live,Grant,A::Provenance::Delivered};
@@ -479,7 +521,7 @@ int main(int argc,char** argv)
     const auto Installed=Q::StageFittedLoad(Pack,Stage,Pack.Revision,B.SiteTile,true);
     REQUIRE(Installed.Status==Q::PackResult::Ready);
     REQUIRE(Installed.Graph.Nodes[Q::FindPack(Installed.Graph,103)]==Original.Nodes[Q::FindPack(Original,103)]);
-    G.Number=2; G.Waymark=Next; G.Camp=Payload(Rack,Stage.Claims,Installed.Graph);
+    G.Number=2; G.Waymark=Next; G.Camp=Payload(Rack,Stage.Claims,Installed.Graph,*Site,Offset);
     const auto Code=C::Publish(G,1,Land.Land,B,Authority,Disk);
     if (Disk.Fault=="damage") {REQUIRE(Code==Result::Damaged); return 0;}
     if (Code==Result::Stale) return 42;
