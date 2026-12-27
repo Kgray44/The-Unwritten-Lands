@@ -25,6 +25,10 @@ Combine compatible changes from several projects into one playable revision. Bui
 
 Use the [commissioning sequence and 25 queue tests](Acceptance.md) before enabling routine automation. Keep existing development moving through the current handoff. The planned worker, modes and visual panel are not installed by this documentation.
 
+## Local automation candidate (F05–F08)
+
+The [implementation candidate](Automation.md#current-implementation-candidate-source-only-evidence) and [operator CLI](Operator.md) extend the F01–F04 native pilot. Portable tests only; no production worker installation, live dispatch, visual control panel or native qualification is established by this candidate.
+
 ## First useful delivery
 
 | Phase | Deliverable | Evidence required |

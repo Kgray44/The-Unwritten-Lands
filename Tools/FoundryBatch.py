@@ -1,5 +1,6 @@
 """Freeze explicitly reviewed submissions, one local commit per contribution."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -83,18 +84,24 @@ def integrate(repo, tip, row, accepted, profile, assets):
                      f"Foundry {row['id']} from {head}")
 
 
-def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
+def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=None, scheduler_claim=None):
     origin(repo)
     require(SHA.fullmatch(baseline) and git("rev-parse", baseline+"^{commit}", cwd=repo)
             == baseline, "supply exact known-good baseline")
+    for pin in pins:
+        key, _, sha = pin.partition(":")
+        require(ID.fullmatch(key) and SHA.fullmatch(sha), "use id:fullSHA")
+    keys=[pin.split(":",1)[0] for pin in pins]
+    require(len(keys)==len(set(keys)),"unique reviewed IDs")
+    if record_hashes is not None:
+        require(set(record_hashes)==set(keys) and all(re.fullmatch("[a-f0-9]{64}",h) for h in record_hashes.values()),
+                "exact reviewed record SHA256 for every ID")
+    require(scheduler_claim is None or ID.fullmatch(scheduler_claim) and record_hashes is not None, "scheduler claim requires reviewed hashes")
     batch = uuid.uuid4().hex
     folder = root/"Active"/batch
     folder.mkdir()
     tip = baseline
     accepted = {}
-    for pin in pins:
-        key, _, sha = pin.partition(":")
-        require(ID.fullmatch(key) and SHA.fullmatch(sha), "use id:fullSHA")
     for pin in pins:
         key, _, sha = pin.partition(":")
         file = folder/(key+".json")
@@ -104,12 +111,37 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
             print(key, "not pending")
             continue
         try:
-            require(file.stat().st_size <= 65536, "oversize")
-            row = json.loads(file.read_bytes())
+            require(file.is_file() and not file.is_symlink() and file.resolve()==file.absolute() and file.stat().st_size <= 65536, "oversize or redirected claimed record")
+            raw = file.read_bytes()
+            if record_hashes is not None:
+                require(hashlib.sha256(raw).hexdigest()==record_hashes[key],
+                        "claimed pending record changed after review")
+            from FoundrySchedulerState import decode_record
+            row = decode_record(raw)
             require(row["repository"] == REPO and row["id"] == key and row["commit"] == sha
                     and row["sample"] is False and row["status"] == "pending", "invalid pin or sample")
             require(not any(r["commit"] == sha for r in accepted.values()), "duplicate revision")
+            if scheduler_claim is not None:
+                import FoundryExactAdmission as E
+                import FoundrySchedulerState as state
+                policy = E.current(root)
+                if policy:
+                    expected = policy["pins"]
+                    require(keys == [expected["id"]] and baseline == expected["base"]
+                            and profile == "default" and not assets, "Exact singleton required")
+                    claim = state.load(state.claim_path(root, scheduler_claim))
+                    require(claim["id"] == scheduler_claim and claim["state"] == "running"
+                            and claim["stage"] == "freeze" and claim["stage_runs"] == 1,
+                            "Exact scheduled freeze intent required")
+                    E.bound(root, policy, claim)
+                    E.validate(root, policy, row, hashlib.sha256(raw).hexdigest())
+                else:
+                    require(not E.marker(root, key).exists(), "Exact policy missing")
             new = integrate(repo, tip, row, accepted, profile, assets)
+            if scheduler_claim is not None and policy:
+                require(git("rev-parse", new+"^{tree}", cwd=repo) == expected["tree"],
+                        "Exact frozen tree mismatch")
+                E.check(root, policy)
         except (ValueError, KeyError, TypeError, OSError, sp.CalledProcessError) as error:
             file.rename(root/"Blocked"/file.name)
             write(root/"Blocked"/(key+".reason.json"),
@@ -117,6 +149,7 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
             print(key, "blocked", error)
             continue
         row.update(status="active", batch=batch, rollbackCommit=new)
+        if scheduler_claim is not None:row["reviewedRecordSha256"]=record_hashes[key]
         write(file, row)
         accepted[key] = row
         tip = new
@@ -126,6 +159,8 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
     git("update-ref", "refs/foundry/"+batch, tip, "0"*40, cwd=repo)
     manifest = dict(batch=batch, baseline=baseline, combined=tip, profile=profile,
                     ids=list(accepted), status="frozen")
+    if scheduler_claim is not None:
+        manifest.update(scheduler_claim=scheduler_claim,active_record_sha256={k:hashlib.sha256((folder/(k+".json")).read_bytes()).hexdigest() for k in accepted})
     write(folder/"batch.json", manifest)
     print(folder, tip)
     return manifest
@@ -137,8 +172,15 @@ if __name__ == "__main__":
     parser.add_argument("pins", nargs="+", help="reviewed ID:SHA, dependencies first")
     parser.add_argument("--profile", default="default")
     parser.add_argument("--asset", action="append", default=[])
+    parser.add_argument("--record-sha", action="append", help="reviewed ID:SHA256 of exact pending JSON")
+    parser.add_argument("--scheduler-claim", help="exact existing scheduler claim identity; omitted for Core manual freeze")
     args = parser.parse_args()
     from UnrealLease import reserve
     require(len(args.pins) <= 12, "split batch")
     reserve(128 << 20, 512 << 20)
-    freeze(args.baseline, args.pins, args.profile, set(args.asset))
+    hashes=None
+    if args.record_sha is not None:
+        pairs=[x.split(":",1) for x in args.record_sha]
+        require(all(len(x)==2 for x in pairs) and len({x[0] for x in pairs})==len(pairs),"unique ID:SHA256")
+        hashes=dict(pairs)
+    freeze(args.baseline, args.pins, args.profile, set(args.asset), record_hashes=hashes, scheduler_claim=args.scheduler_claim)
