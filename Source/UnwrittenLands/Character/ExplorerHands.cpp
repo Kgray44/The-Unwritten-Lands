@@ -5,6 +5,8 @@
 #include "ExplorerExpression.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "GameFramework/Character.h"
 
 namespace ExplorerHands
@@ -45,7 +47,12 @@ static bool CanEnd(const UExplorerExpression* State, FGuid Ticket)
 
 UExplorerHands::UExplorerHands()
 {
+#if UE_BUILD_DEVELOPMENT
+    PrimaryComponentTick.bCanEverTick=FParse::Param(FCommandLine::Get(),TEXT("TraverseWindfall"));
+    PrimaryComponentTick.TickGroup=TG_PostPhysics;
+#else
     PrimaryComponentTick.bCanEverTick=false;
+#endif
     SetIsReplicatedByDefault(true);
 }
 
