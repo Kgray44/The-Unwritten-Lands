@@ -119,3 +119,51 @@ interval. Initial/mock humidity, stale/mismatched identity, active kiln
 inputs, unknown basis, invalid numeric ranges and mismatched dry mass refuse.
 Tests are synthetic, never an oak material admission, actual source, native
 interaction, or save/restart proof.
+
+
+## Native target-to-inventory preparation boundary (portable, not installed)
+
+No qualified ordinary natural twig owner has been found. The current
+QuartermasterPracticeBank display twigs are practice meshes; MaterialPractice
+seeds synthetic inventory and cannot own the world source. The decorative
+Arbor/Relics fragments have no authorized individual pickup binding.
+WayfinderII/Construction.cpp UseFieldTarget currently dispatches only the
+construction route. No ordinary gameplay or UWaymark modification is made.
+
+NaturalTwigPickup.h makes one future native integration seam explicit.
+An authoritative source owner registers a live query-only component against
+the complete allocated natural-source key, both reserved IDs, actual shape
+and source revisions, site and aggregate world revision. Its opaque live
+binding is never a render index or an independently manufactured source ID.
+The existing local GazeInteraction::Centre and ordinary field interaction
+must establish the exact blocked hit, same binding, current frame, accepted
+actor, reach, camera and pawn visibility, actual contact and current
+interaction permission. Source and inventory authorities must both agree;
+actual oak and wet habitat admissions are independent of moisture mass.
+
+The adapter freezes a validated material and history/custody projection,
+derives the existing GroundTwigObservation rather than accepting a second
+mass or a new material ID, then uses CommitWorldGather on one bounded local
+candidate. A Prepared result exposes the full key, validated physical
+projection, target, hit, observation and intent; live input and all failure
+outputs remain unchanged. Namespace conflicts with reserved source/item
+IDs and stale/denied/wrong target conditions fail closed. Already retired
+sources cannot produce another candidate, including exact retries. This
+is not a claim of durable full-key replay: the existing numeric gather
+receipt lacks the complete physical and custody evidence, which the actual
+coherent save owner must retain and authenticate at its commit boundary.
+
+Next native handoff: recognize an exact registered component in the
+existing accepted UseFieldTarget route before construction fallback;
+a recognized but denied/stale target consumes the interaction. An
+unrecognized target preserves ordinary construction use. Re-resolve its
+registration and current aggregate revision under the game-thread lease,
+stage the candidate, commit the inventory, exact identity and measured
+provenance/custody in one owner transaction, then suppress the actual
+world source by its stable key. Before streaming/restore, resolve the
+same allocation and committed tombstone; never reinstantiate a retired
+source. Do not expose a new inventory or hide the physical target first.
+Native source qualification, real component registration, ordinary
+inventory/save integration, actual wet twig pickup and fresh-process
+return remain HOLD. The focused fixture uses purely synthetic material,
+target and interaction assertions; no native or player claims.
