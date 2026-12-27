@@ -102,7 +102,7 @@ contact, but uprooted spruce and maple/spruce twig mesh codes 407/408 are not
 fallen oak material. NurseLogUE displays grouped collision-free instances,
 not a pickable, individually persistent stock node. Soil moisture is not
 material water mass. Do not promote decorative HISM visibility, seeded practice
-history or source geometry to native material authority. A actual oak twig
+history or source geometry to native material authority. An actual oak twig
 source (approved material/geometry, exact event + ordinal, real wet mass,
 current registration, reach/permissions and persistent world/node mapping)
 must land first. Bind the existing ordinary field interaction to that
