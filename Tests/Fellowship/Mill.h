@@ -3,6 +3,7 @@
 // returns. Nothing here discovers a user slot or opens a network endpoint.
 #include "Fellowship/Willowbend.h"
 #include "Architect/Willowbend.h"
+#include "Architect/MillSeats.h"
 #include "Artisan/BeamReceipt.h"
 #include "Echoes/Willowbend.h"
 #include "Keystone/Stock.h"
@@ -91,6 +92,8 @@ struct Mill
     C::Mark Mark;
     A::Survey Survey;
     K::Specimen Beam;
+    Echoes::Room Room;
+    int AcrossMm=0;
     C::Generation Published;
     Cargo Goods;
     Q::StockPiece Piece;
@@ -118,9 +121,20 @@ struct Mill
         Survey={I.World,I.Rules,I.Site,I.SiteRevision,I.Assembly,I.Bay,I.Neighbor,14,15,90,
             Site.StockOwner,Site.Owner,Cut.Product.Material,Cut.Pattern.DefinitionRevision,
             Fit.StockRevision,Fit.SiteRevision,1,Beam.Revision,{Fit.Item,Fit.History},
-            {I.Mark.Length,W.WidthMm,W.DepthMm},{{1500,1620,0,100,2600},{1500,1620,0,100,2600},80,60,100,100},
+            {I.Mark.Length,W.WidthMm,W.DepthMm},{{},{},80,60,100,100},
             {{0,0,500},0},Site.Socket,Site.OpenSocket,Site.Masonry,Site.Left,Site.Right};
         REQUIRE(Echoes::Willowbend.Matches(Survey) && A::SameBay(Survey,Site));
+        // Re-survey the owner reference bank on every host, including cold load.
+        const auto Bank=Echoes::Survey(Echoes::Mill,3,7,{17,0.,0.,60,61,true},[](double X,double)
+        {
+            const bool Wet=X>=3.;
+            return Echoes::Ground{Wet ? -.35 : .45+std::max(0.,-X-4.)*.06,0.,.06,true,Wet,false};
+        });
+        REQUIRE(Bank);
+        Room=Echoes::Interior(*Bank,{});
+        REQUIRE(A::ReadSeats(*Bank,Room,Survey) && Survey.Seats.Left.Top==2560 &&
+                Survey.Seats.Left.Width==160 && Survey.Seats.Right==Survey.Seats.Left);
+        AcrossMm=Reverse ? 10 : 0;
         Piece={Cut.Product.Item,I.Mark.Length,{},false,true};
         Offer={F::Address(Site),779,89,1,7,{Cut.Product.Item,Cut.Product.History}};
         Key N=fs::exists("3.visible") ? 3 : (fs::exists("2.visible") ? 2 : 0);
@@ -151,7 +165,7 @@ struct Mill
         if (!Loaded.Decode(Bytes,R.Site) || Loaded.Transfer!=Offer || R.Source!=Cut.Survey.Origin ||
             R.Shaped!=Cut.Product || R.Offcut!=Cut.Spare || Loaded.Rack.Count!=1 ||
             Loaded.Rack.Members[0].Ref!=Q::ItemRef{R.Offcut.Item,R.Offcut.History} ||
-            A::Anchors(Survey,Homes,R.Accepted.PieceId)!=A::Block::Clear ||
+            A::Anchors(Survey,Homes,R.Accepted.PieceId,AcrossMm)!=A::Block::Clear ||
             Q::FindPack(Loaded.Load,Cut.Spare.Item)==Q::MaxPackNodes) return Result::Damaged;
         const auto Index=Q::FindPack(Loaded.Load,R.Delivered.Item);
         if (!R.Accepted.Operation)
@@ -184,6 +198,12 @@ struct Mill
         REQUIRE(C::Open(Fixture::ReadFile(std::to_string(N)+".visible"),N,Mark.Land,Site,*this,Published)==Result::Ready);
         REQUIRE(Goods.Decode(Published.Camp,Site));
         Live.Generation=N;
+        if (Published.Mill.Accepted.Operation)
+        {
+            auto Floating=Published;
+            Floating.Waymark=Fixture::BuildMark(Legacy,Site,Fit,true);
+            REQUIRE(C::Validate(Floating,Mark.Land,Site,*this)==Result::Damaged);
+        }
     }
 
     Result Commit(C::Generation& Candidate,const Cargo& Next,bool Damage=false)
@@ -210,6 +230,27 @@ struct Mill
         REQUIRE(Commit(G,{D.Rack,Moved.Graph,Goods.Claims,D.Delivered.Accepted})==Result::Ready);
     }
 
+    // Append one proposal to the fixture's already-validated HomeSave v1.
+    // Native play uses Homestead's single EncodeHome path.
+    C::Buffer WithMember(const C::Mark& Before,const C::Piece& P,std::size_t Count) const
+    {
+        C::Writer Data;
+        Data.Put(0x01014d48,4); Data.Id(Before.Land.World); Data.Put(Count+1,1);
+        Data.Add(C::Bytes(Before.Homes).subspan(21,Before.Homes.size()-25));
+        Data.Id(P.Id); Data.Id(P.Builder); Data.Id(P.Base);
+        for (double V : P.At) Data.Put(std::bit_cast<Key>(V));
+        for (auto V : {P.Kind,P.Turn,P.Socket,P.Active,P.Finish}) Data.Put(V,1);
+        Data.Put(C::Checksum(Data.Data),4);
+        C::Writer W;
+        W.Add(C::Bytes(Legacy).first(Legacy.size()-13));
+        Fixture::Name(W,"HomeData"); Fixture::Name(W,"ArrayProperty"); W.Put(1,4);
+        Fixture::Name(W,"ByteProperty"); W.Put(0,4);
+        W.Put(Data.Data.size()+4,4); W.Put(0,1);
+        W.Put(Data.Data.size(),4); W.Add(Data.Data);
+        W.Add(C::Bytes(Legacy).last(13));
+        return W.Data;
+    }
+
     Result Install(const F::Participant& Caller,const Q::BeamHold& Hold,const Q::BeamFit& Bound,bool Damage)
     {
         auto G=Published;
@@ -219,17 +260,27 @@ struct Mill
         REQUIRE(Fixture::ReadMark(G.Waymark,Before)==Result::Ready && C::ReadHomes(Before,Old)==Result::Ready);
         A::Fieldbook Book;
         Book.Select(Survey);
-        G.Waymark=Fixture::BuildMark(Legacy,Site,Fit,true);
+        if (AcrossMm)
+            REQUIRE(Book.Input(A::Action::ToggleFree) && Book.Drag(AcrossMm,0,Survey.Stock.Length));
+        const auto Proposed=A::Inspect(Book.View(),Survey,9,[&](A::Pose P){return A::RoomClearance(Room,Survey,P);});
+        const auto At=Proposed.Centre;
+        REQUIRE(Proposed.Fit.Ready() && Proposed.Fit.Left.Along==120 && Proposed.Fit.Right.Along==120 &&
+                At.Z==756. && At.X==171.+AcrossMm*.1);
+        G.Waymark=WithMember(Before,{Fit.PieceId,Fit.Builder,Site.Masonry,{At.X,At.Y,At.Z},16,
+                                     C::Byte(Survey.Datum.Turn),Site.Socket},Old.size());
         REQUIRE(Fixture::ReadMark(G.Waymark,After)==Result::Ready && C::ReadHomes(After,New)==Result::Ready);
         Q::BeamArrival Arrival{R.Delivered,Goods.Transfer};
         A::VisitView Access{Caller.Session,Caller.From,Live,Caller.Current,A::Provenance::Delivered};
         const A::MillView Owners{Echoes::Mill,Cut,Beam,Arrival,Goods.Rack,R,Access};
-        // Homestead's physical clearance is the only fixture verdict here.
-        const auto Review=[&]{return A::ValidateFit(Owners,Book.View(),Survey,Fit,Before,After,A::Block::Clear);};
+        // Echoes kit clearance is independent of native Homestead collision.
+        const auto Review=[&]{return A::ValidateFit(Owners,Book.View(),Survey,Fit,Before,After,Proposed.Fit.Reason);};
         ++Access.Link.Serial;
         REQUIRE(Review()==A::Block::Rights);
         Access.Link=Caller.From;
         REQUIRE(Review()==A::Block::Clear);
+        auto PreviousPose=New;
+        PreviousPose.back().At[2]=760.;
+        REQUIRE(A::Anchors(Survey,PreviousPose,Fit.PieceId,AcrossMm)!=A::Block::Clear);
         Q::BeamInstallation Stage;
         REQUIRE(Q::StageBeamInstall(F::Address(Site),Hold,Bound,Goods.Claims,Piece,Goods.Rack,R.Stock,R.Installed,
             Arrival,{91,501,4,8,11,1004,4,15,Fit.Actor},{true,true,true,true},12,Stage)==Q::Result::Applied);

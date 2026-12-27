@@ -9,14 +9,15 @@ import zipfile
 BASE = "0137dd5dfc35f273d7cf38dbfc05e8cb9919f6fe"
 PINS = {
     "102592add36273a62c48f5227bab84645525a3f2": ["Touchstone/Intent.h", "Touchstone/Companionship.h"],
-    "4f4bd73a2ba30c3c34f095f979ee10e775115201": ["Echoes/Willowbend.h", "Echoes/MillHistory.h"],
+    "5eab0f739a8b420f7192096902ed4ce938bf3327": ["Echoes/Willowbend.h", "Echoes/MillHistory.h",
+                                                 "Echoes/Interior.h", "Echoes/Reach.h", "Echoes/Drive.h"],
     "245d0cd83d51c46bff0d52fa5ef1e60636b46a3a": ["Artisan/BeamStudy.h", "Artisan/BankGather.h", "Artisan/BeamCut.h",
                                                  "Artisan/BeamReceipt.h", "Tests/Artisan/Willowbend.cpp"],
     "54d58418dbbeea64bd359be54dad680cbc92ed12": ["Keystone/"],
     "9fa6802055443c91cf886a10176a6ae312e79b79": ["Quartermaster/BeamDelivery.h"],
     "ca305e8e5f1656fce0706085f160aa54c80563b1": ["Continuum/", "Tests/Continuum/Fixture.h",
                                                  "Tests/Continuum/cold_return.py"],
-    "eacc388d331fc31b2874b8a61e09b8126ec0a0b4": ["Architect/", "Homestead/HomeSpan.h"],
+    "743806e07479f40c3f926856f3ed5fba7f1f673e": ["Architect/", "Homestead/HomeSpan.h"],
 }
 
 

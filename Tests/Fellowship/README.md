@@ -33,8 +33,10 @@ The Python driver connects separate scripted guest processes over private socket
 | Before acceptance | Item 100 with history 1001 remains on rack 89. Ending the visit cancels the exact offer and Touchstone ticket. |
 | Transfer 779 | Staging stack 90 reaches revision 8. Item 100 has history 1003. A dropped guest fitter releases the hold. A remaining host fitter can cancel independently. |
 | First cold open | Generation 2 retains one loose member and no install. A rival, revoked right, expired hold and failed staged readback spend nothing. |
-| Fit 780 | One installation of piece 43 in bay 11 takes stack 90 to revision 9 and assembly 501 from 4 to 5. Members 101 and 102 remain loose. Opening 12 remains broken. |
+| Fit 780 | One installation of piece 43 in bay 11 takes stack 90 to revision 9 and assembly 501 from 4 to 5. Members 101 and 102 remain loose. Opening 12 remains broken. The oak supports are 2,560 mm above the datum with 120 mm bearing on each end. |
 | Second cold open | Generation 3 retains source 95, history 1000 → 1001 → 1003 → 1004, offcut 103 and 200 g loss. Both endpoints read the same result even on a late retry of 779. |
+
+Each host surveys Echoes’ reference bank and uses Architect's room clearance and measured bearing check. The fitted member sits at 756 cm in the fixture. Reversing the roles also moves it 10 mm across the seat. The cold reader rejects the old 760 cm placement, even when it has the correct item, operation and piece. This fixture does not establish native collision or shelter.
 
 The trace's `view` fields are generation, site, bay, untouched opening, transfer, fit, item, source item, shaped history, delivered history, installed history, stock revision, assembly revision and the fixture piece alias. A ready read requires Continuum validation, matching Homestead anchors and Quartermaster custody. Unrelated stock, private questions, albums, personal settings and hidden chart data have no fields in this projection.
 
