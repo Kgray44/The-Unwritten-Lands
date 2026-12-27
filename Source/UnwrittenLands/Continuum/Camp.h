@@ -6,6 +6,7 @@ namespace Continuum
 {
 // The mill owner supplies accepted work, in whole log equivalents. This is
 // an interval receipt, not a production-rate, time or water simulator.
+// Work operation IDs are increasing host sequence numbers for this mill.
 enum class Policy : Byte { Paused, Living, Hosted };
 struct Interval
 {
@@ -26,7 +27,7 @@ inline bool Balanced(const Work& W)
         W.Logs>UINT64_MAX-W.Rack || bool(W.WorkingSeconds)!=bool(W.FirstLoad)) return false;
     if (!I.Operation) return I==Interval{} && !W.FirstLoad;
     return I.From<I.Until && I.Until==W.Through && I.WorkingSeconds<=I.Until-I.From &&
-           I.WorkingSeconds<=W.WorkingSeconds && I.Processed<=W.Rack &&
+           I.WorkingSeconds<=W.WorkingSeconds && I.Processed<=W.Rack && W.FirstLoad<=I.Operation &&
            (!I.Processed || I.WorkingSeconds);
 }
 
@@ -35,7 +36,7 @@ inline Result Settle(const Work& Before,Interval I,Policy Rules,bool HostAdmitte
     if (!HostAdmitted || Rules!=Policy::Living) return Result::Denied;
     if (!Balanced(Before) || !I.Operation) return Result::Conflict;
     if (I.Operation==Before.Last.Operation) return I==Before.Last ? Result::Replay : Result::Conflict;
-    if (I.From!=Before.Through || I.Until<=I.From) return Result::Stale;
+    if (I.Operation<Before.Last.Operation || I.From!=Before.Through || I.Until<=I.From) return Result::Stale;
     if (I.Processed>Before.Logs || I.Processed>Before.Capacity-Before.Rack ||
         I.WorkingSeconds>I.Until-I.From || (I.WorkingSeconds && (!Before.Logs || Before.Rack==Before.Capacity)))
         return Result::Conflict;

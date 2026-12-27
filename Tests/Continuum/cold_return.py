@@ -78,7 +78,9 @@ def run(exe, root, legacy):
     print(committed)
     stable = snapshot(primary)
     check(committed == step(primary, "read"), "nonrepeatable load")
-    print(step(primary, "join"))
+    reply = step(primary, "join")
+    check(reply == "receipt 780 1004 100 43 2", "missing receipt or unexpected private fields")
+    print("PASS host reply", reply)
     check(stable == snapshot(primary), "read or rejoin modified custody")
     for fault, code in (("before", 71), ("after", 72), ("full", 0), ("bad-readback", 0)):
         folder = setup(fault)
@@ -89,7 +91,7 @@ def run(exe, root, legacy):
         check(expected == found, f"{fault} revealed a mixed generation")
         if fault == "after":
             old = snapshot(folder)
-            check(step(folder, "join").endswith(committed), "lost acknowledgement")
+            check(step(folder, "join") == reply, "lost acknowledgement")
             check(old == snapshot(folder), "retry wrote a second result")
         # A leftover temp may still be linked to a published file. Another
         # commit must leave every earlier file intact, even after an abrupt exit.
@@ -115,6 +117,10 @@ def run(exe, root, legacy):
         check(old == snapshot(folder), "recovery wrote over a source")
         if case == "recover":
             check(result.endswith(prior), "wrong fallback")
+            step(folder, "restore")
+            check(old.items() <= snapshot(folder).items(), "restore replaced a source")
+            check(step(folder, "restored") == "restored=3 source=1 loose=3 installed=0",
+                  "confirmed restore did not survive a restart")
         print(f"PASS {case}", result.splitlines()[0])
     print(step(primary, "camp-controls"))
     step(primary, "camp")
@@ -133,7 +139,8 @@ def run(exe, root, legacy):
         else:
             check("generation=4 " in read and "logs=3 rack=7 worked_s=5400" in read, "work lost")
             old = snapshot(folder)
-            check(step(folder, "join").endswith(read), "rejoin lost the completed job")
+            check(step(folder, "join") == reply and step(folder, "read") == read,
+                  "rejoin lost the completed job")
             check(old == snapshot(folder), "catch-up repeated")
         print(f"PASS outing {fault} exit={code}", read.splitlines()[0])
     step(primary, "away")

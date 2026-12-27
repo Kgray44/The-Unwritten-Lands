@@ -85,11 +85,53 @@ static Generation Install(const Generation& Old,const Buffer& Legacy)
     return New;
 }
 
+// Match the public shape of the existing First Companion ready handshake.
+// This is a host-side fixture. No network transport or native peer is implied.
+struct Endpoint
+{
+    const void* Level;
+    bool Authority=true,ClientReady=true;
+    bool HasAuthority() const { return Authority; }
+    const void* GetWorld() const { return Level; }
+};
+struct IslandView : Endpoint
+{
+    bool Ready=true;
+    decltype(TaggedMark::WorldId) WorldId;
+    std::int32_t AuthoredRevision;
+    Word Digest;
+    decltype(TaggedMark::Recipe) Recipe;
+
+    explicit IslandView(const Identity& Land)
+        : Endpoint{&Land},WorldId{Land.World[0],Land.World[1],Land.World[2],Land.World[3]},
+          AuthoredRevision(Land.Authored),Digest(Land.Terrain),
+          Recipe{Land.Seed,Land.Version,Land.Forest,Land.Bank,Land.Radius,Land.Relief} {}
+};
+
 static void Controls(const Buffer& Legacy,const Identity& Land)
 {
     const auto First=Initial(Legacy),Next=Install(First,Legacy);
     Mark A,B;
     REQUIRE(ReadMark(First.Waymark,A)==Result::Ready && ReadMark(Next.Waymark,B)==Result::Ready);
+    Endpoint Peer{&Land};
+    IslandView Live(Land);
+    const auto Lookup=[&](bool Allowed=true)
+    {
+        return CompanionReceipt(Peer,Live,Next,Site,Fit,Allowed,Host{});
+    };
+    REQUIRE(Lookup().Status==Result::Replay && Lookup(false).Status==Result::Denied && !Lookup(false).Item);
+    Peer.ClientReady=false;
+    REQUIRE(Lookup().Status==Result::Denied);
+    Peer.ClientReady=true; Peer.Authority=false;
+    REQUIRE(Lookup().Status==Result::Denied);
+    Peer.Authority=true; Live.Level=&Legacy;
+    REQUIRE(Lookup().Status==Result::Denied);
+    Live.Level=&Land; ++Live.Digest;
+    REQUIRE(Lookup().Status==Result::DifferentWorld);
+    Live=IslandView(Land); ++Live.WorldId.D;
+    REQUIRE(Lookup().Status==Result::DifferentWorld);
+    Live=IslandView(Land); ++Live.Recipe.BankEdition;
+    REQUIRE(Lookup().Status==Result::DifferentWorld);
     auto Changed=Fit; Changed.StockRevision--;
     Repair Unchanged=First.Mill;
     constexpr QM::InstallationAccess Valid{true,true,true,true};
@@ -285,17 +327,33 @@ int main(int argc,char** argv)
     const auto Previous=Current>1 ? ReadFile(Slot(Current-1)) : Buffer{};
     Generation G;
     auto Code=Recover({Current,Image},{Current-1,Previous},false,Land,Site,Host{},G);
-    if (Mode=="future" || Mode=="damaged" || Mode=="recover")
+    if (Mode=="future" || Mode=="damaged" || Mode=="recover" || Mode=="restore")
     {
         REQUIRE(Code==(Mode=="future" ? Result::Future : Result::Damaged) && G.Number==0);
         std::puts(Explain(Code));
         auto Fallback=Recover({Current,Image},{Current-1,Previous},true,Land,Site,Host{},G);
-        if (Mode!="recover") { REQUIRE(Fallback==Code && !G.Number); return 0; }
+        if (Mode!="recover" && Mode!="restore") { REQUIRE(Fallback==Code && !G.Number); return 0; }
         REQUIRE(Fallback==Result::Ready && G.Number==Current-1);
         Compare(G,Legacy);
+        if (Mode=="restore")
+        {
+            // Private, confirmed restore with no live sessions. Both original
+            // publications stay immutable. A new serial supersedes the damaged one.
+            REQUIRE(Current==2 && G.Camp.empty());
+            G.Number=Current+1;
+            REQUIRE(Publish(G,Current,Land,Site,Host{},Store)==Result::Ready);
+        }
         return 0;
     }
     REQUIRE(Code==Result::Ready);
+    if (Mode=="restored")
+    {
+        auto Good=Initial(Legacy);
+        Good.Number=3;
+        REQUIRE(G==Good && Rejoin(G.Mill,Site,Fit,true).Status==Result::Stale);
+        std::puts("restored=3 source=1 loose=3 installed=0");
+        return 0;
+    }
     if (Mode=="camp-controls") { CampControls(G); return 0; }
     if (Mode=="install" || Mode=="camp" || Mode=="away")
     {
@@ -312,10 +370,13 @@ int main(int argc,char** argv)
     }
     if (Mode=="join")
     {
-        auto Answer=Rejoin(G.Mill,Site,Fit,true);
+        auto Answer=CompanionReceipt(Endpoint{&Land},IslandView(Land),G,Site,Fit,true,Host{});
         REQUIRE(Answer.Status==Result::Replay && Answer.Operation==780 && Answer.Event==1004 &&
                 Answer.Item==100 && Answer.PieceId==Fit.PieceId && Answer.Remaining==2 && Answer.Revision==5);
-        std::puts("authorized receipt replay op=780 event=1004 item=100 piece=43 remaining=2");
+        std::printf("receipt %llu %llu %llu %u %llu\n",static_cast<unsigned long long>(Answer.Operation),
+                    static_cast<unsigned long long>(Answer.Event),static_cast<unsigned long long>(Answer.Item),
+                    Answer.PieceId[0],static_cast<unsigned long long>(Answer.Remaining));
+        return 0;
     }
     else REQUIRE(Mode=="read");
     Compare(G,Legacy);

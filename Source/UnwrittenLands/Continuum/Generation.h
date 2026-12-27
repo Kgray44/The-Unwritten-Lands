@@ -152,6 +152,28 @@ Result Publish(const Generation& Candidate,Key Previous,const Identity& Expected
     return Storage.Promote(Previous,Candidate.Number);
 }
 
+// On the host after AHorizonController::ServerReady_Implementation.
+// Recheck the live island against the durable bytes at reply time. A blueprint,
+// another PIE world, a pre-travel ClientReady or a revoked grant cannot replay.
+template<class Controller,class Island,class Adapter>
+Reply CompanionReceipt(const Controller& Peer,const Island& Live,const Generation& Durable,
+                       const Bay& Target,const Intent& Request,bool MayInspect,const Adapter& Host)
+{
+    if (!MayInspect || !Peer.HasAuthority() || !Live.HasAuthority() || !Peer.ClientReady ||
+        !Live.Ready || !Peer.GetWorld() || Peer.GetWorld()!=Live.GetWorld()) return {};
+    Mark Saved;
+    if (!Durable.Number || Host.ReadMark(Bytes(Durable.Waymark),Saved)!=Result::Ready)
+        return {Result::Damaged};
+    const auto& Id=Live.WorldId;
+    if (Saved.Land.World!=Guid{Id.A,Id.B,Id.C,Id.D} ||
+        Live.AuthoredRevision!=Saved.Land.Authored || Live.Digest!=Saved.Land.Terrain ||
+        Live.Recipe.ForestVersion!=Saved.Land.Forest || Live.Recipe.BankEdition!=Saved.Land.Bank ||
+        Live.Recipe.Seed!=Saved.Land.Seed || Live.Recipe.Version!=Saved.Land.Version ||
+        Live.Recipe.Radius!=Saved.Land.Radius || Live.Recipe.Relief!=Saved.Land.Relief)
+        return {Result::DifferentWorld};
+    return Rejoin(Durable.Mill,Target,Request,true);
+}
+
 // Core passes published immutable names only. A damaged newest generation
 // permits an explicit last-good preview. Never commit over either source.
 struct Published { Key Number; Bytes Data; };

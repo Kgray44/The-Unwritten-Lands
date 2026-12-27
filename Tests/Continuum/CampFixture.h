@@ -153,6 +153,8 @@ inline void CheckTime(const Camp& C)
         REQUIRE(Settle(Start,Trip(Start,940,7200),C.Rules,true,End)==Result::Ready);
         REQUIRE(End.Logs==Start.Logs && End.Rack==Start.Rack && !End.FirstLoad && !End.WorkingSeconds);
     }
+    auto Reused=Trip(Continuous,910,900);
+    REQUIRE(Settle(Continuous,Reused,C.Rules,true,Old)==Result::Stale && Old==Before);
     auto Conflict=Journey; --Conflict.Processed;
     REQUIRE(Settle(Once,Conflict,C.Rules,true,Old)==Result::Conflict && Old==Before);
     ++Conflict.Operation;
