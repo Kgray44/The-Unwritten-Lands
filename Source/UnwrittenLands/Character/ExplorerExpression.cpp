@@ -386,7 +386,7 @@ uint8 UExplorerExpression::OccupiedHands() const
 #endif
     uint8 Busy=QueryOccupiedHands.IsBound() ? QueryOccupiedHands.Execute() : 0;
     if (const auto* Mesh=Walker->GetMesh())
-        for (const auto* Child : Mesh->GetAttachChildren())
+        for (const USceneComponent* Child : Mesh->GetAttachChildren())
             if (IsValid(Child) && Child->IsRegistered())
             {
                 const FName Socket=Child->GetAttachSocketName();

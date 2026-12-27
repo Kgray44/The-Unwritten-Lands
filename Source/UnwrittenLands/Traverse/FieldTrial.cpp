@@ -29,6 +29,7 @@ struct FTraverseFieldTrial
     FGuid World;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Course;
     TWeakObjectPtr<UStaticMeshComponent> Lantern, Rock;
+    TWeakObjectPtr<USceneComponent> Handle;
     TWeakObjectPtr<UPointLightComponent> Glow;
     Traverse::Crossing Crossing;
     TUniquePtr<Traverse::FWindfallBody> Driver;
@@ -36,7 +37,8 @@ struct FTraverseFieldTrial
     Traverse::Press Keys[4];
     FKey WaveKey=EKeys::NumPadOne;
     bool HadFocus=false, WasGrounded=false;
-    double PeakZ=0., TakeoffZ=0.;
+    bool MeasuringJump=false;
+    double PeakZ=0., GroundZ=0.;
 
     FTraverseFieldTrial(AIsland& Land,AHorizonController& PC,UExplorerExpression& State)
         :Island(&Land),Controller(&PC),Pose(&State),World(Land.WorldId)
@@ -54,6 +56,8 @@ struct FTraverseFieldTrial
     {
         if (Glow.IsValid()) Glow->DestroyComponent();
         if (Lantern.IsValid()) Lantern->DestroyComponent();
+        if (Handle.IsValid()) Handle->DestroyComponent();
+        Handle.Reset();
         Glow.Reset();
         Lantern.Reset();
     }
@@ -88,8 +92,13 @@ struct FTraverseFieldTrial
             !Walker.GetMesh() || !Walker.GetMesh()->DoesSocketExist(TEXT("hand_r"))) return;
         auto* Prop=Block(Walker,{12.,12.,21.});
         if (!Prop) return;
-        Prop->SetupAttachment(Walker.GetMesh(),TEXT("hand_r"));
-        Prop->SetAbsolute(false,true,true);
+        // Keep the hanging offset vertical as the wrist turns.
+        auto* Pivot=NewObject<USceneComponent>(&Walker,NAME_None,RF_Transient);
+        Pivot->SetupAttachment(Walker.GetMesh(),TEXT("hand_r"));
+        Pivot->SetAbsolute(false,true,true);
+        Pivot->RegisterComponent();
+        Handle=Pivot;
+        Prop->SetupAttachment(Pivot);
         Prop->SetRelativeLocation({0.,0.,-13.});
         Prop->RegisterComponent();
         Lantern=Prop;
@@ -137,7 +146,6 @@ struct FTraverseFieldTrial
             Part->SetWorldLocationAndRotation(Locations[I],Bearing);
             Part->SetCollisionObjectType(ECC_WorldStatic);
             Part->SetCollisionResponseToAllChannels(ECR_Block);
-            Part->SetCollisionResponseToChannel(ECC_Camera,ECR_Ignore);
             if (I==1) Part->ComponentTags.Add(TEXT("Traverse.Windfall"));
             if (I==2) { Rock=Part; Part->SetVisibility(false); }
             else Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -154,11 +162,10 @@ struct FTraverseFieldTrial
         auto& State=*Pose.Get();
         auto* Move=Walker.GetCharacterMovement();
         auto* HUD=Cast<AWayfinderHUD>(PC.GetHUD());
-        const auto Walk=PC.LocalWalkState();
-        const bool Focus=HUD && Walk.bReady && !Walk.bShowcase && PC.GetViewTarget()==&Walker &&
+        const bool Focus=HUD && Island->Ready && !Island->IsShowcase() && PC.GetViewTarget()==&Walker &&
             !PC.IsPaused() && !PC.IsMoveInputIgnored() && !PC.bShowMouseCursor && Walker.InputEnabled() &&
             !HUD->IsFieldMenuOpen() && !HUD->IsGestureWheelOpen() && !HUD->ConstructionActive() &&
-            !HUD->DeviceActive() && !PC.IsRefittingReel() && !FFieldAccess::Read(PC).BlocksNewInteraction();
+            !HUD->DeviceActive() && !PC.IsRefittingReel();
         const bool Open=HadFocus && Focus;
         HadFocus=Focus;
         const auto FreeKey=[&](FKey Key)
@@ -166,7 +173,18 @@ struct FTraverseFieldTrial
             for (const auto& Row : PC.Bindings()) if (PC.BoundKey(Row.Original)==Key) return false;
             return true;
         };
-        const auto Pressed=[&](FKey Key){return Open && PC.WasInputKeyJustPressed(Key) && FreeKey(Key);};
+        // Capture/inspect may coexist with a crossing or a dismissal. Only
+        // new actions yield to the equipped camera and the device owner.
+        const auto CanStart=[&]()
+        {
+            const auto Kit=FFieldAccess::Read(PC);
+            return Open && Kit.Local && !Kit.Active() && !Kit.InspectReserved && !Kit.CommandDown;
+        };
+        const auto Pressed=[&](FKey Key)
+        {
+            return PC.WasInputKeyJustPressed(Key) && FreeKey(Key) && CanStart();
+        };
+        const auto DownNow=[&](FKey Key){return PC.IsInputKeyDown(Key) || PC.WasInputKeyJustPressed(Key);};
         const FKey Keyboard[]={WaveKey,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour};
         const FKey Pad[]={EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_DPad_Down,
             EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_FaceButton_Right};
@@ -174,8 +192,8 @@ struct FTraverseFieldTrial
         Action Edge=Action::None;
         for (int I=0; I<4; ++I)
         {
-            const bool Down=PC.IsInputKeyDown(Pad[I]) ||
-                (PC.IsInputKeyDown(Keyboard[I]) && FreeKey(Keyboard[I]));
+            const bool Down=DownNow(Pad[I]) ||
+                (DownNow(Keyboard[I]) && FreeKey(Keyboard[I]));
             const auto Request=Keys[I].Update(Commands[I],Down,Open);
             if (Request!=Action::None) Edge=Request;
         }
@@ -187,7 +205,15 @@ struct FTraverseFieldTrial
         if (Crossing.Active())
         {
             Driver->Permitted=Focus;
+            const FVector Before=Walker.GetActorLocation();
             const auto End=Crossing.Advance(Dt,Edge==Action::Cancel,*Driver);
+            if (Crossing.Active() && Dt>0.f && FMath::IsFinite(Dt))
+            {
+                // ExplorerMotion samples signed local velocity. Custom mode
+                // already moved via the component, never integrate it twice.
+                Move->Velocity=(Walker.GetActorLocation()-Before)/Dt;
+                Move->UpdateComponentVelocity();
+            }
             if (!Crossing.Active())
             {
                 UE_LOG(LogTemp,Display,TEXT("TRAVERSE exit=%d t=%.4f at=%s grounded=%d first=%d can_jump=%d"),
@@ -198,14 +224,19 @@ struct FTraverseFieldTrial
             return;
         }
         const bool Ground=Move->IsMovingOnGround();
-        if (WasGrounded && Move->IsFalling()) PeakZ=TakeoffZ=Walker.GetActorLocation().Z;
-        if (Move->IsFalling()) PeakZ=FMath::Max(PeakZ,Walker.GetActorLocation().Z);
-        if (!WasGrounded && Ground && PeakZ>TakeoffZ)
+        if (WasGrounded && Move->IsFalling())
+        {
+            MeasuringJump=true;
+            PeakZ=GroundZ;
+        }
+        if (MeasuringJump && Move->IsFalling()) PeakZ=FMath::Max(PeakZ,Walker.GetActorLocation().Z);
+        if (MeasuringJump && Ground && PeakZ>GroundZ)
         {
             UE_LOG(LogTemp,Display,TEXT("TRAVERSE jump observed rise_cm=%.2f landing=%s"),
-                PeakZ-TakeoffZ,*Walker.GetActorTransform().ToString());
-            TakeoffZ=PeakZ=0.;
+                PeakZ-GroundZ,*Walker.GetActorTransform().ToString());
         }
+        if (!Move->IsFalling()) MeasuringJump=false;
+        if (Ground) GroundZ=Walker.GetActorLocation().Z;
         WasGrounded=Ground;
         if (Pressed(EKeys::NumPadZero)) SetCourse(Walker);
         if (Pressed(EKeys::NumPadFive)) ToggleLantern(Walker,State);
@@ -217,13 +248,13 @@ struct FTraverseFieldTrial
             Rock->SetCollisionEnabled(Show ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
         }
         if (Edge==Action::None) return;
+        if (Edge!=Action::Cancel && !CanStart()) return;
         if (Edge==Action::Vault)
         {
             Driver=MakeUnique<Traverse::FWindfallBody>(Walker,PC,*Island.Get(),State);
             Driver->Permitted=Focus;
             const auto Look=Driver->Measure();
-            Traverse::Route Candidate;
-            auto Choice=Traverse::Preview(Look,Edge,*Driver,Candidate);
+            auto Choice=Traverse::Select(Look,Edge);
             if (Choice==Traverse::Result::Ready)
                 Choice=Crossing.Commit(++Serial,Edge,Look.Seen,*Driver);
             UE_LOG(LogTemp,Display,TEXT("TRAVERSE decision=%d rise=%.2f depth=%.2f exit_z=%.2f slope_z=%.3f"),

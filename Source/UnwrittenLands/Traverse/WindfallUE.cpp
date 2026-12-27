@@ -123,8 +123,13 @@ Approach FWindfallBody::Measure()
         !Same(Back,Log.Get(),LogItem) || (Back.ImpactNormal|Forward)<.8) return A;
     A.Thickness=((Back.ImpactPoint-Origin)|Forward)-A.Face;
     const double X=Route::Distance(A);
-    if (!Trace(Exit,Point({X,Feet+120.}),Point({X,Feet-A.Step-5.})) ||
-        !Same(Exit,Floor.Get(),FloorItem) || !Movement->IsWalkable(Exit)) return A;
+    if (!Trace(Exit,Point({X,Feet+120.}),Point({X,Feet-A.Step-5.}))) return A;
+    if (!Same(Exit,Floor.Get(),FloorItem))
+    {
+        A.ExitOccupied=true;
+        return A;
+    }
+    if (!Movement->IsWalkable(Exit)) return A;
     A.ExitHeight=Exit.ImpactPoint.Z-Origin.Z+A.HalfHeight+2.15;
     A.ExitNormalZ=Exit.ImpactNormal.Z;
     A.Stable=true;
@@ -188,7 +193,10 @@ bool FWindfallBody::Finish(bool Back)
 {
     if (!Footing(Walker.GetActorLocation(),true) || (!Back && !Permitted)) return false;
     auto* Movement=Walker.GetCharacterMovement();
+    Movement->StopMovementImmediately();
     Movement->SetMovementMode(MOVE_Walking);
+    if (Movement->IsMovingOnGround() && !Movement->CurrentFloor.IsWalkableFloor())
+        Movement->SetMovementMode(MOVE_Falling);
     Driving=false;
     return Movement->IsMovingOnGround() && Movement->CurrentFloor.IsWalkableFloor();
 }
@@ -197,6 +205,11 @@ void FWindfallBody::Release()
 {
     auto* Movement=Walker.GetCharacterMovement();
     if (Driving && Movement && Movement->MovementMode==MOVE_Custom && Movement->CustomMovementMode==TrialMode)
+    {
+        // Never launch the walker with last frame's presentation velocity.
+        Movement->StopMovementImmediately();
         Movement->SetMovementMode(MOVE_Falling);
+    }
     Driving=false;
+}
 }

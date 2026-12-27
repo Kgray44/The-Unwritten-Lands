@@ -22,6 +22,7 @@ struct Approach
     double Face=0., Thickness=0., Rise=0., ExitHeight=0., ExitNormalZ=0.;
     Hand Busy=Hand::Both;
     bool Grounded=false, Permitted=false, Stable=false, Supported=false;
+    bool ExitOccupied=false;
 };
 enum class Result
 {
@@ -48,13 +49,27 @@ struct Route
         const double In=A.Face-A.Radius-4.;
         const double Out=A.Face+A.Thickness+A.Radius+4.;
         constexpr double Ramp=10./Segments;
-        if (T<Ramp) return {In*T/Ramp,Crest*Ease(T/Ramp)};
+        // Match horizontal speed on both sides of each crest boundary.
+        // Monotone Hermite ramps keep the capsule inside the swept corridor.
+        constexpr double Span=1.-2.*Ramp;
+        const double InRate=In/Ramp, OutRate=(Distance(A)-Out)/Ramp;
+        const double MidRate=(Out-In)/Span;
+        const double Enter=std::min(InRate,MidRate), Leave=std::min(OutRate,MidRate);
+        const auto Travel=[&](double U,double Width,double StartX,double EndX,double V0,double V1)
+        {
+            return StartX+(EndX-StartX)*Ease(U)+Width*U*(1.-U)*((1.-U)*V0-U*V1);
+        };
+        if (T<Ramp)
+        {
+            const double U=T/Ramp;
+            return {Travel(U,Ramp,0.,In,InRate,Enter),Crest*Ease(U)};
+        }
         if (T>1.-Ramp)
         {
-            const double Down=(T-1.+Ramp)/Ramp;
-            return {Out+(Distance(A)-Out)*Down,Crest+(A.ExitHeight-Crest)*Ease(Down)};
+            const double U=(T-1.+Ramp)/Ramp;
+            return {Travel(U,Ramp,Out,Distance(A),Leave,OutRate),Crest+(A.ExitHeight-Crest)*Ease(U)};
         }
-        return {In+(Out-In)*(T-Ramp)/(1.-2.*Ramp),Crest};
+        return {Travel((T-Ramp)/Span,Span,In,Out,Enter,Leave),Crest};
     }
     Offset Sample(double Progress) const
     {
@@ -67,7 +82,11 @@ struct Route
 
 inline Result Select(const Approach& A, Action Intent)
 {
-    if (!A.Grounded || !A.Stable || !A.Permitted) return Result::Denied;
+    if (!A.Grounded || !A.Permitted) return Result::Denied;
+    // No carried envelope is admitted for a vault yet. Leave custody alone.
+    if (Intent==Action::Vault && A.Busy!=Hand::None) return Result::Load;
+    if (A.ExitOccupied) return Result::Blocked;
+    if (!A.Stable) return Result::Denied;
     if (!(A.Radius>0. && A.Radius<=A.HalfHeight && A.HalfHeight<=250. &&
         A.Step>=0. && A.Step<A.HalfHeight && A.Rise>0. && A.WalkableZ>0. && A.WalkableZ<=1.))
         return Result::Shape;
@@ -75,9 +94,6 @@ inline Result Select(const Approach& A, Action Intent)
     if (A.Rise<=A.Step) return Result::Step;
     if (Intent!=Action::Vault) return Result::NeedPress;
     if (!A.Seen.World || !A.Seen.Obstacle || !A.Seen.Landing) return Result::Stale;
-    // Until the equipment owner supplies a swept load shape, never presume
-    // the capsule encloses a carried lantern or beam.
-    if (A.Busy!=Hand::None) return Result::Load;
     if (!(A.ForwardSpeed>=120. && A.ForwardSpeed>=.85*A.Speed && A.ForwardSpeed<=A.Speed+1. &&
         A.Speed<=600. && WalkPace(A.Speed,A.WalkLimit))) return Result::Pace;
     if (!(A.Face>=A.Radius+30. && A.Face<=A.Radius+85. && A.Thickness>=5. && A.Thickness<=85. &&
@@ -137,11 +153,11 @@ struct Crossing
             Driver.Release();
             return State=Result::Released; // host correction or movement owner changed
         }
-        if (State==Result::Crossing && (Cancel || !std::isfinite(Dt) || Dt<0. || !Driver.Valid(Path)))
+        if (State==Result::Crossing && (Cancel || !std::isfinite(Dt) || Dt<0. || Dt>.25 || !Driver.Valid(Path)))
             State=Result::Returning;
         if (!(Dt>0.) || !std::isfinite(Dt)) return State;
         const bool Back=State==Result::Returning;
-        const double End=std::clamp(Progress+(Back ? -1. : 1.)*std::min(Dt,.1)/Path.Seconds,0.,1.);
+        const double End=std::clamp(Progress+(Back ? -1. : 1.)*std::min(Dt,.25)/Path.Seconds,0.,1.);
         // Never cut a corner during a long frame. Retrace identical segments.
         while (Progress!=End)
         {
