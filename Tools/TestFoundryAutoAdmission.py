@@ -109,6 +109,18 @@ class AutoTest(unittest.TestCase):
         A.configure(self.root,self.policy,2)
         self.assertEqual(A.scan(self.root,101),[])
         self.assertEqual(Q.plan_candidates(self.root)[0][0][0]["id"],g["id"])
+    def test_origin_rechecked_at_final_grant(self):
+        p,row=self.change();r,sha=S.pending(self.root,row["id"])
+        A.exact_source(self.root,r,self.policy,self.routine)
+        with contextlib.chdir(self.repo):F.git("remote","set-url","origin","https://github.com/other/untrusted.git")
+        with self.assertRaisesRegex(ValueError,"origin"):A.auto_grant(self.root,r["id"],r,sha,self.policy,1,100)
+        self.assertEqual(S.records(self.root,"Grants"),{})
+    def test_duplicate_json_record_not_admitted(self):
+        p,row=self.change()
+        raw=p.read_bytes().rstrip();p.write_bytes(raw[:-1]+b', "tests": ["Material"]}')
+        with self.assertRaisesRegex(ValueError,"Duplicate JSON"):S.pending(self.root,row["id"])
+        self.assertEqual(A.scan(self.root,100),[])
+        self.assertEqual(S.records(self.root,"Grants"),{})
     def test_current_head_and_exact_git_delta(self):
         p,row=self.change();row["files"]=["Source/UnwrittenLands/MaterialPractice/forged.cpp"];S.atomic(p,row)
         self.assertEqual(A.scan(self.root,100),[])

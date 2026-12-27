@@ -108,12 +108,15 @@ def mark_grants(root,c,status):
     for k in c["ids"]:
         p=S.grant_path(root,k);g=S.load(p)
         S.require(g and g["claim"] in (None,c["id"]),"Grant has competing claim")
-        g.update(claim=c["id"],revision=g["revision"]+1,status=status.get(k,"claimed"))
-        S.atomic(p,g)
+        desired=status.get(k,"claimed")
+        if g["claim"]!=c["id"] or g["status"]!=desired:
+            g.update(claim=c["id"],revision=g["revision"]+1,status=desired)
+            S.atomic(p,g)
 
 def begin_claim(root,selected,at):
     c=dict(version=1,id=uuid.uuid4().hex,ids=[g["id"] for g,r,p in selected],
            pins={g["id"]:g["commit"] for g,r,p in selected},record_sha256={g["id"]:g["record_sha256"] for g,r,p in selected},
+           pending_semantic_sha256={g["id"]:S.semantic_digest(r) for g,r,p in selected},
            tests={g["id"]:r["tests"] for g,r,p in selected},routine=selected[0][2],created_at=at,
            state="ready",stage="freeze",batch=None,accepted=[],attempt=1,stage_runs=0,attempt_runs=0,consecutive_yields=0,
            not_before=0,child=None,uncertain=False,reason="eligible exact cohort",publication_authority=False)
@@ -131,7 +134,9 @@ def active_claim(root,runner=None):
             # is never success. Replay only the exact recorded stage outcome.
             d=S.directory(root)/"Attempts"/c["id"]/f'{c["stage_runs"]:03d}-{c["stage"]}'
             started=S.load(d/"start.json");ended=S.load(d/"exit.json")
-            if runner is not None and started and ended and type(ended.get("code")) is int and started.get("claim")==c["id"] and started.get("stage")==c["stage"] and started.get("attempt")==c["attempt"] and type(started.get("before_sessions")) is list:
+            binding=dict(claim=c["id"],stage=c["stage"],attempt=c["attempt"],stage_run=c["stage_runs"])
+            exact=bool(started and ended and all(started.get(k)==ended.get(k)==v for k,v in binding.items()) and ended.get("start_sha256")==c.get("start_sha256")==digest(d/"start.json") and "child" in ended and ended["child"]==c.get("child") and (c.get("child") is None or S.load(d/"child.json")==c["child"]) and type(ended.get("code")) is int and type(ended.get("finished")) in (int,float) and type(started.get("before_sessions")) is list)
+            if runner is not None and exact:
                 stage=c["stage"];c["child"]=None
                 try:finish_stage(root,c,runner,ended["code"],started["before_sessions"],ended["finished"])
                 except Exception as ex:c.update(state="recovery_hold",uncertain=True,reason="recovered terminal evidence invalid: "+repr(ex))
@@ -152,10 +157,9 @@ def inspect_batch(root,c):
     folder=Path(root)/"Active"
     for path in folder.glob("*/batch.json") if folder.exists() else ():
         b=S.load(path);ids=b.get("ids",[])
-        if not ids or not set(ids)<=set(c["ids"]):continue
-        if b.get("batch")!=path.parent.name or b.get("baseline")!=c["routine"]["baseline"] or b.get("profile")!=c["routine"]["profile"] or not S.SHA.fullmatch(b.get("combined","")):continue
-        if all((r:=S.load(path.parent/(k+".json"))) and r.get("id")==k and r.get("commit")==c["pins"][k] and r.get("batch")==b["batch"] and r.get("status")=="active" for k in ids):
-            found.append(b)
+        if not ids or b.get("scheduler_claim")!=c["id"] or b.get("batch")!=path.parent.name:continue
+        try:found.append(S.validate_frozen(root,c,b))
+        except (ValueError,KeyError,TypeError,OSError):continue
     S.require(len(found)<=1,"Ambiguous frozen batch")
     return found[0] if found else None
 
@@ -196,6 +200,7 @@ class ProductionRunner:
                   *[k+":"+c["pins"][k] for k in c["ids"]],"--profile",r["profile"]]
             for a in r["assets"]:args+=["--asset",a]
             for key in c["ids"]:args+=["--record-sha",key+":"+c["record_sha256"][key]]
+            args+=["--scheduler-claim",c["id"]]
         else:
             S.require(stage in ("prepare","build","test") and S.ID.fullmatch(c["batch"] or ""),"Invalid native stage or batch")
             args=[sys.executable,"-B",str(self.repo/"Tools/FoundryNative.py"),c["batch"],stage]
@@ -207,7 +212,16 @@ class ProductionRunner:
                 # The existing native lease owns player-priority yield and
                 # always reaps its own process. Never kill an unrelated PID.
                 return child.wait()
-    def batch(self,c):return inspect_batch(self.root,c)
+    def batch(self,c):
+        from Foundry import git
+        b=inspect_batch(self.root,c)
+        if b:S.require(git("rev-parse","refs/foundry/"+b["batch"],cwd=self.repo)==b["combined"],"Exact Core frozen source ref changed")
+        return b
+    def test_snapshot(self,c):
+        p=self.root/"Active"/c["batch"]/"build.json"
+        build=S.load(p)
+        S.require(isinstance(build,dict) and set(build)=={"combined","dll"} and build["combined"]==c["combined"] and isinstance(build["dll"],str) and re.fullmatch(r"[a-f0-9]{64}",build["dll"]),"Exact frozen build proof before native dispatch")
+        return digest(p)
     def sessions(self,c):
         d=self.root/"Results"/c["batch"]
         return {p.name for p in d.iterdir() if p.is_dir()} if d.exists() else set()
@@ -218,7 +232,9 @@ class ProductionRunner:
         proof=self.root/"Active"/c["batch"]/"build.json"
         build=S.load(proof)
         S.require(isinstance(build,dict) and set(build)=={"combined","dll"} and build["combined"]==c["combined"] and isinstance(build["dll"],str) and re.fullmatch(r"[a-f0-9]{64}",build["dll"]),"Exact frozen build fingerprint required")
-        evidence=[dict(path=str(proof),sha256=digest(proof))]
+        build_digest=digest(proof)
+        if "record_sha256" in c:S.require(c.get("build_proof_sha256")==build_digest,"Frozen build proof changed since native dispatch")
+        evidence=[dict(path=str(proof),sha256=build_digest)]
         for sid in sorted(new):
             p=d/sid/"session.json"
             S.require(S.ID.fullmatch(sid) and p.is_file(),"Missing or invalid fresh native session receipt")
@@ -378,11 +394,27 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now):
                     for k in c["ids"]:S.require(S.pending(root,k)[1]==c["record_sha256"][k],"Exact reviewed Pending changed before freeze")
                 except (ValueError,KeyError,TypeError,OSError) as e:
                     c.update(state="held",uncertain=True,reason=str(e));set_claim(root,c);return "held"
-            c["stage_runs"]+=1;c["attempt_runs"]=c.get("attempt_runs",0)+1;c.update(state="running",child=None,reason="starting fixed stage",uncertain=False)
-            before=sorted(runner.sessions(c)) if c["stage"]=="test" else []
+            if c["stage"]!="freeze":
+                try:S.validate_frozen(root,c,S.load(root/"Active"/c["batch"]/"batch.json"))
+                except (ValueError,KeyError,TypeError,OSError) as e:
+                    c.update(state="recovery_hold",uncertain=True,reason="Frozen record integrity: "+str(e));set_claim(root,c);return "recovery_hold"
+            c["stage_runs"]+=1;c["attempt_runs"]=c.get("attempt_runs",0)+1;c.update(state="running",child=None,start_sha256=None,reason="starting fixed stage",uncertain=False)
+            try:
+                before=sorted(runner.sessions(c)) if c["stage"]=="test" else []
+                if c["stage"]=="test" and hasattr(runner,"test_snapshot"):c["build_proof_sha256"]=runner.test_snapshot(c)
+            except (ValueError,KeyError,TypeError,OSError) as e:
+                c.update(state="recovery_hold",uncertain=True,reason="Native dispatch snapshot unavailable: "+str(e));set_claim(root,c);return "recovery_hold"
             stage=c["stage"];attempt_dir=S.directory(root)/"Attempts"/c["id"]/f'{c["stage_runs"]:03d}-{stage}'
-            attempt_dir.mkdir(parents=True)
-            set_claim(root,c);S.atomic(attempt_dir/"start.json",dict(claim=c["id"],stage=stage,attempt=c["attempt"],before_sessions=before,worker=worker))
+            # Commit intent before mkdir; a crash between these steps is a
+            # recoverable uncertainty, never a second execution of that path.
+            set_claim(root,c)
+            binding=dict(claim=c["id"],stage=stage,attempt=c["attempt"],stage_run=c["stage_runs"])
+            try:
+                attempt_dir.mkdir(parents=True)
+                S.atomic(attempt_dir/"start.json",dict(**binding,before_sessions=before,worker=worker))
+                c["start_sha256"]=digest(attempt_dir/"start.json");set_claim(root,c)
+            except (ValueError,OSError) as e:
+                c.update(state="recovery_hold",uncertain=True,reason="Attempt intent directory unavailable: "+str(e));set_claim(root,c);return "recovery_hold"
         def started(child):
             with S.mutex(root):
                 c["child"]=child;set_claim(root,c)
@@ -396,7 +428,9 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now):
             raise
         with S.mutex(root):
             # Archive actual child exit before updating the next stage.
-            S.atomic(attempt_dir/"exit.json",dict(code=code,finished=clock(),publication_authority=False))
+            S.atomic(attempt_dir/"exit.json",dict(**binding,start_sha256=c["start_sha256"],child=c.get("child"),code=code,finished=clock(),publication_authority=False))
+            if digest(attempt_dir/"start.json")!=c["start_sha256"]:
+                c.update(state="recovery_hold",uncertain=True,child=None,reason="Attempt start receipt changed during execution");set_claim(root,c);return "recovery_hold"
             c["child"]=None
             try:finish_stage(root,c,runner,code,before,clock())
             except Exception as e:c.update(state="recovery_hold",uncertain=True,reason="terminal evidence invalid: "+repr(e))

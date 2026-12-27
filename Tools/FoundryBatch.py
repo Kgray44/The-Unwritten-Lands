@@ -84,7 +84,7 @@ def integrate(repo, tip, row, accepted, profile, assets):
                      f"Foundry {row['id']} from {head}")
 
 
-def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=None):
+def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=None, scheduler_claim=None):
     origin(repo)
     require(SHA.fullmatch(baseline) and git("rev-parse", baseline+"^{commit}", cwd=repo)
             == baseline, "supply exact known-good baseline")
@@ -96,6 +96,7 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=
     if record_hashes is not None:
         require(set(record_hashes)==set(keys) and all(re.fullmatch("[a-f0-9]{64}",h) for h in record_hashes.values()),
                 "exact reviewed record SHA256 for every ID")
+    require(scheduler_claim is None or ID.fullmatch(scheduler_claim) and record_hashes is not None, "scheduler claim requires reviewed hashes")
     batch = uuid.uuid4().hex
     folder = root/"Active"/batch
     folder.mkdir()
@@ -110,12 +111,13 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=
             print(key, "not pending")
             continue
         try:
-            require(file.stat().st_size <= 65536, "oversize")
+            require(file.is_file() and not file.is_symlink() and file.resolve()==file.absolute() and file.stat().st_size <= 65536, "oversize or redirected claimed record")
             raw = file.read_bytes()
             if record_hashes is not None:
                 require(hashlib.sha256(raw).hexdigest()==record_hashes[key],
                         "claimed pending record changed after review")
-            row = json.loads(raw)
+            from FoundrySchedulerState import decode_record
+            row = decode_record(raw)
             require(row["repository"] == REPO and row["id"] == key and row["commit"] == sha
                     and row["sample"] is False and row["status"] == "pending", "invalid pin or sample")
             require(not any(r["commit"] == sha for r in accepted.values()), "duplicate revision")
@@ -127,6 +129,7 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=
             print(key, "blocked", error)
             continue
         row.update(status="active", batch=batch, rollbackCommit=new)
+        if scheduler_claim is not None:row["reviewedRecordSha256"]=record_hashes[key]
         write(file, row)
         accepted[key] = row
         tip = new
@@ -136,6 +139,8 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT, record_hashes=
     git("update-ref", "refs/foundry/"+batch, tip, "0"*40, cwd=repo)
     manifest = dict(batch=batch, baseline=baseline, combined=tip, profile=profile,
                     ids=list(accepted), status="frozen")
+    if scheduler_claim is not None:
+        manifest.update(scheduler_claim=scheduler_claim,active_record_sha256={k:hashlib.sha256((folder/(k+".json")).read_bytes()).hexdigest() for k in accepted})
     write(folder/"batch.json", manifest)
     print(folder, tip)
     return manifest
@@ -148,6 +153,7 @@ if __name__ == "__main__":
     parser.add_argument("--profile", default="default")
     parser.add_argument("--asset", action="append", default=[])
     parser.add_argument("--record-sha", action="append", help="reviewed ID:SHA256 of exact pending JSON")
+    parser.add_argument("--scheduler-claim", help="exact existing scheduler claim identity; omitted for Core manual freeze")
     args = parser.parse_args()
     from UnrealLease import reserve
     require(len(args.pins) <= 12, "split batch")
@@ -157,4 +163,4 @@ if __name__ == "__main__":
         pairs=[x.split(":",1) for x in args.record_sha]
         require(all(len(x)==2 for x in pairs) and len({x[0] for x in pairs})==len(pairs),"unique ID:SHA256")
         hashes=dict(pairs)
-    freeze(args.baseline, args.pins, args.profile, set(args.asset), record_hashes=hashes)
+    freeze(args.baseline, args.pins, args.profile, set(args.asset), record_hashes=hashes, scheduler_claim=args.scheduler_claim)

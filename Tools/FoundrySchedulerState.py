@@ -26,11 +26,21 @@ def require(ok,msg):
 def directory(root):
     return Path(root)/"Scheduler"
 
+def decode_record(raw):
+    def pairs(items):
+        obj={}
+        for k,v in items:
+            require(k not in obj,"Duplicate JSON input key: "+k)
+            obj[k]=v
+        return obj
+    def constant(value):raise ValueError("Non-finite JSON input: "+value)
+    return json.loads(raw,object_pairs_hook=pairs,parse_constant=constant)
+
 def load(path,default=None):
     if not path.exists(): return default
     require(path.is_file() and not path.is_symlink() and path.resolve()==path.absolute() and path.stat().st_size<=MAX_RECORD,
             "Invalid scheduler record: "+str(path))
-    return json.loads(path.read_bytes())
+    return decode_record(path.read_bytes())
 
 def atomic(path,data):
     require(not path.is_symlink(),"Refuse scheduler symlink")
@@ -123,11 +133,17 @@ def pending(root,key):
     p=Path(root)/"Pending"/(key+".json")
     require(p.is_file() and not p.is_symlink() and p.resolve()==p.absolute() and p.stat().st_size<=MAX_RECORD,"Invalid or absent exact pending submission")
     raw=p.read_bytes();require(len(raw)<=MAX_RECORD,"Oversize pending submission")
-    r=json.loads(raw)
+    r=decode_record(raw)
     require(r["id"]==key and r["repository"]=="Kgray44/The-Unwritten-Lands" and r["sample"] is False and r["status"]=="pending" and SHA.fullmatch(r["commit"]) and SHA.fullmatch(r["base"]),"Invalid exact pending submission")
     return r,hashlib.sha256(raw).hexdigest()
 
+def semantic_digest(row):
+    return hashlib.sha256(json.dumps(row,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("utf8")).hexdigest()
+
 def validate_pending(r,routine):
+    require(not ({"batch","rollbackCommit","reviewedRecordSha256"}&set(r)),"Pending record contains frozen-only metadata")
+    # Reject non-finite values in all submitted metadata as well as native fields.
+    semantic_digest(r)
     valid_routine(routine)
     require(routine["enabled"],"Trusted routine paused")
     require(r["profile"]==routine["profile"] and r["compatibility"]==routine["compatibility"],"Different startup profile or compatibility")
@@ -191,6 +207,29 @@ def request_run(root,expected_generation,target=None):
         c["request"]={"target":target,"requested_at":time.time()};c["generation"]+=1
         atomic(directory(root)/"Control.json",c);return c
 
+def validate_frozen(root,c,b):
+    """A scheduler claim must own its exact immutable Active metadata.
+    Manual or previously unrelated freezes are not adoptable by inference.
+    """
+    require(isinstance(b,dict) and b.get("scheduler_claim")==c["id"] and b.get("status")=="frozen" and ID.fullmatch(b.get("batch","")) and SHA.fullmatch(b.get("combined","")) and b.get("baseline")==c["routine"]["baseline"] and b.get("profile")==c["routine"]["profile"],"Exact scheduler-owned frozen batch required")
+    ids=b.get("ids")
+    require(type(ids) is list and ids and ids==[k for k in c["ids"] if k in ids],"Exact ordered frozen subset required")
+    require(not c.get("batch") or (b["batch"],b["combined"],ids)==(c["batch"],c["combined"],c["accepted"]),"Frozen batch identity changed")
+    hashes=b.get("active_record_sha256")
+    require(type(hashes) is dict and set(hashes)==set(ids),"Exact frozen active record digests required")
+    folder=Path(root)/"Active"/b["batch"]
+    for k in ids:
+        p=folder/(k+".json")
+        require(p.is_file() and not p.is_symlink() and p.resolve()==p.absolute() and p.stat().st_size<=MAX_RECORD,"Invalid frozen record path")
+        raw=p.read_bytes()
+        require(len(raw)<=MAX_RECORD and hashes[k]==hashlib.sha256(raw).hexdigest(),"Frozen active record bytes changed")
+        row=decode_record(raw)
+        require(row["id"]==k and row["commit"]==c["pins"][k] and row["batch"]==b["batch"] and row["status"]=="active" and row["reviewedRecordSha256"]==c["record_sha256"][k] and row["tests"]==c["tests"][k],"Frozen record differs from admitted exact Pending identity")
+        pending_row={name:v for name,v in row.items() if name not in ("batch","rollbackCommit","reviewedRecordSha256")}
+        pending_row["status"]="pending"
+        require(semantic_digest(pending_row)==c["pending_semantic_sha256"][k],"Frozen metadata changed relative to admitted Pending snapshot")
+    return b
+
 def retry(root,claim_id,expected_attempt):
     with mutex(root):
         p=claim_path(root,claim_id);c=load(p)
@@ -201,6 +240,7 @@ def retry(root,claim_id,expected_attempt):
             require(not c.get("batch") and all(pending(root,k)[1]==c["record_sha256"][k] for k in c["ids"]),"Deferred freeze requires every exact original Pending record")
         else:
             require(c.get("batch") and c["stage"] in ("prepare","build","test"),"Exact frozen batch required")
+            validate_frozen(root,c,load(Path(root)/"Active"/c["batch"]/"batch.json"))
         c.update(state="ready",reason="operator retry",not_before=0,consecutive_yields=0,attempt_runs=0,attempt=c["attempt"]+1)
         atomic(p,c);return c
 
@@ -226,9 +266,7 @@ def reconcile(root,claim_id,expected_attempt,*,reviewed_no_owned_process=False):
         else:
             require(ID.fullmatch(c.get("batch") or ""),"Missing exact frozen batch")
             folder=Path(root)/"Active"/c["batch"];b=load(folder/"batch.json")
-            require(b and b["combined"]==c["combined"] and b["ids"]==c["accepted"] and b["baseline"]==c["routine"]["baseline"],"Frozen batch changed")
-            for k in c["accepted"]:
-                row=load(folder/(k+".json"));require(row and row["commit"]==c["pins"][k] and row["batch"]==c["batch"] and row["status"]=="active","Frozen submission changed")
+            validate_frozen(root,c,b)
         c.update(state="held",uncertain=False,child=None,reason="operator reconciled absent owned process and exact original/frozen metadata; explicit retry still required")
         atomic(p,c);return c
 

@@ -133,7 +133,8 @@ def auto_grant(root,key,row,digest,p,policy_generation,at):
         S.require(sha==digest and actual==row,"Pending bytes changed during standing review")
         # Recheck current clean HEAD at the final grant boundary, never use
         # mutable worktree bytes to integrate afterward.
-        source=Path(p["source_root"])
+        source=regular_checkout(Path(p["source_root"]))
+        S.require(origin(source)==p["origin"],"Trusted checkout origin changed during grant")
         S.require(F.git("rev-parse","HEAD",cwd=source)==row["commit"],"Current checkout HEAD changed during review")
         S.require(not F.git("status","--porcelain",cwd=source),"Dirty checkout during grant")
         gp=S.grant_path(root,key)

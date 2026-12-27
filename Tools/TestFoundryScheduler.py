@@ -32,7 +32,16 @@ class Fake:
         self.calls.append((stage,c["ids"]))
         return self.codes.get(stage,0)
     def batch(self,c):
-        return dict(batch="f"*32,combined="f"*40,ids=c["ids"])
+        batch=c["id"];folder=self.root/"Active"/batch
+        hashes={}
+        for k in c["ids"]:
+            path=folder/(k+".json")
+            row,_=S.pending(self.root,k)
+            row.update(batch=batch,status="active",reviewedRecordSha256=c["record_sha256"][k])
+            S.atomic(path,row)
+            hashes[k]=Q.digest(path)
+        b=dict(batch=batch,combined="f"*40,ids=c["ids"],profile=c["routine"]["profile"],baseline=c["routine"]["baseline"],status="frozen",scheduler_claim=c["id"],active_record_sha256=hashes)
+        S.atomic(folder/"batch.json",b);return b
     def sessions(self,c):return set()
     def results(self,c,before):
         return dict(complete=self.result_complete,per_submission={k:dict(outcome="pass" if self.result_complete else "not_pass",tests={n:dict(outcome="pass" if self.result_complete else "not_run") for n in c["tests"][k]}) for k in c["accepted"]},evidence=[],simulated=True)
@@ -43,7 +52,7 @@ class CoreTest(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parents[1]))
         self.root=Path(self.tmp.name)/"Coordination"/"Integration"
         for n in ("Pending","Active","Blocked","Archive","Results"):(self.root/n).mkdir(parents=True,exist_ok=True)
-        self.fake=Fake()
+        self.fake=Fake();self.fake.root=self.root
     def tearDown(self):self.tmp.cleanup()
     def register(self,**kw):
         r=routine();r.update(kw);return S.register_routine(self.root,r,0)
@@ -178,8 +187,11 @@ class CoreTest(unittest.TestCase):
             c=Q.begin_claim(self.root,chosen,100);c.update(state="running",child=dict(pid=9999999,started=1),stage_runs=1,attempt_runs=1)
             Q.set_claim(self.root,c)
         d=S.directory(self.root)/"Attempts"/c["id"]/"001-freeze"
-        S.atomic(d/"start.json",dict(stage="freeze",claim=c["id"],attempt=1,before_sessions=[]))
-        S.atomic(d/"exit.json",dict(code=0,finished=101))
+        binding=dict(stage="freeze",claim=c["id"],attempt=1,stage_run=1)
+        S.atomic(d/"start.json",dict(**binding,before_sessions=[]))
+        S.atomic(d/"child.json",c["child"])
+        c["start_sha256"]=Q.digest(d/"start.json");Q.set_claim(self.root,c)
+        S.atomic(d/"exit.json",dict(**binding,start_sha256=c["start_sha256"],child=c["child"],code=0,finished=101))
         self.assertEqual(self.tick(102),"ready");self.assertEqual([x[0] for x in self.fake.calls],["prepare"])
         self.assertEqual(self.only_claim()["stage"],"build")
     def test_native_receipt_pair_rejects_stale_or_mismatched_case(self):
@@ -237,6 +249,10 @@ class CoreTest(unittest.TestCase):
                 if control=="orphan_session":(result/("3"*32)).mkdir()
                 if control=="consistent":
                     proof=runner.results(c,[]);self.assertTrue(proof["complete"]);self.assertEqual(len(proof["evidence"]),9)
+                    actual_claim=dict(c,record_sha256={g["id"]:g["record_sha256"]},build_proof_sha256=runner.test_snapshot(c))
+                    self.assertTrue(runner.results(actual_claim,[])["complete"])
+                    actual_claim["build_proof_sha256"]="b"*64
+                    with self.assertRaisesRegex(ValueError,"since native dispatch"):runner.results(actual_claim,[])
                 else:
                     with self.assertRaises(ValueError):runner.results(c,[])
         # A deferred Read before process launch is valid partial evidence, not
@@ -252,6 +268,44 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.tick(),"ready")
         self.assertEqual(self.only_claim()["ids"],[ind["id"]])
         self.assertEqual(S.read_control(self.root)["request"]["target"],g["id"])
+    def test_manual_freeze_cannot_be_adopted_and_active_row_tamper_holds(self):
+        self.register();g=self.add(1);chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):c=Q.begin_claim(self.root,chosen,100)
+        batch="f"*32;folder=self.root/"Active"/batch
+        row,_=S.pending(self.root,g["id"]);row.update(batch=batch,status="active")
+        S.atomic(folder/(g["id"]+".json"),row)
+        manifest=dict(batch=batch,combined="f"*40,baseline=BASE,profile="default",ids=c["ids"],status="frozen")
+        S.atomic(folder/"batch.json",manifest)
+        self.assertIsNone(Q.inspect_batch(self.root,c))
+        row["reviewedRecordSha256"]=c["record_sha256"][g["id"]]
+        S.atomic(folder/(g["id"]+".json"),row)
+        manifest.update(scheduler_claim=c["id"],active_record_sha256={g["id"]:Q.digest(folder/(g["id"]+".json"))})
+        S.atomic(folder/"batch.json",manifest)
+        self.assertEqual(Q.inspect_batch(self.root,c),manifest)
+        row["tests"]=["Artisan"];S.atomic(folder/(g["id"]+".json"),row)
+        self.assertIsNone(Q.inspect_batch(self.root,c))
+        # Even replacing the manifest hash cannot redefine reviewed source metadata.
+        row["tests"]=c["tests"][g["id"]];row["expected"]="forged expectation"
+        S.atomic(folder/(g["id"]+".json"),row)
+        manifest["active_record_sha256"][g["id"]]=Q.digest(folder/(g["id"]+".json"))
+        S.atomic(folder/"batch.json",manifest)
+        self.assertIsNone(Q.inspect_batch(self.root,c))
+    def test_orphan_attempt_dir_holds_without_dispatch(self):
+        self.register();g=self.add(1);chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):c=Q.begin_claim(self.root,chosen,100)
+        path=S.directory(self.root)/"Attempts"/c["id"]/"001-freeze";path.mkdir(parents=True)
+        self.assertEqual(self.tick(),"recovery_hold")
+        self.assertFalse(self.fake.calls)
+        self.assertEqual(self.only_claim()["state"],"recovery_hold")
+    def test_wrong_attempt_exit_cannot_replay(self):
+        self.register();g=self.add(1);chosen,_=Q.plan_candidates(self.root)
+        with S.mutex(self.root):
+            c=Q.begin_claim(self.root,chosen,100);c.update(state="running",child=dict(pid=9999999,started=1),stage_runs=1,attempt_runs=1);Q.set_claim(self.root,c)
+        d=S.directory(self.root)/"Attempts"/c["id"]/"001-freeze"
+        S.atomic(d/"start.json",dict(stage="freeze",claim=c["id"],attempt=1,stage_run=1,before_sessions=[]))
+        S.atomic(d/"child.json",c["child"]);c["start_sha256"]=Q.digest(d/"start.json");Q.set_claim(self.root,c)
+        S.atomic(d/"exit.json",dict(code=0,finished=101,claim="b"*32,stage="freeze",attempt=1,stage_run=1,start_sha256=c["start_sha256"],child=c["child"]))
+        self.assertEqual(self.tick(),"recovery-hold");self.assertFalse(self.fake.calls)
     def test_unknown_freeze_terminal_blocks_next_cohort(self):
         self.register(max_batch=1);self.add(1);self.add(2)
         self.fake.codes["freeze"]=1
@@ -265,6 +319,23 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.tick(),"no-eligible-work")
 
 class AtomicClaimTest(unittest.TestCase):
+    def test_actual_scheduler_freeze_exact_digest_and_claim(self):
+        with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parents[1])) as folder,contextlib.chdir(folder):
+            repo=Path.cwd();root=repo/"queue";git("init","-q")
+            git("remote","add","origin","https://github.com/Kgray44/The-Unwritten-Lands.git")
+            git("config","user.email","local@example.invalid");git("config","user.name","Local test");git("config","commit.gpgsign","false")
+            git("commit","-q","--allow-empty","-m","base");base=git("rev-parse","HEAD")
+            Path("a.cpp").write_text("a");git("add","a.cpp");git("commit","-qm","change")
+            fields=dict.fromkeys(FIELDS,"default");fields["compatibility"]="Solo Windward"
+            args=argparse.Namespace(**fields,base=base,head="HEAD",depends=[],assets=[],tests=["Material"],sample=False)
+            p=submit(args,root);row=json.loads(p.read_bytes());r=routine();r["baseline"]=base
+            S.register_routine(root,r,0);g=S.admit(root,row["id"],row["commit"],r["id"])
+            selected,_=Q.plan_candidates(root);c=Q.begin_claim(root,selected,100)
+            b=freeze(base,[row["id"]+":"+row["commit"]],"default",set(),repo,root,record_hashes={row["id"]:g["record_sha256"]},scheduler_claim=c["id"])
+            self.assertEqual(S.validate_frozen(root,c,b),b)
+            self.assertEqual(Q.inspect_batch(root,c),b)
+            self.assertEqual(git("rev-parse","refs/foundry/"+b["batch"]),b["combined"])
+            self.assertEqual(git("rev-parse","HEAD"),row["commit"])
     def test_tamper_after_review_same_commit_blocks_no_ref(self):
         with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parents[1])) as folder,contextlib.chdir(folder):
             repo=Path.cwd();root=repo/"queue";git("init","-q")

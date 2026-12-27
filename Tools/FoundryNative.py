@@ -48,6 +48,11 @@ def verified(key, prepare=False):
     batch = load(folder/"batch.json")
     rev = git("rev-parse", "refs/foundry/"+key, cwd=HERE)
     require(batch["combined"] == rev and batch["batch"] == key, "revision mismatch")
+    if batch.get("scheduler_claim") is not None:
+        import FoundrySchedulerState as scheduler
+        claim=scheduler.load(scheduler.claim_path(ROOT,batch["scheduler_claim"]))
+        require(claim is not None,"Exact scheduler owner missing")
+        scheduler.validate_frozen(ROOT,claim,batch)
     if prepare:
         require(not lease.gaming_requested(), "owner gaming gate")
         lease.reserve(2 << 30, 4 << 30)
