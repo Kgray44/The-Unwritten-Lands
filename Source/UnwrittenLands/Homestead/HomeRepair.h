@@ -58,17 +58,21 @@ struct Projection
 {
     Architect::Id Id,Base;
     std::array<double,3> At;
-    int Kind,Turn,Socket;
+    int Kind,Turn;
+    unsigned Socket;
     bool Active;
 };
-inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed)
+inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bool Preview=false)
 {
     const auto& S=Offer.Site;
     if (!Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
         L.World!=Offer.World || !L.World.IsValid() || L.Pieces.Num()>HomePhysics::MaxPieces ||
         S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=0 ||
-        !Architect::Inspect({S,{S.Stock}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready())
+        S.Stock.Width<=0 || S.Stock.Width>180 || S.Stock.Depth<=0 || S.Stock.Depth>200 ||
+        !HomeSpan::Same(S.Datum.Base,S.Datum.Base) || S.Datum.Turn<0 || S.Datum.Turn>=24 ||
+        (!Preview && !Architect::Inspect({S,{S.Stock}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready()))
         return false;
+    if (Preview) return true; // display an authorized diagnostic even if the socket is blocked
     TArray<Projection,TInlineAllocator<HomePhysics::MaxPieces>> Parts;
     for (const FHomePiece& P : L.Pieces)
     {

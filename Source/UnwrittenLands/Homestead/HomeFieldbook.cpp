@@ -51,7 +51,7 @@ void UHomeBuilder::PreviewRepair()
     if (!Host || (Picked && Tool.Source.Pin()!=Host) ||
         !Host->Inspect(*PC,Draft.Aim,Picked ? &Tool.Offer : nullptr,Latest,Guidance) ||
         (Picked && Latest!=Tool.Offer) || Latest.World!=LastWorld || Latest.Builder!=Author ||
-        Latest.Site.HomeSerial!=uint64(L.Serial) || !HomeRepair::Check(L,Latest,false))
+        Latest.Site.HomeSerial!=uint64(L.Serial) || !HomeRepair::Check(L,Latest,false,true))
     {
         if (Picked) { Cancel(); return; }
         HideGhost();
@@ -105,12 +105,16 @@ void UHomeBuilder::PreviewRepair()
     PreviewSupport=HomeRepair::Guid(S.Masonry);
     PreviewSocket=uint8(S.Socket);
     Draft.Turn=Show.Turn;
-    if (Ghost.IsValid() && (WasGood!=Good || Ghost->Piece.MemberMm!=Show.MemberMm)) HideGhost();
+    if (Ghost.IsValid() && WasGood!=Good) HideGhost();
     if (!Ghost.IsValid())
     {
         Ghost=GetWorld()->SpawnActor<AHomeAssembly>();
         if (Ghost.IsValid()) Ghost->Make(*H,Show,true,Good);
     }
-    else Ghost->SetActorLocationAndRotation(Tool.Origin+Show.At,Show.Facing());
+    else
+    {
+        Ghost->SetActorLocationAndRotation(Tool.Origin+Show.At,Show.Facing());
+        Ghost->SetActorScale3D(FVector(1.,double(Show.MemberMm.Y)/Ghost->Piece.MemberMm.Y,1.));
+    }
     WasGood=Good;
 }

@@ -295,7 +295,7 @@ FHomePreview UHomeBuilder::Placement() const
     Out.Support=PreviewSupport;
     Out.Socket=PreviewSocket;
     Out.Turn=Draft.Turn;
-    Out.Snapped=Good && HomeRules::Snap(Choice) && PreviewSupport.IsValid();
+    Out.Snapped=Good && Alignment!=EHomeAlignment::Free && HomeRules::Snap(Choice) && PreviewSupport.IsValid();
     Out.HasGhost=Ghost.IsValid();
     if (Out.HasGhost) Out.Transform=Ghost->GetActorTransform();
     if (!Good)

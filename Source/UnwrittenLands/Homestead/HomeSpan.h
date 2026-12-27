@@ -66,7 +66,12 @@ inline Check Bearing(const Opening& O,const Pose& P,unsigned Posts,unsigned Sock
     Check C{Block::Clear,Overlap(O.Left,P,1),Overlap(O.Right,P,-1)};
     if (!HomePhysics::BeamBearing(Posts,Socket)) C.Reason=Block::Post;
     else if (P.Size.Width>O.MaxWidth || P.Size.Depth>O.MaxDepth) C.Reason=Block::Section;
-    else if (P.Turn) C.Reason=Block::Turn;
+    else if (P.Turn)
+    {
+        // Mark the two targets, never report unrotated bearing as observed.
+        C.Reason=Block::Turn;
+        C.Left.Along=C.Left.Across=C.Right.Along=C.Right.Across=0.;
+    }
     else if (C.Left.Along<O.Minimum || C.Left.Across<O.MinWidth) C.Reason=Block::Left;
     else if (C.Right.Along<O.Minimum || C.Right.Across<O.MinWidth) C.Reason=Block::Right;
     else if (std::abs(double(P.Y))+P.Size.Length*.5>Edge+PostHalf ||

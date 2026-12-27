@@ -37,7 +37,14 @@ FString UHomestead::FitRepair(const AHorizonController& PC,const FHomeOffer& Off
     const auto Host=Repair;
     if (!Host->Publish(PC,Offer,Before,After,Why))
         return Why.IsEmpty() ? FString(TEXT("Repair pending. Check the delivery receipt")) : Why;
+    // Already durable. A missing actor is a recovery case, never another
+    // spend. Refresh retries the missing realization on Homestead's tick.
     Replace(MoveTemp(Next));
+    if (!CollisionReady())
+    {
+        Dirty=true;
+        return TEXT("Saved. Waiting for the fitted beam to appear");
+    }
     Dirty=false;
     return {};
 }

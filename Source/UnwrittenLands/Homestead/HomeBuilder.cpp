@@ -9,6 +9,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
 #include "GameFramework/Character.h"
 
 UHomeBuilder::UHomeBuilder()
@@ -62,7 +63,14 @@ bool UHomeBuilder::Offers(EHomeKind Kind)
 {
     // A delivered beam has its own checked proposal path. It may never
     // enter the ordinary free-stock Apply path, even with a crafted request.
-    if (Kind==EHomeKind::Beam && DeliveredOnly()) return ControlsEnabled();
+    if (Kind==EHomeKind::Beam && DeliveredOnly())
+    {
+        // Static catalog hint only. Begin also checks the player's island.
+        if (!ControlsEnabled() || !IsInGameThread()) return false;
+        for (TObjectIterator<UHomestead> H;H;++H)
+            if (H->IsRegistered() && H->Repair && H->CollisionReady()) return true;
+        return false;
+    }
     bool Camp=true;
 #if WITH_EDITOR
     if (FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
@@ -94,6 +102,7 @@ bool UHomeBuilder::Begin(EHomeKind Kind)
 {
     FString Why;
     if (!Offers(Kind) || !CanBegin(Why) || !Available()) return false;
+    if (Kind==EHomeKind::Beam && DeliveredOnly() && !Homes()->Repair) return false;
     Cancel();
     Domain=Homes();
     PreviewWalker=CastChecked<AHorizonController>(GetOwner())->GetCharacter();

@@ -22,6 +22,7 @@ int main()
     assert(Same(Good.Left,{171,156,760}) && Same(Good.Right,{171,-156,760}));
     assert(!F.Input(Action::Length,1) && !F.Drag(0,0,-1));
     assert(F.Input(Action::Turn,-1) && Show().Fit.Reason==Block::Turn && Show().CanAlign);
+    assert(Show().Fit.Left.Along==0 && Show().Fit.Right.Along==0);
     assert(F.Input(Action::Undo) && Show().Fit.Ready() && F.Input(Action::Redo) && !Show().Fit.Ready());
     assert(F.Input(Action::Align) && F.Input(Action::Length,-100));
     assert(Show().Fit.Reason==Block::Left && Show().CanAlign);
@@ -31,6 +32,7 @@ int main()
     assert(F.Input(Action::HoldFree) && F.Drag(10,9,3240) && Show().Fit.Reason==Block::Datum);
     F.Input(Action::HoldFree,0);
     F.Input(Action::ToggleFree);
+    assert(F.Drag(31,0,3240) && Show().Fit.Left.Across==59 && Show().Fit.Right.Across==59 && !Show().Fit.Ready());
     assert(F.Drag(0,41,3240) && Show().Fit.Reason==Block::Right);
     assert(F.Drag(0,-41,3240) && Show().Fit.Reason==Block::Left);
     Space=Block::Collision;

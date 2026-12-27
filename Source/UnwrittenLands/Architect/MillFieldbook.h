@@ -88,8 +88,12 @@ public:
                 Text(Tag+FVector2f(6,2)*S,End,Ink.Brass);
             }
         };
-        Mark(P.Left,C.Reason==HomeSpan::Block::Left,TEXT("Left too short"));
-        Mark(P.Right,C.Reason==HomeSpan::Block::Right,TEXT("Right too short"));
+        const auto Bad=[&](const HomeSpan::Contact& End)
+        {
+            return End.Along<I.Seen.Seats.Minimum || End.Across<I.Seen.Seats.MinWidth;
+        };
+        Mark(P.Left,Bad(C.Left),TEXT("Align left"));
+        Mark(P.Right,Bad(C.Right),TEXT("Align right"));
         return Layer;
     }
 private:
