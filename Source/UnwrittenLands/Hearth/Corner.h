@@ -140,6 +140,18 @@ Access Inspect(const Corner& C,Sweep&& Walk,Reach&& Hand)
         // The hearth often sits in the middle of the two sightlines.
         // Follow the near side of its keepout, preserving both stand spots.
         const auto Fire=Local(C.Door,{C.Fire.X,C.Fire.Y});
+        // A recessed hearth may sit beside an L-shaped floor. Try the
+        // aisle between the two pieces without cutting across missing
+        // boards. Every leg must pass both the volume and floor checks.
+        const auto Centre=Local(C.Door,{C.Table.X,C.Table.Y});
+        const double Near=Centre.X+C.Table.Project(C.Door.Cos,C.Door.Sin);
+        const double Far=Fire.X-C.Fire.Project(C.Door.Cos,C.Door.Sin);
+        if (Far-Near>2.*C.Radius)
+        {
+            const double Mid=.5*(Near+Far);
+            const auto Entry=Offset(C.Door,Mid,S.Y), Turn=Offset(C.Door,Mid,0.);
+            if (Lane(Stand,Entry) && Lane(Entry,Turn) && Lane(Turn,Inside)) continue;
+        }
         const double Half=C.Fire.Project(-C.Door.Sin,C.Door.Cos)+C.Radius+5.;
         const double Side=Fire.Y+(S.Y<Fire.Y ? -Half : Half);
         const auto Bend=Offset(C.Door,S.X,Side), End=Offset(C.Door,-80.,Side);

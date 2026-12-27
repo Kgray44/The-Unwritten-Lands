@@ -5,6 +5,7 @@
 #include <fstream>
 #ifdef HEARTH_CONTINUUM
 #include <Continuum/WaymarkView.h>
+#include "Fixture.h"
 #endif
 #ifdef HEARTH_TAILOR
 #include <Tailor/Return.h>
@@ -54,12 +55,27 @@ struct View
         return {X,Y,27,27,std::cos(Angle),std::sin(Angle)};
     }
     std::array<Box,2> Chairs{Chair(-87,-76,23),Chair(-84,75,1)};
-    Box Door{511,360,9,161,1,0}, Fire{235,0,58,58,1,0};
+    Box Door{511,360,9,161,1,0}, Fire{255,0,58,58,1,0};
+    Box Bookcase{-110,340,22,60,1,0};
+    std::array<Point,4> Floors{{{-20,0},{-20,360},{340,360},{700,360}}};
+    bool Walk(Point A,Point B) const
+    {
+        if (Crosses(Bookcase,A,B,42.) || !(Distance(A,B)<=800.)) return false;
+        const int N=1+int(Distance(A,B)/10.);
+        for (int I=0;I<=N;++I)
+        {
+            const auto F=double(I)/N;
+            const Point P{std::lerp(A.X,B.X,F),std::lerp(A.Y,B.Y,F)};
+            if (std::none_of(Floors.begin(),Floors.end(),[&](Point Tile)
+                { return std::abs(P.X-Tile.X)<=180. && std::abs(P.Y-Tile.Y)<=180.; })) return false;
+        }
+        return true;
+    }
     Access Paths(const Links<Guid>& Binding) const
     {
         if (!Matches(Binding)) return {};
         const Corner Room{Door,Table.Frame,Fire,Chairs,{},42.,85.,true};
-        return Inspect(Room,[](Point,Point){return true;},[](int,Point){return true;});
+        return Inspect(Room,[&](Point A,Point B){return Walk(A,B);},[](int,Point){return true;});
     }
     bool EditAllowed=true,Visible=true,Sweep=true;
     Shape Curtain{6,55,110,10,false,true};
@@ -67,7 +83,7 @@ struct View
     bool Resolve(Guid Base,Byte Socket,Surface& S) const
     {
         if (Base==L.Table && Socket==0) S=Table;
-        else if (Base==Shelf && Socket==1) S={{102,-141,22,60,1,0},60.5,41.};
+        else if (Base==Shelf && Socket==1) S={Bookcase,60.5,41.};
         else if (Base==L.Window && Socket==1)
             S={{H.Window.At.X+36,0,16,101,-1,0},97.5,100};
         else if (Base==L.Window && Socket==2)
@@ -191,7 +207,7 @@ C::Buffer HomeSample()
     C::Writer W;
     W.Put(0x01014d48,4);
     W.Id(L.World);
-    W.Put(10,1);
+    W.Put(11,1);
     auto Put=[&](Guid Id,Byte Kind,double X,double Y,Byte Turn,Byte Active,
                  Guid Base={},Byte Socket=0,double Z=0.)
     {
@@ -203,24 +219,25 @@ C::Buffer HomeSample()
     Put(L.Chairs[1],20,-84.,75.,1,0,{31});
     Put(L.Table,4,27.,11.,12,0,{31});
     Put(L.Window,9,-191.,0.,12,0,{31},2);
-    Put(L.Fire,1,235.,0.,0,1,{},0,-18.);
+    Put(L.Fire,1,255.,0.,0,1,{},0,-18.);
     Put(L.Door,7,511.,360.,0,1,{33});
     Put({31},6,-20.,0.,0,0);
     Put({32},6,-20.,360.,0,0);
     Put({33},6,340.,360.,0,0);
-    Put(Shelf,22,102.,-141.,0,0,{31});
+    Put(Shelf,22,-110.,340.,0,0,{32});
+    Put({34},6,700.,360.,0,0);
     W.Put(C::Checksum(W.Data),4);
     return W.Data;
 }
 
-void ReadHome(std::ifstream& Input,View& V)
+void ReadHome(std::ifstream& Input,View& V,Trial::House& H)
 {
     C::Mark Mark;
     Mark.Land.World=L.World;
-    Mark.Homes.resize(HomePhysics::HeaderBytes+10*HomePhysics::PieceBytes);
+    Mark.Homes.resize(HomePhysics::HeaderBytes+11*HomePhysics::PieceBytes);
     assert(Input.read(reinterpret_cast<char*>(Mark.Homes.data()),Mark.Homes.size()));
     std::vector<C::Piece> Pieces;
-    assert(C::ReadHomes(Mark,Pieces)==C::Result::Ready && Pieces.size()==10);
+    assert(C::ReadHomes(Mark,Pieces)==C::Result::Ready && Pieces.size()==11);
     assert(Pieces[0].Id==L.Chairs[0] && Pieces[0].At[0]==-87. && Pieces[0].Turn==23);
     assert(Pieces[1].Id==L.Chairs[1] && Pieces[1].At[1]==75. && Pieces[1].Turn==1);
     assert(Pieces[2].Id==L.Table && Pieces[2].Turn==12 && Pieces[3].Id==L.Window);
@@ -230,10 +247,63 @@ void ReadHome(std::ifstream& Input,View& V)
     V.Fire={Pieces[4].At[0],Pieces[4].At[1],58,58,1,0};
     V.Door={Pieces[5].At[0],Pieces[5].At[1],9,161,1,0};
     V.Table.Frame={Pieces[2].At[0],Pieces[2].At[1],62,40,-1,0};
+    assert(Pieces[4].Kind==1 && Pieces[5].Kind==7 && Pieces[9].Id==Shelf && Pieces[9].Base==Guid{32});
+    V.Bookcase.X=Pieces[9].At[0];
+    V.Bookcase.Y=Pieces[9].At[1];
+    for (int I=0;I<4;++I)
+    {
+        const auto& P=Pieces[I==3 ? 10 : 6+I];
+        assert(P.Kind==6 && P.At[2]==0.);
+        V.Floors[I]={P.At[0],P.At[1]};
+    }
+    auto Key=[](Guid G){ return Trial::Key{G[0],G[1],G[2],G[3]}; };
+    H.Saved.World=Key(Mark.Land.World);
+    const int Index[]={5,2,3,4,0,1};
+    for (int I=0;I<6;++I)
+    {
+        const auto& P=Pieces[Index[I]];
+        auto& Value=H.Saved.Pieces[I];
+        Value={Key(P.Id),Value.Kind,{P.At[0],P.At[1],P.At[2]},P.Turn,bool(P.Active),Key(P.Builder)};
+    }
     assert(V.Paths(L).Ready());
     V.H.Window.At.X=Pieces[3].At[0];
     Mark.Homes.back()^=1;
     assert(C::ReadHomes(Mark,Pieces)==C::Result::Damaged);
+}
+
+// The host and guest reopen the same copy in separate portable processes.
+// Recheck the two orders of arrival and departure against those exact pieces.
+void ComeBack(Trial::House& H,View& V,const Arrangement& A,bool GuestFirst)
+{
+    struct Passage
+    {
+        Trial::House& H;
+        View& V;
+        double RadiusCm() const { return 42.; }
+        double ReachCm() const { return 85.; }
+        bool Walk(Point P,Point Q,Trial::Key) const { return V.Walk(P,Q); }
+        bool Hand(int,Box,Point) const { return true; }
+        Access CheckSeat(const Links<Trial::Key>& Room,const Trial::Target& T)
+        { return Approach<Trial::Kind>(H,Room,T,Trial::Vec{},Trial::Bounds,*this); }
+    } Live{H,V};
+    auto Room=Trial::Mill;
+    Room.World=H.Saved.World;
+    Room.Window=H.Saved.Pieces[2].Id;
+    assert(RecordLinks(Room)==A.Room && H.Uses.empty());
+    Trial::Builder First{H,GuestFirst ? 12 : 11,Room.Chairs[GuestFirst ? 1 : 0]};
+    Trial::Builder Second{H,GuestFirst ? 11 : 12,Room.Chairs[GuestFirst ? 0 : 1]};
+    Seats One{First,Room,Live},Two{Second,Room,Live};
+    auto Use=[](auto& Actor)
+    { return Actor.Interact(Actor.Inspect()).Outcome==EHomeOutcome::Accepted; };
+    assert(One.Inspect().Verb==EHomeVerb::Sit && Two.Inspect().Verb==EHomeVerb::Sit);
+    const auto Porch=V.Floors[3];
+    V.Floors[3]=V.Floors[2];
+    assert(!Use(One) && !Use(Two) && H.Uses.empty());
+    V.Floors[3]=Porch;
+    assert(Use(One) && Use(Two) && H.Uses.size()==2);
+    assert(Use(One) && H.Uses.size()==1 && H.Uses[0].Player==Second.Player);
+    assert(Use(Two) && H.Uses.empty() && V.Paths(A.Room).Ready());
+    std::puts("Revisit PASS | restored chairs, missing porch denied, fresh claims, separate departures");
 }
 #endif
 
@@ -299,7 +369,8 @@ int main(int Count,char** Args)
     std::ifstream Copy("private.bin",std::ios::binary);
     assert(Copy.read(reinterpret_cast<char*>(Bytes.data()),Bytes.size()));
 #ifdef HEARTH_CONTINUUM
-    ReadHome(Copy,V);
+    Trial::House H;
+    ReadHome(Copy,V,H);
     std::puts("Continuum PASS | synthetic HomeSave projection and damaged copy");
 #else
     V.Table.Frame={27,11,62,40,-1,0};
@@ -314,6 +385,9 @@ int main(int Count,char** Args)
     assert(Restore(Bytes,L,V,A).Ready() && Arrange(A,V,D).Ready());
     assert(A.Count==9 && A.Items[2].Draw==16 && A.Items[2].Angle==-1.5);
     assert(D[0].Foot.X==66. && D[0].Foot.Y==29. && D[1].Bottom==60.5 && D[6].Top==106.5);
+#ifdef HEARTH_CONTINUUM
+    ComeBack(H,V,A,!V.EditAllowed);
+#endif
     Record RoundTrip{};
     assert(Encode(A,RoundTrip) && RoundTrip==Bytes);
     if (!V.EditAllowed) assert(Edit(A,A.Items[2],V,A).Why==Fit::Protected);
