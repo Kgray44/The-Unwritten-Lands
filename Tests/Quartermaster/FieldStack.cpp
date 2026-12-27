@@ -2,6 +2,9 @@
 #include "../../Source/UnwrittenLands/Quartermaster/FieldStack.h"
 #include <cassert>
 #include <cstdio>
+#ifdef QM_WORLD_GATHER
+#include "FieldGather.inl"
+#endif
 
 using namespace Quartermaster;
 
@@ -44,6 +47,15 @@ static FieldCursor BrowseAndMove(FMaterialPracticeState* Kit)
     FieldPick Retry{{},Draw.SeenCount};
     assert(DecodeMemberSelection(EncodeMemberSelection(Draw.Selection),S.World,Retry.Selection));
     assert(Draw==Retry && S==Before);
+    const FieldIntent Ask{73,9,Card.Group,S.Revision,S.Count,FieldChoice::Random};
+    ResolvedFieldPick Pending;
+    assert(ResolveFieldPick(Ask,Card,S,9,true,77,Pending)==Result::Applied && Pending.Pick==Draw);
+    assert(ResolveFieldPick(Ask,Card,S,9,true,999,Pending)==Result::Replay && Pending.Pick==Draw);
+    auto Changed=Ask; Changed.Choice=FieldChoice::Quick;
+    assert(ResolveFieldPick(Changed,Card,S,9,true,0,Pending)==Result::Conflict);
+    assert(ResolveFieldPick(Ask,Card,S,8,true,77,Pending)==Result::Denied);
+    auto Claimed=S; Claimed.Members[Draw.Selection.Items[0].Item-100].Reserved=true;
+    assert(ResolveFieldPick(Ask,Card,Claimed,9,true,77,Pending)==Result::Stale && Pending.Pick==Draw);
 
     FieldCursor Cursor;
     Cursor.Refresh(Card,8);
@@ -102,6 +114,9 @@ static FieldCursor BrowseAndMove(FMaterialPracticeState* Kit)
 
 int main()
 {
+#ifdef QM_WORLD_GATHER
+    GatherFieldStack();
+#endif
     auto Kit=std::make_unique<FMaterialPracticeState>();
     auto Cursor=BrowseAndMove(Kit.get());
     const auto Before=Kit->Twigs;
@@ -110,6 +125,7 @@ int main()
     assert(Kit->CraftAtFieldBench(true,false,{203,209}));
     assert(Kit->Latest.Item==800 && Kit->Latest.Parents[0]==Cursor.Selected &&
            Kit->Latest.Parents[1].Item==203 && Kit->Latest.Parents[2].Item==209);
+    assert(!InspectFieldStack(Before,{Kit->Archive.data(),Kit->Count},true).Summary.Valid);
     auto Cold=std::make_unique<FMaterialPracticeState>();
     assert(FMaterialPracticeState::Decode(Kit->Encode(),*Cold));
     assert(Cold->Latest==Kit->Latest && Cold->Twigs.Count==99 && Cold->Fiber.Count==8);

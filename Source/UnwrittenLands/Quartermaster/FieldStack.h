@@ -1,5 +1,7 @@
 #pragma once
 #include "IndividualHistory.h"
+#include "FirstDelivery.h"
+#include "MaterialClaims.h"
 #include <cmath>
 #include <optional>
 
@@ -13,6 +15,25 @@ struct FieldGroup
     bool operator==(const FieldGroup&) const = default;
 };
 inline FieldGroup GroupOf(const MemberStack& S) { return {S.World,S.Id,S.Material}; }
+
+// For ordinary stock apply the current claims to a read-only projection,
+// including when rechecking a pending pick. Never persist this overlay.
+inline MemberStack FieldAvailability(const MemberStack& Stock,const MaterialClaims& Claims)
+{
+    if (!ValidMemberStack(Stock) || !ValidClaims(Claims) || Stock.World!=Claims.World) return {};
+    auto View=Stock;
+    for (const auto& C : Claims.Entries)
+    {
+        if (!C.Id) continue;
+        for (std::size_t I=0; I<View.Count; ++I)
+            if (View.Members[I].Ref.Item==C.Piece)
+            {
+                if (C.Status==ClaimStatus::Consumed) return {};
+                View.Members[I].Reserved=true;
+            }
+    }
+    return View;
+}
 
 struct FieldRow
 {
@@ -51,6 +72,17 @@ FieldCard InspectFieldStack(const MemberStack& S,std::span<const ItemHistory> Ev
     std::sort(Index.begin(),Index.end(),[](auto A,auto B){return A->History<B->History;});
     for (std::size_t I=1; I<Index.size(); ++I)
         if (Index[I-1]->History==Index[I]->History) return {};
+    // A complete post-commit archive can expose an old loose-stock image.
+    // Never offer a parent that was already consumed, moved or installed.
+    for (const auto& E : Events)
+        for (std::size_t J=0; J<E.Count; ++J)
+        {
+            const auto Ref=E.Parents[J];
+            const auto End=S.Members.begin()+S.Count;
+            const auto It=std::lower_bound(S.Members.begin(),End,Ref.Item,
+                [](const auto& M,auto Id){return M.Ref.Item<Id;});
+            if (It!=End && It->Ref==Ref) return {};
+        }
     const auto Find=[&](ItemRef Ref)->const ItemHistory* {
         const auto It=std::lower_bound(Index.begin(),Index.end(),Ref.History,
             [](auto E,auto Id){return E->History<Id;});
@@ -160,8 +192,45 @@ inline PackResult CheckFieldPick(const MemberStack& S,const FieldPick& Pick,bool
     return ConsumeMembers(S,Pick.Selection,true).Status;
 }
 
+// Keep one host-side resolution with a pending operation. A replay never
+// issues another write or consumes a new draw. Recheck CheckFieldPick on
+// the latest availability projection immediately before Artisan admission.
+struct FieldIntent
+{
+    std::uint64_t Operation=0,Actor=0;
+    FieldGroup Group{};
+    std::uint64_t Revision=0;
+    std::size_t Count=0;
+    FieldChoice Choice=FieldChoice::Quick;
+    ItemRef Exact{};
+    bool operator==(const FieldIntent&) const = default;
+};
+struct ResolvedFieldPick
+{
+    FieldIntent Intent{};
+    FieldPick Pick{};
+    bool operator==(const ResolvedFieldPick&) const = default;
+};
+inline Result ResolveFieldPick(const FieldIntent& I,const FieldCard& Card,const MemberStack& S,
+    std::uint64_t Actor,bool Allowed,std::uint64_t DrawSeed,ResolvedFieldPick& Pending)
+{
+    if (!Allowed || !Actor || Actor!=I.Actor) return Result::Denied;
+    if (!I.Operation || (I.Choice!=FieldChoice::Exact && I.Exact!=ItemRef{})) return Result::Invalid;
+    if (Pending.Intent.Operation)
+    {
+        if (Pending.Intent!=I) return Result::Conflict;
+        return CheckFieldPick(S,Pending.Pick,true)==PackResult::Ready ? Result::Replay : Result::Stale;
+    }
+    if (GroupOf(S)!=I.Group || S.Revision!=I.Revision || S.Count!=I.Count) return Result::Stale;
+    const auto Pick=ChooseFieldMember(Card,S,true,I.Choice,I.Exact,DrawSeed);
+    if (!Pick.Selection.Count) return Result::Blocked;
+    Pending={I,Pick};
+    return Result::Applied;
+}
+
 // A favourite uses the existing protected bit and therefore survives the
 // normal member codec. Only the protection owner can explicitly unmark it.
+// Never edit fixed practice stock here. Its journal replays recipes only.
 inline PackResult SetFieldFavorite(MemberStack& Staged,const FieldCard& Seen,ItemRef Ref,
                                    bool Keep,bool MayEditProtection)
 {
