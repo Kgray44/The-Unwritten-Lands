@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
     out = Path(tmp)
     options = []
     if args.touchstone:
-        borrow(out, "Touchstone", args.touchstone, ["FieldActions", "Intent", "Companionship", "SharedPage"])
+        borrow(out, "Touchstone", args.touchstone, ["FieldActions", "Intent", "Companionship", "SharedPage", "Seated"])
         options.append("/DHEARTH_TOUCHSTONE")
     if args.continuum:
         borrow(out, "Continuum", args.continuum, ["WaymarkView"])
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="hearth-") as tmp:
     if args.keepsake or args.embodiment:
         if not (args.touchstone and args.keepsake and args.embodiment):
             p.error("The joint reading trial needs Touchstone, Keepsake and Embodiment")
-        borrow(out, "Keepsake", args.keepsake, ["ObjectHistory", "SpringPage", "Reading"])
+        borrow(out, "Keepsake", args.keepsake, ["ObjectHistory", "SpringPage", "Reading", "JournalLink"])
         borrow(out, "Character", args.embodiment, ["ExplorerSeat", "ExplorerReading"])
         options.append("/DHEARTH_READING")
     tests = sorted(Path(__file__).resolve().parent.glob("*.cpp"))

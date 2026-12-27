@@ -7,7 +7,8 @@
 
 #ifdef HEARTH_READING
 #include "Hearth/Reading.h"
-#include <Keepsake/Reading.h>
+#include <Keepsake/JournalLink.h>
+#include <Touchstone/Seated.h>
 #include <Character/ExplorerReading.h>
 #endif
 
@@ -62,7 +63,7 @@ void Evening(bool First,Binding KeyPressed)
     const T::Neighbours Pair{{1,Reader.Actor,7,4,201},{1,Guest.Actor,8,4,202}};
     T::Together Together{Pair,Right.Y-Left.Y,Right.X-Left.X,0.,
         Left.Cos*Right.Cos+Left.Sin*Right.Sin,true,true,true,true};
-    T::PageAccess Page{Together,{301,10,1,9001},70,true,false,true,true};
+    T::PageAccess Page{Together,{301,10,1,9001,71,1,31,101},70,true,false,true,true};
     T::SharedPage Share;
     assert(Share.Show(Reader.Actor,Page,501,10));
     assert(!Share.View(Guest.Actor,501,Page,11));
@@ -71,23 +72,33 @@ void Evening(bool First,Binding KeyPressed)
 #ifdef HEARTH_READING
     namespace K=Keepsake;
     namespace R=ExplorerReading;
-    const AudienceLink Map{1,71,11,211,12,212,102,3102};
-    const K::Binding Book{71,211,301,99};
+    const K::Binding Book{71,Reader.Actor.Identity,301,99};
     const K::Flower Visit{Book,{31,101}};
     const K::Memory Memory{Visit};
     const Quartermaster::MemberStack Loose{71,40,1,90};
     const Quartermaster::InstalledSet Album{71,301,1};
     const K::Id Leaves[]{10,11};
     const K::Custody Stock{Loose,Album,{},Leaves};
-    const K::Reading Open{212,3102,30,true};
-    K::Edition E{{Book,10,1,{}, {14,12,11,8}}, {Book,212,3102,10,1,1,30,Visit.Root}};
-    K::Permission Permission{E.For,true,true,true,0,0,E.Entry.Picture};
-    const auto Loaded=K::RequestFrame(E,Open,Permission,Memory,Visit,Stock);
+    const K::Reading Open{Guest.Actor.Identity,501,Page.Rights,true};
+    K::Edition E{{Book,10,1,{}, {14,12,11,8}}, {Book,Open.Profile,Open.Session,10,1,1,Page.Rights,Visit.Root}};
+    K::Permission Permission{E.For,true,false,false,0,0,E.Entry.Picture};
+    const auto Grant=T::Audience(Share,Guest.Actor,E,9001,Page,13,Permission);
+    const auto Loaded=K::RequestFrame(E,Open,Grant,Memory,Visit,Stock);
     auto ReadPage=[&](T::Id When)
     {
-        return GuestPage(Share,Guest.Actor,501,Page,When,Map,9001,E,Open,Permission,Memory,Visit,Stock,2,Loaded);
+        return GuestPage(Share,Guest.Actor,Page,When,9001,E,Open,Permission,Memory,Visit,Stock,2,Loaded);
     };
     assert(ReadPage(13).Print==K::Picture::Photograph && !ReadPage(13).Own);
+    ++E.For.Subject.History;
+    Permission.Scope=E.For;
+    assert(!T::Audience(Share,Guest.Actor,E,9001,Page,13,Permission).Read);
+    E.For.Subject=Visit.Root;
+    E.For.Session=502;
+    Permission.Scope=E.For;
+    assert(!T::Audience(Share,Guest.Actor,E,9001,Page,13,Permission).Read);
+    E.For.Session=501;
+    Permission.Scope=E.For;
+    assert(!T::Audience(Share,Guest.Actor,E,9002,Page,13,Permission).Read);
     E.Entry.Page=E.For.Page=Permission.Scope.Page=11;
     assert(!ReadPage(13).Open);
     E.Entry.Page=E.For.Page=Permission.Scope.Page=10;
