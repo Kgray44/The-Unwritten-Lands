@@ -94,7 +94,7 @@ inline int32 Curb(const FHomeLedger& L,FGuid Base)
 {
     int32 Height=0;
     for (const auto& Other : L.Pieces)
-        if (Other.Base==Base && Other.Fitted()) Height=FMath::Max(Height,Other.MemberMm.Z);
+        if (Other.Base==Base && Other.Fitted()) Height=FMath::Max(Height,Other.MemberMm.Z-Other.SeatDropMm);
     return Height;
 }
 // Deliberately coarse material classes. One unsupported floor can carry
@@ -170,7 +170,7 @@ inline void Attach(FHomePiece& P,const FHomePiece& Base)
     const K V=P.Kind;
     P.Turn=(Base.Turn+P.Socket*6)%24;
     const double D=Extension(V) ? 360. : V==K::Stairs ? 270. : V==K::Roof ? 0. : HomeSpan::Edge*.1;
-    const double Z=V==K::Roof || V==K::Beam ? HomeSpan::BearingHeight*.1 : 0.;
+    const double Z=V==K::Roof || V==K::Beam ? (HomeSpan::BearingHeight-P.SeatDropMm)*.1 : 0.;
     P.At=Base.At+P.Facing().RotateVector({D+P.AcrossMm*.1,V==K::Column ? HomeSpan::Edge*.1 : 0.,Z});
     if (V==K::Floor || V==K::Deck) P.Turn=Base.Turn; // common grain and equipment datum
 }
@@ -198,8 +198,8 @@ inline bool Conflict(const FHomePiece& P,const FHomePiece& Other)
         if (P.Kind==K::Roof && Other.Kind==K::Roof) return true;
         // The four corner pads stop at the post edges. Only the surveyed
         // member in this bay can occupy the recess below this roof.
-        if ((P.Kind==K::Roof && Other.Fitted() && P.CurbMm>=Other.MemberMm.Z) ||
-            (Other.Kind==K::Roof && P.Fitted() && Other.CurbMm>=P.MemberMm.Z)) return false;
+        if ((P.Kind==K::Roof && Other.Fitted() && P.CurbMm>=Other.MemberMm.Z-Other.SeatDropMm) ||
+            (Other.Kind==K::Roof && P.Fitted() && Other.CurbMm>=P.MemberMm.Z-P.SeatDropMm)) return false;
         if (P.Socket==Other.Socket && ((Edge(P.Kind) && Edge(Other.Kind)) || (P.Kind==K::Column && Other.Kind==K::Column) ||
             (P.Kind==K::Beam && Other.Kind==K::Beam))) return true;
     }

@@ -416,6 +416,7 @@ bool UHomestead::ReadHome(FGuid World,const TArray<uint8>& Data,const FHomeOffer
             {
                 Item.MemberMm=HomeRepair::Size(Binding->Site.Stock);
                 Item.AcrossMm=Binding->AcrossMm;
+                Item.SeatDropMm=HomeSpan::BearingHeight-Binding->Site.Seats.Left.Top;
             }
         for (auto& Item : Next.Pieces)
             if (Item.Kind==EHomeKind::Roof) Item.CurbMm=HomeRules::Curb(Next,Item.Base);

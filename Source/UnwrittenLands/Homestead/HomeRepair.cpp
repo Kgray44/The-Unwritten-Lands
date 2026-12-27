@@ -21,6 +21,7 @@ FString UHomestead::CheckRepair(const AHorizonController& PC,const FHomeOffer& O
     Out.MemberMm=HomeRepair::Size(Offer.Site.Stock);
     Out.Socket=uint8(Offer.Site.Socket);
     Out.AcrossMm=Offer.AcrossMm;
+    Out.SeatDropMm=HomeSpan::BearingHeight-Offer.Site.Seats.Left.Top;
     return CheckPlacement(PC,Out);
 }
 

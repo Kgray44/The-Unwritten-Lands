@@ -35,7 +35,7 @@ Block Anchors(const Survey& S,const Pieces& Homes,Id Installed={},int AcrossMm=0
         if (P.Socket==S.OpenSocket) return Block::Stale;
         if (P.Socket!=S.Socket) continue;
         if (Beam || Installed==Id{} || P.Id!=Installed) return Block::Collision;
-        if (P.Turn!=S.Datum.Turn || P.Active || !Same(Position(P),S.Datum.Member({S.Stock,AcrossMm})))
+        if (P.Turn!=S.Datum.Turn || P.Active || !Same(Position(P),S.Datum.Member({S.Stock,AcrossMm},S.Seats.Left.Top)))
             return Block::Stale;
         Beam=true;
     }

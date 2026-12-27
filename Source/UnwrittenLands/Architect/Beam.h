@@ -79,7 +79,8 @@ Preview Inspect(const Intent& I,const Survey& Current,unsigned Posts,Clearance&&
         return C;
     };
     const auto C=Evaluate(I.Draft);
-    Preview P{C,S.Datum.Member(I.Draft),S.Datum.Mark(C.Left),S.Datum.Mark(C.Right),{S.Stock}};
+    Preview P{C,S.Datum.Member(I.Draft,S.Seats.Left.Top),S.Datum.Mark(C.Left,S.Seats.Left.Top),
+              S.Datum.Mark(C.Right,S.Seats.Right.Top),{S.Stock}};
     P.CanAlign=!C.Ready() && P.Alternative!=I.Draft && Evaluate(P.Alternative).Ready();
     return P;
 }
@@ -156,7 +157,7 @@ public:
         if (!Active || !Bypass() || Selected.Datum.Turn<0 || Selected.Datum.Turn>=24 ||
             !Same(Eye,Eye) || !Same(Ray,Ray) || std::abs(Ray.Z)<1.e-6 ||
             std::abs(Ray.X*Ray.X+Ray.Y*Ray.Y+Ray.Z*Ray.Z-1.)>.0001) return false;
-        const Point Origin=Selected.Datum.Member({Selected.Stock});
+        const Point Origin=Selected.Datum.Member({Selected.Stock},Selected.Seats.Left.Top);
         const double Distance=(Origin.Z-Eye.Z)/Ray.Z;
         if (!(Distance>0. && Distance<=1200.)) return false;
         const double A=Selected.Datum.Turn*3.14159265358979323846/12.;

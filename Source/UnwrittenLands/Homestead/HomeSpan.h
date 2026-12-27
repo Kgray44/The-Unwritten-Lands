@@ -45,7 +45,7 @@ inline bool Valid(const Seat& S)
 {
     return S.Inner>0 && S.Inner<S.Outer && S.Outer<=Edge+PostHalf &&
         S.CentreX>=-PostHalf && S.CentreX<=PostHalf && S.Width>0 && S.Width<=2*PostHalf &&
-        S.Top==BearingHeight;
+        S.Top>0 && S.Top<=BearingHeight;
 }
 inline Contact Overlap(const Seat& S,const Pose& P,int Sign)
 {
@@ -59,13 +59,15 @@ inline Contact Overlap(const Seat& S,const Pose& P,int Sign)
 }
 inline Check Bearing(const Opening& O,const Pose& P,unsigned Posts,unsigned Socket)
 {
-    if (!Valid(O.Left) || !Valid(O.Right) || O.Minimum<=0 || O.MinWidth<=0 ||
+    if (!Valid(O.Left) || !Valid(O.Right) || O.Left.Top!=O.Right.Top ||
+        O.Minimum<=0 || O.MinWidth<=0 ||
         O.MaxWidth<O.MinWidth || O.MaxWidth>2*PostHalf || O.MaxDepth<=0 || O.MaxDepth>200 ||
         P.Size.Length<=0 || P.Size.Length>2*(Edge+PostHalf) || P.Size.Width<=0 || P.Size.Depth<=0 ||
         P.Turn<0 || P.Turn>=24) return {};
     Check C{Block::Clear,Overlap(O.Left,P,1),Overlap(O.Right,P,-1)};
     if (!HomePhysics::BeamBearing(Posts,Socket)) C.Reason=Block::Post;
-    else if (P.Size.Width>O.MaxWidth || P.Size.Depth>O.MaxDepth) C.Reason=Block::Section;
+    else if (P.Size.Width>O.MaxWidth || P.Size.Depth>O.MaxDepth ||
+             P.Size.Depth<=BearingHeight-O.Left.Top) C.Reason=Block::Section;
     else if (P.Turn)
     {
         // Mark the two targets, never report unrotated bearing as observed.
@@ -96,8 +98,8 @@ struct Frame
         return {Base.X+(X*std::cos(A)-Y*std::sin(A))*.1,
                 Base.Y+(X*std::sin(A)+Y*std::cos(A))*.1,Base.Z+Z*.1};
     }
-    Point Member(const Pose& P) const { return Local(Edge+double(P.X),P.Y,BearingHeight); }
-    Point Mark(Contact C) const { return Local(Edge+C.X,C.Y,BearingHeight); }
+    Point Member(const Pose& P,int Top=BearingHeight) const { return Local(Edge+double(P.X),P.Y,Top); }
+    Point Mark(Contact C,int Top=BearingHeight) const { return Local(Edge+C.X,C.Y,Top); }
 };
 inline bool Same(Point A,Point B)
 {

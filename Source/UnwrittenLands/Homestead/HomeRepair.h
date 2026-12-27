@@ -69,8 +69,8 @@ inline bool Check(const FHomeLedger& L,const FHomeOffer& Offer,bool Installed,bo
     const auto& S=Offer.Site;
     if (Offer.Origin!=Architect::Provenance::Delivered || !Offer.Operation || !Offer.Piece.IsValid() || !Offer.Builder.IsValid() ||
         L.World!=Offer.World || !L.World.IsValid() || L.Pieces.Num()>HomePhysics::MaxPieces ||
-        S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=0 ||
-        S.Stock.Width<=0 || S.Stock.Width>180 || S.Stock.Depth<=0 || S.Stock.Depth>200 ||
+        S.Stock.Length>HomeSpan::ClearLength || S.Socket>=4 || S.Stock.Length<=4 ||
+        S.Stock.Width<=4 || S.Stock.Width>180 || S.Stock.Depth<=4 || S.Stock.Depth>200 ||
         !HomeSpan::Same(S.Datum.Base,S.Datum.Base) || S.Datum.Turn<0 || S.Datum.Turn>=24 ||
         (!Preview && !Architect::Inspect({S,{S.Stock,Offer.AcrossMm}},S,15,[](auto){return HomeSpan::Block::Clear;}).Fit.Ready()))
         return false;

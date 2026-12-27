@@ -1,5 +1,7 @@
-// Specialist only. Compile on the same source tree as the four owner returns.
+// Specialist only. Compile with the six pinned owner returns.
 #include "Architect/Willowbend.h"
+#include "Architect/MillSeats.h"
+#include "Fellowship/Willowbend.h"
 #include "Architect/Formwork.h"
 #include "Keystone/Stock.h"
 #include "Artisan/BeamReceipt.h"
@@ -137,13 +139,36 @@ int main(int argc,char** argv)
     if (Reverse) {std::swap(B.StockOwner,B.Owner); Fit.Actor=B.Owner; Fit.Builder={73};}
     const Q::BeamBay Bay{I.World,I.Rules,I.Site,I.SiteRevision,I.Assembly,I.Bay,I.Neighbor,
         B.StockTile,B.SiteTile,B.Stack,B.StockOwner,B.Owner,Cut.Product.Material,Cut.Pattern.DefinitionRevision};
-    const A::Survey S{Bay.World,Bay.Rules,Bay.Site,Bay.SiteVersion,Bay.Assembly,Bay.Slot,Bay.Neighbor,
+    A::Survey S{Bay.World,Bay.Rules,Bay.Site,Bay.SiteVersion,Bay.Assembly,Bay.Slot,Bay.Neighbor,
         Bay.StockTile,Bay.SiteTile,Bay.Stack,Bay.StockOwner,Bay.Owner,Bay.Material,Bay.DefinitionVersion,
         Fit.StockRevision,Fit.SiteRevision,1,Spec.Revision,{Fit.Item,Fit.History},
         {int(D.Length/1000),int(D.Width/1000),int(D.Depth/1000)},
-        {{1500,1620,0,100,2600},{1500,1620,0,100,2600},80,60,100,100},
+        {{},{},80,60,100,100},
         {{0,0,500},0},B.Socket,B.OpenSocket,B.Masonry,B.Left,B.Right};
     REQUIRE(A::SameBay(S,B) && Echoes::Willowbend.Matches(B) && Echoes::Willowbend.Matches(S));
+    // Echoes' own interior on its dry reference bank. Actual pad dimensions
+    // are projected on every process, including both cold readers.
+    const auto Site=Echoes::Survey(Echoes::Mill,3,7,{17,0.,0.,60,61,true},[](double X,double)
+    {
+        const bool Wet=X>=3.;
+        return Echoes::Ground{Wet ? -.35 : .45+std::max(0.,-X-4.)*.06,0.,.06,true,Wet,false};
+    });
+    REQUIRE(Site);
+    const auto Room=Echoes::Interior(*Site,{});
+    REQUIRE(A::ReadSeats(*Site,Room,S));
+    REQUIRE(S.Seats.Left.Top==2560 && S.Seats.Left.Width==160 && S.Seats.Right==S.Seats.Left);
+    const int Curb=S.Stock.Depth+S.Seats.Left.Top-A::BearingHeight;
+    REQUIRE(Curb==40 && A::RoomClearance(Room,S,{S.Stock})==A::Block::Clear);
+    auto Bad=Room;
+    auto Pad=std::find_if(Bad.Pieces.begin(),Bad.Pieces.end(),[](const auto& M)
+        {return M.Part==Echoes::Trace::Bearing && M.Skin==Echoes::Finish::Oak;});
+    REQUIRE(Pad!=Bad.Pieces.end());
+    auto Unchanged=S;
+    Pad->Centre.Z+=.001;
+    REQUIRE(!A::ReadSeats(*Site,Bad,Unchanged) && Unchanged==S);
+    REQUIRE(A::RoomClearance(Bad,S,{S.Stock})==A::Block::Collision);
+    Pad->Solid=false;
+    REQUIRE(!A::ReadSeats(*Site,Bad,Unchanged));
     namespace F=Fellowship;
     const F::Descriptor Live{{Land.Land.World,Land.Land.Authored,Land.Land.Terrain},S.World,1,1,S.Rules,1};
     F::Grant Grant{S.World,Fit.Actor,S.Rules,S.Site,true,true,false,true,true};
@@ -199,9 +224,23 @@ int main(int argc,char** argv)
         };
         if (Mode=="roof")
         {
-            // Free construction fixture on the same datum. No claim of a
-            // manufactured roof kit, weather simulation or terrain clearance.
-            REQUIRE(!A::RoofHolds(0,Mask(),S.Stock.Depth));
+            // Check the actual room against the conservative Homestead roof
+            // clearance box (cm, inset 0.2 cm). Do not silently remove history.
+            int Intrusions=0;
+            for (const auto& M : Room.Pieces)
+            {
+                if (!M.Solid || std::abs(M.Centre.X)*100.>=186.8+50.*M.Size.X ||
+                    std::abs(M.Centre.Y)*100.>=186.8+50.*M.Size.Y ||
+                    M.Centre.Z*100.+M.Size.Z*50.<=260.2 ||
+                    M.Centre.Z*100.-M.Size.Z*50.>=341.8+Curb*.1) continue;
+                REQUIRE(M.Part==Echoes::Trace::Timber && M.Skin==Echoes::Finish::Oak);
+                ++Intrusions;
+            }
+            REQUIRE(Intrusions==2);
+            std::puts("BLOCKED full roof on intact Echoes kit: 2 existing lean-to timbers in clearance box");
+            // Separate clear-space fixture on the same datum. No removal,
+            // stock, weather simulation or terrain clearance is implied.
+            REQUIRE(!A::RoofHolds(0,Mask(),Curb));
             for (C::Byte Side : std::array<C::Byte,2>{1,2})
             {
                 auto Frame=S.Datum;
@@ -209,7 +248,7 @@ int main(int argc,char** argv)
                 const auto At=Frame.Local(A::Edge,A::Edge,0);
                 Homes.push_back({{C::Word(45+Side)},Fit.Builder,B.Masonry,{At.X,At.Y,At.Z},15,C::Byte(Frame.Turn),Side});
             }
-            REQUIRE(A::RoofHolds(0,Mask(),S.Stock.Depth));
+            REQUIRE(A::RoofHolds(0,Mask(),Curb));
             const auto Top=S.Datum.Local(0,0,A::BearingHeight);
             Homes.push_back({{48},Fit.Builder,B.Masonry,{Top.X,Top.Y,Top.Z},10});
             G.Waymark=Project(Legacy,Land.Land.World,Homes);
@@ -218,12 +257,12 @@ int main(int argc,char** argv)
         }
         else
         {
-            REQUIRE(A::RoofHolds(0,Mask(),S.Stock.Depth) && Homes.size()==9 && Homes.back().Kind==10);
+            REQUIRE(A::RoofHolds(0,Mask(),Curb) && Homes.size()==9 && Homes.back().Kind==10);
             const auto& Roof=Homes.back().At;
             const auto Covered=[&](double X,double Y){return A::UnderRoof(X-Roof[0],Y-Roof[1],600-Roof[2]);};
             REQUIRE(Covered(0,120) && !Covered(0,210));
             REQUIRE(R.Stock.Count==2 && R.Installed.Count==1 && R.Offcut.Item==103);
-            std::puts("PASS cold roof footprint: sheltered at 120 cm, exposed at 210 cm");
+            std::puts("PASS 2560 mm Echoes seats, 40 mm curb, cold roof footprint at 120 cm, exposed at 210 cm");
         }
         return 0;
     }
@@ -240,7 +279,7 @@ int main(int argc,char** argv)
         REQUIRE(C::Rejoin(R,B,Fit,false).Status==Result::Denied);
         auto Other=Fit; ++Other.Item;
         REQUIRE(C::Rejoin(R,B,Other,true).Status==Result::Conflict);
-        REQUIRE(A::Same(A::Position(Homes.back()),{171.+Offset*.1,0,760}));
+        REQUIRE(A::Same(A::Position(Homes.back()),{171.+Offset*.1,0,756}));
         REQUIRE(Homes.size()==6 && R.Stock.Count==2 && R.Installed.Count==1 && R.Offcut.Item==103 &&
             R.Offcut.Facts.MassGrams==1800 && R.LossGrams==200 && R.Event.Actor==B.Owner &&
             R.Stock.Members[0].Ref.Item==101 && R.Stock.Members[1].Ref.Item==102);
@@ -276,7 +315,9 @@ int main(int argc,char** argv)
     }
     REQUIRE(Check(Homes,Peer.Allows(Link,Live,Grant,F::Right::Fit,B.Site))==A::Block::Clear);
     C::Mark After;
-    const auto Proposed=A::Inspect(Book.View(),S,9,[](auto){return A::Block::Clear;});
+    const auto Proposed=A::Inspect(Book.View(),S,9,[&](auto P){return A::RoomClearance(Room,S,P);});
+    REQUIRE(Proposed.Fit.Left.Along==120 && Proposed.Fit.Right.Along==120 && Proposed.Left.Z==756.);
+    REQUIRE(Proposed.Centre.Z==756. && Proposed.Centre.Z+S.Stock.Depth*.1==760.+Curb*.1);
     const auto At=Proposed.Centre;
     REQUIRE(Proposed.Fit.Ready());
     Changed=Homes;
@@ -321,6 +362,10 @@ int main(int argc,char** argv)
     REQUIRE(Gate()==A::Block::Clear);
     Q::BeamHold Hold,Second;
     const Q::BeamFit Request{Bay,Fit.Operation,Fit.Actor,Fit.StockRevision,Fit.SiteRevision,Claims.Revision,S.Delivered};
+    F::Participant Builder{Peer,Link,Grant,Fit.Builder,true};
+    REQUIRE(F::MayFit(Builder,Live,B,Fit,Request));
+    Builder.Builder={};
+    REQUIRE(!F::MayFit(Builder,Live,B,Fit,Request));
     Q::StockPiece Piece{Fit.Item,S.Stock.Length,{},false,true};
     REQUIRE(Q::ReserveBeam(Claims,Hold,Bay,Request,R.Stock,R.Installed,Arrival,Piece,Fit.Actor,10,30,true)==Q::Result::Applied);
     auto Rival=Request; ++Rival.Operation; Rival.ClaimRevision=Claims.Revision;
