@@ -1,6 +1,10 @@
 #pragma once
 #include "Curiosities.h"
-#include "Echoes/MillHistory.h"
+#if __has_include("../Echoes/MillHistory.h")
+#include "../Echoes/MillHistory.h"
+#else
+#include "UnwrittenLands/Echoes/MillHistory.h"
+#endif
 
 // Optional joint leaf. Include only in the owner's delivery callback or a
 // paired test. A reference is valid just for the synchronous lookup. The
