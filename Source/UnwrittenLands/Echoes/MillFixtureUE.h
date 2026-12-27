@@ -168,7 +168,7 @@ struct FMillFixture
             !Datum.IsValid() || !Datum->IsRegistered() || !Datum->GetComponentScale().Equals(FVector::OneVector) ||
             !IsValid(Datum->GetOwner()) || Datum->GetOwner()->IsHidden() || Pin!=Mounted) return {};
         auto* World=PC.GetWorld();
-        auto* Walker=PC.GetPawn();
+        APawn* Walker=PC.GetPawn();
         auto* Local=PC.GetLocalPlayer();
         if (!World || Datum->GetWorld()!=World || !IsValid(Walker) || PC.GetViewTarget()!=Walker ||
             !Local || !Local->ViewportClient || !Local->ViewportClient->Viewport) return {};
