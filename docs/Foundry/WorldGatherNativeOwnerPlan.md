@@ -52,3 +52,38 @@ After N1–N4 actual pass, ordinary inventory selection of the identified twig a
 4. Actual private save/re-read and observed write exit, fresh process restore suppress tombstone before source registration, same exact identity/history/custody/moisture. Failed/partial/oversized/wrong world save leaves previous world untouched; retry Replay.
 
 No native scaffold activated because actual N1 source/material/allocator is missing. This is exact construction order, not a new runtime owner or a claim of a playable gather.
+
+## Narrow implemented portable source-key allocation foundation
+
+Quartermaster/NaturalSourceRegistry.h supplies a bounded immutable 64-source
+allocation page, not a world allocator. The caller must independently
+authorize the intact FGuid-to-domain World association, complete exact
+FIslandRecipe fields (signed seed; raw IEEE32 radius/relief; version,
+forest version, bank edition), authored revision, actual terrain/producer/
+generator revision and digest. Full keys add actual parent/event/unthinned
+ordinal. No hashing, index, load order or runtime token substitutes for any
+field. Source asset/material qualification and physical pickup remain absent.
+
+An actual world owner reserves one distinct nonzero reservation and exact
+contiguous 2*N ID range in the existing shared namespace (source and
+pre-associated item IDs, not two inventory items). The caller passes a
+complete authorized occupied-ID set excluding only this registry's same
+reservation. The page does not allocate the world ID or reservation. It
+rejects range overflow, occupied collisions, zero/duplicate IDs, duplicate
+source keys, event/parent ambiguity, source parent/event ID overlap and
+mismatched context. Sorted keys yield identical IDs independent of supplied
+order; exact retries are Replay, changed context/roster/range conflicts.
+No append/reallocation when tiles stream. Forward and role-specific reverse
+lookups require exact context plus authority; no invented source on a miss.
+
+The fixed 2400-byte QNS1 little-endian optional image reuses the existing
+Quartermaster RecordDetail codec and retains all GUID/recipe/key/ID bits.
+Decode uses expected context and grant PLUS independently admitted exact
+owner roster and other occupied IDs, rebuilds the canonical page and rejects
+even structurally valid but different source mappings. Canonical unused
+records required; invalid input does not mutate output. Outer real world
+save owner still owns aggregate integrity and atomic persistence, mapping,
+retirement/physical source authority and future migration; no UWaymark
+field or independent file is introduced. Test fixture is synthetic portable
+only: deterministic order/replay, duplicate/neighbor/collision/overflow,
+wrong context/role/access, encode/decode canonical and tamper cases.
