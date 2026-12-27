@@ -2,6 +2,10 @@
 
 [How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
 
+## Touchstone · Willowbend W01-09 · 27 December 2026
+
+[Local source and portable return](Touchstone/Willowbend.md) on `codex/touchstone-willowbend-w01-09`, code through `b535a7cb` from `0137dd5d`. Core can admit the contextual Use adapter and independent seating and page channels after reconciling the bank input, Wayfinder focus, chair and peer hooks. The optional combined fixture uses pinned local owner revisions. Separate Unreal, peer and same-world restart checks remain open. No matching Foundry case or gameplay acceptance.
+
 ## Project Foundry · 26 December 2026
 
 [Foundry](Foundry/README.md) F01–F04 landed in [#164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164). Use the [current handoff](Foundry/Handoff.md) and explicit Core processing. [Pilot evidence](STATUS.md#foundry) covers three Windward checks and cold recovery.
