@@ -416,7 +416,7 @@ HanamiPreview02::Mask ReadPreview02(){
  // in the full group or explicitly separate geography/optical triage. It
  // never combines with photometric optics-only scope or another test arm.
  if(HasHorizon&&(!HasLandscape||LandscapePhoto||HasTriage||!bFixtureProfile||!FApp::IsUnattended()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Horizon-"),ESearchCase::CaseSensitive)))return Reject(TEXT("horizon_fixture_scope"));
- if(HasLandscape&&(!bFixtureProfile||HasComposite||HasCold||HasCoat||HasContinuity||HasFar||(HasTriage&&!LandscapePhoto&&!LandscapeSubstrate)||
+ if(HasLandscape&&(!bFixtureProfile||HasComposite||(HasCold&&!SurfaceCold)||HasCoat||HasContinuity||HasFar||(HasTriage&&!LandscapePhoto&&!LandscapeSubstrate)||
     !Seen.Contains(TEXT("studiohanamipreview02grouped"))||(!HasMappedWave&&!Seen.Contains(TEXT("studiohanamipreview02eyepair")))||
     !Seen.Contains(TEXT("studiolightingreadback"))||!Seen.Contains(TEXT("studiogroundlifewitness"))||
     (!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Landscape-"),ESearchCase::CaseSensitive)&&!CompactInletProfile)))return Reject(TEXT("landscape_fixture_scope"));
@@ -499,14 +499,16 @@ HanamiPreview02::Mask ReadPreview02(){
    HasPhotometric||HasMappedWave||((RichMapComposite||SharedSward||RichBrackenD||TerrainRaw)&&!NaturalInletBanks)||(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-MeadowRelief-"),ESearchCase::CaseSensitive)&&!CompactInletProfile)))return Reject(TEXT("meadow_relief_disposable_fixture_only"));
  if(HasRichVisual&&(!bFixtureProfile||!FApp::IsUnattended()||!SameDLL||(!HasLandscapeGeo&&!RichPhoto)||Landscape!=HanamiPreview02::LandscapeArm::Candidate||
     Requested!=GroundGuildCandidate||GroupMode!=TEXT("ground-guild")||HasHorizon||HasLush||LandscapeSubstrate||(HasPhotometric&&!RichPhoto)||
-    Seen.Contains(TEXT("studiohanamipreview02coherentgeology"))||HasComposite||HasCold||HasCoat||HasContinuity||HasFar||(HasTriage&&!RichPhoto)||
+    Seen.Contains(TEXT("studiohanamipreview02coherentgeology"))||HasComposite||(HasCold&&!SurfaceCold)||HasCoat||HasContinuity||HasFar||(HasTriage&&!RichPhoto)||
     !DryValleyWitness||!ContinuousDryValley||(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichVisual-"),ESearchCase::CaseSensitive)&&!CompactInletProfile)))return Reject(TEXT("rich_visual_fixture_only"));
  if(SharedSward&&(!HasRichVisual||!bFixtureProfile||!FApp::IsUnattended()||(!RichMapComposite&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SharedSward-"),ESearchCase::CaseSensitive))))return Reject(TEXT("shared_sward_fixture_only"));
  if(Seen.Contains(TEXT("studiohanamipreview02coherentgeology"))&&(!bFixtureProfile||!FApp::IsUnattended()||!HasLandscapeGeo||Landscape!=HanamiPreview02::LandscapeArm::Candidate||Requested!=GroundGuildCandidate||HasHorizon||HasPhotometric||LandscapeSubstrate||HasLush||
     !FPaths::GetCleanFilename(Dir).Contains(TEXT("-CoherentGeology-"),ESearchCase::CaseSensitive)))return Reject(TEXT("coherent_geology_fixture_only"));
  if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-GeoTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("geo_triage_fixture_scope"));
  if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&(!bFixtureProfile||!((Requested==Transformation&&GroupMode==TEXT("transformation"))||((HasComposite||LandscapePhoto||LandscapeSubstrate)&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")))||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("optical_triage_fixture_scope"));
- if(FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))&&(!bFixtureProfile||Requested!=Transformation))return Reject(TEXT("cold_start_composed_mask"));
+ // The exact full-art cold pair is a scheduler observation of the same
+  // already admitted ground-guild landscape. Legacy cold remains 399 only.
+  if(HasCold&&(!bFixtureProfile||(SurfaceCold?(Requested!=GroundGuildCandidate||GroupMode!=TEXT("ground-guild")||!HasLandscapeGeo||!RichMapComposite||!SameDLL||!FApp::IsUnattended()):Requested!=Transformation)))return Reject(TEXT("cold_start_composed_mask"));
  if(Seen.Contains(TEXT("studiohanamipreview02groundcontinuity"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("ground_continuity_geometry_scope"));
  if(Seen.Contains(TEXT("studiohanamipreview02farsubstrate"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("far_substrate_geometry_scope"));
  if(Seen.Contains(TEXT("studiohanamipreview02littercoat"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("litter_coat_geometry_scope"));
