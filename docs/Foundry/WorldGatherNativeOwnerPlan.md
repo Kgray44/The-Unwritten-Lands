@@ -87,3 +87,35 @@ retirement/physical source authority and future migration; no UWaymark
 field or independent file is introduced. Test fixture is synthetic portable
 only: deterministic order/replay, duplicate/neighbor/collision/overflow,
 wrong context/role/access, encode/decode canonical and tamper cases.
+
+
+## Exact natural twig material projection (portable source)
+
+Keystone Materials and Registry require grade/revision/property provenance;
+their twig values are explicitly illustrative. No approved oak density or
+harvestable detached oak volume has been located in the current runtime
+registry. Arbor and Relics visual roles alone cannot grant physical material
+facts. No default density, species binding or material mass was added.
+
+NaturalTwigMaterial consumes a previously reserved full-key source/item
+association, independently approved material/revision/qualification/reference
+volume basis, actual measured solid volume at that same oven-dry reference,
+length and maximum cross section bound, source revision, condition, shape,
+history and existing custodian. It independently resolves the expected key
+and IDs, binds all versions and the exact current world seconds, and consumes
+the existing valid item-bound passive MoistureState after at least one
+authoritative interval. Neither soil humidity nor mesh bounding-box volume
+enters the mass calculation. This implementation supports only integer
+density kg/m3 and integer dry-reference solid mm3. Exact dry mg is density
+times volume divided by 1000; exact grams must equal MoistureState.DryGrams.
+Water mg is dry mg times actual model Ppm divided by 1e6. Fractional dry
+grams or water milligrams require an independently reviewed precision
+extension; they are rejected rather than rounded. Wet mass is their sum.
+The projection is read-only, carries the full key, original physical evidence
+and custody record, and does not authorize actual pickup or mutate history.
+An external source owner must independently authenticate the approved
+material, actual shape/reference-volume evidence, history/custody and exposure
+interval. Initial/mock humidity, stale/mismatched identity, active kiln
+inputs, unknown basis, invalid numeric ranges and mismatched dry mass refuse.
+Tests are synthetic, never an oak material admission, actual source, native
+interaction, or save/restart proof.
