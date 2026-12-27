@@ -1,12 +1,12 @@
 # Project Foundry · Shared builds and Unreal sessions
 
-**Registered 26 December 2026 · Design · F01–F04 · Owner: Genesis Core**
+**Registered 26 December 2026 · Local trial · F01–F04 · Owner: Genesis Core**
 
 [Project tracker](../PROJECTS.md#foundations) · [Submit a contribution](Handoff.md) · [Build pipeline](../16-BUILD-PIPELINE.md) · [Resource coordination](../17-RESOURCE-COORDINATION.md) · [Shared playtests](../SHARED-PLAYTESTS.md)
 
 Combine compatible changes from several projects into one playable revision. Build it once, open Unreal once for each compatible group of checks and give each contributor a result they can reproduce.
 
-**Use today.** Send Core the [handoff](Handoff.md#submit-today) with the exact commit, dependencies and player route. Core can already group compatible changes before a build. Keep using the existing handoff until Core publishes a verified queue location and submission instructions. The automated queue and general shared runner are planned.
+**Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. All three checks then passed, including recovery in a fresh process and a repeat in reverse order after a deliberate failure. [Native trial notes](../STATUS.md#foundry).
 
 ## First useful delivery
 
@@ -17,7 +17,9 @@ Combine compatible changes from several projects into one playable revision. Bui
 | F03 | Shared Unreal session | Run at least three real gameplay checks across two or more projects in one game process. Prove independent cases still pass in a different order. |
 | F04 | Results and recovery | Save a result per case. Inject a controlled failure, block its dependents and demonstrate a clean unrelated check. Preserve completed results across interruption and compare elapsed time with equivalent separate runs. |
 
-Start taking real contributions as soon as F01 works. Make a combined build available for manual review at F02 while the automated runner is in development. No dashboard, service or migration of every test is needed for the pilot.
+## Try the development build
+
+Run the [play command](Handoff.md#core-operator) for the installed batch. In solo Windward, press F10 after entering the world. Choose **Field inventory** or **Field crafting** to work with individual materials and a physical bench. Under **Settings → Developer**, open **Material history workshop** or **Quartermaster delivery bank**. On level dry ground, use E to move the crate, build the rail, hang the coil and store the fitting. Practice data stays in the development profile.
 
 ## How a batch works
 
@@ -53,10 +55,10 @@ Core remains the sole integration and publication owner. A test batch does not a
 
 ## First native pilot
 
-Start with one Kestrel flight check, one Quartermaster bank check and one Artisan basket check if their setup can be isolated. Keep resume cases for the cold restart pair. A later linked outing can follow [one wet twig](../SHARED-PLAYTESTS.md#start-with-one-wet-twig) through crafting and recovery.
+The pilot uses the material journal, Quartermaster bank and Artisan basket. Kestrel remains standalone. Keep resume cases for the cold restart pair. A later linked outing can follow [one wet twig](../SHARED-PLAYTESTS.md#start-with-one-wet-twig) through crafting and recovery.
 
 [PracticeQualification.py](../../Tools/PracticeQualification.py) starts a child process per probe. [BookRoute.py](../../Tools/BookRoute.py) already sequences actions within one launch. The [Hanami grouped phases](https://github.com/Kgray44/The-Unwritten-Lands/pull/153) are a branch example. Reuse the sequencing idea without depending on private art.
 
-In development builds, let adapted [Kestrel](../../Source/UnwrittenLands/Kestrel/KestrelPackageProbe.cpp), [Quartermaster](../../Source/UnwrittenLands/Quartermaster/QuartermasterPackageProbe.cpp) and [Artisan](../../Source/UnwrittenLands/Artisan/ArtisanBasketPackageProbe.cpp) probes return a result to the runner in grouped mode. Preserve standalone exits and player-priority cancellation. Give every case a deadline and its own assertions. Restore held keys, focus, camera, actors, timers, delegates, temporary settings and test files. If cleanup cannot be verified, stop that session and isolate the remaining cases.
+In the Development Editor, adapted [material](../../Source/UnwrittenLands/UI/WayfinderMaterialPractice.cpp), [Quartermaster](../../Source/UnwrittenLands/Quartermaster/QuartermasterPackageProbe.cpp) and [Artisan](../../Source/UnwrittenLands/Artisan/ArtisanBasketPackageProbe.cpp) probes return a result to the runner in grouped mode. Preserve standalone exits and player-priority cancellation. Give every case a deadline and its own assertions. Restore held keys, focus, camera, actors, timers, delegates, temporary settings and test files. If cleanup cannot be verified, stop that session and isolate the remaining cases.
 
 Measure launches, build time, elapsed test time, slow frames and memory growth under the same revision, settings, route and assertions. Report cold and warm runs separately. A faster run that skipped a check cannot establish a speedup.

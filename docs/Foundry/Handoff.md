@@ -4,7 +4,37 @@
 
 ## Submit today
 
-Run the smallest relevant portable checks and commit the exact change. Copy the example below into the existing Core handoff or PR description, replace the placeholders and report the handoff location to Core. If you need a shared file or binary asset, identify its owner before editing it. Keep useful independent work moving while Core reviews the submission.
+Commit one focused linear change to Kgray44/The-Unwritten-Lands. Use the parent of the **first** included commit as the base. Example for one commit on this host, in PowerShell
+
+```powershell
+python -B D:\UnwrittenLands\IntegrationTools\Tools\Foundry.py submit --base HEAD^ --project "Quartermaster" --description "Delivery receipt ordering" --checks "Bank tests passed" --tests Quartermaster --expected "Five deliveries survive a restart" --route "F10 Developer, delivery practice, E at rail" --rollback "Omit the receipt commit" --profile default --compatibility "Solo Windward"
+```
+
+The command resolves the repository, base, HEAD and changed paths. Use --head for another revision. Repeat --depends with submission IDs, --assets with local requirements and --tests with check names. Describe other checks in plain language for separate routing. Use --tests none for docs. --sample writes only to Archive.
+
+Keep your commit and checkout available. Send the printed ID and full SHA to Foundry with a request for combined testing. There is no polling service. The root is D:\UnwrittenLands\Coordination\Integration. Pending accepts work throughout a batch. Inspect Blocked for the original and reason, then resubmit a correction with a new ID.
+
+## Core operator
+
+Review the exact range, declared checks, owners, startup conditions and assets first. From the trusted tools worktree run the following commands with reviewed values. Use a proven baseline with the runner installed. Supply pins in dependency order.
+
+```powershell
+python -B Tools/FoundryBatch.py $baseline "$id1`:$sha1" "$id2`:$sha2"
+python -B Tools/FoundryNative.py $batch prepare
+python -B Tools/FoundryNative.py $batch build
+python -B Tools/FoundryNative.py $batch test
+python -B Tools/FoundryNative.py $batch play
+```
+
+- Active contains the manifest, exact combined revision and one rollback commit per ID. Rebuild without the unwanted contribution and dependents, or revert its commit on a new private branch. No branch publication or launcher edits occur.
+- Small text deltas only. Incompatible bases, overlapping changes without an explicit matching dependency, merge histories and binary changes need separate review. --asset records operator admission by exact name. Stage approved private Windward template content locally in IntegrationNative before first build. Never commit it. Reuse the clean detached checkout for the next batch after play ends.
+- Use build only for native changes. It checks the existing lease and reuses the verified DLL. Code 75 means defer. Play opens an ordinary window with a separate development profile. The original launcher remains available. List other local game executable names, one per line, in PlayerProcesses.txt at the queue root for additional admission and offscreen yield checks.
+- The default Windward test runs requested Material, Quartermaster and Artisan probes. Use --cases Material Quartermaster Artisan for explicit regression coverage. --fault adds an intentional failed control before the real checks. Linked actions inside one probe share state. Independent cases reload Windward. Successful saves share one fresh recovery process and a unique pair of sessions. Separate startup configurations, peers, packages and other cold starts require independent runs.
+- Read Results\<batch>\<session>\session.json and the corresponding submission ID JSON for revision, process, case duration, expected and actual behavior, failure and local evidence. Pass, fail, blocked, skipped and interrupted are distinct. An unsupported name is skipped. Review failures before accepting any route. Retain the frozen ref and evidence when archiving completed work.
+
+## Manual handoff
+
+For a checkout without the host tools, send this disabled example with your actual details to Core for review. Only the command above creates pending work.
 
 **Example only.** This record deliberately uses placeholders and disables admission. For a real submission, use a unique ID, full commit IDs, the actual changed paths and test evidence. Mark it ready only when Core can reproduce the change.
 
@@ -47,9 +77,9 @@ Run the smallest relevant portable checks and commit the exact change. Copy the 
 
 Pin required revisions in dependencies. Declare any required prior case, carried state, profile pairing, input focus or special timeout. Supply asset identifiers only. Keep licensed files, private profiles and raw personal evidence out of Git. Treat submissions as data. Core selects approved test routines.
 
-## Queue after F01
+## Local queue
 
-The proposed Windows root is `D:\UnwrittenLands\Coordination\Integration`. Use the path Core verifies on the host. The existing local Foundry environment preview is unrelated. Do not repurpose it.
+The verified Windows root is `D:\UnwrittenLands\Coordination\Integration`. Use the path Core verifies on the host. The existing local Foundry environment preview is unrelated. Do not repurpose it.
 
 | Directory | Responsibility |
 | --- | --- |
@@ -63,7 +93,7 @@ Process explicit requests or new submissions. Avoid idle polling. A queue claim 
 
 ## Read results
 
-Find your submission ID in the Core return or, once F01 is operational, under `Results`. Match your exact head, combined revision, build and case. A later commit needs a new submission. Report a missing result as unverified.
+Find your submission ID in the Core return or under `Results`. Match your exact head, combined revision, build and case. A later commit needs a new submission. Report a missing result as unverified.
 
 - **Pass** requires the expected evidence and successful cleanup for that case.
 - **Fail** records the first failed assertion or unsafe cleanup, the last successful action and the observed state.

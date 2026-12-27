@@ -1,4 +1,5 @@
 #include "ArtisanBasketPreview.h"
+#include "../Integration/FoundrySession.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
@@ -21,7 +22,10 @@ struct FBasketProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AArtisanBasketPreview> Preview;TWeakObjectPtr<ACameraActor> Camera;
     FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool BrowserDone=false,Resume=false,GameplayDone=false;
-    bool End(bool Pass,const TCHAR* Why){if(Camera.IsValid())Camera->Destroy();if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool End(bool Pass,const TCHAR* Why){if(Camera.IsValid())Camera->Destroy();if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);
+        if (FoundrySession::Running(TEXT("Artisan"))) FoundrySession::Finish(TEXT("Artisan"),Pass,Why);
+        else FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+        return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
@@ -121,10 +125,10 @@ struct FBasketProbe
 }
 void StartArtisanBasketPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisArtisanBasketProbe="),Mode);const bool Resume=Mode==TEXT("Resume");if(!Resume&&!FParse::Param(Args,TEXT("GenesisArtisanBasketProbe")))return;
-    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisArtisanBasketProbe="),Mode);const bool Resume=FoundrySession::Running(TEXT("Artisan")) ? FoundrySession::Reading() : Mode==TEXT("Resume");if(!FoundrySession::Running(TEXT("Artisan"))&&!Resume&&!FParse::Param(Args,TEXT("GenesisArtisanBasketProbe")))return;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(FoundrySession::Running(TEXT("Artisan")) ? TEXT("UNWRITTEN_REVIEW_YIELD") : TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
-       !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Artisan-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
+       !FParse::Value(Args,TEXT("UserDir="),UserDir)||(!FoundrySession::Running(TEXT("Artisan"))&&!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Artisan-")))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("ARTISAN_BASKET_NATIVE_PROBE refused unsafe profile"));return;}
     auto P=MakeShared<FBasketProbe>();P->PC=PC;P->HUD=HUD;P->Root=Root;P->Signal=Signal;P->Resume=Resume;

@@ -2,7 +2,7 @@
 
 **Soundtrack review 26 December 2026** · **Reviewed 26 December 2026 · Foundry, Waypoint 01, Architect and Atelier registered** · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 21 local tests, prototypes or private previews · 48 designs · 2 ongoing responsibilities
+**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 22 local tests, prototypes or private previews · 47 designs · 2 ongoing responsibilities
 
 [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
@@ -32,7 +32,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | [Co-op · First Companion](04-PLAYER-NETWORK.md) | Local test | 5 pair scenarios | 30% | [Host and peer](STATUS.md#crosswind--2026-12-16) agreed on wind and rejected a guest override. Repeat on two matched Windows installs, then disconnect and rejoin over the internet. |
 | [Field actions and shared gestures](20-EMBODIMENT.md) | Local test | Open | 30% | [Two editor worlds](STATUS.md#windward-103--from-spring-to-sea--18-december-2026) completed a handshake and high five. Repeat in a packaged pair, decline an invitation, then interrupt contact and check both players regain control. |
 | [Build and delivery](16-BUILD-PIPELINE.md) | Operational | Ongoing | — | At Windows 180, the four slots held 177–180. [#105](https://github.com/Kgray44/The-Unwritten-Lands/pull/105) reports local publication of [Windows 188](https://github.com/Kgray44/The-Unwritten-Lands/commit/76d0ddf7ecd0e52ddf498a850fa352656a82e1da) with 13 standard checks and six practice tests. Local build 210 passed 14 feature and 13 ordinary checks. The 226 report confirms 14 feature checks. Match the launcher and published receipt to the merged revision before advancing the main build. |
-| [Foundry · shared builds and Unreal sessions](Foundry/README.md) | Design | 4 · F01–04 | 0% | Core can already group changes before a build. First validate two independent [submissions](Foundry/Handoff.md), then prove three gameplay checks across two projects in one process. |
+| [Foundry · shared builds and Unreal sessions](Foundry/README.md) | Local test | 4 · F01–04 | 90% | [Three checks passed together](STATUS.md#foundry) with a fresh recovery process and reversed order after a controlled failure. Try both player routes in the private build. Package acceptance stays separate. |
 
 ## World
 

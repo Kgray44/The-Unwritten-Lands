@@ -1,5 +1,14 @@
 # Genesis delivery log
 
+## Foundry
+
+26 December 2026 · Private Win64 Development Editor · [Handoff](Foundry/Handoff.md)
+
+- Batch 833ffc3b at ed3116d1 combined Material, Quartermaster and Artisan adapters. PID 56692 returned three positive gameplay assertions but triggered a Slate text scale ensure in the Artisan browser. PID 29276 reproduced it with Artisan first at 1080p, after an intentional failure. The later journal and delivery checks continued. Keep both runs as diagnostic evidence.
+- Batch 890040c2 at 52d52e91 added the Wayfinder column fix from 470d6336. Only the affected module needed recompilation. PID 48792 yielded during the private retest. The next session, PID 57444, passed all three in fresh Windward worlds. PID 42752 reloaded the same private profile and verified journal chronology, custody and coil interaction, and basket 800 from twig 103, source 4003. PID 57332 recorded the injected failure, then passed Artisan, Quartermaster and Material in reverse order. PID 39788 passed recovery. No package, launcher switch or owner acceptance.
+
+- Same compiled revision and DLL, island digest 84a44bd3, offscreen 1280 × 720. Summing leased phase durations, the three writes took 66.781 s and cold recovery 26.828 s. The six one-case editor launches took 126.501 s in total, compared with 93.609 s grouped. This saved 32.892 s (26.0%) and four launches in one local comparison. The grouped pair ran first, the fault control second and the individual pairs last, without flushing caches. Timings exclude compilation, the interrupted attempt and the fault control. No packaged performance inference.
+
 ## Forest eye
 
 **PASS · Development Editor, SDR** · [Adaptive Highwood exposure](returns/Radiance/ForestEye.md) retains hardware GI with virtual sun. After 15 seconds under dense cover the measured camera adjustment reached +3.95 EV, returning to zero toward sunlight. The edge and away-facing trunk vary across runs. Compare the original, fixed limits, two adaptive passes and the extended walk in Highwood179.html. Windows 179 is the last verified package at this checkpoint. The candidate for 180 is opt-in. See the linked report for settings, outstanding checks and known limits.
