@@ -1988,6 +1988,8 @@ bool AIsland::BuildStudio()
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface){FString DenseArm;const bool DenseRequested=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::DenseDryLitter)||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseArm);const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((WildwoodStudio::HanamiPreview02Scope()||Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested||DenseRequested)&&!GroundLifeReady)return false;}
     if(WildwoodStudio::HanamiPreview02PetalDepositUndercoat()){if(!Soil||!Run.GroundLife.HanamiPetals.BeginUndercoat(*Soil,true))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_DEPOSIT_OWNER registered=1 same_ground_contact_owner=1 native_accepted_seats_only=1 actual_stock_unchanged=1 release=0"));}
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPetalAggregateSurface"))){const auto& W=Run.HanamiWalk;
+        if(!Surface||!Run.GroundLife.HanamiPetals.BeginAggregate(Run.Mesh,Run.SpawnM,Run.SpawnYaw,{W.Approach.X,W.Approach.Y},{W.Grove.X,W.Grove.Y},{W.Bank.X,W.Bank.Y})){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PETAL_AGGREGATE_HOLD native_private_material_or_lattice=0"));return false;}}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiOpenMeadowWalkScope()){
