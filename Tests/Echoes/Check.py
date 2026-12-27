@@ -1,0 +1,95 @@
+"""MSVC developer prompt. Use a new private scratch directory after host reserve checks."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+BASE = "0137dd5dfc35f273d7cf38dbfc05e8cb9919f6fe"
+PINS = {
+    "Artisan": "e69837c9f4f1bdcd3dd8defc1cdc18abff4e6aa7",
+    "Keystone": "d7f28cdb12934adff0ed8be6a377d6bf02a98808",
+    "Quartermaster": "ee91a05885e0238bd2c63bb46975cfa1f7a25b72",
+    "Architect": "533d3b256aa42f723a3ab380fc386ff9146e4b99",
+    "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
+    "Headway": "f9ba4937eb4205a9f801deb5c5419553e3f00943",
+    "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
+}
+root = Path(__file__).resolve().parents[2]
+src = Path("Source/UnwrittenLands")
+stage = Path(sys.argv[1]).resolve()
+
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-lazy-fetch", *args], cwd=root)
+
+
+def prepare():
+    stage.mkdir()
+    shutil.copytree(root / src, stage / src, ignore=shutil.ignore_patterns("*.cpp"))
+    for owner, rev in PINS.items():
+        paths = [src / owner]
+        if owner == "WildwoodStudio":
+            paths = [paths[0] / (name + ".h") for name in
+                     ("StudioTerrain", "StudioRosewaterLayout", "StudioRockShelfRelief")]
+        elif owner == "Architect":
+            paths += [src / "Homestead/HomeSpan.h", Path("Tests/Architect/Return.cpp")]
+        elif owner == "Artisan":
+            paths.append(Path("Tests/Artisan/Willowbend.cpp"))
+        elif owner == "Continuum":
+            paths += [Path("Tests/Continuum/Fixture.h"), Path("Tests/Continuum/cold_return.py")]
+        # Only the owner's changed headers and named specialist fixtures, no assets.
+        files = git("diff", "--diff-filter=AM", "--name-only", BASE, rev, "--",
+                    *(p.as_posix() for p in paths)).decode().splitlines()
+        for file in files:
+            dest = stage / file
+            assert dest.resolve().is_relative_to(stage) and dest.suffix in (".h", ".cpp", ".py")
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            dest.write_bytes(git("show", rev + ":" + file))
+
+
+def run(*args, folder=stage):
+    subprocess.run(args, check=True, cwd=folder, timeout=90)
+
+
+def build(unit, file, *options):
+    run("cl.exe", "/nologo", "/std:c++20", "/EHsc", "/permissive-", "/fp:precise",
+        "/utf-8", "/Od", "/W4", "/WX", "/I", src, "/I", src / "Engineering",
+        "/I", "Tests/Continuum", "/I", root / "Tests/Ingenuity/FiniteStore", *options,
+        "/Fo" + unit + ".obj", "/Fe" + unit + ".exe", file,
+        "/link", "/INCREMENTAL:NO", "/STACK:8388608")
+
+
+def owners():
+    build("Cut", "Tests/Artisan/Willowbend.cpp")
+    run(stage / "Cut.exe", "write", "cut.bin")
+    build("Beam", "Tests/Architect/Return.cpp")
+    sys.path.insert(0, str(stage / "Tests/Continuum"))
+    from cold_return import synthetic
+    (stage / "legacy.sav").write_bytes(synthetic())
+    run(stage / "Beam.exe", "prepare", "forward", "first.stage", "ok")
+    run(stage / "Beam.exe", "fit", "forward", "second.stage", "ok")
+    run(stage / "Beam.exe", "rejoin", "forward", "third.stage", "ok")
+
+
+def walks():
+    build("Visit", root / "Tests/Echoes/Visit.cpp")
+    for choice in ("quiet", "repair"):
+        trial = stage / choice
+        trial.mkdir()
+        for name in ("legacy.sav", "1.visible"):
+            shutil.copyfile(stage / name, trial / name)
+        if choice == "repair":
+            shutil.copyfile(stage / "2.visible", trial / "2.visible")
+        run(stage / "Visit.exe", "walk", choice, folder=trial)
+        before = {p: p.read_bytes() for p in trial.iterdir()}
+        run(stage / "Visit.exe", "return", choice, folder=trial)
+        if before != {p: p.read_bytes() for p in trial.iterdir()}:
+            raise AssertionError("a read changed a private generation")
+
+
+if __name__ == "__main__":
+    prepare()
+    os.environ["TMP"] = os.environ["TEMP"] = str(stage)
+    owners()
+    walks()

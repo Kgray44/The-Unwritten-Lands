@@ -1,0 +1,253 @@
+// Specialist owner overlay, compiled by Check.py. No access to real slots.
+#include "Fixture.h"
+#include "Headway/JournalRecord.h"
+#include "Works.h"
+#include "Engineering/WaterDrive.h"
+
+namespace C=Continuum;
+namespace E=Echoes;
+namespace H=Headway;
+namespace Q=Quartermaster;
+namespace fs=std::filesystem;
+using C::Result;
+
+static void Write(const char* File,C::Bytes B)
+{
+    REQUIRE(!fs::exists(File));
+    std::ofstream Out(File,std::ios::binary);
+    Out.write(reinterpret_cast<const char*>(B.data()),B.size());
+    Out.close();
+    REQUIRE(Out);
+}
+
+static void Look(bool Returning)
+{
+    for (unsigned I : {1u,2u})
+    {
+        const char* File=I==1 ? "a.private" : "b.private";
+        const H::Reader Who{{std::string(64,char('1'+I)),"0000002a0000002a0000002a0000002a",E::JournalKey(I),7,1},true};
+        const auto Data=Returning ? Fixture::ReadFile(File) : C::Buffer{};
+        auto Book=H::Book::Open(Who,std::string(Data.begin(),Data.end()));
+        REQUIRE(Book);
+        E::Sighting S{91,500,6,I,E::JournalKey(900+I),Who.Owner.World,Who.Owner.Observer,7,1,E::Trace::Paving,true,true};
+        auto See=[&]{
+            return Book->Commit(Who,Book->Revision(),[&](H::Book& Draft){
+                return Draft.Observe(S.EventId,[&](const auto& Id,const auto& Owner)
+                    {return E::Observation<H::Observation>(E::Mill,S,Id,Owner);});
+            },[&](H::Word Before,const std::string& Bytes){
+                REQUIRE(!Returning && !Before);
+                Write(File,{reinterpret_cast<const C::Byte*>(Bytes.data()),Bytes.size()});
+                return true;
+            });
+        };
+        REQUIRE(!See());
+        S.Seen=E::Trace::Wheel;
+        S.Visible=false; REQUIRE(!See()); S.Visible=true;
+        S.Committed=false; REQUIRE(!See()); S.Committed=true;
+        S.Observer=E::JournalKey(3-I); REQUIRE(!See()); S.Observer=Who.Owner.Observer;
+        REQUIRE(See()!=Returning);
+        S.EventId=E::JournalKey(910+I); S.Sequence+=10;
+        REQUIRE(!See() && Book->Observations().size()==1 && Book->Pages().empty());
+        REQUIRE(Book->Revision()==1);
+        if (Returning) REQUIRE(Book->Pack()==std::string(Data.begin(),Data.end()));
+    }
+}
+
+// Core fixture extends only the test payload, retaining Architect's rack and
+// claims intact. Never store personal observations in the world generation.
+struct Host
+{
+    C::Buffer Original;
+    E::Receipt Coupling;
+    Works::Batch Stock;
+    Works::Outlet Water;
+    bool Repaired=false;
+    // Decode into a disposable staging target. A failed C::Open discards it.
+    Host* Restored=nullptr;
+
+    Result ReadMark(C::Bytes B,C::Mark& M) const {return Fixture::ReadMark(B,M);}
+    Result ValidateCamp(C::Bytes Payload,const C::Repair& R,std::span<const C::Piece>) const
+    {
+        if (!E::Willowbend.Matches(R.Site)) return Result::DifferentWorld;
+        if (Original.empty())
+        {
+            Q::MemberStack Rack;
+            Q::MaterialClaims Claims;
+            return Payload.size()>Q::MemberStackBytes &&
+                Q::DecodeMemberStack(Payload.first(Q::MemberStackBytes),91,Rack) &&
+                Q::DecodeClaims(Payload.subspan(Q::MemberStackBytes),91,Claims) &&
+                Rack.Count==1 && Rack.Members[0].Ref.Item==R.Offcut.Item ? Result::Ready : Result::Damaged;
+        }
+        C::Reader In{Payload};
+        const auto Prefix=In.Take(Original.size());
+        if (!std::equal(Prefix.begin(),Prefix.end(),Original.begin(),Original.end()) ||
+            In.Get()!=E::Mill.Cottage || In.Get()!=E::Mill.Machinery || In.Get()!=E::Mill.CouplingSlot ||
+            In.Get()!=2 || In.Get()!=unsigned(Repaired)) return Result::Damaged;
+        E::Receipt Link;
+        if (Repaired && !Q::DecodeInstallationReceipt(In.Take(Q::InstallationReceiptBytes),91,Link)) return Result::Damaged;
+        Q::PackGraph Graph;
+        Q::MaterialClaims Claims;
+        if (!Q::DecodePackGraph(In.Take(Q::PackGraphRecordSize),91,Graph) ||
+            !Q::DecodeClaims(In.Take(Q::ClaimRecordSize),91,Claims)) return Result::Damaged;
+        const auto A=In.Get(),B=In.Get(),Tick=In.Get(),Revision=In.Get();
+        const auto View=E::Revisit(E::Mill,R,Link);
+        if (!In.End() || !View || View->Beam.Operation!=(Repaired ? 780u : 0u) ||
+            View->Coupling.Operation!=(Repaired ? 781u : 0u) || A>1000000000 || B!=1000000000-A ||
+            Revision>Tick || Graph.World!=R.Site.World) return Result::Damaged;
+        if (Restored)
+        {
+            Restored->Coupling=Link;
+            Restored->Stock.Graph=Graph; Restored->Stock.Claims=Claims;
+            Restored->Water.Feed.VolumeUL=static_cast<int64>(A);
+            Restored->Water.Tail.VolumeUL=static_cast<int64>(B);
+            Restored->Water.Tick=Tick;
+            Restored->Water.Feed.Revision=Restored->Water.Tail.Revision=Revision;
+        }
+        else if (Link!=Coupling || Graph!=Stock.Graph || Claims!=Stock.Claims ||
+            A!=C::Key(Water.Feed.VolumeUL) || B!=C::Key(Water.Tail.VolumeUL) ||
+            Tick!=Water.Tick || Revision!=Water.Feed.Revision ||
+            Water.Feed.Revision!=Water.Tail.Revision) return Result::Damaged;
+        return Result::Ready;
+    }
+    C::Buffer Season() const
+    {
+        C::Writer W;
+        W.Add(Original);
+        for (C::Key V : std::array<C::Key,5>{E::Mill.Cottage,E::Mill.Machinery,E::Mill.CouplingSlot,2,Repaired}) W.Put(V);
+        if (Repaired) W.Add(Q::EncodeInstallationReceipt(Coupling));
+        W.Add(Q::EncodePackGraph(Stock.Graph)); W.Add(Q::EncodeClaims(Stock.Claims));
+        W.Put(Water.Feed.VolumeUL); W.Put(Water.Tail.VolumeUL); W.Put(Water.Tick); W.Put(Water.Feed.Revision);
+        return W.Data;
+    }
+};
+
+static void CoastDown()
+{
+    using namespace Ingenuity::Forge;
+    Layout L;
+    auto Fit=[&](Kind K,double Y,double X,int Teeth=20,double Turn=0.)
+    {
+        auto P=Make(K,Teeth); P.Pos={X,Y,142.}; P.Spin=Turn;
+        const auto Id=L.Next;
+        REQUIRE(L.Put(P));
+        return Id;
+    };
+    Fit(Kind::Bearing,-80.,35.);
+    Fit(Kind::Shaft,-80.,0.);
+    const auto Wheel=Fit(Kind::Flywheel,-80.,-17.);
+    Fit(Kind::Gear,-80.,0.,40);
+    Fit(Kind::Bearing,-20.,35.);
+    Fit(Kind::Shaft,-20.,0.);
+    Fit(Kind::Gear,-20.,0.,20,Tau/40.);
+    const auto Gen=Fit(Kind::Generator,-20.,-27.);
+    const auto Lamp=Fit(Kind::Lamp,125.,33.);
+    REQUIRE(L.Connect({0,Gen,Lamp,0,0}) && L.Connect({0,Lamp,Gen,1,1}));
+    // Mis-phased mating gears and a removed driving axle must refuse power.
+    auto Jammed=L;
+    Jammed.Parts[6].Spin=0.;
+    WaterDrive Jam;
+    REQUIRE(!Jam.Mount(Jammed,Wheel,502));
+    auto Broken=L;
+    Broken.Parts[1].Pos.Y=-180.;
+    WaterDrive Missing;
+    REQUIRE(!Missing.Mount(Broken,Wheel,502));
+    WaterDrive D;
+    REQUIRE(D.Mount(L,Wheel,502));
+    Works::Outlet O;
+    auto Step=[&](double Opening){return D.Advance(O.Port,++O.Tick,O.Feed,O.Tail,O.Gate(Opening));};
+    REQUIRE(Step(0.).Published && !D.State().Omega);
+    const auto Drive=Step(1.);
+    const double Speed=D.State().Omega;
+    REQUIRE(Drive.Published && Drive.LightJ>0. && Speed>0.);
+    const auto Shut=Step(0.);
+    REQUIRE(Shut.Published && !Shut.TakenJ && D.State().Omega<Speed && Shut.LightJ>0.);
+    while (D.State().Turning && O.Tick<100) REQUIRE(Step(0.).Published);
+    REQUIRE(!D.State().Omega && !D.State().Trip && std::abs(D.State().Balance(D.Network()))<1.e-7);
+    std::printf("separate WaterDrive control: %.5f rad/s, lamp %.5f J, closed coast %.5f J, stopped at tick %llu\n",
+                Speed,Drive.LightJ,Shut.LightJ,O.Tick);
+}
+
+int main(int argc,char** argv)
+{
+    REQUIRE(argc==3);
+    const bool Returning=std::string_view(argv[1])=="return";
+    const bool Fix=std::string_view(argv[2])=="repair";
+    static_assert(E::Willowbend.Matches(Fixture::Site));
+    for (const auto& E : E::Record)
+        REQUIRE(E::Original(E.Part)==&E && E.Built<=E.Last);
+    C::Mark Legacy;
+    REQUIRE(Fixture::ReadMark(Fixture::ReadFile("legacy.sav"),Legacy)==Result::Ready);
+    Host H;
+    H.Repaired=Fix;
+    C::Generation G;
+    auto Open=[&](const char* File,C::Key Number)
+    {
+        REQUIRE(C::Open(Fixture::ReadFile(File),Number,Legacy.Land,Fixture::Site,H,G)==Result::Ready);
+    };
+    Open("1.visible",1);
+    const auto Untouched=E::Revisit(E::Mill,G.Mill,{});
+    REQUIRE(Untouched && *Untouched==E::Visit{});
+    Look(Returning);
+    if (Fix) Open("2.visible",2);
+    H.Original=G.Camp;
+    if (!Returning)
+    {
+        if (Fix)
+        {
+            // Same unpowered drive on a disposable fault control. Never run
+            // these deliberately opened gates on the walk-away copy.
+            Works::Batch Spare;
+            Works::Outlet Fault;
+            Works::Run(*Untouched,Spare,Fault);
+            REQUIRE(Spare.Graph.Revision==1 && Spare.Claims.Revision==2);
+            const auto Framed=E::Revisit(E::Mill,G.Mill,{});
+            REQUIRE(Framed && Framed->Beam.Operation==780 && !Framed->Coupling.Operation);
+            H.Coupling=Works::FitCoupling(*Framed);
+            const auto V=E::Revisit(E::Mill,G.Mill,H.Coupling);
+            REQUIRE(V && !E::CanPropose(*V,{true,true,true,true}));
+            Works::Run(*V,H.Stock,H.Water);
+            Works::Remove(H.Coupling);
+            auto Wrong=H.Coupling; Wrong.Transaction=780;
+            REQUIRE(!E::Revisit(E::Mill,G.Mill,Wrong));
+            Works::ReferenceOnly(); CoastDown();
+        }
+        G.Camp=H.Season();
+        ++G.Number;
+        C::Buffer Bytes;
+        REQUIRE(C::Seal(G,Legacy.Land,Fixture::Site,H,Bytes)==Result::Ready);
+        Write("season.visible",Bytes);
+        std::printf("PASS %s fixture season 2, %zu bytes\n",argv[2],Bytes.size());
+    }
+    else
+    {
+        Host Loaded;
+        H.Restored=&Loaded;
+        const auto Number=G.Number+1;
+        Open("season.visible",Number);
+        H.Restored=nullptr;
+        const auto V=E::Revisit(E::Mill,G.Mill,Loaded.Coupling);
+        REQUIRE(Loaded.Water.Tick==(Fix ? 5u : 0u) && Loaded.Water.Tail.VolumeUL==(Fix ? 13125000 : 0));
+        REQUIRE(Loaded.Water.Feed.Revision==(Fix ? 3u : 0u));
+        if (Fix) H.Stock.Stage();
+        const auto Expected=H.Stock.Plan();
+        REQUIRE(Loaded.Stock.Graph==(Fix ? Expected.Graph : H.Stock.Graph));
+        REQUIRE(Loaded.Stock.Claims==(Fix ? Expected.Claims : H.Stock.Claims));
+        REQUIRE(V && V->Beam.Item==(Fix ? 100u : 0u) && V->Coupling.Item==(Fix ? 200u : 0u));
+        REQUIRE(E::Original(E::Trace::Coupling)->Condition==E::Remains::Missing);
+        REQUIRE(E::Original(E::Trace::SecondSpan)->Condition==E::Remains::Fractured);
+        REQUIRE(E::Original(E::Trace::Cottage)->Condition==E::Remains::Fractured);
+        if (Fix)
+        {
+            REQUIRE(C::Rejoin(G.Mill,Fixture::Site,Fixture::Fit,true).Status==Result::Replay);
+            REQUIRE(Loaded.Stock.Plan().Status!=Q::CutStatus::Ready);
+            REQUIRE(Loaded.Coupling.Stack.Count==1 && Loaded.Coupling.Stack.Members[0].Ref.Item==201);
+        }
+        auto New=E::Mill; ++New.Bay.SiteVersion;
+        REQUIRE(!E::Revisit(New,G.Mill,Loaded.Coupling));
+        auto Damaged=Fixture::ReadFile("season.visible"); Damaged.back()^=1;
+        const auto Saved=G;
+        REQUIRE(C::Open(Damaged,Number,Legacy.Land,Fixture::Site,H,G)==Result::Damaged && G==Saved);
+        std::printf("PASS cold %s, two private observers, beam %llu, coupling %llu, prior image protected\n",
+                    argv[2],V->Beam.Operation,V->Coupling.Operation);
+    }
+}
