@@ -75,7 +75,7 @@ bool FNaturalTwigNativeOwner::Close()
 bool FNaturalTwigNativeOwner::Live(const FEntry& E)const
 {
     const auto* C=E.Component.Get();
-    const auto* Mesh=C?C->GetStaticMesh():nullptr;
+    const UStaticMesh* Mesh=C?C->GetStaticMesh().Get():nullptr;
     return Ready()&&E.Binding&&IsValid(C)&&IsValid(Mesh)&&C->GetOwner()==Host.Get()&&
         C->GetWorld()==Host->GetWorld()&&C->IsRegistered()&&Mesh==E.Source.Mesh&&
         Mesh->GetPathName()==E.Source.QualifiedMeshPath&&C->GetComponentTransform().Equals(E.Source.Pose,.001)&&
