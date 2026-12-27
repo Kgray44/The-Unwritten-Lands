@@ -84,7 +84,11 @@ HanamiPreview02::Mask ReadPreview02(){
  FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()),Relocated=Root/TEXT("HanamiPrivatePreview02Runtime")/Revision.Left(12)/TEXT("Project");
  FPaths::NormalizeDirectoryName(Project);FPaths::NormalizeDirectoryName(Relocated);
  const bool RetiredExperimental=DisposableFailFast&&FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioV2Runtime/b904c3acad5e/Project"));
- const bool SurfaceRiparianNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const FString SurfaceLeaf=FPaths::GetCleanFilename(Dir);
+ const bool SurfaceColdReference=bFixtureProfile&&SurfaceLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-ColdStart-reference-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool SurfaceColdCandidate=bFixtureProfile&&SurfaceLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-ColdStart-ColdPlanning-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool SurfaceCold=SurfaceColdReference||SurfaceColdCandidate;
+ const bool SurfaceRiparianNamed=SurfaceCold||(bFixtureProfile&&SurfaceLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive));
  if(SurfaceRiparianNamed&&!RetiredExperimental)return Reject(TEXT("surface_riparian_exact_disposable_runtime_only"));
  if(!FPaths::IsSamePath(Project,Relocated)&&(!bFixtureProfile||(!FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioRuntime/a724ed927c96/Project"))&&!RetiredExperimental)))return Reject(TEXT("project_directory"));
  // Only base owner infrastructure and fixture-only observations, never a raw feature/arm.
@@ -140,7 +144,9 @@ HanamiPreview02::Mask ReadPreview02(){
     if(!DisposableFailFast)return Reject(TEXT("surface_riparian_disposable"));
     for(const FString& K:ExactBase)if(!Seen.Contains(K))return Reject(TEXT("surface_riparian_required_base"));
     for(int32 I=0;I<SurfaceRiparianOptional.Num();++I)if(Seen.Contains(SurfaceRiparianOptional[I].ToLower()))SurfaceRiparianBits|=uint32(1)<<I;
-    for(const FString& K:Seen)if(!ExactBase.Contains(K)&&!SurfaceRiparianOptional.ContainsByPredicate([&](const FString& S){return S.ToLower()==K;}))return Reject(TEXT("surface_riparian_extra_switch"));
+    const auto ColdOnly=[&](const FString& K){return SurfaceCold&&(K==TEXT("studiohanamipreview02coldstartwitness")||K==TEXT("wildwoodstudiocurtainreview")||(SurfaceColdCandidate&&K==TEXT("studiohanamipreview02coldplanning")));};
+    if(SurfaceCold&&(SurfaceRiparianBits!=31||!Seen.Contains(TEXT("studiohanamipreview02coldstartwitness"))||!Seen.Contains(TEXT("wildwoodstudiocurtainreview"))||Seen.Contains(TEXT("studiohanamipreview02coldplanning"))!=SurfaceColdCandidate))return Reject(TEXT("surface_riparian_cold_exact_recipe"));
+    for(const FString& K:Seen)if(!ExactBase.Contains(K)&&!ColdOnly(K)&&!SurfaceRiparianOptional.ContainsByPredicate([&](const FString& S){return S.ToLower()==K;}))return Reject(TEXT("surface_riparian_extra_switch"));
     FString X,Y;if(!FParse::Value(Args,TEXT("ResX="),X)||X!=TEXT("1280")||!FParse::Value(Args,TEXT("ResY="),Y)||Y!=TEXT("720"))return Reject(TEXT("surface_riparian_exact_resolution"));
  }
  // One exact compact filename for the complete named inlet/meadow research
@@ -555,6 +561,7 @@ HanamiPreview02::Mask ReadPreview02(){
  if(!Admitted)return Reject(SameDLL?TEXT("typed_policy"):TEXT("loaded_module_identity"));
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
  if(SurfaceRiparianNamed&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_SURFACE_RIPARIAN_ADMISSION exact_profile=1 full_hst_soil_base=1 manifest_optional_bits=%u native_feature_proof_required=1 owner=0 release=0"),SurfaceRiparianBits);
+ if(SurfaceCold&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_SURFACE_COLD_ARM candidate=%d same_surface_recipe=1 mask=31 full_halo_required=1 owner=0 release=0"),int32(SurfaceColdCandidate));}
  if(CompactArtProfile&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_OVERHAUL candidate=1 mask=%u atlas=0 low_leaf=1 detached_air=1 independent_source_admission_required=1 same_camera_claim=0 causal_attribution=0 visual_acceptance_pending=1 owner=0 release=0"),Admitted);}
  if(DetachedNamed&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_ADMISSION candidate=%d source_branch_release=0 visual_prior=1 owner=0 release=0"),int32(DetachedPetals));
  if((DetachedFullerNamed||CompleteNamed)&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FULLER_AIR_ADMISSION candidate=1 original_botanical_scale=1 visual_prior=1 owner=0 release=0"));}
@@ -627,7 +634,11 @@ bool HanamiPreview02ArtSurfaceRiparianScope(){
   FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return false;
   FPaths::NormalizeDirectoryName(Dir);
   const FString Revision=Genesis::RunningBuild::Revision;
-  return Revision.Len()==40&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+  const FString Leaf=FPaths::GetCleanFilename(Dir);
+  return Revision.Len()==40&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&(
+      Leaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
+      Leaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-ColdStart-reference-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
+      Leaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtSurfaceRiparian-ColdStart-ColdPlanning-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive));
  }();
  return Admitted;
 #else
