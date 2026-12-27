@@ -1,5 +1,7 @@
 # 34 · Tangible playable progress — owner playtest contract
 
+> **Foundry evidence.** Use the [case receipt](Foundry/Qualification.md#evidence-and-throughput) to report the exact revision, player route, first visible result and limits. A queue acknowledgment, grouped run or clean exit alone cannot establish coverage. Report private editor, packaged route, visual review and owner acceptance separately.
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · This evidence contract applies to all thirteen implementation tracks. The previous postponements under Scope guardrails are historical. Canoes and the other new systems are active work, each eligible for independent delivery.
 
 Owner direction · 2026-12-18 · Binding delivery emphasis alongside [AGENTS.md](../AGENTS.md), [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [parallel delivery](22-PLAYER-EXPERIENCE-DELIVERY.md) and [package policy](16-BUILD-PIPELINE.md).

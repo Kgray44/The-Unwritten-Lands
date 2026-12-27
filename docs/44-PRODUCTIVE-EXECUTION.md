@@ -1,5 +1,7 @@
 # 44 · Productive execution, parking and resource conservation
 
+**Foundry** · [Submit once](Foundry/Handoff.md) at a safe boundary. Continue a useful independent change or park. Discover results by ID and revision at a natural checkpoint. Once qualified, the [local worker](Foundry/Automation.md) handles eligible dispatch, bounded retries and event-driven wakeups. Do not keep a chat active to supervise a queue or interrupt current development to repeat the pilot.
+
 ## Momentum · 19 December 2026
 
 A ready handoff need not end useful work. Keep the primary return immutable. Continue a bounded, independently valuable successor or focused research in the assigned scope while integration proceeds. Reassess benefit, dependencies, quota and risk at each return. Park when the next step needs evidence or access, duplicates work or offers little value. Resume on a concrete change. Keep player priority, storage checks, exclusive ownership, one worker and truthful evidence. Avoid polling, placeholder audits and idle agents.

@@ -2,6 +2,8 @@
 
 ## Foundry
 
+[PR #164](https://github.com/Kgray44/The-Unwritten-Lands/pull/164) merged the F01–F04 implementation into main at [e5713046](https://github.com/Kgray44/The-Unwritten-Lands/commit/e5713046edf30b9718d07f2e2025d67075e5714f). Core still processes submissions explicitly. The [F05–F10 roadmap](Foundry/README.md#what-happens-after-submission) adds automatic scheduling, the visual development panel, recovery and broader qualification. [Acceptance tests](Foundry/Acceptance.md) are planned. The tracker estimate now covers ten phases instead of four. The pilot results below are unchanged.
+
 26 December 2026 · Private Win64 Development Editor · [Handoff](Foundry/Handoff.md)
 
 - Batch 833ffc3b at ed3116d1 combined Material, Quartermaster and Artisan adapters. PID 56692 returned three positive gameplay assertions but triggered a Slate text scale ensure in the Artisan browser. PID 29276 reproduced it with Artisan first at 1080p, after an intentional failure. The later journal and delivery checks continued. Keep both runs as diagnostic evidence.

@@ -3,7 +3,7 @@ Status: owner-directed founding requirements, 2026-12-16. Read this file and doc
 
 ## Project Foundry · 26 December 2026
 
-For compatible native checks, send Core the [Foundry handoff](docs/Foundry/Handoff.md#submit-today) with exact revisions, dependencies, player route and evidence. Use the verified local submission command from your own checkout. Share the printed ID and full commit SHA for explicit processing. [Foundry](docs/Foundry/README.md) groups ready work under the existing Unreal lease. Preserve independent progress, player priority and Core’s sole integration and publication authority.
+For compatible native checks use the [Foundry handoff](docs/Foundry/Handoff.md#submit-today) from your own checkout. Supply the exact range, dependencies, assets, route and checks. Today give Core the ID and full SHA for explicit processing. Once a host has verified [automatic dispatch](docs/Foundry/Automation.md), submit once and honor [queue controls](docs/Foundry/Control-Panel.md). Never duplicate a claim. Check results by ID and revision at a natural checkpoint. Continue independent work or park under guide 44. Preserve existing Unreal lease, player priority and Core’s sole integration and publication authority.
 
 ## Project Radiance · 19 December 2026
 
