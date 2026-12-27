@@ -1,8 +1,8 @@
 # Project Hanami · The Blossom Valleys
 
-**Design · 22 December 2026 · 12 planned phases · No playable destination claimed**
+**Private development preview · 27 December 2026 · 12 planned phases · No new released destination claimed**
 
-[Rosewater Hollow](Rosewater-Hollow.md) · [Blossomfall and the living grove](Blossomfall.md) · [Delivery and field tests](Field-Tests.md) · [Project overview](../PROJECTS.md)
+[Rosewater Hollow](Rosewater-Hollow.md) · [Blossomfall and the living grove](Blossomfall.md) · [Delivery and field tests](Field-Tests.md) · [Project overview](../PROJECTS.md) · [Latest actual qualification and holds](../returns/Development-20261227.md#environment-hanami-and-verdant)
 
 > A petal catches on the black bark of a hemlock. A second turns slowly in a pool beside the trail. Through the trunks you can see the underside of a flowering branch. You step around a ledge and discover that the whole far side of the lake is in bloom.
 
