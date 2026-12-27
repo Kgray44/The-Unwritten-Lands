@@ -58,7 +58,22 @@ def atomic(path,data):
     try:
         with tmp.open("xb") as f:
             f.write(raw);f.flush();os.fsync(f.fileno())
-        os.replace(tmp,path)
+        # Windows readers (including the worker and dashboard) may briefly
+        # deny delete sharing. Keep the same fsynced payload and the caller's
+        # state mutex; do not overwrite the target in place or recycle a
+        # generation. Permanent denial still fails closed.
+        deadline=time.monotonic()+1.0
+        delay=.02
+        while True:
+            try:
+                os.replace(tmp,path)
+                break
+            except PermissionError as exc:
+                remaining=deadline-time.monotonic()
+                if os.name!="nt" or getattr(exc,"winerror",None) not in (5,32,33) or remaining<=0:
+                    raise
+                time.sleep(min(delay,remaining))
+                delay=min(.08,delay*2)
     finally:
         if tmp.exists():tmp.unlink()
 
