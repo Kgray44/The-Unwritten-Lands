@@ -2,7 +2,7 @@
 
 **Soundtrack review 26 December 2026** · **Reviewed 27 December 2026 · Foundry controlled AUTO qualification and private art/flight checkpoint** · [Current main 0137dd5d](https://github.com/Kgray44/The-Unwritten-Lands/commit/0137dd5dfc35f273d7cf38dbfc05e8cb9919f6fe) · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 23 local tests, prototypes or private previews · 46 designs · 2 ongoing responsibilities
+**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 26 local tests, prototypes or private previews · 43 designs · 2 ongoing responsibilities
 
 [Development checkpoint · 27 December](returns/Development-20261227.md) · [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
