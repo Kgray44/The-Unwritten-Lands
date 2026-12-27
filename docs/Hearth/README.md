@@ -1,8 +1,43 @@
 # Project Hearth · Life at home
 
-**Design · 22 December 2026 · HE01–HE05** · [Living world](../Living-World/README.md) · [Tracker](../PROJECTS.md) · [Shared contracts](../43-EXPANSION-INTEGRATION.md)
+**[Local test · 27 December 2026](#willowbend-mill--he01-and-he02) · HE01–HE05** · [Living world](../Living-World/README.md) · [Tracker](../PROJECTS.md) · [Shared contracts](../43-EXPANSION-INTEGRATION.md)
 
 Come home in a rainstorm, hang a damp coat, light the fire, prepare two mugs and look through a sailing album together. The room is recognizable because of the way its owners arranged it. Tomorrow the photograph is still leaning against the window frame, the kettle is where it was left and the visitor's private pages remain private.
+
+## Willowbend mill · HE01 and HE02
+
+**Local test · 27 December 2026** · [First Homestead W01-07 and W01-09](../Waypoints/01-The-First-Homestead.md) · [Integration register](../23-INTEGRATION.md) · [Source](../../Source/UnwrittenLands/Hearth) · [Tests](../../Tests/Hearth)
+
+A pair of ordinary chairs faces the fire with the table between them. An optional suggestion follows the table's orientation. Each placement still goes through Homestead. When a preview takes away standing space, the existing setting stays in place. A reader can stand even if the door closes. The chair offers recline only with a supported backrest and a confirmed body fit.
+
+### Repeat the local test
+
+Use an x64 Visual Studio developer shell from the checkout. The first command runs the independent cases. The second also needs the listed owner commits in the local Git object store. It reads selected headers into a temporary directory and prints their full revisions. It does not switch checkouts, start Unreal or load player data.
+
+```powershell
+python -B Tests/Hearth/Run.py
+python -B Tests/Hearth/Run.py --touchstone 102592ad --continuum ca305e8e --tailor 3c99755d --keepsake c87b516c --embodiment e661977b
+```
+
+| Trial | Observation |
+| --- | --- |
+| Mill | Two simultaneous requests for one chair yield one claim. A reserved seat, stale ghost, blocked door, lost hand reach and blocked aisle all prevent unsafe edits. An ordinary chair lacks a recline offer. |
+| Return | A quarter turn left only 22 cm at a 42 cm radius stand and was refused. A half turn with a small move carried the book from (−13, −18) to (66, 29) cm. The 38 cm album failed a 29 cm gap until the owner chose another shelf. |
+| Revisit | Two fresh processes read the same synthetic HomeSave v1 through Continuum. Both restored nine placements and identical 841-byte Hearth data, including a −1.5° setting and 16% curtain gather. Each started unseated. Missing porch support prevented both claims. Closing the door allowed Stand and blocked a new Sit. The same bytes restored after reopening. |
+| Window | Tailor measured the cloth and supplied the folds. The test checked reduced motion, a different rod, loss of visibility and stale window or gather data. |
+| Company | Touchstone ran both perspectives with a Use key and a controller key in four simulated contexts. Focus loss and cancellation prevented entry. Keepsake released the selected print only after acceptance. Other pages, subjects, tickets and snapshots failed. A withheld print got a neutral mount. The reader kept reading after the visitor stood. |
+| Supper | Quartermaster moved 600 g of stock and served one existing 220 g portion exactly once. Supplied interval data balanced 600 to 510 g in 300 ticks, rejected an 89 g debit and kept the paused amount unchanged. No live burn, heat, cooking or elapsed game time was measured. |
+
+The case inputs substitute for the room, authority, physical probes, clock and network. MSVC also passed `/TP /Zs` on [NativeSyntax.inl](../../Tests/Hearth/NativeSyntax.inl) with the editor module's UE 5.9 definitions and generated includes, including Touchstone's optional `HEARTH_TOUCHSTONE` field route. This checks types only. No game build or playthrough is implied.
+
+### Core's next playthrough
+
+1. Use a private Windward world with the repaired mill. Resolve its real site and piece GUIDs into `Links`. Homestead and Embodiment must admit ordinary Chair and Shelf, the chair pose and the intended duration. The base camp filter excludes both pieces, the chair provider is absent and the base use expires after 12 seconds. Keep the optional solo visit.
+2. Suggest one chair at a time. Supply current body reach, the moving assembly and real floor sweeps through `FLevelPassage`. Feed `Seats` to Touchstone's field sample and commit. Keep one focused Use action, remapping, controller glyphs and an independent Stand. Wayfinder can show `Guidance` beside the actual ghost. Run expensive passage checks on changed proposals and contact, outside paint. Recheck after movement or a change to obstacles, claims or the ledger.
+3. Try Sit, cancel, stand, rotate the other chair into the escape lane and back out. Try both views. Pair `PreviewChair` with `ConfirmChair`, and `MoveTable` with `ConfirmTable`. Try the album in the low gap, cancel, then deliberately place it on the shelf before moving the table. Resolve every prop through its real support, custody, clearance and edit rights.
+4. Bind the admitted Tailor item and material to the actual window. Use `Hang`, `Weave` and `DressWindow` again when the mounting changes. Keep the optional Hearth record inside the owner's world transaction with outer integrity protection. Retain unresolved bytes for retry. Homestead owns piece transforms. Seats, grants and photos stay out of the record.
+5. Start with an extinguished fire. New Homestead fires start lit. Route the focused light action through `CanLight` and `Light` in standalone. This calls Homestead's existing switch. Ember and inventory owners still owe a real burn receipt and authoritative elapsed time. Compare their before and after amounts on return.
+6. Record the eye-level room in motion at dusk with readable prompts, clear sightlines, hand contacts and reduced motion. Walk out, come back, then cold-reload a private copy. Compare the same angles and local poses. Separately use two authenticated peers for contention, independent release, reconnect and a selected spread revoked mid-turn. Keep one personal reader when the visitor leaves. Actual networking, input hardware, visuals, audio, timing and owner acceptance remain open.
 
 ## Use the furniture
 

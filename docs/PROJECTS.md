@@ -1,8 +1,8 @@
 # The Unwritten Lands · Project overview
 
-**Soundtrack review 26 December 2026** · **Reviewed 26 December 2026 · Foundry, Waypoint 01, Architect and Atelier registered** · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
+**Hearth local test 27 December 2026** · **Soundtrack review 26 December 2026** · **Reviewed 26 December 2026 · Foundry, Waypoint 01, Architect and Atelier registered** · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 22 local tests, prototypes or private previews · 47 designs · 2 ongoing responsibilities
+**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 23 local tests, prototypes or private previews · 46 designs · 2 ongoing responsibilities
 
 [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
@@ -187,7 +187,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [Silverfin · Aquatic life and fishing](Silverfin/README.md) | Design | 6 · SF01–06 | 0% | Observe a pool, catch and release one fish, then verify that the population count recovers without duplication. |
 | [Vitality · Exertion, comfort and optional survival](Vitality/README.md) | Design | 5 · VI01–05 | 0% | Climb in rain and warm up beside a fire. Check that the default outing needs neither a meal nor a survival meter. |
 | [Lifeline · Recovery and rescue](Lifeline/README.md) | Design | 5 · LF01–05 | 0% | Repeat a recovery request for a stranded boat. Verify that only one boat and one copy of its cargo remain. |
-| [Hearth · Life at home](Hearth/README.md) | Design | 5 · HE01–05 | 0% | Revisit a furnished cottage, cook together and share one album page. Verify that the other pages stay private. |
+| [Hearth · Life at home](Hearth/README.md) | Local test | 5 · HE01–05 | 15% | [Mill fixtures](Hearth/README.md#willowbend-mill--he01-and-he02) restored nine placements and checked independent seating and one shared page. Next, admit ordinary chairs and revisit the same mill at dusk in Windward. |
 | [Harvest · Gardens and agriculture](Harvest/README.md) | Design | 5 · HV01–05 | 0% | Water two plots from a single tank. Reload and reconcile the remaining water with each plot’s uptake. |
 | [Ember · Heat, combustion and thermal engineering](Ember/README.md) | Design | 6 · EM01–06 | 0% | Heat two differently insulated cabins with equal fuel. Compare cooling rates and check the fire boundaries. |
 | [Resonance · Acoustics and mechanical sound](Resonance/README.md) | Design | 6 · RS01–06 | 0% | Listen to a waterfall while rounding a cliff and closing a door. Check that the sound follows the obstruction. |
