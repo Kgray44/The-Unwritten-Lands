@@ -12,13 +12,14 @@ struct FJournalState
     Print Selected;
     bool FromAlbum=false, ReadingPrint=false, Discard=false;
     int32 Offset=0, Letter=0, Block=0, ReturnRow=0;
-    bool Loading=false, Retry=false;
+    bool Loading=false, Retry=false, Planning=false, Picking=false, Comparing=false;
+    int32 PairOffset=0;
     TWeakObjectPtr<AIsland> Island;
     TWeakObjectPtr<APawn> Pawn;
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     int32 LocalIndex=INDEX_NONE;
     TSharedPtr<STextBlock> DialLabel;
-    TSharedPtr<SWidget> Image;
+    TSharedPtr<SWidget> Image, Companion;
     TSharedPtr<SScrollBox> Scroll;
     FString Message;
     static constexpr const TCHAR* Dial=TEXT("abcdefghijklmnopqrstuvwxyz ?.,!'-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
@@ -105,11 +106,14 @@ void FJournal::Enter(SWayfinderMenu& Menu,const FFieldPrint* Shot)
     else Menu.Show(EFieldPage::Read);
 }
 
-void FJournal::Write(SWayfinderMenu& Menu)
+void FJournal::Write(SWayfinderMenu& Menu,bool Planning)
 {
     auto& View=*Menu.Curiosity;
     if (!View.Current(*Menu.Session)) { Leave(Menu); return; }
-    Menu.DraftNote.Reset();
+    View.Planning=Planning;
+    View.Comparing=false;
+    View.Companion.Reset();
+    Menu.DraftNote=Planning ? PrivateNotes::Wide(View.Entry()->Intention) : FString();
     View.Message.Reset();
     View.Discard=false;
     View.Retry=false;
@@ -127,9 +131,10 @@ void FJournal::Save(SWayfinderMenu& Menu)
     const bool New=!View.Entry();
     if (!ValidLine(Text) || Menu.DraftNote.TrimStartAndEnd().IsEmpty())
         View.Message=TEXT("Write one line of up to 180 characters.");
-    else if (!New && View.Entry()->Lines.size()>=Book::MaxLines)
+    else if (!New && !View.Planning && View.Entry()->Lines.size()>=Book::MaxLines)
         View.Message=TEXT("This page is full. Your draft is still here.");
     else if (PrivateNotes::Apply(*Menu.Session,*View.Notes,[&](Book& Next){
+        if (View.Planning) return Next.Plan(View.Selected.PhotoId,Text);
         return New ? Next.Ask({Next.Owner(),View.Selected},Text) : Next.Add(View.Selected.PhotoId,Text);
     }))
     {
@@ -176,9 +181,18 @@ void FJournal::Back(SWayfinderMenu& Menu)
         }
         if (!View.Entry()) { Leave(Menu); return; }
     }
+    else if (View.Picking)
+    {
+        View.Picking=false;
+        View.Message.Reset();
+        Menu.Show(EFieldPage::Read);
+        return;
+    }
     else if (View.ReadingPrint)
     {
         View.ReadingPrint=false;
+        View.Comparing=false;
+        View.Companion.Reset();
         View.Loading=false;
         View.Message.Reset();
         Menu.Show(EFieldPage::Read);
@@ -192,10 +206,15 @@ void FJournal::Back(SWayfinderMenu& Menu)
     Menu.Show(EFieldPage::Read,View.Entry() ? 0 : View.ReturnRow);
 }
 
-void FJournal::Reopen(SWayfinderMenu& Menu)
+void FJournal::Reopen(SWayfinderMenu& Menu,bool Compare)
 {
     auto& View=*Menu.Curiosity;
     if (!View.Current(*Menu.Session) || !View.Entry()) { Leave(Menu); return; }
+    const auto* Paired=Compare ? View.Notes->Find(View.Entry()->CompareId) : nullptr;
+    if (Compare && !Paired) return;
+    const Print Other=Paired ? Paired->Original : Print{};
+    View.Comparing=Compare;
+    View.Companion.Reset();
     const auto Busy=Menu.Session->Decoding;
     View.Image.Reset();
     View.ReadingPrint=true;
@@ -207,14 +226,21 @@ void FJournal::Reopen(SWayfinderMenu& Menu)
     auto Stop=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
     Menu.ReadCancel=Stop;
     const auto Weak=Menu.SharedThis(&Menu).ToWeakPtr();
-    Async(EAsyncExecution::ThreadPool,[Weak,Stop,Busy,Version=Menu.Generation,Expected=View.Selected,
+    Async(EAsyncExecution::ThreadPool,[Weak,Stop,Busy,Other,Version=Menu.Generation,Expected=View.Selected,
         Folder=View.Origin.Profile,Owner=View.Notes->Owner()]{
-        TOptional<FieldAtlas::FFrame> Frame;
+        TOptional<FieldAtlas::FFrame> Frame,Second;
         const auto Shot=PrivateNotes::Resolve(Folder,Owner,Expected);
         if (Shot && !Stop->load())
             Frame=FieldAtlas::LoadFrame(*Shot,Shot->Filename,Shot->ImageHash,&*Stop);
+        if (Frame && !Other.PhotoId.empty() && !Stop->load())
+        {
+            // Sequential bounded decodes. Never display the second as a fallback.
+            const auto Pair=PrivateNotes::Resolve(Folder,Owner,Other);
+            if (Pair) Second=FieldAtlas::LoadFrame(*Pair,Pair->Filename,Pair->ImageHash,&*Stop);
+        }
         if (Stop->load()) { Busy->store(false); return; }
-        AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Busy,Version,Expected,Owner,Frame=MoveTemp(Frame)]{
+        AsyncTask(ENamedThreads::GameThread,[Weak,Stop,Busy,Version,Expected,Owner,Other,
+            Frame=MoveTemp(Frame),Second=MoveTemp(Second)]{
             Busy->store(false);
             auto Target=Weak.Pin();
             if (!Target || Stop->load() || Target->Generation!=Version || Target->ReadCancel!=Stop ||
@@ -226,6 +252,14 @@ void FJournal::Reopen(SWayfinderMenu& Menu)
             Active.Loading=false;
             if (Frame) Active.Image=WayfinderII::ContactImage(*Frame);
             Active.Message=Active.Image ? TEXT("Original photograph") : TEXT("Print unavailable. Your words are safe.");
+            if (Active.Image && Active.Comparing)
+            {
+                if (Second && Active.Entry()->CompareId==Other.PhotoId &&
+                    Active.Notes->Matches(PrivateNotes::Local(*Target->Session),Other.PhotoId,{Owner,Other}))
+                    Active.Companion=WayfinderII::ContactImage(*Second);
+                Active.Message=Active.Companion ? TEXT("Original on the left. Comparison on the right.") :
+                    TEXT("Comparison unavailable. Showing only your original.");
+            }
             Target->Show(EFieldPage::Read);
         });
     });
@@ -293,7 +327,7 @@ void FJournal::Build(SWayfinderMenu& Menu)
     }
     if (Menu.Page==EFieldPage::Write)
     {
-        Menu.Title=View.Entry() ? TEXT("Another observation") : TEXT("A question to keep");
+        Menu.Title=View.Planning ? TEXT("An intention") : View.Entry() ? TEXT("Another observation") : TEXT("A question to keep");
         if (View.Discard)
         {
             Menu.Detail=TEXT("Discard the unsaved line?");
@@ -305,7 +339,7 @@ void FJournal::Build(SWayfinderMenu& Menu)
             FSlateApplication::Get().SetKeyboardFocus(Menu.Editor,EFocusCause::SetDirectly);
             Menu.Editor->GoTo(ETextLocation::EndOfDocument);
         });
-        Menu.Add(View.Entry() ? TEXT("Save observation") : TEXT("Save as curiosity"),[&Menu]{ Save(Menu); });
+        Menu.Add(View.Planning ? TEXT("Save intention") : View.Entry() ? TEXT("Save observation") : TEXT("Save as curiosity"),[&Menu]{ Save(Menu); });
         Menu.Choice(TEXT("Letter"),[&Menu,&View](int32 D){
             const int32 N=FCString::Strlen(View.Dial);
             View.Letter=(View.Letter+D+N)%N;
@@ -332,17 +366,30 @@ void FJournal::Build(SWayfinderMenu& Menu)
         return;
     }
     const auto* Entry=View.Entry();
-    if (!Entry)
+    if (!Entry || View.Picking)
     {
+        if (View.Picking) Menu.Title=TEXT("Pair with a question");
+        auto& Offset=View.Picking ? View.PairOffset : View.Offset;
         const auto& Entries=View.Notes->Pages();
         if (Entries.empty()) Menu.Detail=TEXT("Open a photograph and choose Keep a question.");
         constexpr int32 Sheet=6;
         const int32 Count=int32(Entries.size());
-        const int32 End=FMath::Min(View.Offset+Sheet,Count);
-        for (int32 I=View.Offset; I<End; ++I)
+        const int32 End=FMath::Min(Offset+Sheet,Count);
+        for (int32 I=Offset; I<End; ++I)
         {
             const auto It=Entries.rbegin()+I;
+            if (View.Picking && It->Original.PhotoId==View.Selected.PhotoId) continue;
             Menu.Add(PrivateNotes::Wide(It->Lines.front()),[&Menu,&View,Shot=It->Original]{
+                if (View.Picking)
+                {
+                    const bool Saved=PrivateNotes::Apply(*Menu.Session,*View.Notes,[&](Book& Next){
+                        return Next.Pair(View.Selected.PhotoId,Shot.PhotoId);
+                    });
+                    View.Picking=false;
+                    if (Saved) Reopen(Menu,true);
+                    else { View.Message=TEXT("Couldn’t save the comparison."); Menu.Show(Menu.Page); }
+                    return;
+                }
                 View.ReturnRow=Menu.Focus;
                 View.Selected=Shot;
                 View.Block=0;
@@ -350,9 +397,9 @@ void FJournal::Build(SWayfinderMenu& Menu)
                 Menu.Show(EFieldPage::Read);
             },It->Status==State::Open ? TEXT("") : It->Status==State::Dismissed ? TEXT("Set aside") : TEXT("Answered"));
         }
-        if (View.Offset) Menu.Add(TEXT("Newer questions"),[&Menu,&View]{ View.Offset-=Sheet; Menu.Show(Menu.Page); });
-        if (End<Count) Menu.Add(TEXT("Earlier questions"),[&Menu,&View]{ View.Offset+=Sheet; Menu.Show(Menu.Page); });
-        Menu.Add(TEXT("Quiet cues"),[&Menu,&View]{
+        if (Offset) Menu.Add(TEXT("Newer questions"),[&Menu,&Offset]{ Offset-=Sheet; Menu.Show(Menu.Page); });
+        if (End<Count) Menu.Add(TEXT("Earlier questions"),[&Menu,&Offset]{ Offset+=Sheet; Menu.Show(Menu.Page); });
+        if (!View.Picking) Menu.Add(TEXT("Quiet cues"),[&Menu,&View]{
             const bool Changed=PrivateNotes::Apply(*Menu.Session,*View.Notes,[](Book& Next){return Next.SetCues(!Next.Cues());});
             View.Message=Changed ? TEXT("") : TEXT("Couldn’t save this preference.");
             Menu.Show(Menu.Page,Menu.Focus);
@@ -360,10 +407,11 @@ void FJournal::Build(SWayfinderMenu& Menu)
     }
     else if (View.ReadingPrint)
     {
-        Menu.Title=TEXT("The original print");
+        Menu.Title=View.Comparing ? TEXT("Side by side") : TEXT("The original print");
         if (View.Image && Entry->Status==State::Open)
             Menu.Add(TEXT("Add observation"),[&Menu]{ Write(Menu); });
-        if (!View.Image && !View.Loading) Menu.Add(TEXT("Try again"),[&Menu]{ Reopen(Menu); });
+        if (!View.Loading && (!View.Image || (View.Comparing && !View.Companion)))
+            Menu.Add(TEXT("Try again"),[&Menu,&View]{ Reopen(Menu,View.Comparing); });
     }
     else
     {
@@ -387,6 +435,11 @@ void FJournal::Build(SWayfinderMenu& Menu)
         if (Entry->Status==State::Open)
         {
             Menu.Add(TEXT("Add observation"),[&Menu]{ Write(Menu); });
+            Menu.Add(Entry->Intention.empty() ? TEXT("Set an intention") : TEXT("Revise intention"),[&Menu]{ Write(Menu,true); });
+            if (!Entry->Intention.empty())
+                Menu.Add(TEXT("Clear intention"),[&View,Change]{
+                    Change([&](Book& Next){return Next.Plan(View.Selected.PhotoId,{});});
+                });
             const auto& Facts=View.Notes->Observations();
             if (!Entry->Site.empty())
                 Menu.Add(TEXT("Unlink sighting"),[&View,Change]{
@@ -400,6 +453,20 @@ void FJournal::Build(SWayfinderMenu& Menu)
             Menu.Add(TEXT("Mark answered"),[Mark]{ Mark(State::Complete); });
         }
         else Menu.Add(TEXT("Revisit"),[Mark]{ Mark(State::Open); });
+        if (!Entry->CompareId.empty())
+        {
+            Menu.Add(TEXT("Compare prints"),[&Menu]{ Reopen(Menu,true); });
+            Menu.Add(TEXT("Unpair prints"),[&View,Change]{
+                Change([&](Book& Next){return Next.Pair(View.Selected.PhotoId,{});});
+            });
+        }
+        else if (View.Notes->Pages().size()>1)
+            Menu.Add(TEXT("Pair with another print"),[&Menu,&View]{
+                View.Picking=true;
+                View.PairOffset=0;
+                View.Message=TEXT("Choose a second print to keep beside this one. Each keeps its own notes.");
+                Menu.Show(Menu.Page);
+            });
         Menu.Add(TEXT("Return to the field"),[&Menu]{ Menu.Session->HUD->CloseFieldMenu(); });
     }
     Menu.Add(TEXT("Back"),[&Menu]{ Back(Menu); });

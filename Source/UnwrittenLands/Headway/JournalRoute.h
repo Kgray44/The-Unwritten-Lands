@@ -29,8 +29,8 @@ struct FJournal
 
 private:
     static void Enter(SWayfinderMenu& Menu,const FFieldPrint* Shot);
-    static void Reopen(SWayfinderMenu& Menu);
-    static void Write(SWayfinderMenu& Menu);
+    static void Reopen(SWayfinderMenu& Menu,bool Compare=false);
+    static void Write(SWayfinderMenu& Menu,bool Planning=false);
     static void Save(SWayfinderMenu& Menu);
     static void Leave(SWayfinderMenu& Menu);
     static void Type(SWayfinderMenu& Menu,bool Erase);

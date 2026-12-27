@@ -48,7 +48,10 @@ struct Read
 inline std::string Book::Pack() const
 {
     Record::Write Out;
-    Out.Text("Headway/1");
+    const bool Extended=std::any_of(Entries.begin(),Entries.end(),[](const Page& Entry){
+        return !Entry.Intention.empty() || !Entry.CompareId.empty();
+    });
+    Out.Text(Extended ? "Headway/2" : "Headway/1");
     Out.Text(Identity.Profile);
     Out.Text(Identity.World);
     Out.Text(Identity.Observer);
@@ -72,6 +75,7 @@ inline std::string Book::Pack() const
         Out.Text(Entry.Original.Leaf);
         Out.Number(static_cast<Word>(Entry.Status));
         Out.Text(Entry.Site);
+        if (Extended) { Out.Text(Entry.Intention); Out.Text(Entry.CompareId); }
         Out.Number(static_cast<Word>(Entry.Lines.size()));
         for (const auto& Line : Entry.Lines) Out.Text(Line);
     }
@@ -84,7 +88,9 @@ inline std::optional<Book> Book::Open(const Reader& Access, std::string_view Byt
     Book Result(Access.Owner);
     if (Bytes.empty()) return Result; // Only the adapter can declare an absent file.
     Record::Read In{Bytes};
-    if (In.Text(16)!="Headway/1" || In.Text(64)!=Access.Owner.Profile || In.Text(32)!=Access.Owner.World ||
+    const auto Version=In.Text(16);
+    const bool Extended=Version=="Headway/2";
+    if ((!Extended && Version!="Headway/1") || In.Text(64)!=Access.Owner.Profile || In.Text(32)!=Access.Owner.World ||
         In.Text(32)!=Access.Owner.Observer || In.Number()!=Access.Owner.Generation ||
         In.Number()!=Access.Owner.Authored) return {};
     Result.Serial=In.Number();
@@ -106,6 +112,9 @@ inline std::optional<Book> Book::Open(const Reader& Access, std::string_view Byt
         Print Image{In.Text(32),In.Text(64),In.Text(26)};
         const auto Status=static_cast<State>(In.Number());
         const auto Site=In.Text(32);
+        const auto Intention=Extended ? In.Text() : std::string{};
+        const auto Comparison=Extended ? In.Text(32) : std::string{};
+        if (!Intention.empty() && !ValidLine(Intention)) return {};
         const Word Lines=In.Number();
         if (!Lines || Lines>MaxLines || Status>State::Complete || (!Site.empty() && !Result.Known(Site)) ||
             !Result.Ask({Result.Identity,Image},In.Text())) return {};
@@ -113,8 +122,12 @@ inline std::optional<Book> Book::Open(const Reader& Access, std::string_view Byt
             if (!Result.Add(Image.PhotoId,In.Text())) return {};
         Result.Entries.back().Status=Status;
         Result.Entries.back().Site=Site;
+        Result.Entries.back().Intention=Intention;
+        Result.Entries.back().CompareId=Comparison;
     }
     if (!In.Good || !In.Data.empty()) return {};
+    for (const auto& Entry : Result.Entries)
+        if (!Entry.CompareId.empty() && (Entry.CompareId==Entry.Original.PhotoId || !Result.Find(Entry.CompareId))) return {};
     return Result;
 }
 }

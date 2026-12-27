@@ -93,9 +93,17 @@ void FJournal::Compose(SWayfinderMenu& Menu)
     // Keep the print on its own mount. An unavailable image leaves the text in place.
     const auto* Entry=Visible ? View.Entry() : nullptr;
     if (Visible && View.Image)
-        Margin->AddSlot().FillHeight(View.ReadingPrint ? 2.5f : 1.f).Padding(0,0,0,14)
-            [ SNew(SBorder).BorderImage(Paper).BorderBackgroundColor(Ink.Ivory).Padding(6)
-                [ View.Image.ToSharedRef() ] ];
+    {
+        auto Mounts=SNew(SHorizontalBox);
+        auto Mount=[&](const TSharedPtr<SWidget>& Photo){
+            Mounts->AddSlot().Padding(4,0)
+                [ SNew(SBorder).BorderImage(Paper).BorderBackgroundColor(Ink.Ivory).Padding(6)
+                    [ Photo.ToSharedRef() ] ];
+        };
+        Mount(View.Image);
+        if (View.Comparing && View.Companion) Mount(View.Companion);
+        Margin->AddSlot().FillHeight(View.ReadingPrint ? 2.5f : 1.f).Padding(0,0,0,14)[Mounts];
+    }
     Margin->AddSlot().FillHeight(1)[SAssignNew(View.Scroll,SScrollBox).AnimateWheelScrolling(false)
         + SScrollBox::Slot()[Lines]];
     if (Entry)
@@ -110,6 +118,11 @@ void FJournal::Compose(SWayfinderMenu& Menu)
             Lines->AddSlot().AutoHeight()[Text(TEXT("ON RETURN"),13,Ink.Brass,"Bold")];
             Lines->AddSlot().AutoHeight().Padding(0,8)
                 [Text(PrivateNotes::Wide(Entry->Lines[View.Block]),18,Ink.Ivory)];
+        }
+        if (!Entry->Intention.empty())
+        {
+            Lines->AddSlot().AutoHeight().Padding(0,8)[Text(TEXT("NEXT TIME"),13,Ink.Brass,"Bold")];
+            Lines->AddSlot().AutoHeight().Padding(0,8)[Text(PrivateNotes::Wide(Entry->Intention),18,Ink.Ivory)];
         }
         if (!Entry->Site.empty()) Lines->AddSlot().AutoHeight()[Text(TEXT("Linked to your sighting"),14,Ink.Mist)];
     }

@@ -95,7 +95,7 @@ static void Negatives(const Book& Original, const std::string& Bytes)
     for (size_t I=1; I<Bytes.size(); ++I) CHECK(!Book::Open(Me,std::string_view(Bytes).substr(0,I)));
     CHECK(!Book::Open(Me,Bytes+"x"));
     auto Future=Bytes;
-    Future[Future.find("Headway/1")+8]='2';
+    Future[Future.find("Headway/1")+8]='3';
     CHECK(!Book::Open(Me,Future));
     CHECK(!Book::Open(Me,std::string(Book::MaxBytes+1,'a')));
     // Reordering is harmless. Removal, a reused leaf and a replacement sidecar
@@ -187,7 +187,7 @@ int main(int Argc, char** Argv)
             Save([&](Book& Next){return Next.Add(Target,Return);});
             Save([&](Book& Next){return Next.Set(Target,State::Complete);});
         }
-        else
+        else if (Phase!="compare")
         {
             CHECK(Phase=="verify");
             const auto& PageA=*Journal.Find(Target);
@@ -195,6 +195,50 @@ int main(int Argc, char** Argv)
             CHECK(PageA.Status==State::Complete && !Journal.Cues());
             CHECK(Journal.Pages().size()==1 && Journal.Observations().size()==1);
             CHECK(Journal.Pack()==Bytes && Journal.Revision()==9);
+            Save([&](Book& Next){return Next.Set(Target,State::Open);});
+            Save([&](Book& Next){return Next.Plan(Target,"Try the ridge.");});
+            Save([&](Book& Next){return Next.Ask(Reeds,Question);});
+            CHECK(!Journal.Pair(Target,Id('9')) && !Journal.Pair(Target,Target));
+            Save([&](Book& Next){return Next.Pair(Target,Reeds.Original.PhotoId);});
+        }
+        if (Phase=="compare")
+        {
+            const auto& First=*Journal.Find(Target);
+            CHECK(Journal.Revision()==13 && First.Intention=="Try the ridge.");
+            CHECK(First.CompareId==Reeds.Original.PhotoId && Journal.Matches(Me,First.CompareId,Reeds));
+            CHECK(!Journal.Matches(Me,Target,Reeds) && !Journal.Matches(Me,First.CompareId,Bank));
+            CHECK(Journal.Find(First.CompareId)->Site.empty() && First.Site==Mill.Site);
+            CHECK(First.Lines.size()==3 && First.Lines[1]==Later);
+            CHECK(!Journal.Add(Target,std::string(181,'x')));
+            CHECK(Journal.Pack()==Bytes);
+            auto Broken=Bytes;
+            const auto Link=Broken.find(First.CompareId);
+            CHECK(Link!=Broken.npos);
+            Broken.replace(Link,32,Target);
+            CHECK(!Book::Open(Me,Broken)); // no self-reference
+            Broken.replace(Link,32,Id('7'));
+            CHECK(!Book::Open(Me,Broken)); // no unresolved cross-page ID
+            // A full book cannot erase earlier words or publish an oversized payload.
+            auto Full=Journal;
+            const auto Maximum=std::string(180,'X');
+            for (unsigned I=1; I<=100; ++I)
+            {
+                VerifiedPrint More=Bank;
+                More.Original.PhotoId=std::string(26,'7')+std::to_string(100000+I);
+                More.Original.Leaf="ScreenShot"+std::to_string(10000+I)+".png";
+                CHECK(Full.Ask(More,Maximum));
+                for (size_t N=1; N<Book::MaxLines; ++N) CHECK(Full.Add(More.Original.PhotoId,Maximum));
+                CHECK(!Full.Add(More.Original.PhotoId,"over limit"));
+            }
+            const auto Large=Full.Pack();
+            CHECK(Large.size()>Book::MaxBytes);
+            CHECK(!Full.Commit(Me,Full.Revision(),[](Book& Next){return Next.SetCues(true);},
+                [](Word,const std::string&) -> bool {std::abort();}));
+            CHECK(Full.Pack()==Large && Read(Argv[2])==Bytes);
+            Save([&](Book& Next){return Next.Pair(Target,{});});
+            Save([&](Book& Next){return Next.Plan(Target,{});});
+            CHECK(Journal.Matches(Me,Target,Bank) && Journal.Pages().size()==2);
+            CHECK(Book::Open(Me,Journal.Pack())->Find(Target)->Lines.size()==3);
         }
     }
     std::cout << Phase << " PASS checks=" << Checks << " revision=" << Journal.Revision()

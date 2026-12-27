@@ -58,7 +58,7 @@ struct Page
     Print Original;
     std::vector<std::string> Lines; // First block is always the author's question.
     State Status=State::Open;
-    std::string Site;
+    std::string Site, Intention, CompareId;
 };
 
 // The producer resolves the event by ID against its own committed, observer-visible
@@ -139,7 +139,7 @@ public:
     {
         if (Selected.Owner!=Identity || !Selected.Original.Valid() || Find(Selected.Original.PhotoId) ||
             !ValidLine(Text) || Entries.size()>=MaxPages) return false;
-        Entries.push_back({Selected.Original,{Text},State::Open,{}});
+        Entries.push_back({Selected.Original,{Text},State::Open,{},{},{}});
         return true;
     }
 
@@ -156,6 +156,23 @@ public:
         auto* Entry=Edit(Id);
         if (!Entry || Value>State::Complete || Value==Entry->Status) return false;
         Entry->Status=Value;
+        return true;
+    }
+
+    bool Plan(std::string_view Id,const std::string& Line)
+    {
+        auto* Entry=Edit(Id);
+        if (!Entry || Entry->Status!=State::Open || (!Line.empty() && !ValidLine(Line))) return false;
+        Entry->Intention=Line;
+        return true;
+    }
+
+    // Only one hop. Never inherit the other page's words, observation or status.
+    bool Pair(std::string_view Id,const std::string& Other)
+    {
+        auto* Entry=Edit(Id);
+        if (!Entry || Id==Other || (!Other.empty() && !Find(Other))) return false;
+        Entry->CompareId=Other;
         return true;
     }
 
