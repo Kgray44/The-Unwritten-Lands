@@ -45,11 +45,17 @@ def supports(source):
 def outcome(data, pid, code):
     result = dict(outcome="fail", actual="incomplete/inconsistent isolated native evidence",
                   seconds=None, failure="incomplete/inconsistent isolated native evidence")
+    # Python bool compares equal to int and is an int subclass; reject it,
+    # nonintegral metadata and nonpositive PIDs before interpreting any log.
+    if type(code) is not int or (pid is not None and (type(pid) is not int or pid<=0)):
+        return result
+    if type(data) is not str:
+        return result
     if code in (75, 124) or "YIELD player" in data:
-        reason = "lease unavailable" if not pid else "yield or timeout"
-        return dict(outcome="blocked" if not pid else "interrupted",
+        reason = "lease unavailable" if pid is None else "yield or timeout"
+        return dict(outcome="blocked" if pid is None else "interrupted",
                     actual=reason, seconds=None, failure=reason)
-    if not pid:
+    if pid is None:
         return result
     markers = []
     for line in data.splitlines():

@@ -44,6 +44,17 @@ class IsolatedKestrel(unittest.TestCase):
                     LOG.replace(EXIT,"LogExit: Exiting malformed"),
                     LOG.replace(END,END+"\nKESTREL_NATIVE_PROBE FAIL malformed")):
             self.assertEqual(outcome(bad,123,0)["outcome"],"fail",bad[:100])
+    def test_exact_process_metadata(self):
+        # Core receipt 88f88eea...: bool and negative PID formerly passed.
+        for pid in (True,False,-1,0,1.0,"123",None):
+            self.assertEqual(outcome(LOG,pid,0)["outcome"],"fail")
+        for code in (True,False,0.0,"0",None):
+            self.assertEqual(outcome(LOG,123,code)["outcome"],"fail")
+        for pid in (True,False,-1,0,1.0,"123"):
+            self.assertEqual(outcome(LOG,pid,75)["outcome"],"fail")
+        self.assertEqual(outcome(LOG,123,0)["outcome"],"pass")
+        self.assertEqual(outcome("",None,75)["outcome"],"blocked")
+        self.assertEqual(outcome(LOG,123,75)["outcome"],"interrupted")
     def test_yield_and_native_fail(self):
         self.assertEqual(outcome(LOG,123,75)["outcome"],"interrupted")
         self.assertEqual(outcome(LOG,123,124)["outcome"],"interrupted")
