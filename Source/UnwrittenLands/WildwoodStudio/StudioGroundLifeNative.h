@@ -71,6 +71,8 @@ struct FStudioGroundLife
         Drifts=false;
 #endif
         Aprons.Enabled=HanamiPreview02FloorAssemblies();
+        Aprons.DirectionalShelter=Aprons.Enabled&&HanamiPreview02ArtCarpetBankApronScope();
+        if(Aprons.DirectionalShelter)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_S02_SCOPE exact_compact_fixture=1 existing_apron_owner=1 unchanged_caps=1 native_contact_required=1 release=0"));
         HanamiDuff=FParse::Param(Line,TEXT("StudioHanamiHabitatDuff"));
         int32 MappedArm=-1;if(HanamiDuff&&(!HanamiMappedPigmentScope(Line,MappedArm)||MappedArm!=1||!Audit))return false;
         Duff=FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||HanamiDuff;
