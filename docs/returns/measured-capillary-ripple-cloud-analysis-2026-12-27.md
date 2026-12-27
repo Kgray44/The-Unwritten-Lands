@@ -37,3 +37,9 @@ The experimental depth, fetch and wind measurement height differ from the curren
 The measured trend provides a source-backed target for a separate high-frequency optical roughness study. It does **not** authorize deriving amplitudes for the existing lake, render calibration, gust timing, or adding water forces to sailing. Preserve the single actual shared wind/water owner, obtain suitable signed wet support and actual spectrum calibration, and require distinct matched native optical and frame-pacing evidence before promoting the dormant derivative.
 
 No licensed binary game content or raw third-party dataset has been added to this repository.
+
+## Optical cost review
+
+The dormant finite-depth optical derivative already applies an analytically conservative unresolved-band summary. In its maximum two-region overlap, the shader can evaluate up to 112 directional modes and 254 additional texture-load operations per pixel. For isotropic world-space pixel spans of approximately 0.01295, 0.02375, 0.05613, 0.11153, 0.20867, 0.33099 and 0.48930 m, the conservative bound leaves 96, 80, 64, 48, 32, 16 and 0 individual mode evaluations respectively; anisotropic grazing footprints retain modes that are still resolvable. At 0.112 m, this is about 57% fewer mode evaluations than the maximum. These are mathematical operation counts, not actual GPU performance.
+
+A camera-distance cutoff, quantized phase, directional subsampling or world-cache interpolation would not preserve the exact local phase and envelope derivative. The remaining exact candidates (skip trigonometric evaluation at zero resolved weight and skip unresolved variance at full resolution, while retaining source-integrity checks) require actual shader compilation and GPU measurements to establish benefit. Preserve the original dormant derivative until that evidence exists. No new GPU timing or optical acceptance is claimed.
