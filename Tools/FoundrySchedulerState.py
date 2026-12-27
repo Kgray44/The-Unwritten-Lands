@@ -270,8 +270,21 @@ def reconcile(root,claim_id,expected_attempt,*,reviewed_no_owned_process=False):
         c.update(state="held",uncertain=False,child=None,reason="operator reconciled absent owned process and exact original/frozen metadata; explicit retry still required")
         atomic(p,c);return c
 
+def start_worker(root,expected_generation):
+    import FoundryLifecycle as lifecycle
+    return lifecycle.start(root,expected_generation)
+
+def stop_worker(root,expected_generation):
+    import FoundryLifecycle as lifecycle
+    return lifecycle.stop(root,expected_generation)
+
+def restart_worker(root,expected_generation):
+    import FoundryLifecycle as lifecycle
+    return lifecycle.stop(root,expected_generation,restart=True)
+
 def read_status(root):
     root=Path(root)
-    return dict(control=read_control(root),routines=registry(root),auto_policies=load(directory(root)/"AutoPolicy.json",dict(version=1,generation=0,policies={})),auto_reviews=records(root,"AutoReviews"),grants=records(root,"Grants"),claims=records(root,"Claims"),
+    import FoundryLifecycle as lifecycle
+    return dict(control=read_control(root),routines=registry(root),lifecycle=lifecycle.status(root),auto_policies=load(directory(root)/"AutoPolicy.json",dict(version=1,generation=0,policies={})),auto_reviews=records(root,"AutoReviews"),grants=records(root,"Grants"),claims=records(root,"Claims"),
                 worker=load(directory(root)/"Worker.json"),evaluation=load(directory(root)/"Evaluation.json"),gaming=(root.parent.parent/"gaming-mode.gate").exists(),
                 publication_authority=False)

@@ -119,7 +119,9 @@ The read-only FoundryAutoAdmission status or FoundryOperator status/inspect show
 
 After Core has reviewed the installed tool revision and local routine policy, the foreground host user can explicitly start the ordinary lightweight Python worker, from the trusted tools checkout:
 
-    python -B Tools/FoundryScheduler.py worker --reviewed-local-host
+    python -B Tools/FoundryOperator.py start-worker --generation 0 --apply
+
+Use the actual lifecycle generation from [operator status](Operator.md#local-worker-lifecycle-source-candidate). The worker starts only the fixed local scheduler under exact PID/start/token and daemon ownership. Stop is a durable safe-boundary request; restart requires a separate explicit Start after actual stop. The existing explicit foreground worker command, when run from the same trusted installation, also registers its managed lifecycle.
 
 There is no automatic OS startup installation or machine-wide service. Status is read-only; once --reviewed-local-host advances one bounded eligible stage. The operator's run-next/run-now commands submit one durable request rather than launching another worker. Default automatic mode remains durable across worker restart. One scheduler daemon lock prevents duplicates; a separate short state lock serializes control changes. The scheduler holds neither the Unreal worker nor packaging registry lock. FoundryNative retains its established exclusive prepare/build/test lease and storage guards. The lightweight worker waits on a Windows directory notification when available, otherwise a bounded timed wait, rather than model/Codex polling. It rechecks admission before each stage.
 

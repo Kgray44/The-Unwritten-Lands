@@ -346,9 +346,11 @@ def finish_stage(root,c,runner,code,before,at):
         c.update(stage=STAGES[STAGES.index(c["stage"])+1],state="ready",reason="actual stage exit zero")
     c["consecutive_yields"]=0;c["not_before"]=0
 
-def run_once(root=ROOT,runner=None,*,manual=False,clock=now):
+def run_once(root=ROOT,runner=None,*,manual=False,clock=now,lifecycle_token=None):
     """One bounded stage. Process startup explicit; never auto-start a service."""
     root=Path(root)
+    from FoundryLifecycle import should_stop
+    if lifecycle_token is not None and should_stop(root,lifecycle_token):return "lifecycle-stop"
     if (root.parent.parent/"gaming-mode.gate").exists():return "gaming"
     runner=runner or ProductionRunner(root)
     with S.mutex(root,"worker",wait=0):
@@ -359,6 +361,7 @@ def run_once(root=ROOT,runner=None,*,manual=False,clock=now):
             worker=dict(**identity(os.getpid()),heartbeat=clock())
             S.atomic(S.directory(root)/"Worker.json",worker)
             control=S.read_control(root);S.validate_control(control)
+            if lifecycle_token is not None and should_stop(root,lifecycle_token):return "lifecycle-stop"
             if control["mode"]=="paused":return "paused"
             if runner.busy():return "player-or-native-busy"
             c=active_claim(root,runner)
@@ -454,22 +457,31 @@ def wait_change(root,seconds=15):
             finally:k.FindCloseChangeNotification(handle)
     time.sleep(seconds)
 
-def serve(root=ROOT,runner=None):
+def serve(root=ROOT,runner=None,*,lifecycle_token=None):
+    import FoundryLifecycle as lifecycle
     runner=runner or ProductionRunner(root)
     with S.mutex(root,"daemon",wait=0):
-        while True:
-            try:status=run_once(root,runner)
-            except ValueError as e:
-                print("Foundry scheduler hold:",e,flush=True);status="hold"
-            if status not in ("ready","completed"):wait_change(root)
+        token=lifecycle.enter(root,lifecycle_token);clean=False
+        try:
+            while True:
+                if lifecycle.should_stop(root,token):clean=True;break
+                try:status=run_once(root,runner,lifecycle_token=token)
+                except ValueError as e:
+                    print("Foundry scheduler hold:",e,flush=True);status="hold"
+                if status=="lifecycle-stop" or lifecycle.should_stop(root,token):clean=True;break
+                if status not in ("ready","completed"):wait_change(root)
+        finally:lifecycle.finish(root,token,clean=clean)
             # A completed batch can immediately admit the next compatible cohort;
             # each phase rechecks the existing owner/native/queue/gaming guards.
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("action",choices=("status","once","worker"));p.add_argument("--reviewed-local-host",action="store_true")
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("action",choices=("status","once","worker"));p.add_argument("--reviewed-local-host",action="store_true");p.add_argument("--lifecycle-token")
     a=p.parse_args()
     if a.action=="status":print(json.dumps(S.read_status(ROOT),indent=2));return
     S.require(a.reviewed_local_host,"Explicit reviewed local host required")
-    if a.action=="once":print(run_once(ROOT,manual=True));return
-    serve(ROOT)
+    if a.action=="once":
+        S.require(a.lifecycle_token is None,"One-shot cannot use worker token")
+        with S.mutex(ROOT,"daemon",wait=0):print(run_once(ROOT,manual=True))
+        return
+    serve(ROOT,lifecycle_token=a.lifecycle_token)
 if __name__=="__main__":main()

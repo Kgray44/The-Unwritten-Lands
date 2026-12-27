@@ -143,3 +143,35 @@ or claim immediate interruption as a guaranteed behavior.
 The operator controls have isolated mock/state tests. Real automatic
 qualification, native performance, authoring, packaging, merge and release
 remain separate outcomes with their own exact receipts.
+
+
+## Local worker lifecycle (source candidate)
+
+The worker is ordinary local Python, never an OS service or automatic startup
+installation. The explicit operator controls use the separate lifecycle
+generation visible in status, not the queue control generation:
+
+    python -B Tools/FoundryOperator.py start-worker --generation 0 --apply
+    python -B Tools/FoundryOperator.py stop-worker --generation N --apply
+    python -B Tools/FoundryOperator.py restart-worker --generation N --apply
+
+Omit --apply for a non-mutating plan. Starting is restricted to the installed,
+clean, trusted Core IntegrationTools checkout and actual Windows queue with an
+enabled validated routine. The fixed scheduler command cannot be supplied by
+a contribution. Start reports *starting* until the actual matching PID,
+creation time and launch token acknowledge the exclusive daemon lock. Duplicate
+or stale actions refuse. Existing mode (Auto/Manual/Paused/Draining) is not
+changed by lifecycle controls. The read-only status uses the observed process
+identity; lock admission is separately rechecked on each actual command.
+
+Stop requests a safe boundary: no new stage begins after observation, an
+in-flight native/build phase finishes in place, and its exact claim/receipts
+remain intact. No process is killed. The state distinguishes stop requested,
+stopping, actually stopped, stale and unknown. Restart requests a stop and
+shows that a separate explicit Start is required; it never speculatively
+launches a replacement. Start is possible only after the exact prior worker
+has exited and the daemon lock and active-child gates are clear. Unknown or
+stale ownership requires reconciliation and never means a successful run.
+
+These controls are source/portable tested only until the independent actual
+host commissioning. A lifecycle start is not native proof or release authority.

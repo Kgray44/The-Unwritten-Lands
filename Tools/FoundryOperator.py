@@ -1,7 +1,8 @@
 """Operator-only Foundry controls and read-only local status.
 
-This CLI requests durable actions; it never invokes a native worker, builds,
-publishes, preempts a claim, or executes arbitrary submission commands.
+This CLI requests durable actions; explicitly starting the fixed local scheduler
+does not itself invoke native operations. It never builds, publishes, preempts
+a claim, or executes arbitrary submission commands.
 """
 import argparse
 from collections import Counter
@@ -19,7 +20,7 @@ MODES = {"auto": "auto", "manual": "manual", "pause": "paused",
 GRANTS = {"hold": "held", "release": "ready", "cancel": "cancelled",
           "skip": "skipped"}
 MUTATIONS = {*MODES, *GRANTS, "resume", "run-next", "run-now",
-             "prioritize", "deprioritize", "retry", "reconcile", "admit", "register"}
+             "prioritize", "deprioritize", "retry", "reconcile", "admit", "register", "start-worker", "stop-worker", "restart-worker"}
 
 
 def gaming_status(host_root=HOST_ROOT):
@@ -61,6 +62,8 @@ def build_parser():
                            help="expected exact current "+cas)
         return p
 
+    for name in ("start-worker","stop-worker","restart-worker"):
+        mutation(name,"Exact local managed worker lifecycle; restart requests safe stop, then explicit start","generation")
     for name, target in MODES.items():
         mutation(name, "set durable "+target+" mode", "generation")
     resume = mutation("resume", "resume to an explicit auto or manual mode", "generation")
@@ -104,6 +107,8 @@ def inspect_records(status, key):
 
 def command_plan(a):
     c=a.command
+    if c in ("start-worker","stop-worker","restart-worker"):
+        return {"operation":c.replace("-","_"),"expected_generation":a.generation}
     if c in MODES or c=="resume":
         return {"operation":"set_control","mode":MODES[c] if c in MODES else a.mode,
                 "expected_generation":a.generation}
@@ -158,6 +163,10 @@ def dispatch(a,state,host_root=HOST_ROOT):
         args={k:v for k,v in plan.items()if k!="operation"}
         # Typed operator actions only, never an arbitrary function/argv
         # taken from a routine or contribution.
+        if a.command in ("start-worker","stop-worker","restart-worker"):
+            lifecycle_ops={"start-worker":state.start_worker,"stop-worker":state.stop_worker,"restart-worker":state.restart_worker}
+            result=lifecycle_ops[a.command](a.root,**args)
+            return {"status":"DURABLE_WORKER_LIFECYCLE_RESULT","request":plan,"actual":result,"native_launched":False,"publication_authority":False}
         ops={"set_control":state.set_control,"request_run":state.request_run,
              "set_grant":state.set_grant,"retry":state.retry,"reconcile":state.reconcile,"admit":state.admit,
              "register_routine":state.register_routine}
@@ -208,7 +217,8 @@ def status_text(value):
            "Durable run request: "+json.dumps(control.get("request")),
            "Grants: "+json.dumps(counts(grants)),
            "Claims: "+json.dumps(counts(claims)),
-           "Worker: "+(json.dumps(worker,ensure_ascii=False)if worker else "none reported"),
+           "Worker lifecycle: "+json.dumps(state.get("lifecycle"),ensure_ascii=False),
+           "Worker heartbeat (historical observation): "+(json.dumps(worker,ensure_ascii=False)if worker else "none reported"),
            "Latest evaluation: "+json.dumps(state.get("evaluation"),ensure_ascii=False),
            "No worker has been launched by this command."]
     for heading,rows in (("Pending/admitted grants",grants),("Claims",claims),("Standing reviews",rows["standing_reviews"])):
