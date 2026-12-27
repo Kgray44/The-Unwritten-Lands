@@ -13,7 +13,7 @@ PINS = {
     "Architect": "050708f47cb96ed6e7f801eaf72f01a0ce042eae",
     "Fellowship": "c1be75a741c4a35a07679e5408b493e70b6d7b8f",
     "Continuum": "ca305e8e5f1656fce0706085f160aa54c80563b1",
-    "Headway": "931382ba9f09815f260de4fefaf8d32a334aaf6c",
+    "Headway": "32fddbb755c9a83047236fcc26e8a39e3e5c0a11",
     "WildwoodStudio": "c2add2d71e0d270e4cef56ad1c6dd62e88b54ec5",
 }
 root = Path(__file__).resolve().parents[2]
@@ -34,7 +34,7 @@ def prepare():
             paths = [paths[0] / (name + ".h") for name in
                      ("StudioTerrain", "StudioRosewaterLayout", "StudioRockShelfRelief")]
         elif owner == "Headway":
-            paths = [src / owner / name for name in ("Curiosities.h", "JournalRecord.h", "ObservedMill.h")]
+            paths = [src / owner / name for name in ("Curiosities.h", "JournalRecord.h", "ObservedMill.h", "VisitingMill.h")]
             paths.append(Path("Tests/Headway/Willowbend.cpp"))
         elif owner == "Architect":
             paths += [src / "Homestead/HomeSpan.h", Path("Tests/Architect/Return.cpp")]
@@ -82,7 +82,7 @@ def owners():
 
 
 def walks():
-    build("Visit", root / "Tests/Echoes/Visit.cpp")
+    build("Visit", root / "Tests/Echoes/Visit.cpp", "/I", "Source")
     for choice in ("quiet", "repair"):
         trial = stage / choice
         trial.mkdir()

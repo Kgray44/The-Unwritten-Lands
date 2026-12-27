@@ -7,7 +7,7 @@
 #include "Echoes/RestoredBay.h"
 #include "Artisan/BeamReceipt.h"
 #include <limits>
-#include "Headway/ObservedMill.h"
+#include "Headway/VisitingMill.h"
 #include "Engineering/WaterDrive.h"
 
 namespace C=Continuum;
@@ -71,8 +71,15 @@ static void Look(bool Returning,const E::Site& Pin,const E::Visit& State,const C
     {
         const char* File=I==1 ? "a.private" : "b.private";
         const std::string Profile(64,char('1'+I));
-        const E::Audience Player{100+I,Profile.substr(0,32),Land.World,unsigned(Land.Authored),Land.Terrain};
+        // Local standalone scope uses a profile prefix. The visitor
+        // experiment uses Headway's public actor binding and never sends
+        // a local profile to the host. Core must admit a stable mapping.
+        const bool Guest=I==2;
+        const auto Address=H::AddressOf(Live.Land,100+I);
+        const E::Audience Player{100+I,Guest ? Address.Observer : Profile.substr(0,32),
+                                 Land.World,unsigned(Land.Authored),Land.Terrain};
         const H::Reader Who{{Profile,E::Digits(Land.World),Player.Observer,Land.Terrain,Player.Authored},true};
+        REQUIRE(Address.Matches(Who.Owner)==Guest);
         const auto Data=Returning ? Fixture::ReadFile(File) : C::Buffer{};
         auto Book=H::Book::Open(Who,std::string(Data.begin(),Data.end()));
         REQUIRE(Book);
@@ -110,7 +117,13 @@ static void Look(bool Returning,const E::Site& Pin,const E::Visit& State,const C
         REQUIRE(DraftSight && DraftSight->Seen==(Returning ? E::Trace::Wall : E::Trace::Wheel));
         if (Returning)
             REQUIRE(!Exposed(Kit,P.Eye,E::Trace::Wheel,E::Faces(Kit.Axle)[0].A));
+        const auto Target=Link;
         auto S=*DraftSight;
+        const auto Dispatch=[&](const E::Observer& Current,F::Link Captured)
+        {
+            return Current.MayDeliver(Pin,S) && (!Guest ||
+                H::MayDeliverMill(Pin.Past,S,Captured,Session,Current.From,Live,Policy));
+        };
         auto See=[&]{
             return Book->Commit(Who,Book->Revision(),[&](H::Book& Draft){
                 return Draft.Observe(S.EventId,H::ObservedMill{Pin.Past,S});
@@ -126,19 +139,45 @@ static void Look(bool Returning,const E::Site& Pin,const E::Visit& State,const C
         S.Sequence=(Returning ? 20 : 0)+I;
         REQUIRE(!Check.MayDeliver(Pin,S) && !See());
         S.Committed=true;
-        Policy.Observe=false; REQUIRE(!Check.MayDeliver(Pin,S)); Policy.Observe=true;
+        Policy.Observe=false; REQUIRE(!Dispatch(Check,Target)); Policy.Observe=true;
         S.Visible=false; REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Visible=true;
         S.Generation=unsigned(Land.Version); REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Generation=Land.Terrain;
         S.Observer=std::string(32,char('1'+3-I)); REQUIRE(!Check.MayDeliver(Pin,S) && !See()); S.Observer=Player.Observer;
-        REQUIRE(Check.MayDeliver(Pin,S) && See()!=Returning);
-        S.EventId=E::JournalKey(910+I); S.Sequence+=10;
-        REQUIRE(!See() && Book->Observations().size()==1 && Book->Pages().empty());
+        REQUIRE(Dispatch(Check,Target) && See()!=Returning);
+        if (Guest)
+        {
+            REQUIRE(!Dispatch(Check,Stale.From));
+            REQUIRE(Session.End(Link,[](auto){}));
+            REQUIRE(!Dispatch(Check,Target));
+            const auto Next=Stale.From;
+            REQUIRE(Session.Begin(Next,Live,Policy,3,15)==F::Admission::Waiting);
+            REQUIRE(!Dispatch(Stale,Next));
+            REQUIRE(Session.Finish(Next,Live,Live,Policy,4,true)==F::Admission::Ready);
+            E::Observer Rejoined{Session,Next,Live,Policy,Player};
+            REQUIRE(!Dispatch(Check,Target) && !Dispatch(Rejoined,Target));
+            // A fresh sighting on the replacement visit has a new address
+            // and event. It cannot create a second entry for the same site.
+            const auto Again=Rejoined.Inspect(Pin,Read);
+            REQUIRE(Again);
+            S=*Again; S.Sequence=(Returning ? 30 : 10)+I;
+            S.EventId=E::JournalKey((Returning ? 930 : 910)+I);
+            S.Committed=true;
+            REQUIRE(Dispatch(Rejoined,Next) && !See());
+            REQUIRE(Session.End(Next,[](auto){}));
+            REQUIRE(!Dispatch(Rejoined,Next));
+        }
+        else
+        {
+            S.EventId=E::JournalKey((Returning ? 930 : 910)+I); S.Sequence+=10;
+            REQUIRE(Dispatch(Check,Target) && !See());
+            REQUIRE(Session.End(Link,[](auto){}));
+        }
+        REQUIRE(Book->Observations().size()==1 && Book->Pages().empty());
         REQUIRE(Book->Revision()==1);
         if (Returning) REQUIRE(Book->Pack()==std::string(Data.begin(),Data.end()));
-        REQUIRE(Session.End(Link,[](auto){}));
         REQUIRE(!Check.MayDeliver(Pin,S) && !Check.Inspect(Pin,Forbidden));
     }
-    std::printf("PASS %s, two views, visit rights and digest %u, one observation each\n",
+    std::printf("PASS %s, two views, stale visitor delivery refused on reconnect, digest %u, one observation each\n",
         Returning ? "jamb occludes rim" : "rim through both openings",Land.Terrain);
 }
 
