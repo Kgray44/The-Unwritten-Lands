@@ -77,3 +77,8 @@ covers atomic apply, duplicate transaction replay and conflict, source retiremen
 stale/denied modification, exact encode/decode and retry from recovered state,
 malformed/trailing bytes, wrong world and invalid history lineage. No compiler
 or native run was authorized for this source-only preparation.
+
+Debug stack safety: rebuild uses one caller-owned bounded scratch view and boolean
+internal guards, preserving canonical invalid public reads instead of creating
+large return temporaries at each early failure. This does not raise the native
+thread/portable executable stack limit and does not modify save/image semantics.

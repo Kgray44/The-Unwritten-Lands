@@ -39,7 +39,11 @@ int main()
     assert(!DecodeWorldGatherInventory(Corrupt,1,Loaded)&&Loaded==State);
     assert(!DecodeWorldGatherInventory(Bytes,2,Loaded)&&Loaded==State);
     auto Changed=State;Changed.Receipts[1].Intent.History=1003;
-    assert(!ReadWorldGather(Changed).Valid);
+    // Public invalid read stays wholly canonical; internal partially rebuilt
+    // scratch must not escape after a late corrupted receipt.
+    const auto Invalid=ReadWorldGather(Changed);
+    assert(!Invalid.Valid&&Invalid.Revision==0&&Invalid.Count==0&&Invalid.Stack==MemberStack{});
+    assert(std::all_of(Invalid.Archive.begin(),Invalid.Archive.end(),[](const ItemHistory& H){return H==ItemHistory{};}));
     assert(ReadWorldGatherSource(Changed,7001)==WorldGatherSourceDisposition::Invalid);
     return 0;
 }

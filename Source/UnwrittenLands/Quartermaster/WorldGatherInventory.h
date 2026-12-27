@@ -33,47 +33,64 @@ struct WorldGatherView {
     std::size_t Count=0;
     std::array<ItemHistory,MaxGatherPriorHistory+MaxGatherTransactions> Archive{};
 };
-inline WorldGatherView ReadWorldGather(const WorldGatherInventory& S)
+namespace WorldGatherDetail {
+// One fresh caller-owned bounded view: boolean early exits must not create a
+// distinct large value-return temporary at every failure branch in debug
+// builds. Partial scratch is never exposed by the public read API.
+inline bool BuildView(const WorldGatherInventory& S,WorldGatherView& V)
 {
     if(!S.World||!S.BaseRevision||!ValidMemberStack(S.Baseline)||S.Baseline.World!=S.World||
-       S.PriorCount>S.Prior.size()||S.ReceiptCount>S.Receipts.size())return {};
-    WorldGatherView V;V.Revision=S.BaseRevision;V.Stack=S.Baseline;
+       S.PriorCount>S.Prior.size()||S.ReceiptCount>S.Receipts.size())return false;
+    V.Revision=S.BaseRevision;V.Stack=S.Baseline;
     for(std::size_t N=0;N<S.Prior.size();++N) {
         const auto& H=S.Prior[N];
-        if(N>=S.PriorCount){if(H!=ItemHistory{})return {};continue;}
-        if(!ValidItemHistory(H)||H.World!=S.World)return {};
+        if(N>=S.PriorCount){if(H!=ItemHistory{})return false;continue;}
+        if(!ValidItemHistory(H)||H.World!=S.World)return false;
         for(std::size_t J=0;J<N;++J) {
             const auto& Other=S.Prior[J];
             if(Other.History==H.History||Other.Sequence==H.Sequence||
-               (H.Kind==HistoryKind::Gathered&&Other.Kind==HistoryKind::Gathered&&H.Context&&H.Context==Other.Context))return {};
+               (H.Kind==HistoryKind::Gathered&&Other.Kind==HistoryKind::Gathered&&H.Context&&H.Context==Other.Context))return false;
         }
         const ItemHistory* Previous=nullptr;
         for(std::size_t J=0;J<S.PriorCount;++J) {
             const auto& Other=S.Prior[J];
             if(Other.Item==H.Item&&Other.Sequence<H.Sequence&&(!Previous||Other.Sequence>Previous->Sequence))Previous=&Other;
         }
-        if(H.Kind==HistoryKind::Gathered||H.Kind==HistoryKind::Crafted) {if(Previous)return {};}
-        else if(!Previous||H.Parents[0]!=ItemRef{Previous->Item,Previous->History})return {};
-        if(TraceHistory(H,{S.Prior.data(),S.PriorCount},true).Status!=HistoryStatus::Complete)return {};
+        if(H.Kind==HistoryKind::Gathered||H.Kind==HistoryKind::Crafted) {if(Previous)return false;}
+        else if(!Previous||H.Parents[0]!=ItemRef{Previous->Item,Previous->History})return false;
+        if(TraceHistory(H,{S.Prior.data(),S.PriorCount},true).Status!=HistoryStatus::Complete)return false;
         V.Archive[V.Count++]=H;
     }
     for(std::size_t N=0;N<V.Stack.Count;++N) {
         const auto R=V.Stack.Members[N].Ref;
         const auto End=V.Archive.begin()+V.Count;
         const auto H=std::find_if(V.Archive.begin(),End,[&](const ItemHistory& E){return E.Item==R.Item&&E.History==R.History&&E.Material==V.Stack.Material;});
-        if(H==End||std::any_of(V.Archive.begin(),End,[&](const ItemHistory& E){return E.Item==R.Item&&E.Sequence>H->Sequence;}))return {};
+        if(H==End||std::any_of(V.Archive.begin(),End,[&](const ItemHistory& E){return E.Item==R.Item&&E.Sequence>H->Sequence;}))return false;
     }
     for(std::size_t N=0;N<S.Receipts.size();++N) {
         const auto& R=S.Receipts[N];
-        if(N>=S.ReceiptCount){if(!(R==WorldGatherReceipt{}))return {};continue;}
-        if(R.Source.Revision!=V.Revision||R.Intent.WorldRevision!=V.Revision)return {};
+        if(N>=S.ReceiptCount){if(!(R==WorldGatherReceipt{}))return false;continue;}
+        if(R.Source.Revision!=V.Revision||R.Intent.WorldRevision!=V.Revision)return false;
         for(std::size_t J=0;J<N;++J)
-            if(S.Receipts[J].Intent.Transaction==R.Intent.Transaction||S.Receipts[J].Source.Object==R.Source.Object)return {};
+            if(S.Receipts[J].Intent.Transaction==R.Intent.Transaction||S.Receipts[J].Source.Object==R.Source.Object)return false;
         const auto P=PlanGroundTwigGather(V.Stack,{V.Archive.data(),V.Count},R.Source,R.Intent,{true,true,true});
-        if(P.Status!=PackResult::Ready||P.SourceAfter.Present||P.SourceAfter.Revision!=V.Revision+1)return {};
+        if(P.Status!=PackResult::Ready||P.SourceAfter.Present||P.SourceAfter.Revision!=V.Revision+1)return false;
         V.Stack=P.Inventory;V.Revision=P.SourceAfter.Revision;V.Archive[V.Count++]=P.History;
     }
-    V.Valid=true;return V;
+    V.Valid=true;return true;
+}
+inline bool Valid(const WorldGatherInventory& S)
+{
+    WorldGatherView V;
+    return BuildView(S,V);
+}
+}
+inline WorldGatherView ReadWorldGather(const WorldGatherInventory& S)
+{
+    WorldGatherView V;
+    const WorldGatherView Invalid{};
+    if(!WorldGatherDetail::BuildView(S,V))return Invalid;
+    return V;
 }
 inline bool BeginWorldGatherInventory(std::uint64_t World,std::uint64_t Revision,const MemberStack& Stack,
     std::span<const ItemHistory> Prior,WorldGatherInventory& Out)
@@ -81,7 +98,7 @@ inline bool BeginWorldGatherInventory(std::uint64_t World,std::uint64_t Revision
     if(Prior.size()>MaxGatherPriorHistory)return false;
     WorldGatherInventory S;S.World=World;S.BaseRevision=Revision;S.Baseline=Stack;S.PriorCount=Prior.size();
     std::copy(Prior.begin(),Prior.end(),S.Prior.begin());
-    if(!ReadWorldGather(S).Valid)return false;
+    if(!WorldGatherDetail::Valid(S))return false;
     Out=S;return true;
 }
 enum class WorldGatherResult : std::uint8_t {Applied,Replay,Conflict,Denied,Stale,Invalid,Capacity};
@@ -104,13 +121,13 @@ inline WorldGatherResult CommitWorldGather(WorldGatherInventory& S,const GroundT
     const auto P=PlanGroundTwigGather(V.Stack,{V.Archive.data(),V.Count},Source,Intent,Access);
     if(P.Status!=PackResult::Ready)return P.Status==PackResult::Stale?WorldGatherResult::Stale:WorldGatherResult::Invalid;
     auto Next=S;Next.Receipts[Next.ReceiptCount++]={Source,Intent};
-    if(!ReadWorldGather(Next).Valid)return WorldGatherResult::Invalid;
+    if(!WorldGatherDetail::Valid(Next))return WorldGatherResult::Invalid;
     S=Next;return WorldGatherResult::Applied;
 }
 enum class WorldGatherSourceDisposition : std::uint8_t {Invalid,NotRetired,Retired};
 inline WorldGatherSourceDisposition ReadWorldGatherSource(const WorldGatherInventory& S,std::uint64_t Object)
 {
-    if(!Object||!ReadWorldGather(S).Valid)return WorldGatherSourceDisposition::Invalid;
+    if(!Object||!WorldGatherDetail::Valid(S))return WorldGatherSourceDisposition::Invalid;
     for(std::size_t N=0;N<S.ReceiptCount;++N)if(S.Receipts[N].Source.Object==Object)return WorldGatherSourceDisposition::Retired;
     for(std::size_t N=0;N<S.PriorCount;++N)
         if(S.Prior[N].Kind==HistoryKind::Gathered&&S.Prior[N].Context==Object)return WorldGatherSourceDisposition::Retired;
@@ -122,7 +139,7 @@ using WorldGatherInventoryRecord=std::array<std::uint8_t,WorldGatherInventoryByt
 static_assert(WorldGatherInventoryBytes<65536);
 inline WorldGatherInventoryRecord EncodeWorldGatherInventory(const WorldGatherInventory& S)
 {
-    if(!ReadWorldGather(S).Valid)return {};
+    if(!WorldGatherDetail::Valid(S))return {};
     RecordDetail::Writer<WorldGatherInventoryBytes> W;
     W.Put(0x31474951,4);W.Put(S.World);W.Put(S.BaseRevision);W.Put(S.PriorCount);W.Put(S.ReceiptCount);
     for(auto B:EncodeMemberStack(S.Baseline))W.Put(B,1);
@@ -162,7 +179,7 @@ inline bool DecodeWorldGatherInventory(std::span<const std::uint8_t> Bytes,std::
         I.Item=R.Get();I.History=R.Get();I.Sequence=R.Get();I.Actor=R.Get();I.Transaction=R.Get();
         O.Present=R.Bit();O.FallenOak=R.Bit();O.WetHabitat=R.Bit();O.ContactVerified=R.Bit();
     }
-    if(!R.Finish()||R.At!=Bytes.size()||!ReadWorldGather(S).Valid)return false;
+    if(!R.Finish()||R.At!=Bytes.size()||!WorldGatherDetail::Valid(S))return false;
     const auto Canonical=EncodeWorldGatherInventory(S);
     if(!std::equal(Bytes.begin(),Bytes.end(),Canonical.begin()))return false;
     Out=S;return true;
