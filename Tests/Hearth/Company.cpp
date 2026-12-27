@@ -5,6 +5,12 @@
 #include <Touchstone/SharedPage.h>
 #include <string_view>
 
+#ifdef HEARTH_READING
+#include "Hearth/Reading.h"
+#include <Keepsake/Reading.h>
+#include <Character/ExplorerReading.h>
+#endif
+
 namespace T=Touchstone;
 using namespace Trial;
 enum class Binding { Use, Controller };
@@ -22,7 +28,7 @@ void Evening(bool First,Binding KeyPressed)
     auto Press=[&](auto& Owner,T::Context C,T::Id Slot,bool Cancel=false,bool Switch=false)
     {
         const auto Painted=Owner.Inspect();
-        const auto Object=Painted.Id.N;
+        const auto Object=Painted.Id.A;
         T::Candidate Sweep[]{T::HomeChoice(Object,Painted,1.,C.Busy,Slot)};
         const auto Next=++Frame;
         const auto Prompt=Focus.Draw(Next,KeyPressed,C,Sweep);
@@ -62,12 +68,45 @@ void Evening(bool First,Binding KeyPressed)
     assert(!Share.View(Guest.Actor,501,Page,11));
     assert(Share.Answer({T::Activity::Page,501,Guest.Actor,Reader.Actor},true,Page,12));
     assert(Share.View(Guest.Actor,501,Page,13)==9001);
+#ifdef HEARTH_READING
+    namespace K=Keepsake;
+    namespace R=ExplorerReading;
+    const AudienceLink Map{1,71,11,211,12,212,102,3102};
+    const K::Binding Book{71,211,301,99};
+    const K::Flower Visit{Book,{31,101}};
+    const K::Memory Memory{Visit};
+    const Quartermaster::MemberStack Loose{71,40,1,90};
+    const Quartermaster::InstalledSet Album{71,301,1};
+    const K::Id Leaves[]{10,11};
+    const K::Custody Stock{Loose,Album,{},Leaves};
+    const K::Reading Open{212,3102,30,true};
+    K::Edition E{{Book,10,1,{}, {14,12,11,8}}, {Book,212,3102,10,1,1,30,Visit.Root}};
+    K::Permission Permission{E.For,true,true,true,0,0,E.Entry.Picture};
+    const auto Loaded=K::RequestFrame(E,Open,Permission,Memory,Visit,Stock);
+    auto ReadPage=[&](T::Id When)
+    {
+        return GuestPage(Share,Guest.Actor,501,Page,When,Map,9001,E,Open,Permission,Memory,Visit,Stock,2,Loaded);
+    };
+    assert(ReadPage(13).Print==K::Picture::Photograph && !ReadPage(13).Own);
+    E.Entry.Page=E.For.Page=Permission.Scope.Page=11;
+    assert(!ReadPage(13).Open);
+    E.Entry.Page=E.For.Page=Permission.Scope.Page=10;
+    Permission.PermittedPrint={};
+    assert(ReadPage(13).Print==K::Picture::Unavailable);
+    Permission.PermittedPrint=E.Entry.Picture;
+    const R::Cue Cue{0.,1.5,-1.,0.,true,true,First,true};
+    assert(R::Evaluate(Cue,1.,11.).State==R::Result::Reading);
+#endif
     assert(!Share.View({12,999},501,Page,14));
     assert(!Share.View(Guest.Actor,502,Page,15));
     auto Other=Page;
     Other.Selected={301,11,1,9002};
     assert(!Share.View(Guest.Actor,501,Other,16));
     assert(!Share.View(Guest.Actor,501,Page,17));
+#ifdef HEARTH_READING
+    assert(!ReadPage(17).Open);
+    assert(R::Evaluate(Cue,2.,10.).State==R::Result::Turning);
+#endif
     assert(Share.Show(Reader.Actor,Page,502,1011));
     assert(Share.Answer({T::Activity::Page,502,Guest.Actor,Reader.Actor},true,Page,1012));
     ++Page.Rights;
@@ -75,6 +114,9 @@ void Evening(bool First,Binding KeyPressed)
 
     Live.Exit=false;
     assert(Press(B,Guest,202) && H.Uses.size()==1 && Page.Open);
+#ifdef HEARTH_READING
+    assert(R::Evaluate(Cue,4.,8.).State==R::Result::Reading);
+#endif
     assert(Press(A,Reader,201) && H.Uses.empty());
 }
 
@@ -82,6 +124,9 @@ int main()
 {
     for (bool First:{false,true})
         for (Binding B:{Binding::Use,Binding::Controller}) Evening(First,B);
+#ifdef HEARTH_READING
+    std::puts("Reading PASS | selected print, withheld neighbour, neutral fallback, turn, independent reader");
+#endif
     std::puts("Touchstone PASS | 4 view/input contexts, focus cancel, blocked entry, independent exit, scoped spread, revoke");
 }
 #else
