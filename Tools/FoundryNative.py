@@ -48,6 +48,7 @@ def verified(key, prepare=False):
     batch = load(folder/"batch.json")
     rev = git("rev-parse", "refs/foundry/"+key, cwd=HERE)
     require(batch["combined"] == rev and batch["batch"] == key, "revision mismatch")
+    require(batch.get("profile")!="portable-beam-v1","Typed portable batch cannot enter native prepare/build/test")
     if batch.get("scheduler_claim") is not None:
         import FoundrySchedulerState as scheduler
         claim=scheduler.load(scheduler.claim_path(ROOT,batch["scheduler_claim"]))
