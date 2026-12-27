@@ -1,5 +1,7 @@
 #pragma once
 #include "HanamiPetalAggregateSurface.h"
+#include "StudioHanamiAggregateVisualNative.h"
+#include "HAL/FileManager.h"
 #include "StudioAdaptiveMesh.h"
 #include "HanamiCrownFallFloor.h"
 #include "HanamiSpringHabitatV8.h"
@@ -164,6 +166,25 @@ struct FOwner {
         }
         Out.CpuMs=(FPlatformTime::Seconds()-Start)*1000.;if(!Out.Valid&&!Fixed.IsSet()){Out.Valid=Out.Empty=true;}return Out;
     }
+    static bool ExportVisualGeometry(UProceduralMeshComponent& C,const Prepared& P,const FTransform& Frame){
+        if(!WildwoodStudio::HanamiAggregateVisual::Scope())return true;
+        const auto NativeFrame=C.GetComponentTransform();if(!NativeFrame.Equals(Frame,.001))return false;
+        const auto* Sec=C.GetProcMeshSection(0);if(!Sec||Sec->ProcVertexBuffer.Num()!=int32(P.Mesh.Vertices.size()))return false;
+        TArray<uint8> Bytes;auto Add=[&](const auto& V){Bytes.Append(reinterpret_cast<const uint8*>(&V),sizeof(V));};
+        const uint32 Magic=0x31564150,Vertices=Sec->ProcVertexBuffer.Num(),Faces=Sec->ProcIndexBuffer.Num()/3,Cells=P.Mesh.CanonicalCells.size();
+        Add(Magic);Add(P.Selected.Id);Add(P.Selected.X);Add(P.Selected.Y);Add(Vertices);Add(Faces);Add(Cells);
+        FBox Bounds(ForceInit);
+        for(uint32 I=0;I<Vertices;++I){const auto& V=Sec->ProcVertexBuffer[I];const auto& Source=P.Mesh.Vertices[I];const FVector W=NativeFrame.TransformPosition(V.Position),G=NativeFrame.TransformPosition(FVector(V.Position.X,V.Position.Y,Source.GroundM*100.));Bounds+=W;const double Data[]={W.X,W.Y,W.Z,G.X,G.Y,G.Z,V.UV0.X,V.UV0.Y};for(double X:Data)Add(X);}
+        for(uint32 Index:Sec->ProcIndexBuffer)Add(Index);Bytes.Append(P.Mesh.CanonicalCells.data(),Cells);
+        const FString Id=FString::Printf(TEXT("%016llx"),static_cast<unsigned long long>(P.Selected.Id));const FString Dir=FPaths::ProjectSavedDir()/TEXT("AggregateVisual");const FString File=Dir/(Id+TEXT(".bin"));
+        if(!IFileManager::Get().DirectoryExists(*Dir)&&!IFileManager::Get().MakeDirectory(*Dir,true))return false;
+        if(FPaths::FileExists(File)){TArray<uint8> Old;if(!FFileHelper::LoadFileToArray(Old,*File)||Old!=Bytes)return false;}
+        else if(!FFileHelper::SaveArrayToFile(Bytes,*File))return false;
+        C.ComponentTags.AddUnique(FName(*(TEXT("HanamiAggregateId_")+Id)));
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AGGREGATE_VISUAL_GEOMETRY patch=%s vertices=%u faces=%u cells=%u sha1=%s bounds_min_cm=%.6f,%.6f,%.6f bounds_max_cm=%.6f,%.6f,%.6f actual_native_section=1 complete_indices=1 support_vertices=1 mask=1 release=0"),*Id,Vertices,Faces,Cells,*BytesToHex(Digest,20),Bounds.Min.X,Bounds.Min.Y,Bounds.Min.Z,Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z);
+        return true;
+    }
     bool Submit(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const Prepared& P){
         if(P.Empty){Frozen.Add(Key,Choice{});UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_AGGREGATE_EMPTY tile=%d,%d candidates=%u attempts=%u no_fit=1 fixed_world=1 release=0"),Key.X,Key.Y,P.Candidates,P.Attempts);return true;}
         if(!P.Valid||!P.Mesh.Valid||!Material.Get()||Live.Num()>=MaximumPatches||Live.Contains(Key)||P.Mesh.Triangles.empty()||P.Mesh.Triangles.size()>MaximumTriangles)return false;
@@ -190,6 +211,7 @@ struct FOwner {
         if(Exact)for(int32 i=0;i<Pos.Num()&&Exact;++i)Exact=Sec->ProcVertexBuffer[i].Position.Equals(Pos[i],.001)&&Sec->ProcVertexBuffer[i].UV0.Equals(UV[i],.0001);
         if(Exact)for(int32 i=0;i<Indices.Num()&&Exact;++i)Exact=Sec->ProcIndexBuffer[i]==unsigned(Indices[i]);
         if(!Exact){Owner.RemoveInstanceComponent(C);C->DestroyComponent();return false;}
+        if(!ExportVisualGeometry(*C,P,Frame)){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_AGGREGATE_VISUAL_HOLD reason=actual_geometry_export release=0"));}
         Frozen.Add(Key,P.Selected);FrozenMask.Add(Key,MaskDigest);FrozenTerrain.Add(Key,TerrainDigest);Live.Add(Key,Resident{P.Selected,C});
         const FVector WorldAnchor=Frame.TransformPosition(Pos[0]);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_AGGREGATE_PATCH tile=%d,%d id=%016llx xy_cm=%d,%d world_cm=%.4f,%.4f,%.4f material=%s actual_crowns=%u actual_overlay_bounds=%u actual_vertices=%d actual_triangles=%d actual_cells=%u actual_area_m2=%.8f source_alpha_m2=%.8f max_thickness_m=%.9f max_trace_cm=%.6f plan_ms=%.3f commit_ms=%.3f attempts=%u actual_registered=1 exact_native_section=1 terrain_facets=1 terrain_sha1=%s mask_sha1=%s physical_owner=1 no_collision=1 stock=0 no_lod_claim=1 overlay_excluded=1 optical=0 release=0"),Key.X,Key.Y,static_cast<unsigned long long>(P.Selected.Id),P.Selected.X,P.Selected.Y,WorldAnchor.X,WorldAnchor.Y,WorldAnchor.Z,*Material.Get()->GetPathName(),P.ActualCrowns,P.ActualOverlayBounds,Pos.Num(),Indices.Num()/3,P.Mesh.FineCells,P.Mesh.AreaM2,P.Mesh.SourceAlphaAreaM2,P.Mesh.MaximumThicknessM,MaxTrace,P.CpuMs,(FPlatformTime::Seconds()-Start)*1000.,P.Attempts,*TerrainDigest,*MaskDigest);

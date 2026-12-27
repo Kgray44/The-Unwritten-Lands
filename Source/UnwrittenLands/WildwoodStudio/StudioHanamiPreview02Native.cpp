@@ -85,10 +85,12 @@ HanamiPreview02::Mask ReadPreview02(){
  FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()),Relocated=Root/TEXT("HanamiPrivatePreview02Runtime")/Revision.Left(12)/TEXT("Project");
  FPaths::NormalizeDirectoryName(Project);FPaths::NormalizeDirectoryName(Relocated);
  const bool RetiredExperimental=DisposableFailFast&&FPaths::IsSamePath(Project,Root/TEXT("WildwoodStudioV2Runtime/b904c3acad5e/Project"));
- const bool AggregateNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronAggregate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool AggregateVisualNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronAggregateOptical-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool AggregateNamed=AggregateVisualNamed||(bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronAggregate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive));
  const bool ShelfNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronShelf-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool CompoundRefNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
- const bool CompoundPacketNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool CompoundAggregateVisualNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacketOptical-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool CompoundPacketNamed=CompoundAggregateVisualNamed||(bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive));
  const bool CompoundNamed=bFixtureProfile&&(FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompound-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||CompoundRefNamed||CompoundPacketNamed);
  const bool WideRefNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool WidePacketNamed=bFixtureProfile&&FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
@@ -167,7 +169,7 @@ HanamiPreview02::Mask ReadPreview02(){
     if(!CompoundNamed&&Seen.Contains(TEXT("studiohanamis07bankshelf"))!=ShelfNamed)return Reject(TEXT("s07_shelf_exact_fixture_only"));
     if(CompoundNamed){
      CompoundBits=HanamiCompoundArt::Encode(SurfaceRiparianBits,AggregateSelected,ShelfSelected,CompoundRefNamed?1u:CompoundPacketNamed?2u:0u,WideSelected);
-     if(!CompoundBits)return Reject(TEXT("compound_feature_bits"));
+     if(!CompoundBits||(CompoundAggregateVisualNamed&&CompoundBits!=383u))return Reject(TEXT("compound_feature_bits"));
     }
     for(const FString& K:Seen)if(!(AggregateNamed&&K==TEXT("studiohanamipetalaggregatesurface"))&&!(ShelfNamed&&K==TEXT("studiohanamis07bankshelf"))&&!(CompoundNamed&&(K==TEXT("studiohanamipetalaggregatesurface")||K==TEXT("studiohanamis07bankshelf")||K==TEXT("studiohanamiwidelowgrass")))&&!(WideNamed&&K==TEXT("studiohanamiwidelowgrass"))&&!(PacketNamed&&K==TEXT("studiohanamiwaterpacketframes"))&&!ExactBase.Contains(K)&&!SurfaceRiparianOptional.ContainsByPredicate([&](const FString& S){return S.ToLower()==K;})&&!(CarpetBankNamed&&K==TEXT("studiohanamipreview02physicalpetalmantle"))&&!(ApronNamed&&K==TEXT("studiohanamis02directionalapron")))return Reject(TEXT("surface_riparian_extra_switch"));
     FString X,Y;if(!FParse::Value(Args,TEXT("ResX="),X)||X!=TEXT("1280")||!FParse::Value(Args,TEXT("ResY="),Y)||Y!=TEXT("720"))return Reject(TEXT("surface_riparian_exact_resolution"));
@@ -578,10 +580,10 @@ HanamiPreview02::Mask ReadPreview02(){
   }
  }
  if(CompoundNamed){
-  const TCHAR* Expected=CompoundRefNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_REF_V1"):CompoundPacketNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_PACKET_V1"):TEXT("ART_CARPET_BANK_APRON_COMPOUND_V1");
+  const TCHAR* Expected=CompoundAggregateVisualNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_PACKET_OPTICAL_V1"):CompoundRefNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_REF_V1"):CompoundPacketNamed?TEXT("ART_CARPET_BANK_APRON_COMPOUND_WATER_PACKET_V1"):TEXT("ART_CARPET_BANK_APRON_COMPOUND_V1");
   if(Lines[7]!=Expected||Lines[8]!=FString::FromInt(int32(CompoundBits))||!HanamiCompoundArt::Valid(CompoundBits)||Requested!=GroundGuildCandidate)return Reject(TEXT("compound_manifest_exact_feature_bits"));
  }else if(AggregateNamed){
-  if(Lines[7]!=TEXT("ART_CARPET_BANK_APRON_AGGREGATE_V1")||Lines[8]!=TEXT("31")||SurfaceRiparianBits!=31||Requested!=GroundGuildCandidate)return Reject(TEXT("petal_aggregate_manifest_optional_bits"));
+  if(Lines[7]!=(AggregateVisualNamed?TEXT("ART_CARPET_BANK_APRON_AGGREGATE_OPTICAL_V1"):TEXT("ART_CARPET_BANK_APRON_AGGREGATE_V1"))||Lines[8]!=TEXT("31")||SurfaceRiparianBits!=31||Requested!=GroundGuildCandidate)return Reject(TEXT("petal_aggregate_manifest_optional_bits"));
  }else if(ShelfNamed){
   if(Lines[7]!=TEXT("ART_CARPET_BANK_APRON_SHELF_V1")||Lines[8]!=TEXT("31")||SurfaceRiparianBits!=31||Requested!=GroundGuildCandidate)return Reject(TEXT("s07_shelf_manifest_optional_bits"));
  }else if(ApronNamed){
@@ -672,6 +674,7 @@ namespace {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 bool IsExactArtApronProfile(const FString& Dir,const FString& Revision){
  return FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
+        FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronAggregateOptical-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronAggregate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronShelf-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
@@ -681,6 +684,7 @@ bool IsExactArtApronProfile(const FString& Dir,const FString& Revision){
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompound-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
+        FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacketOptical-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||
         FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
 }
 #endif
@@ -735,7 +739,7 @@ int32 HanamiPreview02WaterPacketFramesArm(){
  FPaths::NormalizeDirectoryName(Dir);
  const FString Revision=Genesis::RunningBuild::Revision;
  if(Arm==TEXT("reference")&&(FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterRef-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)))return 1;
- if(Arm==TEXT("candidate")&&(FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)))return 2;
+ if(Arm==TEXT("candidate")&&(FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApron-WideLowWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacketOptical-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-ArtCarpetBankApronCompoundWaterPacket-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive)))return 2;
 #endif
  return 0;
 }

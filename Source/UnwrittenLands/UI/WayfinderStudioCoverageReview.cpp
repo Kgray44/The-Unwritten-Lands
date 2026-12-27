@@ -33,6 +33,7 @@
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
 #include "../Radiance/HanamiPrimaryDepth.h"
+#include "../WildwoodStudio/StudioHanamiAggregateVisualNative.h"
 #include "../Radiance/HanamiTerrainRaw.h"
 #include "Misc/FileHelper.h"
 #include "../WildwoodStudio/StudioTemporalMotion.h"
@@ -177,7 +178,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             CanonicalSelfHidden.Reset();CanonicalCamera.Reset();
             if(Added)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_SELF_MASK_RESTORE newly_hidden=%d removed=%d remaining=0 local_view_only=1 world_vegetation_hidden=0 release=0"),Added,Removed);
         };
-        const auto Stop=[&](){WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
+        const auto Stop=[&](){WildwoodStudio::HanamiAggregateVisual::Cancel();WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
         const auto Abort=[&](const TCHAR* Why){WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
@@ -476,7 +477,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;
             if(Depth&&PrimaryDepth){
                 if(!Radiance::HanamiDepth::Request({uint32(Station*3+View-3),Eye,Aim.Vector(),ShotFov}))return Abort(TEXT("actual primary depth owner busy"));
-            }else FScreenshotRequest::RequestScreenshot(Pending,false,false);
+            }else {if(GroupedWalk==2&&!AutoEye)WildwoodStudio::HanamiAggregateVisual::Begin(*HUD.GetWorld(),Station,View,Eye,Aim.Vector(),ShotFov);FScreenshotRequest::RequestScreenshot(Pending,false,false);}
             SetStage(6);return true;
         }
         if(Stage==6){
@@ -506,6 +507,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_EYE_PAIR_AUTO_IMAGE station=%d view=%d epoch=%u request=%llu completion=%llu bytes=%lld"),Station,View,WildwoodStudio::Preview02EyePairState.Epoch,RequestFrame,uint64(GFrameCounter),Bytes);
                 WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);SetStage(5,60.);return true;
             }
+            if(GroupedWalk==2&&!RawDepth&&!WildwoodStudio::HanamiAggregateVisual::Poll(Pending,RequestFrame))return true;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_IMAGE station=%d view=%d bytes=%lld completion_frame=%llu"),Station,View,Bytes,GFrameCounter);
             if(++View<(Hanami?8:7)){SetStage(4);return true;}
             RestoreBuffer();RestoreCanonical();Motion->UnlockCapture();
