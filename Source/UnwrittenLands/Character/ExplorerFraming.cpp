@@ -52,7 +52,11 @@ FExplorerFrame UExplorerFraming::Follow(APawn* Walker, float OriginalDistance, F
         // stays inside the capsule. No pitch, yaw or head-socket bob.
         const auto* Expression=Walker->FindComponentByClass<UExplorerExpression>();
         const double Drop=Expression ? Expression->SeatedAmount() : 0.;
-        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.-76.*Drop) + Forward*Ahead);
+        // At full lead the lap lies behind the eye. Retreat inside the
+        // capsule with the reach. A page turn never drives the camera.
+        const double Reading=Expression ? Expression->ReadingReach() : 0.;
+        const double Lead=FMath::Lerp(Ahead,-FMath::Min(10.,Limit),Reading);
+        Target.SocketOffset = View.UnrotateVector(FVector(0., 0., 64.-76.*Drop) + Forward*Lead);
     }
     if (!bFirstPerson)
     {

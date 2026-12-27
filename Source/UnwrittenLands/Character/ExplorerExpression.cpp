@@ -1,5 +1,9 @@
 #include "ExplorerExpression.h"
 #include "ExplorerCrouch.h"
+#include "ExplorerBook.h"
+#include "../Homestead/HomePose.h"
+#include "../Equipment/FieldCamera.h"
+#include "Misc/ScopeExit.h"
 #include "ExplorerMotion.h"
 #include "ExplorerHands.h"
 #include "ExplorerWardrobe.h"
@@ -13,8 +17,6 @@
 #include "ExplorerGear.h"
 #include "ExplorerCutterRig.h"
 #include "ExplorerSpoolRig.h"
-#include "Misc/ScopeExit.h"
-#include "../Equipment/FieldCamera.h"
 #include "Camera/PlayerCameraManager.h"
 #endif
 #include "Components/CapsuleComponent.h"
@@ -328,6 +330,8 @@ void UExplorerExpression::EndPlay(const EEndPlayReason::Type Reason)
         Instance->UninitializeAnimation();
         Layer.Reset();
     }
+    if (Reading) Reading->Remove();
+    Reading.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -351,9 +355,91 @@ float UExplorerExpression::SeatedAmount() const
     return float(Layer->SeatDrop);
 }
 
+float UExplorerExpression::SeatedWeight() const
+{
+    if (!Layer.IsValid() || Layer->bChairRelease) return 0.f;
+    return FMath::Max(SeatedAmount(),float(Layer->ChairWeight));
+}
+
+bool UExplorerExpression::OccupiedChair(FTransform& Out) const
+{
+    if (!Layer.IsValid() || Layer->ChairWeight<=.001 || Layer->bChairRelease) return false;
+    Out=Layer->ChairSurface;
+    return true;
+}
+
+bool UExplorerExpression::PresentReading(FGuid Ticket,double SeatStart,const ExplorerReading::Cue& Cue)
+{
+    auto* Walker=Cast<ACharacter>(GetOwner());
+    if (!Walker || !Layer.IsValid() || !GetWorld()) return false;
+    if (Ticket.IsValid())
+    {
+        if (Expression.Gesture!=EExplorerGesture::Sit || Expression.Ticket!=Ticket ||
+            Expression.StartSeconds!=SeatStart) return false;
+    }
+    else
+    {
+        FHomePose Home;
+        if (!ReadHomePose(*Walker,Home) || Home.Action!=1 || Home.StartSeconds!=SeatStart) return false;
+    }
+    const bool Same=Reading && Reading->Ticket==Ticket && Reading->SeatStart==SeatStart;
+    if (!Cue.FreeLeft || !Cue.FreeRight ||
+        ExplorerReading::Evaluate(Cue,0.,12.).State==ExplorerReading::Result::Invalid)
+    {
+        if (Same) { Reading->Hide(); Reading->Cue.FreeLeft=false; }
+        return false;
+    }
+    // A delayed update must not undo cancellation on the same reach.
+    if (Same && (Cue.Begin<Reading->Cue.Begin || (Cue.Begin==Reading->Cue.Begin &&
+        (Reading->Cue.Cancel>=0. || !Reading->Cue.FreeLeft)))) return false;
+    if (!Reading) Reading=MakeShared<FExplorerBook>();
+    if (!Reading->Build(*Walker)) return false;
+    Reading->Ticket=Ticket;
+    Reading->SeatStart=SeatStart;
+    Reading->Cue=Cue;
+    return true;
+}
+
+float UExplorerExpression::ReadingTurn() const
+{
+    return Reading ? Reading->Turn : -1.f;
+}
+
+double UExplorerExpression::ReadingReach() const
+{
+    return Reading ? Reading->Reach : 0.;
+}
+
+bool UExplorerExpression::PreviewReading(bool CancelReach)
+{
+#if WITH_EDITOR
+    if (!FParse::Param(FCommandLine::Get(),TEXT("ExplorerReading"))) return false;
+    FGuid Ticket=Expression.Ticket;
+    double Start=Expression.StartSeconds;
+    if (Expression.Gesture!=EExplorerGesture::Sit)
+    {
+        const auto* Walker=Cast<ACharacter>(GetOwner());
+        FHomePose Home;
+        if (!Walker || !ReadHomePose(*Walker,Home) || Home.Action!=1) return false;
+        Ticket.Invalidate();
+        Start=Home.StartSeconds;
+    }
+    ExplorerReading::Cue Cue;
+    Cue.Begin=1.62;
+    Cue.Turn=3.55;
+    Cue.Cancel=CancelReach ? 2.04 : -1.;
+    Cue.FreeLeft=Cue.FreeRight=true;
+    Cue.Reduced=FParse::Param(FCommandLine::Get(),TEXT("ReadingReduced"));
+    Cue.Padding=FParse::Param(FCommandLine::Get(),TEXT("ReadingLayers")) ? 3. : 0.;
+    return PresentReading(Ticket,Start,Cue);
+#else
+    return false;
+#endif
+}
+
 bool UExplorerExpression::SeatedFloor(double& OutZ) const
 {
-    if (SeatedAmount()<=.001f) return false;
+    if (SeatedAmount()<=.001f || Layer->bChairRelease) return false;
     OutZ=Layer->SeatFloorZ;
     return true;
 }
@@ -1421,7 +1507,87 @@ struct FPose
         }
     }
 
-    bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FExplorerGestureState& Fit,double Phase,double TimeInSeat)
+    // Prepare both sides before committing either. ReachFor runs exactly once
+    // per arm, with the existing brace as the start of the wrist trajectory.
+    struct FReadFit
+    {
+        FVector Wrist[2]{}, Contact[2]{};
+        FQuat Palm[2]{};
+        int32 Middle[2]{},Index[2]{},Pinky[2]{};
+        double Blend=0.;
+    };
+
+    FReadFit ReadingFit(FExplorerBook* Book,const ExplorerReading::Frame& Sample,
+                        const FQuat& Surface,FVector2D& Eyes)
+    {
+        if (!Book || !Sample.Visible() || !Book->Ready()) return {};
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererReading);
+        const int32 Hip=Find(TEXT("pelvis")),Head=Find(TEXT("head"));
+        const int32 Arms[]={Find(TEXT("upperarm_l")),Find(TEXT("upperarm_r"))};
+        const int32 Knees[]={Find(TEXT("calf_l")),Find(TEXT("calf_r"))};
+        if (Hip<0 || Head<0 || Arms[0]<0 || Arms[1]<0 || Knees[0]<0 || Knees[1]<0) return {};
+        const auto At=[this](int32 I){ return Bones[I].GetLocation(); };
+        const FTransform Seat(Surface,At(Hip));
+        const FVector Up=Surface.GetAxisZ();
+        const double Height=((At(Arms[0])+At(Arms[1]))*.5-At(Hip))|Up;
+        const double Knee=FMath::Max((At(Knees[0])-At(Hip))|Up,(At(Knees[1])-At(Hip))|Up);
+        if (!(Height>31. && Height<68.)) return {};
+        const ExplorerReading::Book Shape(Sample,Height,Knee);
+        FReadFit Fit;
+        for (int S=0;S<2;++S)
+        {
+            const int32 A=Arms[S],B=Find(S ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+            const int32 W=Find(S ? TEXT("hand_r") : TEXT("hand_l"));
+            const int32 M=Fit.Middle[S]=Find(S ? TEXT("middle_01_r") : TEXT("middle_01_l"));
+            const int32 I=Fit.Index[S]=Find(S ? TEXT("index_01_r") : TEXT("index_01_l"));
+            const int32 P=Fit.Pinky[S]=Find(S ? TEXT("pinky_01_r") : TEXT("pinky_01_l"));
+            if (B<0 || W<0 || M<0 || I<0 || P<0 ||
+                ((At(M)-At(W))^(At(P)-At(I))).SizeSquared()<1.) return {};
+            const auto Grip=Shape.Hand(S,(At(M)-At(W)).Size(),Sample.Lift);
+            const auto V=[](ExplorerReading::Point P){ return FVector(P.X,P.Y,P.Z); };
+            Fit.Palm[S]=Surface*FRotationMatrix::MakeFromZY(V(Grip.Along),V(Grip.Across)).ToQuat();
+            Fit.Contact[S]=Seat.TransformPosition(V(Shape.Palm[S]));
+            Fit.Wrist[S]=Seat.TransformPosition(V(Grip.Wrist));
+            if (!ExplorerReading::Fits((At(A)-At(B)).Size(),(At(B)-At(W)).Size(),(Fit.Wrist[S]-At(A)).Size()))
+                return {};
+        }
+        Fit.Blend=Sample.Reach;
+        const auto& Focus=Shape.Spine;
+        const FVector Delta=Seat.TransformPosition(FVector(Focus.X,Focus.Y,Focus.Z))-At(Head);
+        const FRotator Aim=ActorToMesh.UnrotateVector(Delta).Rotation();
+        const double Bow=FMath::Clamp(Aim.Pitch,-29.,0.)*Sample.Look;
+        const double Yaw=FMath::Clamp(Aim.Yaw,-12.,12.)*Sample.Look;
+        Eyes=FVector2D((.22-.44*Sample.Page)*Sample.Eyes,-.68*Sample.Eyes);
+        Turn(TEXT("neck_01"),.62*Bow,.62*Yaw);
+        Turn(TEXT("head"),.38*Bow,.38*Yaw);
+        Book->Place(Seat,Shape,Sample);
+        return Fit;
+    }
+
+    void PlaceHand(const FReadFit& Fit,int S,int32 Wrist)
+    {
+        if (Fit.Blend<=0.) return;
+        const auto At=[this](int32 I){ return Bones[I].GetLocation(); };
+        const FVector Fingers=At(Fit.Middle[S])-At(Wrist),Span=At(Fit.Pinky[S])-At(Fit.Index[S]);
+        const FQuat From=FRotationMatrix::MakeFromZY(Fingers,Span).ToQuat();
+        Rotate(Wrist,FQuat::Slerp(FQuat::Identity,Fit.Palm[S]*From.Inverse(),Fit.Blend));
+        FPose Glove{Bones,Skeleton,Required,ActorToMesh,Fit.Blend};
+        Glove.OpenHand(S==1);
+#if WITH_EDITOR
+        static const bool Probe=FParse::Param(FCommandLine::Get(),TEXT("ReadingProbe"));
+        if (Probe)
+        {
+            const FVector Length=At(Fit.Middle[S])-At(Wrist);
+            const FVector Inside=((At(Fit.Pinky[S])-At(Fit.Index[S]))^Length).GetSafeNormal()*(S ? 1. : -1.);
+            const FVector Centre=At(Wrist)+.78*Length+2.35*Inside;
+            UE_LOG(LogTemp,Display,TEXT("WREN_HAND frame=%llu side=%d weight=%.4f palm_cm=%.4f"),
+                GFrameCounter,S,Fit.Blend,FVector::Distance(Centre,Fit.Contact[S]));
+        }
+#endif
+    }
+
+    bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FExplorerGestureState& Fit,double Phase,double TimeInSeat,
+             FExplorerBook* Book,const ExplorerReading::Frame& Sample,FVector2D& Eyes,bool& Placed)
     {
         const int32 Pelvis=Find(TEXT("pelvis"));
         if (Pelvis<0) return false;
@@ -1500,6 +1666,8 @@ struct FPose
         Turn(TEXT("spine_03"),-.53*Seat.Lean+.48*Seat.Breath,0.,1.8*Seat.Drop);
         Turn(TEXT("neck_01"),.62*Seat.Lean,0.);
         Turn(TEXT("head"),.19*Seat.Lean+.27*Seat.Breath,0.);
+        const FReadFit Read=ReadingFit(Book,Sample,Surface,Eyes);
+        Placed=Read.Blend>0.;
         const int32 Shoulder[]={Find(TEXT("upperarm_l")),Find(TEXT("upperarm_r"))};
         const int32 Elbow[]={Find(TEXT("lowerarm_l")),Find(TEXT("lowerarm_r"))};
         const int32 Wrist[]={Find(TEXT("hand_l")),Find(TEXT("hand_r"))};
@@ -1514,7 +1682,8 @@ struct FPose
                 Bones[Knee[0]].GetLocation()+Front*9.+Right*3.+Up*11.;
             const FVector Hold=FMath::Lerp(Balance,Place,Seat.Brace);
             const FVector Rest=Bones[Wrist[S]].GetLocation();
-            const FVector End=FMath::Lerp(Rest,Hold,Seat.Arm);
+            FVector End=FMath::Lerp(Rest,Hold,Seat.Arm);
+            if (Placed) End=FMath::Lerp(End,Read.Wrist[S],Read.Blend);
             const FVector Pole=Out*.91-Front*.55-Up*.78;
             const FVector Ray=(End-Joint).GetSafeNormal();
             const FVector Old=Bones[Elbow[S]].GetLocation()-Joint;
@@ -1533,6 +1702,7 @@ struct FPose
             }
             else if (!S)
                 Hand.Align(Wrist[S],Knuckle[S],Front*.67+Right*.35-Up*.52);
+            PlaceHand(Read,S,Wrist[S]);
         }
         return true;
     }
@@ -1595,12 +1765,18 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     Super::NativePostEvaluateAnimation();
     SeatDrop=0.;
     GroundTicket.Invalidate();
+    const bool HadChair=ChairWeight>.001 || bChairRelease;
+    ChairWeight=0.;
+    bChairRelease=false;
     IdleEyes=FVector2D::ZeroVector;
     const double LastPhase=PreviousSeatPhase;
     PreviousSeatPhase=0.;
     CSV_SCOPED_TIMING_STAT_GLOBAL(WandererPose);
     using namespace ExplorerExpression;
     const auto* Component = Source.Get();
+    FExplorerBook* Book=Component ? Component->Reading.Get() : nullptr;
+    bool Placed=false;
+    ON_SCOPE_EXIT { if (Book && !Placed) Book->Hide(); };
 #if UE_BUILD_DEVELOPMENT
     // A skipped pose, boarding or seating can return before the grip layer.
     bool bCutterPlaced=false,bSpoolPlaced=false;
@@ -1885,6 +2061,107 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
         Rig.Duck(*Walker,*Body,DuckWeight);
     }
+    auto ReadSample=[&](FGuid Ticket,double Start,double Age,double Remaining,double Weight)
+    {
+        if (!Book || Ticket!=Book->Ticket || Start!=Book->SeatStart || Weight<=.001)
+            return ExplorerReading::Frame{};
+        if (const auto* Kit=Walker->FindComponentByClass<UFieldCamera>())
+        {
+            FVector L,R;
+            float Lift=0.f;
+            if (Kit->CameraPhase()!=0 || Kit->GripTargets(L,R,Lift)) return ExplorerReading::Frame{};
+        }
+#if UE_BUILD_DEVELOPMENT
+        const auto* Driver=Cast<AHorizonController>(Walker->GetController());
+        if ((Driver && Driver->GrappleInHand()) || Component->Cutter || Component->Spool)
+            return ExplorerReading::Frame{};
+#endif
+        auto Sample=ExplorerReading::Evaluate(Book->Cue,Age,Remaining);
+        Sample.Reach*=Weight;
+        Sample.Look*=Weight;
+        Sample.Eyes*=Weight;
+        return Sample;
+    };
+
+    // Homestead owns use, occupancy, direction, duration and exit. Read the
+    // existing witness, never issue a second sit or move the capsule.
+    if (!Sitting && !Rising && State.Gesture==Gesture::Idle && !Walker->GetAttachParentActor() &&
+        !Walker->bIsCrouched && !Walker->IsPlayingRootMotion() && Walker->GetCharacterMovement() &&
+        Walker->GetCharacterMovement()->IsMovingOnGround() && Body->GetAnimInstance() &&
+        !Body->GetAnimInstance()->IsAnyMontagePlaying() && (HadChair || (Quiet && Now>=NextChair)))
+    {
+        FHomePose Home;
+        const bool ActiveChair=ReadHomePose(*Walker,Home) && Home.Action==1 && Home.Anchor.IsValid();
+        NextChair=Now+.10;
+        const double LocalTime=Walker->GetWorld()->GetTimeSeconds();
+        const double Rise=HadChair && !ActiveChair ? ChairRise.Advance(LocalTime,
+            FVector::Dist(ChairOrigin,Walker->GetActorLocation()),Walker->GetVelocity().Size(),
+            ChairAsset.Get()==Asset,Walker->GetWorld()->GetDeltaSeconds()) : 0.;
+        if (ActiveChair || Rise>.001)
+        {
+            CSV_SCOPED_TIMING_STAT_GLOBAL(WandererChair);
+            const double Age=Now-(ActiveChair ? Home.StartSeconds : ChairStart);
+            const double Remaining=ActiveChair ? Home.Duration-Age : 0.;
+            const double Lower=ActiveChair ? Ease(FMath::Min(Age/1.18,Remaining/1.07)) : Rise;
+            ExplorerInteraction::FSeat Chair;
+            Chair.Surface=ActiveChair ? Home.Anchor : ChairRelative*Walker->GetActorTransform();
+            Chair.Weight=Lower;
+            Chair.Lean=6.+52.*Lower*(1.-Lower);
+            Chair.FloorDepth=46.;
+            FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+            if (!ExplorerInteraction::SitOn(Rig,*Body,Chair)) return;
+            ChairOrigin=Walker->GetActorLocation();
+            if (ActiveChair)
+            {
+                ChairSurface=Home.Anchor;
+                ChairStart=Home.StartSeconds;
+                LastChairAge=Age;
+                LastChairRemaining=Remaining;
+                ChairWeight=Lower;
+                ChairRelative=Home.Anchor.GetRelativeTransform(Walker->GetActorTransform());
+                ChairAsset=Asset;
+                ChairRise.Sit(LocalTime,Lower);
+                SeatFloorZ=Home.Anchor.GetLocation().Z;
+                const double Floor=ChairOrigin.Z-Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-2.15;
+                ChairDrop=1.-FMath::Clamp(SeatFloorZ-Floor,0.,72.)/76.;
+            }
+            bChairRelease=!ActiveChair;
+            SeatDrop=Lower*ChairDrop;
+            const FQuat Surface=Body->GetComponentQuat().Inverse()*Chair.Surface.GetRotation();
+            const auto Sample=ReadSample(FGuid(),ChairStart,ActiveChair ? Age : LastChairAge,
+                ActiveChair ? Remaining : LastChairRemaining,Lower);
+            const auto Read=Rig.ReadingFit(Book,Sample,Surface,IdleEyes);
+            Placed=Read.Blend>0.;
+            const double Settle=Ease(Lower);
+            for (int S=0;S<2;++S)
+            {
+                const int32 A=Rig.Find(S ? TEXT("upperarm_r") : TEXT("upperarm_l"));
+                const int32 B=Rig.Find(S ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+                const int32 C=Rig.Find(S ? TEXT("hand_r") : TEXT("hand_l"));
+                const int32 Knee=Rig.Find(S ? TEXT("calf_r") : TEXT("calf_l"));
+                const int32 M=Rig.Find(S ? TEXT("middle_01_r") : TEXT("middle_01_l"));
+                if (A<0 || B<0 || C<0 || Knee<0) continue;
+                const double Side=S ? 1. : -1.;
+                const FVector Rest=Bones[C].GetLocation();
+                const FVector Out=Surface.GetAxisY()*Side;
+                const FVector Lap=Bones[Knee].GetLocation()+Surface.RotateVector(FVector(-14.+Side*2.,Side*3.,10.));
+                const FVector Ray=(Rest-Bones[A].GetLocation()).GetSafeNormal();
+                const FVector Old=Bones[B].GetLocation()-Bones[A].GetLocation();
+                const FVector Pole=(Old-Ray*(Ray|Old)).GetSafeNormal();
+                const FVector Bend=Out*.83-Surface.GetAxisX()*.64-Surface.GetAxisZ();
+                FVector Target=FMath::Lerp(Rest,Lap,Settle)+Out*(18.*Settle*(1.-Settle));
+                if (Placed) Target=FMath::Lerp(Target,Read.Wrist[S],Read.Blend);
+                Rig.ReachFor(A,B,C,Target,FMath::Lerp(Pole,Bend,Settle));
+                FPose Fingers{Bones,Asset->GetRefSkeleton(),Required,Basis,Settle};
+                Fingers.Align(C,M,Surface.RotateVector(FVector(1.,-.16*Side,-.30)));
+                Rig.PlaceHand(Read,S,C);
+            }
+            LastAttention=-1.;
+            IdleSeconds=0.;
+            LastStrength=0.;
+            return;
+        }
+    }
     if (Sitting || Rising)
     {
         if (Sitting && Quiet && Now>=State.StartSeconds && Now<State.EndSeconds)
@@ -1932,7 +2209,10 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                         return;
                 }
             }
-            if (Pose.Sit(*Body,Base,LastPose,Phase,Now-LastPose.StartSeconds))
+            const double ReadTime=Leaving ? LastSample : Now;
+            const auto Sample=ReadSample(LastPose.Ticket,LastPose.StartSeconds,ReadTime-LastPose.StartSeconds,
+                LastPose.EndSeconds-ReadTime,Ease(Phase));
+            if (Pose.Sit(*Body,Base,LastPose,Phase,Now-LastPose.StartSeconds,Book,Sample,IdleEyes,Placed))
             {
                 PreviousSeatPhase=Phase;
                 GroundTicket=LastPose.Ticket;

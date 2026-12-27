@@ -3,6 +3,7 @@
 #if WITH_EDITOR
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -72,7 +73,27 @@ void UEmbodimentTrial::OnWorldBeginPlay(UWorld& World)
     // handshake route stays on the island until its final assertion.
     if (SeatStudy)
     {
-        Box(2000.,0.,1600.,50.);
+        if (FParse::Param(FCommandLine::Get(),TEXT("ExplorerReading")))
+        {
+            // Firelight and sloping ground only. No Hearth object, fuel,
+            // save, artificial movement, or replicated seat in this fixture.
+            Box(2000.,0.,1600.,50.,-FMath::RadiansToDegrees(FMath::Atan(.12)));
+            FActorSpawnParameters Args;
+            Args.ObjectFlags|=RF_Transient;
+            if (auto* StandIn=World.SpawnActor<AActor>(Origin,FRotator::ZeroRotator,Args))
+            {
+                auto* Fire=NewObject<UPointLightComponent>(StandIn,NAME_None,RF_Transient);
+                StandIn->SetRootComponent(Fire);
+                Fire->SetMobility(EComponentMobility::Movable);
+                Fire->SetWorldLocation(Origin+FVector(2150.,0.,23.));
+                Fire->SetLightColor(FLinearColor(1.f,.28f,.055f));
+                Fire->SetIntensity(2400.f);
+                Fire->SetAttenuationRadius(440.f);
+                Fire->SetCastShadows(false);
+                Fire->RegisterComponent();
+            }
+        }
+        else Box(2000.,0.,1600.,50.);
         return;
     }
     Box(2000., 0., 5000., 50.);

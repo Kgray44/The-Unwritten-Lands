@@ -47,6 +47,14 @@ if requests:
     assert handshake
     deadline += 15
 seats = "-SharedSeatTest" in args
+reading = "-ExplorerReading" in args
+reverse_seats = reading and "-ReadingReverse" in args
+if reading:
+    assert seats and "-SeatOnly" in args
+    deadline += 35
+    if "-ReadingReel" in args:
+        assert {"-benchmark","-fps=24","-ExplorerShots"}<=set(args)
+        deadline += 160
 if seats:
     assert requests
     deadline += 16
@@ -109,6 +117,10 @@ def check(dt):
         now = gs.get_time_seconds(host)
         if reel is not None:
             reel.frame(u,host,now)
+        if reading and stage in ("reading_reach", "side_by_side", "guest_stood", "both_up"):
+            if "-ReadingReel" in args:
+                for w in (host, peer):
+                    u.SystemLibrary.execute_console_command(w, "Shot", gs.get_player_controller(w, 0))
         if now < due or now < 1.:
             return
         teams = [gs.get_all_actors_of_class(world, u.Character) for world in (host, peer)]
@@ -1085,13 +1097,16 @@ def check(dt):
             # gesture state edits. Both actors keep their own controller.
             assert all_are(G.IDLE)
             for i,p in enumerate((a,b)):
-                assert p.teleport(u.Vector(2000,17920+i*160,16104),u.Rotator(yaw=0.))
+                side = 1-i if reverse_seats else i
+                assert p.teleport(u.Vector(2000,17920+side*160,16104),u.Rotator(yaw=0.))
             next_step("seat_ready",1.65)
 
         elif stage=="seat_ready":
             assert all_are(G.IDLE)
             for i,p in enumerate(pawns):
-                assert (p.get_actor_location()-u.Vector(2000,17920+i%2*160,16092)).length()<1.,p.get_actor_location()
+                side = 1-i%2 if reverse_seats else i%2
+                radius = 2. if reading else 1.
+                assert (p.get_actor_location()-u.Vector(2000,17920+side*160,16092)).length()<radius,p.get_actor_location()
             seat_angles = orientations()
             ready = [o.can_express() for o in components]
             assert all(ready), ready
@@ -1106,7 +1121,15 @@ def check(dt):
             assert not y.cancel_expression(pc,y.expression.ticket)
             assert not hands[0].request_stand(y.expression.ticket)
             assert hands[0].request_sit()
-            next_step("side_by_side",2.15)
+            next_step("reading_reach" if reading else "side_by_side",.45 if reading else 2.15)
+
+        elif stage=="reading_reach":
+            assert all_are(G.SIT)
+            # Exercise the presentation boundary on both copies of A.
+            # Neither copy of B receives any cue or journal contents.
+            for o in (x,other_x):
+                assert o.preview_reading(False)
+            next_step("side_by_side",3.90)
 
         elif stage=="side_by_side":
             assert all_are(G.SIT)
@@ -1114,7 +1137,20 @@ def check(dt):
             serials = [k.export_text() for k in seated_tickets]
             assert serials[:2]==serials[2:] and serials[0]!=serials[1]
             assert max(abs(math.remainder(r-s,360.)) for r,s in zip(orientations(),seat_angles))<.1
-            heights = [round(p.mesh.get_socket_location("pelvis").z-16000.,2) for p in pawns]
+            heights = []
+            for p,o in zip(pawns,components):
+                hip = p.mesh.get_socket_location("pelvis")
+                if reading:
+                    n = o.seated_normal()
+                    delta = hip-o.expression.focus_point
+                    assert .10<n.x<.14
+                    heights.append(round(n.x*delta.x+n.y*delta.y+n.z*delta.z,2))
+                else:
+                    heights.append(round(hip.z-16000.,2))
+            if reading:
+                turns = [o.reading_turn() for o in components]
+                assert all(.1<turns[i]<.95 for i in (0,2)) and turns[1]==turns[3]==-1.,turns
+                u.log(f"WREN_TURN standing companion t={now:.4f} phase={turns}")
             for p,o,z in zip(pawns,components,heights):
                 move = p.character_movement
                 u.log(f"EMBODY_SEAT_COPY actor={p.get_name()} lod={p.mesh.get_predicted_lod_level()} "
@@ -1136,11 +1172,18 @@ def check(dt):
             assert [o.expression.gesture for o in components]==[G.SIT,G.IDLE]*2
             assert all(o.seated_amount()<.01 for o in (y,other_y))
             assert all(o.seated_amount()>.99 for o in (x,other_x))
+            if reading:
+                for i in (0,2):
+                    assert components[i].reading_turn()>.999
+                    assert components[i].expression.ticket.export_text()==seated_tickets[i].export_text()
+                u.log(f"WREN_TURN settled with original tickets t={now:.4f}")
             assert hands[0].request_stand(seated_tickets[0])
             next_step("both_up",.93)
 
         elif stage=="both_up":
             assert all_are(G.IDLE) and all(o.seated_amount()<.01 for o in components)
+            if reading:
+                assert all(o.reading_turn()==-1. for o in components)
             check_shared_hair("both standing")
             u.log("EMBODY_SEATS PASS independent requests, two owners, four poses, separate tickets and releases")
             if "-SeatOnly" in args:

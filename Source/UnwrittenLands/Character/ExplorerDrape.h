@@ -135,6 +135,8 @@ struct Frame
     float Flutter = 1.f;
     bool Aerodynamics = true;
     bool Pack = false;
+    bool Chair=false;
+    float ChairX=0.f, ChairSlope=0.f;
     RailContact Rail;
     const Tunic* Shirt = nullptr;
     float Separation = 1.f;
@@ -581,6 +583,31 @@ struct Cloth
         if (f.Rail.Active) Tuck(surface,nullptr,f,bound);
         if ((changed || f.Rail.Active) && f.Aerodynamics)
             SeparateLayers(surface,nullptr,f,bound);
+        if (f.Chair) ClearChair(surface,nullptr,f);
+    }
+
+    // Stack the free hem above the cushion on contact. Clip both Verlet
+    // samples so leaving the chair cannot launch a compressed fold. A
+    // conflicting fitted shirt takes precedence over the backrest.
+    static void ClearChair(Grid& surface,Point* prior,const Frame& f)
+    {
+        for (int k=W;k<N;++k)
+        {
+            Point& p=surface[k];
+            const float above=std::max(0.f,p.z-f.Floor-52.f);
+            const float wall=f.ChairX+f.ChairSlope*p.y-above*above*.16f;
+            if (p.x>=wall) continue;
+            const Point before=p;
+            p.z=std::max(p.z,f.Floor+2.f+.66f*(H-1-k/W));
+            p.x=std::min(wall,f.BackLimit(p.y,p.z));
+            if (prior)
+            {
+                Point v=before-prior[k];
+                const Point n{1.f,-f.ChairSlope,0.f};
+                v=v-n*(std::min(0.f,v.Dot(n))/n.Square());
+                prior[k]=p-v.Limit(3.f)*.48f;
+            }
+        }
     }
 
     // Imposing the pack constraint is a change in available space.
@@ -828,6 +855,7 @@ struct Cloth
         }
         if (f.Rail.Active) Tuck(Position,Previous.data(),f,sleeveBack);
         if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
+        if (f.Chair) ClearChair(Position,Previous.data(),f);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.
         if (initialFit) Previous=Position;

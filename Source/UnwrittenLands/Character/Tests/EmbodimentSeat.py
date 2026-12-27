@@ -15,6 +15,7 @@ editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
 gs = u.GameplayStatics
 G = u.ExplorerGesture
 reel = "-SeatReel" in args
+reading = "-ExplorerReading" in args
 deadline = time.monotonic()+150.
 done = False
 first = None
@@ -166,12 +167,30 @@ def tick(dt):
                 assert hands.request_sit() and not hands.request_sit()
                 assert expr.expression.gesture==G.SIT
                 stale = expr.expression.ticket.copy()
+                if reading:
+                    assert expr.preview_reading(False)
+            if reading and "-ReadingFirst" in args and 70<=i<=192:
+                arm.set_editor_property("target_offset",pivot,mode)
+                pc.set_control_rotation(u.Rotator(yaw=0.,pitch=-41.))
+                if i in (70,192):
+                    pc.toggle_view()
+                if 90<=i<185:
+                    eye = gs.get_player_camera_manager(world,0).get_camera_location()-pos
+                    assert dress.portrait.get_editor_property("owner_no_see")
+                    u.log(f"WREN_EYE i={i} xyz={eye} turn={expr.reading_turn():.4f}")
+            if reading and 75<=i<=225:
+                if i==116:
+                    assert 0.<expr.reading_turn()<1.
+                if i>=145:
+                    assert expr.reading_turn()==1.
             if 54<=i<=262:
                 assert drop>.999 and abs(pelvis.z-16014.5)<.2,(i,drop,pelvis)
                 assert abs(pelvis.x-1984.)<.2 and abs(pelvis.y-18000.)<.2
                 tips = [bone(digit+"_03_r").z-16000. for digit in ("thumb","index","middle","ring","pinky")]
                 assert all(math.isfinite(h) for h in tips)
                 u.log(f"EMBODY_BRACE i={i} distal_cm="+",".join(f"{x:.3f}" for x in tips))
+            if reading and i==309:
+                assert expr.reading_turn()==-1.
             if i==309:
                 assert expr.expression.gesture==G.IDLE and drop==0. and not hands.request_stand(stale)
             points = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(dress.cloak,0)[0]
@@ -189,6 +208,8 @@ def tick(dt):
             assert hands.request_sit() and expr.expression.gesture==G.SIT
             current = expr.expression.ticket.copy()
             assert not hands.request_stand(stale)
+            if reading:
+                assert expr.preview_reading(True)
         elif i==355:
             assert drop>.999
             pc.toggle_view()
@@ -197,6 +218,8 @@ def tick(dt):
             u.log(f"EMBODY_SEAT first eye={cam}")
             assert dress.portrait.get_editor_property("owner_no_see") and dress.cloak.get_editor_property("owner_no_see")
             assert abs(cam.z+3.51)<3. and abs(cam.x-30.)<2.,cam
+            if reading:
+                assert expr.reading_turn()==-1. and drop>.999
         elif i==379:
             assert hands.request_stand(current) and not hands.request_stand(current)
         elif i==396:

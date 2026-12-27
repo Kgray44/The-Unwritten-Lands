@@ -846,7 +846,7 @@ struct FExplorerMantle
     }
 
     int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, USkeletalMeshComponent* Shirt,
-        float Delta, bool bVisible, double SeatZ)
+        float Delta, bool bVisible, double SeatZ, const FTransform* Chair)
     {
         const FVector Center=Body.GetSocketLocation(TEXT("neck_01"));
         // Keep the validated local platform while the wearer descends.
@@ -883,6 +883,19 @@ struct FExplorerMantle
                 float(Boat.SeatOffsetCm));
         }
         Mesh.SetWorldTransform(Frame);
+        Input.Chair=false;
+        if (Chair && !Aboard)
+        {
+            const FVector Front=Chair->GetUnitAxis(EAxis::X);
+            const FVector N=Frame.InverseTransformVectorNoScale(Front);
+            // HomeAssembly's nearest stile face is at -22 + 7/2 cm.
+            if (N.X>.70 && FMath::Abs(N.Z)<.01)
+            {
+                Input.Chair=true;
+                Input.ChairX=float((((Chair->GetLocation()-Center)|Front)-17.25)/N.X);
+                Input.ChairSlope=float(-N.Y/N.X);
+            }
+        }
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
         const FVector Travel=Center-PriorCenter;
         // Even a 180 degree reversal is motion, not a teleport.
@@ -1651,8 +1664,10 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     M.Input.Aerodynamics=!(bOriginal || bStiff);
 #endif
     double SeatZ=-1.e6;
+    FTransform Chair;
+    bool Seated=false;
     if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
-        Expression->SeatedFloor(SeatZ);
+        Seated=Expression->SeatedFloor(SeatZ) && Expression->OccupiedChair(Chair);
     // The terrain under a bridge or deck is not the surface carrying
     // the boots. Keep this temporary support local to the cloth solve.
     // Do not carry it into the air, an occupied seat, or a watercraft.
@@ -1667,6 +1682,6 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
                 SeatZ=Hit.ImpactPoint.Z;
         }
     }
-    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,ShadowHere || !(bLocal && bHidden),SeatZ);
+    ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,ShadowHere || !(bLocal && bHidden),SeatZ,Seated ? &Chair : nullptr);
     Hem=ClothPoint(M.Input.ToShoulders(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
 }
