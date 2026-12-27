@@ -167,3 +167,9 @@ Use this mode when Core wants one automatic pickup without a standing directory 
 5. Pause, request a safe stop and verify process and lock release. Use `python -B Tools/FoundryExactAdmission.py disarm --approval <digest> --apply` while the worker is stopped. Disable the temporary routine separately. Restore any preserved pilot and tools. An interrupted reservation stays consumed. Reconcile uncertain work before retirement. Never delete the marker or retry a consumed submission. A new trial needs a new ID and approval.
 
 The worker ignores unrelated Pending records in this mode. Registry changes, metadata changes, manual overrides, disabled policies and competing work cannot broaden the scope. The public implementation has portable Git tests. An earlier host-specific prototype passed a bounded native trial. The public implementation still needs its own managed native qualification.
+
+## First Valley receipt review
+
+`python -B Tools/FoundryFirstValleyReview.py --help` lists the required independent Core inputs. Supply the approved source, exclusive base, frozen tree, exact batch, claim and run IDs, expected editor path and the operator-held hashes of the claim, session and helper. Never derive trust from a candidate's own assertions. Run from a trusted repository containing the reviewed objects with access to the original local receipts.
+
+The verifier reads the completed specialized claim and checks the frozen record, stamped build, released leases, process and launch arguments, log, mailbox, 15 actions and three PNGs. Missing evidence or a mismatch fails review. The result is a historical technical reparse only. The public tools cannot register or dispatch First Valley, execute a helper, or confer visual acceptance or publication rights. The portable tests use synthetic receipts and Git objects.
