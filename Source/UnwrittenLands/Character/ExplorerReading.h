@@ -7,7 +7,7 @@
 namespace ExplorerReading
 {
 constexpr double Pi=3.14159265358979323846;
-constexpr double ReachTime=.86, TurnTime=1.60, ReleaseTime=.56;
+constexpr double ReachTime=.86, OpenTime=.50, TurnTime=1.60, ReleaseTime=.56;
 constexpr double Width=12., Height=18.;
 struct Cue
 {
@@ -35,24 +35,40 @@ inline Frame Evaluate(const Cue& C,double Age,double Remaining)
     if (Age<C.Begin || Remaining<=0.) return {};
     // Freeze a cancelled reach at its actual sample, then unwind. A late
     // observer needs neither the previous frame nor any private page data.
-    const double Close=Age+Remaining-ExplorerSeat::Up-ReachTime;
+    const double Close=Age+Remaining-ExplorerSeat::Up-ReachTime-OpenTime;
     const bool Cancelled=C.Cancel>=0. && C.Cancel<=Close;
     const double Stop=Cancelled ? C.Cancel : Close;
-    const double Span=Cancelled ? ReleaseTime : ReachTime;
-    if (Stop<=C.Begin || Age>=Stop+Span) return {};
+    if (Stop<=C.Begin) return {};
     const double At=std::min(Age,Stop), T=(At-C.Begin)/ReachTime;
-    const double Release=1.-Ease((Age-Stop)/Span);
+    const double Gripped=C.Begin+ReachTime;
+    const double Opened=Ease((At-Gripped)/OpenTime);
+    // Both covers travel only after the two wrists arrive. On release
+    // close the covers before withdrawing. Reverse a partial opening
+    // through a proportionally shorter arc, with no jump at cancellation.
+    const double FoldTime=OpenTime*std::sqrt(Opened);
+    // A near-complete reach has farther to unwind than the halfway
+    // pickup. Preserve the quick abort near the lap without a late snap.
+    const double Span=Cancelled ? ReleaseTime+(ReachTime-ReleaseTime)*Ease((T-.5)*2.) : ReachTime;
+    const double Withdraw=Stop+FoldTime;
+    if (Age>=Withdraw+Span) return {};
+    const double Release=1.-Ease((Age-Withdraw)/Span);
     Frame F;
     F.State=Age>=Stop ? Result::Releasing : T<1. ? Result::Reaching : Result::Reading;
     F.Reach=Ease(T)*Release;
-    F.Spread=Ease((T-.43)/.57)*Release;
+    F.Spread=FoldTime>0. ? Opened*(1.-Ease((Age-Stop)/FoldTime)) : 0.;
     F.EaseCm=C.Padding;
-    if (C.Turn>=0. && At>=C.Turn)
+    // Even on the earliest cue the palm needs the full approach and
+    // return arcs. Vary only the leaf transit between these contacts.
+    // Finish on the book owner's clock.
+    const double Start=std::max(C.Turn,Gripped+OpenTime);
+    if (C.Turn>=0. && At>=Start)
     {
-        const double U=std::clamp((At-C.Turn)/TurnTime,0.,1.);
-        F.Lift=Ease(U/.23)*Ease((1.-U)/.29)*Release;
-        F.Page=Ease((U-.20)/.54);
-        if (Age<Stop && U<1.) F.State=Result::Turning;
+        constexpr double Catch=.20*TurnTime, Return=.26*TurnTime;
+        static_assert(OpenTime+Catch+Return<TurnTime);
+        const double End=C.Turn+TurnTime;
+        F.Lift=Ease((At-Start)/Catch)*Ease((End-At)/Return)*F.Spread;
+        F.Page=Ease((At-Start-Catch)/(TurnTime-(Start-C.Turn)-Catch-Return));
+        if (Age<Stop && At<End) F.State=Result::Turning;
     }
     F.Eyes=C.Attend ? Ease(T/.43)*Release : 0.;
     F.Look=C.Attend ? Ease((T-.18)/.72)*Release*(C.Reduced ? .38 : 1.) : 0.;
@@ -95,7 +111,10 @@ struct Point
 struct Book
 {
     Point Spine, Palm[2];
-    double Pitch=0., Cover=0., Leaf=0.;
+    double Pitch=0., Cover=0., Leaf=0., Roll=0.;
+    // Cover-local contact, independent of the fitted body's proportions.
+    static constexpr Point Hold(int Side) { return {-3.,(Side ? 1. : -1.)*(Width-1.),-1.35}; }
+    static constexpr Point Corner() { return {5.,Width-3.,0.}; }
     // Anatomical frame from wrist toward the middle knuckle, index to
     // pinky and inward. Keep the same palm calibration as the paddle.
     struct Grip { Point Along,Across,Inward,Wrist; };
@@ -113,6 +132,10 @@ struct Book
         return Spine+Point{X*std::cos(Pitch)-Above*std::sin(Pitch),Across,
                            X*std::sin(Pitch)+Above*std::cos(Pitch)};
     }
+    Point On(double Angle,Point P) const { return Paper(Angle,P.X,P.Y,P.Z); }
+    // The binding hand carries the closed volume flat while the other
+    // hand reaches. Derive the hinge from the solved palm, once per pose.
+    Point HingeOffset() const { return Spine-On(Roll-Cover,Hold(0)); }
     Book(const Frame& F,double ShoulderHeight,double KneeHeight=0.)
     {
         const double Scale=std::clamp(ShoulderHeight/49.,.84,1.16);
@@ -123,14 +146,12 @@ struct Book
         Pitch=(14.+15.*F.Reach)*Pi/180.;
         Cover=(80.-74.*F.Spread)*Pi/180.;
         Leaf=Cover+(Pi-2.*Cover)*F.Page;
-        for (int I=0;I<2;++I)
-        {
-            const double Side=I ? 1. : -1.;
-            Palm[I]=Paper(Side*Cover,-3.,Side*(Width-1.),-1.35);
-        }
-        const Point Corner=Paper(Leaf,5.,Width-3.,0.)+Point{-std::sin(Pitch)*.24,0.,std::cos(Pitch)*.24};
+        Roll=(1.-F.Reach)*Cover;
+        Palm[0]=On(-Cover,Hold(0));
+        Palm[1]=On(Cover,Hold(1));
+        const Point Tip=On(Leaf,Corner())+Point{-std::sin(Pitch)*.24,0.,std::cos(Pitch)*.24};
         // Retract over the top of the paper, clear of the spine.
-        Palm[1]=Palm[1]+(Corner-Palm[1])*F.Lift;
+        Palm[1]=Palm[1]+(Tip-Palm[1])*F.Lift;
         Palm[1].Z+=4.*F.Lift*(1.-F.Lift)*6.;
     }
 };

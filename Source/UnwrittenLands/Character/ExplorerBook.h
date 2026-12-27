@@ -18,7 +18,10 @@ struct FExplorerBook
     TWeakObjectPtr<UProceduralMeshComponent> Parts[3];
 
     bool Build(ACharacter& Walker);
-    void Place(const FTransform& Seat,const ExplorerReading::Book& Book,const ExplorerReading::Frame& Sample);
+    void Place(const FQuat& Surface,const FVector& Palm,const ExplorerReading::Book& Book,double Blend,double Page);
+#if WITH_EDITOR
+    double ContactGap(int32 Side,double Pinch,const FVector& Centre) const;
+#endif
     void Hide();
     void Remove();
     bool Ready() const;

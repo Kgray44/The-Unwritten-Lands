@@ -71,10 +71,11 @@ bool FExplorerBook::Build(ACharacter& Walker)
     return false;
 }
 
-void FExplorerBook::Place(const FTransform& Seat,const ExplorerReading::Book& Book,const ExplorerReading::Frame& Sample)
+void FExplorerBook::Place(const FQuat& Surface,const FVector& Palm,const ExplorerReading::Book& Book,double Blend,double Page)
 {
-    const FQuat Tilt=Seat.GetRotation()*FQuat(FVector::RightVector,-Book.Pitch);
-    const FVector Spine=Seat.TransformPosition(FVector(Book.Spine.X,Book.Spine.Y,Book.Spine.Z));
+    const auto Offset=Book.HingeOffset();
+    const FVector Spine=Palm+Surface.RotateVector(FVector(Offset.X,Offset.Y,Offset.Z));
+    const FQuat Tilt=Surface*FQuat(FVector::RightVector,-Book.Pitch)*FQuat(FVector::ForwardVector,Book.Roll);
     const double Angles[]={-Book.Cover,Book.Cover,Book.Leaf};
     for (int32 I=0;I<3;++I)
     {
@@ -82,9 +83,22 @@ void FExplorerBook::Place(const FTransform& Seat,const ExplorerReading::Book& Bo
         Parts[I]->SetRelativeTransform(FTransform(Tilt*FQuat(FVector::ForwardVector,Angles[I]),Pivot));
         if (Turn<0.f) Parts[I]->SetVisibility(true);
     }
-    Reach=Sample.Reach;
-    Turn=float(Sample.Page);
+    Reach=Blend;
+    Turn=float(Page);
 }
+
+#if WITH_EDITOR
+double FExplorerBook::ContactGap(int32 Side,double Pinch,const FVector& Centre) const
+{
+    // Probe the submitted part, including its actual pivot and rotation.
+    // Right hand is intentionally free in transit to or from the paper.
+    if (Side && (Reach<.999999 || (Pinch>0. && Pinch<.999999))) return -1.;
+    const int32 Part=Side && Pinch>=.999999 ? 2 : Side;
+    const auto Mark=Part==2 ? ExplorerReading::Book::Corner() : ExplorerReading::Book::Hold(Side);
+    const FVector P=Parts[Part]->GetRelativeTransform().TransformPosition(FVector(Mark.X,Mark.Y,Mark.Z));
+    return FVector::Distance(P,Centre);
+}
+#endif
 
 void FExplorerBook::Hide()
 {

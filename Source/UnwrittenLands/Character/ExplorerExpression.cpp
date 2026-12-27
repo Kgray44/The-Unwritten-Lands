@@ -1515,7 +1515,10 @@ struct FPose
         FVector Wrist[2]{}, Contact[2]{};
         FQuat Palm[2]{};
         int32 Middle[2]{},Index[2]{},Pinky[2]{};
-        double Blend=0.;
+        double Blend=0., Page=0., Pinch=0.;
+        FExplorerBook* Prop=nullptr;
+        FQuat Plane=FQuat::Identity;
+        TOptional<ExplorerReading::Book> Shape;
     };
 
     FReadFit ReadingFit(FExplorerBook* Book,const ExplorerReading::Frame& Sample,
@@ -1533,8 +1536,9 @@ struct FPose
         const double Height=((At(Arms[0])+At(Arms[1]))*.5-At(Hip))|Up;
         const double Knee=FMath::Max((At(Knees[0])-At(Hip))|Up,(At(Knees[1])-At(Hip))|Up);
         if (!(Height>31. && Height<68.)) return {};
-        const ExplorerReading::Book Shape(Sample,Height,Knee);
         FReadFit Fit;
+        Fit.Shape.Emplace(Sample,Height,Knee);
+        const auto& Shape=Fit.Shape.GetValue();
         for (int S=0;S<2;++S)
         {
             const int32 A=Arms[S],B=Find(S ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
@@ -1561,7 +1565,10 @@ struct FPose
         Eyes=FVector2D((.22-.44*Sample.Page)*Sample.Eyes,-.68*Sample.Eyes);
         Turn(TEXT("neck_01"),.62*Bow,.62*Yaw);
         Turn(TEXT("head"),.38*Bow,.38*Yaw);
-        Book->Place(Seat,Shape,Sample);
+        Fit.Prop=Book;
+        Fit.Plane=Surface;
+        Fit.Page=Sample.Page;
+        Fit.Pinch=Sample.Lift;
         return Fit;
     }
 
@@ -1574,16 +1581,22 @@ struct FPose
         Rotate(Wrist,FQuat::Slerp(FQuat::Identity,Fit.Palm[S]*From.Inverse(),Fit.Blend));
         FPose Glove{Bones,Skeleton,Required,ActorToMesh,Fit.Blend};
         Glove.OpenHand(S==1);
+        // The binding hand is solved first in both the chair and ground poses.
+        const auto PalmCentre=[&]()
+        {
+            const FVector Length=At(Fit.Middle[S])-At(Wrist);
+            const FVector Inside=((At(Fit.Pinky[S])-At(Fit.Index[S]))^Length).GetSafeNormal()*(S ? 1. : -1.);
+            return At(Wrist)+.78*Length+2.35*Inside;
+        };
+        if (!S) Fit.Prop->Place(Fit.Plane,PalmCentre(),Fit.Shape.GetValue(),Fit.Blend,Fit.Page);
 #if WITH_EDITOR
         static const bool Probe=FParse::Param(FCommandLine::Get(),TEXT("ReadingProbe"));
         if (Probe)
         {
-            const FVector Length=At(Fit.Middle[S])-At(Wrist);
-            const FVector Inside=((At(Fit.Pinky[S])-At(Fit.Index[S]))^Length).GetSafeNormal()*(S ? 1. : -1.);
-            const FVector Centre=At(Wrist)+.78*Length+2.35*Inside;
-            UE_LOG(LogTemp,Display,TEXT("WREN_HAND frame=%llu mesh=%u net=%d side=%d weight=%.4f palm_cm=%.4f"),
+            const FVector Centre=PalmCentre();
+            UE_LOG(LogTemp,Display,TEXT("WREN_HAND frame=%llu mesh=%u net=%d side=%d weight=%.4f palm_cm=%.4f prop_cm=%.4f"),
                 GFrameCounter,Body.GetUniqueID(),int32(Body.GetWorld()->GetNetMode()),S,
-                Fit.Blend,FVector::Distance(Centre,Fit.Contact[S]));
+                Fit.Blend,FVector::Distance(Centre,Fit.Contact[S]),Fit.Prop->ContactGap(S,Fit.Pinch,Centre));
         }
 #endif
     }

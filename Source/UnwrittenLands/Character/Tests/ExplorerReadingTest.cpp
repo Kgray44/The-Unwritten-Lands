@@ -44,6 +44,83 @@ static void CheckOwnerCue()
 }
 #endif
 
+// Apply the part's local roll, then the body's pitch. Build the
+// transform independently of Book::Paper just as the scene does.
+static Point Mounted(const Book& b,Point palm,int part)
+{
+    const double angle=b.Roll+(part==0 ? -b.Cover : part==1 ? b.Cover : b.Leaf);
+    const Point mark=part==2 ? Book::Corner() : Book::Hold(part);
+    const double y=mark.Y*std::cos(angle)-mark.Z*std::sin(angle);
+    const double z=mark.Y*std::sin(angle)+mark.Z*std::cos(angle)+(part==2 ? .24 : 0.);
+    return palm+b.HingeOffset()+Point{mark.X*std::cos(b.Pitch)-z*std::sin(b.Pitch),
+                                      y,mark.X*std::sin(b.Pitch)+z*std::cos(b.Pitch)};
+}
+
+static void Interruptions(Cue c)
+{
+    double bound=0.,step=0.,worst=0.;
+    int attempts=0,holds=0;
+    double earlyPeak=0.;
+    Cue early=c;
+    early.Turn=c.Begin+ReachTime;
+    for (double scale:{.86,1.,1.14})
+    {
+        Point prev;
+        for (int i=0;i<60;++i)
+        {
+            const double t=early.Turn+i/24.;
+            const auto f=Evaluate(early,t,12.-t);
+            const Book b(f,49.*scale,34.);
+            const Point current=b.Hand(1,8.5*scale,f.Lift).Wrist;
+            if (i) earlyPeak=std::max(earlyPeak,(current-prev).Length());
+            prev=current;
+        }
+    }
+    std::printf("earliest_turn_peak_cm=%.3f\n",earlyPeak);
+    std::fflush(stdout);
+    assert(earlyPeak<5.);
+    for (double turn : {c.Begin+ReachTime,c.Turn})
+    for (int i=1;i<=110;++i)
+    {
+        c.Turn=turn;
+        c.Cancel=-1.;
+        const double stop=c.Begin+i/24.;
+        const Frame before=Evaluate(c,stop,12.-stop);
+        c.Cancel=stop;
+        auto previous=before;
+        Book old(before,49.,25.);
+        for (int j=0;j<=60;++j)
+        {
+            const double t=stop+j/24.;
+            const auto f=Evaluate(c,t,12.-t);
+            if (!j) assert(f.Reach==before.Reach && f.Lift==before.Lift &&
+                           f.Spread==before.Spread && f.Page==before.Page);
+            assert(f.Reach<=previous.Reach+1.e-8 && f.Spread<=previous.Spread+1.e-8);
+            if (!f.Visible()) break;
+            const Book book(f,49.,25.);
+            // A moving binding hand in the support frame, even at partial reach.
+            const Point palm{14.+t*4.,-19.+f.Reach*8.,23.+5.*std::sin(t)};
+            bound=std::max(bound,(Mounted(book,palm,0)-palm).Length());
+            if (f.Spread>0. && f.Spread<1.)
+            {
+                assert(f.Reach==1.);
+                ++holds;
+            }
+            const Point brace{0.,28.,-10.7};
+            const Point a=brace+(old.Hand(1,8.5,previous.Lift).Wrist-brace)*previous.Reach;
+            const Point b=brace+(book.Hand(1,8.5,f.Lift).Wrist-brace)*f.Reach;
+            if ((b-a).Length()>step) { step=(b-a).Length(); worst=stop; }
+            old=book;
+            previous=f;
+        }
+        assert(!Evaluate(c,stop+2.5,12.-stop-2.5).Visible());
+        ++attempts;
+    }
+    std::printf("cancellations=%d closing_holds=%d left_mount_cm=%.9f right_step_cm=%.3f cancelled_at=%.3f\n",attempts,holds,bound,step,worst);
+    std::fflush(stdout);
+    assert(holds>0 && bound<1.e-6 && step<6.);
+}
+
 int main()
 {
 #if defined(EXPLORER_TOUCHSTONE_TEST)
@@ -79,11 +156,14 @@ int main()
     assert(Evaluate(c,std::numeric_limits<double>::quiet_NaN(),3.).State==Result::Invalid);
     assert(!Fits(2.,26.,23.) && !Fits(30.,30.,61.) && !Fits(32.,20.,8.));
     assert(!Evaluate(c,3.,0.).Visible());
+    Interruptions(c);
     Cue stopped=c;
     stopped.Cancel=2.04;
     assert(Evaluate(stopped,2.04,9.96).Reach==Evaluate(c,2.04,9.96).Reach);
     assert(!Evaluate(stopped,2.61,9.39).Visible());
     assert(!Evaluate(stopped,5.,7.).Visible());
+    double gap=0.,paperGap=0.;
+    int loose=0,freePage=0,opening=0,moving=0;
     double separation=100.;
     double residual=0.,peak=0.,turnPeak=0.,hold=0.,maxCancel=0.;
     int contacts=0,refused=0;
@@ -101,6 +181,16 @@ int main()
             const double t=double(i)/fps;
             auto frame=Evaluate(c,t,12.-t);
             const Book book(frame,49.*scale,knee);
+            if (frame.Reach==1. && frame.Lift==0.)
+                assert((Mounted(book,book.Palm[0],1)-book.Palm[1]).Length()<1.e-6);
+            if (frame.Page>0. && frame.Page<1.)
+            {
+                ++moving;
+                const Point corner=Mounted(book,book.Palm[0],2);
+                const double drift=(book.Palm[1]-corner).Length();
+                if (drift>1.e-6) ++freePage;
+                paperGap=std::max(paperGap,drift);
+            }
             if (frame.State==Result::Turning)
                 separation=std::min(separation,(book.Palm[0]-book.Palm[1]).Length());
             assert(book.Leaf>=book.Cover && book.Leaf<=Pi-book.Cover+1.e-8);
@@ -114,8 +204,15 @@ int main()
                 prior[s]=target;
                 if (i) peak=std::max(peak,step);
                 if (frame.State==Result::Turning) turnPeak=std::max(turnPeak,step);
+                if (frame.Spread>0. && frame.Spread<1.)
+                {
+                    ++opening;
+                    const double miss=(target-hand.Wrist).Length();
+                    if (miss>1.e-6) ++loose;
+                    gap=std::max(gap,miss);
+                }
                 if (frame.Reach<.999999) continue;
-                if (s==0) hold=std::max(hold,(target-held).Length());
+                if (s==0 && frame.Spread==1.) hold=std::max(hold,(target-held).Length());
                 const double a=31.*scale,b=27.*scale;
                 const Point ray=target-shoulder;
                 if (!Fits(a,b,ray.Length())) { ++refused; continue; }
@@ -143,6 +240,10 @@ int main()
     }
     std::printf("contact samples=%d refused=%d residual=%.9f cm left_drift=%.9f cm peak_target_step=%.3f cm turn=%.3f cm cancel_delta=%.4f\n",
         contacts,refused,residual,hold,peak,turnPeak,maxCancel);
+    std::printf("moving covers ungripped=%d/%d wrist_gap_cm=%.4f moving leaf detached=%d/%d corner_gap_cm=%.4f\n",
+        loose,opening,gap,freePage,moving,paperGap);
+    std::fflush(stdout);
+    assert(opening>0 && moving>0 && !loose && !freePage);
     assert(contacts>10000 && !refused && residual<1.e-6 && hold<1.e-6);
     std::printf("minimum palm spacing on turn %.3f cm\n",separation);
     assert(separation>8.);
