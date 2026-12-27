@@ -8,6 +8,8 @@
 #endif
 
 #include "ExplorerDrape.h"
+#include "Animation/AnimInstance.h"
+#include "BoneContainer.h"
 #include "../Driftwood/DriftwoodPose.h"
 #include "ExplorerTunicPattern.h"
 #include "ExplorerLocks.h"
@@ -1264,6 +1266,42 @@ void UExplorerWardrobe::ApplyFitting(const FExplorerFitting& Fitting)
     // A replicated component can run before the local portrait is registered.
     // BeginPlay reads the most recent selection after creating its material.
     if (Face) SetAppearance(Fitting.bCustom ? Fitting.Look : AuthoredLook);
+}
+
+bool UExplorerWardrobe::ReadFittingPose(const USkeletalMeshComponent& Wearer,FTransform& Shoulder,
+                                         ExplorerDrape::Frame& Pose) const
+{
+    Shoulder=FTransform::Identity;
+    Pose=ExplorerDrape::Frame{};
+    if (!IsInGameThread() || !IsRegistered() || !Body.IsValid() || Body.Get()!=&Wearer ||
+        !Wearer.IsRegistered() || Wearer.GetOwner()!=GetOwner() || Wearer.IsSimulatingPhysics() ||
+        Wearer.GetCurrentBoneTransformFrame()!=uint32(GFrameCounter)) return false;
+    const auto* Walker=Cast<ACharacter>(GetOwner());
+    const auto* Anim=Wearer.GetAnimInstance();
+    const auto* Asset=Wearer.GetSkeletalMeshAsset();
+    if (!Walker || Walker->GetMesh()!=&Wearer || !Asset || !Anim || Anim->IsRunningParallelEvaluation())
+        return false;
+    const auto& Required=Anim->GetRequiredBones();
+    const auto& Bones=Wearer.GetComponentSpaceTransforms();
+    const FTransform& World=Wearer.GetComponentTransform();
+    if (!Required.IsValid() || Required.GetAsset()!=Asset || !World.IsValid()) return false;
+    static const FName Names[]={TEXT("neck_01"),TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),
+                               TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r")};
+    ExplorerDrape::Frame::Arms Arms;
+    FVector Neck=FVector::ZeroVector;
+    for (int32 I=0;I<int32(UE_ARRAY_COUNT(Names));++I)
+    {
+        const int32 Index=Wearer.GetBoneIndex(Names[I]);
+        if (!Bones.IsValidIndex(Index) || Index>=Required.GetBoneSwitchArray().Num() ||
+            !Required.Contains(FBoneIndexType(Index)) || !Bones[Index].IsValid()) return false;
+        const FVector Joint=World.TransformPosition(Bones[Index].GetLocation());
+        if (I==0) Neck=Joint;
+        else Arms[I-1]=DrapePoint(Joint-Neck);
+    }
+    ExplorerDrape::Point Forward;
+    if (!ExplorerDrape::FitShoulders(Arms,Pose,Forward)) return false;
+    Shoulder=FTransform(ClothPoint(Forward).Rotation(),Neck);
+    return true;
 }
 
 bool UExplorerWardrobe::HasPackContact() const

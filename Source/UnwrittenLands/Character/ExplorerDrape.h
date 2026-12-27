@@ -243,6 +243,29 @@ struct Frame
     }
 };
 
+// A fitting decision needs the current arm capsules in the tunic's
+// shoulder frame. The last cape solve can lag a rendered turn and can
+// deliberately use the runner's or boat's heading instead. Inputs are
+// world-axis offsets from neck_01 in cm, with world translation removed.
+inline bool FitShoulders(const Frame::Arms& offsets,Frame& pose,Point& forward)
+{
+    pose=Frame{};
+    forward={};
+    for (const auto& joint:offsets)
+        if (!std::isfinite(joint.Square())) return false;
+    const Point across=offsets[3]-offsets[0];
+    const float width=std::hypot(across.x,across.y);
+    if (!(width>1.f)) return false;
+    for (int i:{0,1,3,4})
+        if ((offsets[i+1]-offsets[i]).Square()<1.f) return false;
+    forward={across.y/width,-across.x/width,0.f};
+    Frame::Arms local;
+    for (int i=0;i<6;++i) local[i]=offsets[i].Turn(forward.x,forward.y);
+    pose.ShoulderTilt=std::clamp(across.z*.42f,-4.f,4.f);
+    pose.FitSleeves(local,local,1.f);
+    return true;
+}
+
 // Trapezoidal cut. Store warp, weft, bias and bending lengths only at fit
 // time. The top edge is sewn inside the mantle. The sides and hem are free.
 struct Cloth
