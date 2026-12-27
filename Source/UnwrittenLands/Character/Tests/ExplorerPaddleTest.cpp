@@ -55,7 +55,9 @@ int main()
         V last{circle.Along,circle.Height,0.};
         for (int i=0;i<fps;++i)
         {
-            const V p=Bend(pole,last,wrist,31.,27.,1./fps);
+            const V p=Bend(pole,last,wrist,31.,27.,1./fps,1.);
+            const V mirror=Bend(V{0.,1.,0.},V{last.x,-last.y,last.z},wrist,31.,27.,1./fps,-1.);
+            assert((mirror-V{p.x,-p.y,p.z}).Size()<1.e-6);
             const V elbow=V{circle.Along,0.,0.}+p*circle.Height;
             residual=std::max(residual,std::abs((elbow-wrist).Size()-27.)+std::abs(elbow.Size()-31.));
             peak=std::max(peak,(elbow-last).Size());
@@ -63,7 +65,7 @@ int main()
             last=elbow;
         }
         assert(std::abs(last.y+circle.Height)<1.e-6);
-        assert((Bend(pole,last,wrist,31.,27.,.11)-pole).Size()==0.);
+        assert((Bend(pole,last,wrist,31.,27.,.11,1.)-pole).Size()==0.);
     }
     assert(missed>0 && bias>.1 && residual<1.e-6);
     Driftwood::Stroke reverse;

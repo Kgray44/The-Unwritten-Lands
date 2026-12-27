@@ -31,7 +31,7 @@ struct Exchange
 // along the axis or a change in reach is unavoidable and is not clamped.
 template<class Vector>
 Vector Bend(const Vector& Pole,const Vector& Last,const Vector& Ray,
-            double Upper,double Lower,double Dt)
+            double Upper,double Lower,double Dt,double HandSign)
 {
     if (!(Dt>0. && Dt<=.10)) return Pole;
     ExplorerSeat::Reach Arc;
@@ -48,7 +48,7 @@ Vector Bend(const Vector& Pole,const Vector& Last,const Vector& Ray,
     const double MaxArc=340.*Dt/Arc.Height;
     if (MaxArc>=3.141592653589793 || Cos>=std::cos(MaxArc)) return Pole;
     const Vector Along=To-From*Cos;
-    const Vector Tangent=Along.Size()<1.e-5 ? (Axis^From) : Along*(1./Along.Size());
+    const Vector Tangent=Along.Size()<1.e-5 ? (Axis^From)*HandSign : Along*(1./Along.Size());
     return From*std::cos(MaxArc)+Tangent*std::sin(MaxArc);
 }
 }

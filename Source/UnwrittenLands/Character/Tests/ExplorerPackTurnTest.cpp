@@ -10,7 +10,7 @@ int main()
     using namespace ExplorerDrape;
     constexpr int Hem=Cloth::N-Cloth::W/2-1;
     int missed=0,loaded=0;
-    float peak=0.f,settled=0.f,maxGap=0.f,physical=0.f,presented=0.f;
+    float peak=0.f,settled=0.f,maxGap=0.f,physical=0.f,presented=0.f,arrival=0.f;
     for (float direction:{-1.f,1.f})
     for (float wet:{0.f,.9f})
     for (bool crouch:{false,true})
@@ -41,6 +41,18 @@ int main()
                 const auto prior=sheet.Position;
                 const float phase=sheet.TravelPhase;
                 Cloth::Grid draw;
+                // The first render can have a residual fraction of both the
+                // turn and a step while the load is waiting for its first fit.
+                for (float t:{.0005f,.004f,.008f})
+                {
+                    sheet.BetweenSteps(f,draw,f.YawRate*t,Point{125.f*t,15.f*t*direction,0.f});
+                    for (int k=Cloth::W;k<Cloth::N;++k)
+                    {
+                        auto p=draw[k];
+                        Cloth::Project(p,f,f.SleeveBack(),-sheet.Rest[k].z);
+                        arrival=std::max(arrival,p.x-draw[k].x);
+                    }
+                }
                 sheet.BetweenSteps(f,draw);
                 assert(sheet.TravelPhase==phase);
                 for (int k=0;k<Cloth::N;++k) assert((sheet.Position[k]-prior[k]).Square()==0.);
@@ -103,9 +115,9 @@ int main()
     }
     std::printf("turns=8 loaded=%d missed=%d pack_delta_cm=%.4f peak_hem_cm=%.4f calm_delta_cm=%.4f\n",
         loaded,missed,maxGap,peak,settled);
-    std::printf("max_pack_residual_cm on_step=%.4f between_steps=%.4f\n",physical,presented);
+    std::printf("max_pack_residual_cm on_step=%.4f between_steps=%.4f moving_equip=%.4f\n",physical,presented,arrival);
     std::fflush(stdout);
     assert(loaded>0 && !missed && peak<30.f && settled<2.);
-    assert(physical<=.01f && presented<=.01f);
+    assert(physical<=.01f && presented<=.01f && arrival<=.01f);
 }
 #endif

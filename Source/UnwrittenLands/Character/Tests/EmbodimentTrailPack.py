@@ -8,7 +8,9 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 args=set(u.SystemLibrary.get_command_line().lower().split())
-assert {"-waymarktest","-renderoffscreen","-unattended","-benchmark","-fps=60"}<=args
+substep="-packsubstep" in args
+fps=120 if substep else 60
+assert {"-waymarktest","-renderoffscreen","-unattended","-benchmark",f"-fps={fps}"}<=args
 assert not args.intersection({"-embodiment","-explorerpack","-classicwalker","-explorercourse"})
 level=u.get_editor_subsystem(u.LevelEditorSubsystem)
 editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -22,6 +24,8 @@ last_hem=None
 turn="-packturn" in args
 turn_sign=-1. if "-reversepackturn" in args else 1.
 yaw_samples={}
+changes={}
+zero_steps=[]
 
 
 def finish(result):
@@ -31,6 +35,45 @@ def finish(result):
     deadline=time.monotonic()+8
     if level.is_in_play_in_editor():
         level.editor_request_end_play()
+
+
+def between_solves(world,p,pc,dress,gear):
+    # Exercise the ordinary 90 Hz sheet on a faster display. Stagger
+    # mount times across all four phases of the 120 Hz clock.
+    if frame in (6,8,20,210,216,218):
+        key="W" if frame in (20,210) else "C"
+        edge="+" if frame in (6,20,216) else "-"
+        u.SystemLibrary.execute_console_command(world,"Input."+edge+"key "+key,pc)
+    if frame==20:
+        yaw_samples["start"]=pc.get_control_rotation().yaw
+    if 20<=frame<=205:
+        pc.set_control_rotation(u.Rotator(yaw=yaw_samples["start"]+turn_sign*(frame-20)*1.15,pitch=-12.))
+        yaw_samples[frame]=p.get_actor_rotation().yaw
+    if frame-1 in changes:
+        equip,count=changes[frame-1]
+        assert dress.has_pack_contact()==equip and bool(gear.pack)==equip
+        delta=dress.cloth_steps-count
+        yaw=math.remainder(yaw_samples[frame]-yaw_samples[frame-5],360.)
+        assert p.capsule_component.get_scaled_capsule_half_height()<base-5.
+        assert math.isfinite(dress.hem.length()) and delta in (0,1)
+        if equip and not delta and yaw*turn_sign>1.:
+            assert gear.pack.is_visible() and not gear.pack.get_editor_property("owner_no_see")
+            assert dress.cloak.is_visible()
+            zero_steps.append(frame)
+            if "-explorershots" in args:
+                u.SystemLibrary.execute_console_command(world,"Shot",pc)
+                captures.append(frame)
+        u.log(f"EMBODY_PACK_DISPLAY f={frame} equip={equip} steps={delta} yaw5={yaw} hem={dress.hem}")
+    # 17 frames between successive loads prevents phase locking.
+    if 60<=frame<196 and (frame-60)%17 in (0,9):
+        equip=(frame-60)%17==0
+        changes[frame]=(equip,dress.cloth_steps)
+        assert gear.set_trail_pack(equip)
+    if frame==252:
+        assert len(changes)==16 and zero_steps and not gear.pack and not dress.has_pack_contact()
+        assert p.capsule_component.get_scaled_capsule_half_height()==base
+        u.log(f"EMBODY_PACK_DISPLAY zero_step_loads={zero_steps}")
+        finish("PASS substep")
 
 
 def tick(_):
@@ -69,9 +112,14 @@ def tick(_):
             origin=p.get_actor_location()
             steps=dress.cloth_steps
         else:
-            assert abs(now-last-1./60.)<.0005
+            assert abs(now-last-1./fps)<.0005
         last=now
         assert p==walker
+        assert pieces==(dress.portrait,dress.tunic,dress.boots,dress.cloak)
+        if substep:
+            between_solves(world,p,pc,dress,gear)
+            frame+=1
+            return
         height=p.capsule_component.get_scaled_capsule_half_height()
         if not turn or frame<=590 or frame>=748:
             assert height==base
@@ -99,7 +147,6 @@ def tick(_):
                 assert pc.local_walk_state().first_person and not gear.pack
             if frame==760:
                 assert not pc.local_walk_state().first_person and not dress.has_pack_contact()
-        assert pieces==(dress.portrait,dress.tunic,dress.boots,dress.cloak)
         if 501<=frame<=516:
             if last_hem is not None:
                 hem_steps.append((dress.hem-last_hem).length())

@@ -253,7 +253,7 @@ struct Cloth
     std::array<Point,N> Position{}, Previous{}, Rest{};
     std::array<float,N> Moisture{}, Tether{};
     std::array<Point,N> Wave{}, AirLoad{};
-    float TravelPhase=0.f, EddyPhase=0.f;
+    float TravelPhase=0.f, EddyPhase=0.f, UnloadTime=0.f;
     std::array<Thread,6*N> Threads{};
     int Count = 0;
     std::array<double,W> PinWeights{};
@@ -296,7 +296,7 @@ struct Cloth
         Reset();
     }
 
-    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=0.f; }
+    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=UnloadTime=0.f; }
 
     void AirPressure(const Frame& f,float c,float s)
     {
@@ -763,7 +763,10 @@ struct Cloth
         // Once the wearer stops, ease displaced pleats toward their cut
         // depth. A squat can otherwise leave the skirt folded onto itself
         // long after the load comes off. Fade out under airflow or movement.
-        const float calm=f.Aerodynamics && !f.Pack && !f.Chair && !f.Rail.Active ?
+        if (f.Pack) UnloadTime=3.f;
+        else if (UnloadTime>0.f) UnloadTime=std::max(0.f,UnloadTime-Step);
+        const float calm=f.Aerodynamics && UnloadTime>0.f && !f.Pack && !f.Chair && !f.Rail.Active ?
+            std::min(1.f,UnloadTime)*
             std::max(0.f,1.f-(f.Wind.Square()+f.Velocity.Square())/(90.f*90.f)-std::abs(f.YawRate)) : 0.f;
         for (int k=W;k<N;++k)
         {

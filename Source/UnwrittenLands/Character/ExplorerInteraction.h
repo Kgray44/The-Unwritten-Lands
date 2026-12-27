@@ -189,7 +189,7 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
             Pole=FMath::Lerp(Pole,Hanging,Fold);
             const FVector Line=Preview.GetSafeNormal();
             const FVector PreviewPole=Paddle->Delta>0. ?
-                ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Preview,Upper,LowerArm,Paddle->Delta) : Pole;
+                ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Preview,Upper,LowerArm,Paddle->Delta,Sign) : Pole;
             const FVector Plane=(PreviewPole-Line*(PreviewPole|Line)).GetSafeNormal();
             const FVector Fore=(Preview-Line*Arc.Along-Plane*Arc.Height).GetSafeNormal();
             const FVector Axis=-Across;
@@ -214,7 +214,7 @@ bool Grip(Pose& Rig,const FTransform& Mesh,const FHandle& Handle,bool RightHand,
     const FVector Bend=(Old-Ray*(Old|Ray)).GetSafeNormal();
     if (Paddle && Paddle->Delta>0.)
         Pole=ExplorerPaddle::Bend(Pole,Paddle->LastJoint-Root,Target-Root,Old.Size(),
-            (Rest-Root-Old).Size(),Paddle->Delta);
+            (Rest-Root-Old).Size(),Paddle->Delta,Sign);
     Rig.ReachFor(Shoulder,Elbow,Wrist,Target,FMath::Lerp(Bend,Pole,Weight));
 
     auto Orient=[&](int32 Bone,const FQuat& Rotation)
