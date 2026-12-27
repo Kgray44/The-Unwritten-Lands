@@ -60,6 +60,20 @@ int main()
     Seats Port{A,Mill,Live}, Guest{B,Mill,Live};
     auto Try=[&](Draft D){ return Confirm<Kind>(A,H,Mill,D,Vec{},Bounds,Live); };
     auto PreviewOnly=[&](){ return Moving<Kind>(H,Mill,A.Ghost,Vec{},Bounds,Live); };
+    Corner Room;
+    assert(Read<Kind>(H,Mill,Vec{},Bounds,Room));
+    PairPreview Suggested;
+    assert(ByTheFire(Room.Table,Room.Fire,0,27.,27.,Suggested));
+    for (int I=0;I<2;++I)
+    {
+        const auto& P=H.Saved.Pieces[4+I];
+        assert(P.At.X==Suggested.Chairs[I].X && P.At.Y==Suggested.Chairs[I].Y &&
+            P.Turn==Suggested.Turns[I]);
+    }
+    auto Backwards=Room.Table;
+    Backwards.Cos=-1.;
+    assert(ByTheFire(Backwards,Room.Fire,12,27.,27.,Suggested) && Suggested.Turns[0]==23);
+    assert(!ByTheFire(Backwards,Room.Fire,24,27.,27.,Suggested));
     const auto Original=H.Saved.Pieces[4];
     assert(PreviewOnly().Ready()); // real 18 cm grade offset
     H.Saved.Pieces[3].At.Z=-53.;

@@ -158,6 +158,38 @@ Access Preview(Corner C,unsigned Index,Box Ghost,Sweep&& Walk,Reach&& Hand)
     return Inspect(C,Walk,Hand);
 }
 
+// Optional first placement, never applied over a saved room. Keep the
+// table between the chairs, with room for shoulders and an aisle along
+// each outer edge. Orient relative to the placed table, not world north.
+struct PairPreview
+{
+    std::array<Box,2> Chairs{};
+    std::array<unsigned,2> Turns{};
+};
+inline bool ByTheFire(Box Table,Box Fire,unsigned TableTurn,double HalfX,double HalfY,PairPreview& Out)
+{
+    if (!Valid(Table) || !Valid(Fire) || TableTurn>=24 || !(HalfX>0. && HalfY>0.)) return false;
+    const auto Flame=Local(Table,{Fire.X,Fire.Y});
+    if (std::abs(Flame.X)<=Table.HalfX || std::abs(Flame.Y)>std::abs(Flame.X)) return false;
+    const unsigned Facing=(TableTurn+(Flame.X<0. ? 12 : 0))%24;
+    const double Sign=Flame.X<0. ? -1. : 1.;
+    PairPreview Result;
+    for (int I=0;I<2;++I)
+    {
+        const auto At=Offset(Table,-Sign*(Table.HalfX+HalfX+21.),
+                             Sign*(I ? 1. : -1.)*(Table.HalfY+HalfY+8.));
+        const unsigned Turn=(Facing+(I ? 1 : 23))%24;
+        const double Angle=Turn*std::acos(-1.)/12.;
+        Result.Turns[I]=Turn;
+        Result.Chairs[I]={At.X,At.Y,HalfX,HalfY,std::cos(Angle),std::sin(Angle)};
+        if (!Valid(Result.Chairs[I]) || HomePhysics::Intersect(Table,Result.Chairs[I]) ||
+            HomePhysics::Intersect(Fire,Result.Chairs[I])) return false;
+    }
+    if (HomePhysics::Intersect(Result.Chairs[0],Result.Chairs[1])) return false;
+    Out=Result;
+    return true;
+}
+
 // Decorate the existing Homestead witness for Touchstone. The original
 // access failure always wins and a refusal cannot fall through to Use.
 // Stand still belongs to the seated player if a different route is blocked.

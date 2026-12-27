@@ -9,6 +9,41 @@
 
 namespace Hearth
 {
+// Optional guide for the existing builder ghost, one side per deliberate
+// selection. Neither a reservation nor a placement. Recompute after each
+// accepted piece. Leave free placement and manual rotation available.
+inline bool SuggestChair(const AHorizonController& PC,const UHomestead& H,FGuid TableId,
+                         FGuid FireId,unsigned Side,FHomePiece& Ghost)
+{
+    if (!IsInGameThread() || Side>=2 || !PC.IsLocalController() || PC.GetWorld()!=H.GetWorld() ||
+        !H.CollisionReady() || !UHomeBuilder::Offers(EHomeKind::Chair)) return false;
+    const auto* Builder=PC.FindComponentByClass<UHomeBuilder>();
+    if (!Builder || Builder->CatalogAccess()!=EHomeBlock::None) return false;
+    const auto& L=H.State();
+    const auto* Table=L.Find(TableId);
+    const auto* Fire=L.Find(FireId);
+    if (!Table || Table->Kind!=EHomeKind::Table || !Fire || Fire->Kind!=EHomeKind::Fire) return false;
+    auto Foot=[](const FHomePiece& P)
+    {
+        const auto B=HomeRules::Bounds(P.Kind);
+        const auto F=P.Facing().Vector();
+        return Box{P.At.X,P.At.Y,B.X,B.Y,F.X,F.Y};
+    };
+    PairPreview Pair;
+    const auto Size=HomeRules::Bounds(EHomeKind::Chair);
+    if (!ByTheFire(Foot(*Table),Foot(*Fire),Table->Turn,Size.X,Size.Y,Pair)) return false;
+    FHomeRequest R;
+    R.World=L.World;
+    R.Serial=L.Serial;
+    R.Kind=EHomeKind::Chair;
+    R.Turn=uint8(Pair.Turns[Side]);
+    R.Aim=FVector(Pair.Chairs[Side].X,Pair.Chairs[Side].Y,Table->At.Z);
+    FHomePiece Fit;
+    if (!H.Propose(PC,R,Fit).IsEmpty() || FMath::Abs(Fit.At.Z-Table->At.Z)>4.) return false;
+    Ghost=Fit;
+    return true;
+}
+
 // Game thread only. Borrow the host and live Traverse/Embodiment probes
 // for this call. Walk must exclude the moved piece's OLD collider and the
 // two tested walkers, retain every other blocker and verify the landing.
