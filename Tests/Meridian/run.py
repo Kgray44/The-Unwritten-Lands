@@ -16,7 +16,7 @@ JOURNEY = "7a5a6f5fe089667ccf48841b6b671a0a5059799b"
 COMPASS = "b2bf0efaf2e6903e35e43e8f9757324ae0cb018e"
 HEADWAY = "5e0dbef0634030ad849430226c48da896a35b165"
 FELLOWSHIP = "2a33a8c798da9d605930fbcb376ebde8d6d9972b"
-ECHOES = "5eab0f739a8b420f7192096902ed4ce938bf3327"
+ECHOES = "63d1fbed2f5a12b769dbbe97dfddf74b03b18730"
 
 
 def git(repo, *args):
@@ -271,7 +271,9 @@ def willow(folder):
     for revision, paths in ((HEADWAY, ("Headway/Curiosities.h", "Headway/JournalRecord.h",
                                       "Headway/ObservedMill.h", "Headway/VisitingMill.h")),
                             (FELLOWSHIP, ("Fellowship/Visit.h",)),
-                            (ECHOES, ("Echoes/MillHistory.h", "Echoes/Willowbend.h"))):
+                            (ECHOES, ("Echoes/MillHistory.h", "Echoes/Willowbend.h", "Echoes/Reach.h",
+                                      "Echoes/Drive.h", "Echoes/Interior.h", "Echoes/Sight.h",
+                                      "Echoes/Observer.h", "Echoes/ProtectedWalk.h"))):
         for path in paths:
             dest = folder / "UnwrittenLands" / path
             dest.parent.mkdir(exist_ok=True, parents=True)
@@ -282,6 +284,13 @@ def willow(folder):
                    "CargoJourney", "SupplyOrder", "TransportMath", "PackGraph", "TravelFit"):
         dest = qm / (header + ".h")
         dest.write_bytes((ROOT / SRC / "Quartermaster" / dest.name).read_bytes())
+    engineering = folder / "UnwrittenLands/Engineering"
+    engineering.mkdir()
+    shutil.copyfile(ROOT / SRC / "Engineering/Transmission.h", engineering / "Transmission.h")
+    # Use Echoes' own first-blocking-solid test in its synthetic camera cone.
+    trial = git(ROOT, "show", ECHOES + ":Tests/Echoes/Visit.cpp").decode("utf-8")
+    ray = trial[trial.index("static bool Exposed("):trial.index("static void Look(")]
+    (folder / "MillRays.inc").write_text(ray, encoding="utf-8")
     subprocess.run([compile_test(folder, "ValleyTests")], cwd=folder, check=True)
 
 
