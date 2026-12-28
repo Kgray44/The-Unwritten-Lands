@@ -62,3 +62,7 @@ A personal museum uses real mounts and display slots. Mount a retired glider, sh
 | KP06 · Years later | Migrate an older journal, compact ordinary material history and branch a world. Check retained originals, bounded growth, missing media and permissions |
 
 Test a renamed world, two physically identical flowers, a deleted original photo, a broken page target and two people taking the same memento. Never silently substitute the nearest photograph or item. The most important review question is whether the player can tell the story of one object after coming back weeks later.
+
+## The first cave pendant
+
+[Project Aether · design](../Aether/Enchantment.md) — A sliver of a shared find becomes a gift with a brief orbit of luminous petals. Preserve the maker, inscription and repaired chain through transfer. The wearer controls activation and disclosure. A previous owner receives no tracking permission.

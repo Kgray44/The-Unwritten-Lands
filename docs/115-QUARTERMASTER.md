@@ -72,3 +72,7 @@ These are precedents for particular decisions. All presentation, art and impleme
 | [Enshrouded storage update](https://enshrouded.com/zh-Hant/news/enshrouded-forging-the-path-is-live) and [Factorio logistic requests](https://wiki.factorio.com/Logistic_network) | Make return sorting one action. Allow optional replenishment rules |
 | [Shipbuilding crooks](https://jervisbaymaritimemuseum.asn.au/crooks-and-knees-in-shipbuilding/) and [foresters' templates, figure 7](https://eprints.gla.ac.uk/294294/1/294294.pdf#page=45) | Let a boat plan change how a player looks at a tree |
 | [Canoe trim](https://www.rei.com/learn/expert-advice/packing-your-boat.html) and [Keane Wonder Mine](https://home.nps.gov/places/keane-wonder-mine.htm) | Give a load a location in the boat and give a valley a reason for a tramway |
+
+## Bound objects inside a stack
+
+[Project Aether · design](Aether/Enchantment.md) — Group similar items for browsing while preserving each core’s charge, maker, binding and custody. Preview the exact member before irreversible work. A request for any compatible part excludes a protected keepsake unless the owner deliberately selects it. Test a gift and a recharge on two otherwise similar lanterns.

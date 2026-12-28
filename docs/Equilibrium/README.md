@@ -108,3 +108,7 @@ The [benchbook](Benchbook.md) defines expected values and failure injections. Th
 Separate air-relative dissipation and exchange with moving air. Record the net external work once in the world frame. Compare a pull-up, thermal climb and tow with matched endpoints. On a rotor compare incident flux, shaft work, heat and saturation. Mark prescribed weather as an external source and disclose unsupported overlapping extraction.
 
 [Living Air · soaring and instruments](../Weatherglass/Living-Air/Soaring.md)
+
+## Aether at a converter
+
+[Project Aether · design](../Aether/Resonance.md) — Use the same balance across a field, crystal, winding and receiving domain. Record replenishment, extraction, accepted work, storage change and loss destinations. A 120 W input limit at 70% efficiency permits 84 W of useful output. Account for static holding losses independently of displacement. Test overlapping collectors and a loopback before crediting generation.

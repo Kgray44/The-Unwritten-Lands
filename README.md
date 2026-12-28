@@ -6,6 +6,8 @@
 
 **[Project Architect](docs/Architect/README.md)** · Design a room, carve its openings and edit the individual joints. Try a drawing in [Atelier](docs/Atelier/README.md) and bring the plan home to [the mill](docs/Architect/Willowbend.md). Both projects are at design stage.
 
+**[Project Aether](docs/Aether/README.md)** · Optional magic, from a cherry walking staff to a working observatory. In [First Light](docs/Aether/First-Light.md), guide a golden light across the millstream and leave it in a lantern. Design only. [Natural worlds](docs/Aether/World-Rules.md) keep the ordinary route.
+
 **[How the systems work together](docs/SYSTEMS.md)** · [Compass settings design](docs/Compass/README.md) · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.

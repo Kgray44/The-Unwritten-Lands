@@ -49,3 +49,7 @@ AT03 is the first full demonstration. AT01 stands on its own. Start identity, sa
 ## Research translated into decisions
 
 [Vintage Story](https://wiki.vintagestory.at/index.php?title=Smithing) makes forming metal tangible. Keep the useful choice of where to move material and let the character repeat the strokes. [Outer Wilds](https://blog.playstation.com/archive/2019/10/08/explore-a-solar-system-that-resets-every-22-minutes-in-the-outer-wilds-out-this-month) shows the value of acquired knowledge. A returning player may recognize a good bend immediately. [Eco](https://store.steampowered.com/app/382310/Eco/) and [Timberborn](https://store.steampowered.com/app/1062090/Timberborn/) inspire persistent landscape consequences. Keep restoration local and elective. [Trailmakers](https://store.steampowered.com/app/585420/Trailmakers/) suggests inspectable assemblies. [The Last Clockwinder](https://store.steampowered.com/app/1755100/The_Last_Clockwinder/) suggests turning a satisfying action into repeatable work. Here a physical master, jig or pinned drum carries the pattern. Use original designs and assets. The linked references provide context for game abstractions, never engineering certification.
+
+## A cherry walking staff
+
+[Project Aether · design](Aether/Wandwright.md) — For an optional Aether build, follow one chosen limb through seasoning, shaping, brass mounting and winding. Record crystal offcuts and a detachable focus. Compare guided assembly with the same hands-on operation. A canceled fit must preserve completed cuts and recover loose pieces once.

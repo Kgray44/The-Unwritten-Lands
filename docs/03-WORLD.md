@@ -67,3 +67,7 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 ## Continuous geography · 22 December 2026
 
 [Atlas](Atlas/README.md) keeps finite generation first and specifies the later expandable profile. Generate connected watersheds, far silhouettes and shared borders before local decoration. Reserve [Hollow](Hollow/README.md) volumes for stacked terrain and connected underground water. Preserve local edits, depletion and [Succession](Succession/README.md) through [Continuum](Continuum/README.md). Prove reversed tile order, fast travel and return after eviction before increasing extent.
+
+## Aether sites
+
+[Project Aether · design](Aether/Arcana.md) — In an opted-in recipe, derive field candidates from independent seed channels and stable site IDs. A seam, workshop and nearby waterfall can share a history. Persist depletion and repair separately from generated hints. Traversal order and render detail cannot respawn a crystal or alter the ordinary valley in Natural.

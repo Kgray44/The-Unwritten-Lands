@@ -32,3 +32,7 @@ Start with W01-03, 04, the beam portion of 05, 12 and 13. This route alone canno
 ## What can change overnight
 
 Fuel, sunlight, stored charge, rainfall, flow and animal activity may change under world rules. Record elapsed time and explain differences. Test a lamp with adequate supply before treating darkness as a lost wire. Restore access to a seat without forcing anyone back into a pose. Keep before and after observations, separate physical checks and the first unavailable step. An in-session reload cannot close the cold-return check.
+
+## Another way to raise the timber
+
+[Project Aether · design](../Aether/Rituals.md) — In an Aether world, two people can steady opposite ends of a delivered beam. Check moment balance and safe loss of one grip. Both bearings must take the load before the ordinary installation completes. Keep the construction receipt and adjacent bay checks identical to the unassisted route.

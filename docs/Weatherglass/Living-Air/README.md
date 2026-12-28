@@ -46,3 +46,7 @@ First handoff to Core should include a reversible shared query, a consumer using
 At [the reviewed revision](https://github.com/Kgray44/The-Unwritten-Lands/commit/2ba955f44db239e331d690890bb8caf12042821b), [LivingAir.h](../../../Source/UnwrittenLands/Kestrel/LivingAir.h) computes bounded ridge and thermal samples and a physical lookahead estimate. [Its isolated test](../../../Tests/Kestrel/LivingAir.cpp) checks direction, shelter, a finite core and unavailable input. [KestrelPractice.cpp](../../../Source/UnwrittenLands/Kestrel/KestrelPractice.cpp) still passes horizontal wind, zero vertical wind and a fixed 1.2 kg/m³. [Earlier native descents](../../returns/Integration/MaterialHistoryFlightQualification-20261222.md) establish ordinary gliding from surveyed ground.
 
 **Next field test.** Connect environmental vertical air to native flight, reverse the same wind over real terrain and reproduce the route from spawn. A passing glider build, motion in a tree or a laboratory climb alone cannot close that work.
+
+## An anchored updraft
+
+[Project Aether · design](../../Aether/Elemental.md) — Resolve an accepted Aether source through the same time-varying air field as shelter and ridge lift. Include location, envelope, funding interval and decay. Compare wing, sail, branches and probe at matched samples. A culled spiral or stowed staff cannot turn a funded field into an altitude impulse.

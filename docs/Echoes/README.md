@@ -44,3 +44,7 @@ Each row gives one demonstration. The first outing can use a small authorized ki
 | EC09 · Regional journeys | Discover distinct cultures and landmark families on foot, afloat, underwater and from the air. | Test a second region, performance, co-op, accessibility, long saves and visual review in an ordinary package. |
 
 **Evidence at adoption.** All nine phases are design. Gameplay, art acceptance, purchases, licensing, UE imports and packaged tests are unconfirmed by this change. No asset or external purchase gates the design.
+
+## A workshop behind a waterfall
+
+[Project Aether · design](../Aether/Arcana.md) — When the world recipe permits, let wear, copper channels and a broken assembly explain a lost craft. An untouched site, a sketch, a salvaged crystal and a repaired instrument are distinct outcomes. Preserve partial work and other visitors’ evidence on return.

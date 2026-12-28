@@ -2,7 +2,7 @@
 
 **Soundtrack review 26 December 2026** · **Reviewed 27 December 2026 · Foundry controlled AUTO qualification and private art/flight checkpoint** · [Current main 0137dd5d](https://github.com/Kgray44/The-Unwritten-Lands/commit/0137dd5dfc35f273d7cf38dbfc05e8cb9919f6fe) · [GitHub baseline e08d6358](https://github.com/Kgray44/The-Unwritten-Lands/commit/e08d635873fd928b73f75fa8225dc7a802c85314) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 339](#evidence-notes--24-december-2026) · [Earlier builds and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**123 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 23 local tests, prototypes or private previews · 46 designs · 2 ongoing responsibilities
+**135 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 23 local tests, prototypes or private previews · 58 designs · 2 ongoing responsibilities
 
 [Development checkpoint · 27 December](returns/Development-20261227.md) · [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
@@ -14,7 +14,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | Can you finish a trip and come back? | Reopen a saved outfit, photograph and camp after a cold restart. Record any temporary equipment separately. |
 | Can you discover the First Valley falls? | Walk from a normal start, hear the water before the reveal and find the way back without a survey shortcut. |
 
-[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [Living world designs](#living-world-designs) · [How to update](#how-to-update)
+[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [Living world designs](#living-world-designs) · [Project Aether](#project-aether) · [How to update](#how-to-update)
 
 **How to read the tables** · The phase column counts planned milestones in the linked scope. “Open” means the guide gives no fixed sequence. Progress estimates how much of that scope works, rounded to 5%. Rows include parent projects, named missions and continuing responsibilities. A phase can be partly working while later experiments are already running. “Playable” means a player can try a real part of the project. “Partial” means the evidence spans working pieces and unfinished integration. “Local test” and “Prototype” cover isolated work. “Solo practice” means the code is on main and has local build evidence, with practice data separate from world saves. These entries, private previews and untested entries stay outside the playable count. Parent and child estimates overlap, so never average them into one game score.
 
@@ -195,6 +195,25 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [Open Doors · Accessibility](Open-Doors/README.md) | Design | 6 · ODR01–06 | 0% | Finish an outing with remapped controls, reduced motion and directional captions. Check that every essential cue remains available. |
 | [Babel · Localization and measurements](Babel/README.md) | Design | 5 · BB01–05 | 0% | View the same fitting in two locales. Switch units and confirm that its dimensions and fit stay unchanged. |
 | [Evermore · World endurance and qualification](Evermore/README.md) | Design | 6 · EV01–06 | 0% | Run the same world at normal and accelerated speed. Introduce an accounting error and reproduce the first difference. |
+
+## Project Aether
+
+**Design review · 27 December 2026.** One parent and eleven subprojects. Specialist rows use [shared phase IDs](Aether/Qualification.md) and count toward the same twelve outcomes. All playtests remain NOT RUN. The ordinary First Homestead route stays independent.
+
+| Project | Status | Phases | Roughly done | Evidence and next check |
+| --- | --- | ---: | ---: | --- |
+| [Aether](Aether/README.md) | Design | 12 · AE01–12 | 0% | Compare Natural with an old save, then follow [one light](Aether/First-Light.md) from staff to lantern through a cold restart. |
+| [Aether Resonance](Aether/Resonance.md) | Design | AE02 | 0% | Meter a 500 kJ core through a 120 W input limit and inspect the rejected demand. |
+| [Wandwright](Aether/Wandwright.md) | Design | AE03 | 0% | Choose one scarred branch, seat a crystal and recover the same core after replacing the grip. |
+| [Grimoire](Aether/Grimoire.md) | Design | AE03–04 | 0% | Bookmark Light, cancel at a blocked socket and cast once from a clear position. |
+| [Spellcraft](Aether/Spellcraft.md) | Design | AE05 | 0% | Share Autumn’s Breath, reverse the original and compare both versions at two seconds. |
+| [Elemental](Aether/Elemental.md) | Design | AE06–07 | 0% | Follow one updraft into a wing sample, then account for a frozen crossing through thaw. |
+| [Artifice](Aether/Artifice.md) | Design | AE09, AE11 | 0% | Split a measured collector between a lamp and a charger. Trip the supply safely. |
+| [Enchantment](Aether/Enchantment.md) | Design | AE04, AE09 | 0% | Gift a bound pendant, replace its chain and verify the new owner’s control after return. |
+| [Alchemy](Aether/Alchemy.md) | Design | AE07 | 0% | Compare two luminous ink batches and recover a partly used vessel after unloading. |
+| [Rituals](Aether/Rituals.md) | Design | AE08, AE10 | 0% | Coordinate two grips on one beam and lose a contributor without losing or duplicating timber. |
+| [Veil](Aether/Veil.md) | Design | AE04, AE12 | 0% | Compare a hand light, a path of lanterns and a storm with reduced flashes and identical physical outcomes. |
+| [Arcana](Aether/Arcana.md) | Design | AE03, AE10 | 0% | Record the hovering stones, repair a tower bearing and revisit the same site. |
 
 ## How to update
 

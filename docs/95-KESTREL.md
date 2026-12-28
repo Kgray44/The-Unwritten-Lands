@@ -50,3 +50,7 @@ The order describes growing capability. Carry basic physical response, visible d
 ## Connected projects
 
 [Odyssey](83-ODYSSEY.md) supplies landmarks worth following. [Verdant](54-VERDANT-II.md) supplies a canopy with depth from above and below. [Shared weather](15-ENVIRONMENTAL-SIMULATION.md) drives air and its visible signs. [Ingenuity](45-PHYSICAL-ENGINEERING.md) supplies parts and power. [Tether](62-TETHER.md) supplies a release from a real line. [Living Lens](27-LIVING-LENS.md) prepares the descent. [Core](23-INTEGRATION.md) admits work and publishes playable results. The design itself assigns no writer, worker or release.
+
+## Optional ridge experiment
+
+[Project Aether · design](Aether/Elemental.md) — Establish a funded rising column, stow the staff and launch. Compare a pass through the core against a matched control outside it. Log sampled vertical wind, airspeed, energy change and bank through the exit dive. Keep steering and stall behavior under the same flight model and qualify ordinary soaring separately.
