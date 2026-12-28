@@ -39,15 +39,22 @@ inline bool ValidIndividualRecipeReceipt(const IndividualRecipeReceipt& R){
 inline IndividualRecipeReceipt MakeIndividualRecipeReceipt(const IndividualRecipePlan& Plan,const RecipeSpec& Recipe,
     std::span<const CraftStackInput> Inputs,std::uint64_t Transaction,bool OwnerAuthorized){
     using namespace Quartermaster;
-    if(!OwnerAuthorized||Plan.Status!=PackResult::Ready||Inputs.size()!=Plan.Count||Inputs.size()>MaxRecipeStacks)return {};
-    IndividualRecipeReceipt R;R.World=Recipe.World;R.Transaction=Transaction;R.Recipe=Recipe.Recipe;R.Count=Inputs.size();R.Output=Plan.History;
-    for(std::size_t I=0;I<R.Count;++I){
-        if(!Inputs[I].Stack||!Inputs[I].LocalAllowed)return {};
-        const auto Outcome=ConsumeMembers(*Inputs[I].Stack,Inputs[I].Selection,true);
-        if(Outcome.Status!=PackResult::Ready||Outcome.Remaining!=Plan.Remaining[I])return {};
-        R.Used[I]=Outcome.Used;R.Remaining[I]=Outcome.Remaining;
-    }
-    return ValidIndividualRecipeReceipt(R)?R:IndividualRecipeReceipt{};
+    auto Result=std::make_unique<IndividualRecipeReceipt>();
+    auto& R=*Result;
+    const auto Build=[&]()->bool
+    {
+        if(!OwnerAuthorized||Plan.Status!=PackResult::Ready||Inputs.size()!=Plan.Count||Inputs.size()>MaxRecipeStacks)return false;
+        R.World=Recipe.World;R.Transaction=Transaction;R.Recipe=Recipe.Recipe;R.Count=Inputs.size();R.Output=Plan.History;
+        for(std::size_t I=0;I<R.Count;++I){
+            if(!Inputs[I].Stack||!Inputs[I].LocalAllowed)return false;
+            const auto Outcome=ConsumeMembers(*Inputs[I].Stack,Inputs[I].Selection,true);
+            if(Outcome.Status!=PackResult::Ready||Outcome.Remaining!=Plan.Remaining[I])return false;
+            R.Used[I]=Outcome.Used;R.Remaining[I]=Outcome.Remaining;
+        }
+        return ValidIndividualRecipeReceipt(R);
+    };
+    if(!Build())Result=std::make_unique<IndividualRecipeReceipt>();
+    return *Result;
 }
 // Compact *current transaction* image, proportional to participating stacks.
 // Immutable output history stays archived; old snapshots need not be retained.
