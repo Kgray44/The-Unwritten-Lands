@@ -41,7 +41,8 @@ struct FBearing
     int Limit=0;
     bool Grounded=false;
 };
-inline bool HoldsLoad(const std::array<FBearing,MaxPieces>& Plan,int Count)
+using FLoads=std::array<int,MaxPieces>;
+constexpr bool HoldsLoad(const std::array<FBearing,MaxPieces>& Plan,int Count,FLoads* Measured=nullptr)
 {
     if (Count<0 || Count>MaxPieces) return false;
     std::array<int,MaxPieces> Used{};
@@ -60,6 +61,7 @@ inline bool HoldsLoad(const std::array<FBearing,MaxPieces>& Plan,int Count)
             Current=Parent;
         }
     }
+    if (Measured) *Measured=Used; // Never expose a partial traversal.
     return true;
 }
 constexpr bool ValidLength(int Count,int Bytes)
