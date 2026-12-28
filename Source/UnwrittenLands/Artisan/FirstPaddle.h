@@ -26,17 +26,30 @@ struct Billet
     std::int64_t ExactWaterGrams=-1; // inherited integer partition; -1 derives from initial measured ratio
     bool operator==(const Billet&) const=default;
 };
+// Bounded readouts on a freely editable billet. Zero volume and negative
+// water mark unavailable data; zero water is a legitimate dry observation.
 inline std::int64_t Volume(const Billet& B)
-{return std::int64_t(B.LengthMm)*B.WidthMm*B.DepthMm;}
-inline std::int64_t WaterGrams(const Billet& B){return B.ExactWaterGrams>=0?B.ExactWaterGrams:(B.DryGrams*B.MoisturePpm+500000)/1000000;}
+{
+    if(B.LengthMm<=0||B.LengthMm>5000||B.WidthMm<=0||B.WidthMm>1000||
+       B.DepthMm<=0||B.DepthMm>1000)return 0;
+    return std::int64_t(B.LengthMm)*B.WidthMm*B.DepthMm;
+}
+inline std::int64_t WaterGrams(const Billet& B)
+{
+    if(B.DryGrams<=0||B.DryGrams>10000000||!Quartermaster::MoisturePpmValid(B.MoisturePpm)||
+       B.ExactWaterGrams < -1)return -1;
+    const auto Derived=(B.DryGrams*B.MoisturePpm+500000)/1000000;
+    if(B.ExactWaterGrams<0)return Derived;
+    if(B.ExactWaterGrams>B.DryGrams*2+2||std::abs(B.ExactWaterGrams-Derived)>2)return -1;
+    return B.ExactWaterGrams;
+}
 inline bool ValidBillet(const Billet& B)
 {
     if(!B.World||!B.Id||!B.Revision||B.LengthMm<500||B.LengthMm>5000||
        B.WidthMm<40||B.WidthMm>1000||B.DepthMm<10||B.DepthMm>1000||
        B.DryGrams<=0||B.DryGrams>10000000||!Quartermaster::MoisturePpmValid(B.MoisturePpm))return false;
     // A supported range of game timber density (kg/m^3), no species strength rating.
-    if(B.ExactWaterGrams < -1 || (B.ExactWaterGrams>=0 && (B.ExactWaterGrams>B.DryGrams*2+2 ||
-        std::abs(B.ExactWaterGrams-(B.DryGrams*B.MoisturePpm+500000)/1000000)>2)))return false;
+    if(WaterGrams(B)<0)return false;
     const double Density=1.e6*B.DryGrams/Volume(B);
     if(Density<100.||Density>1500.)return false;
     for(const auto& D:B.Defects)if(D!=Defect{}&&(D.BeginMm<0||D.EndMm<=D.BeginMm||D.EndMm>B.LengthMm||
