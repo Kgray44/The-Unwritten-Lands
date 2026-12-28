@@ -226,7 +226,7 @@ private:
 #endif
 template<bool Prepared>
 inline RillVertex Rill::Project(const Field& field,double x,double y,double floor,int first,int last,
-                   const Unwritten::Reach::FTerms* rows,RockStrike* strike=nullptr) const
+                   const Unwritten::Reach::FTerms* rows,RockStrike* strike) const
 {
     RillVertex v;
     v.Bed=floor;
