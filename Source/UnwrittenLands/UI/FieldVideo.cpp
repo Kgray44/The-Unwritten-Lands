@@ -1,4 +1,5 @@
 #include "FieldVideo.h"
+#include "../Radiance/TracingPolicy.h"
 #include "HighwoodSky.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -100,12 +101,64 @@ bool Capable()
 bool Running() { return Capable() && IsRayTracingEnabled(); }
 const FQuality& Quality() { return Live; }
 FOutput Output() { return Active; }
+FTracingState TracingState()
+{
+    FTracingState S;
+    S.Capable=Capable();
+    S.Master=Running();
+    S.MasterCVar=Value(TEXT("r.RayTracing.Enable"));
+    S.LumenCVar=Value(TEXT("r.Lumen.HardwareRayTracing"));
+    S.GIQuality=Value(TEXT("sg.GlobalIlluminationQuality"));
+    S.ReflectionQuality=Value(TEXT("sg.ReflectionQuality"));
+    S.GI=Radiance::Tracing::EffectiveLumen(S.Master,S.LumenCVar,S.GIQuality,
+        Value(TEXT("r.DynamicGlobalIlluminationMethod")),Value(TEXT("r.Lumen.DiffuseIndirect.Allow")));
+    S.Reflections=Radiance::Tracing::EffectiveLumen(S.Master,S.LumenCVar,S.ReflectionQuality,
+        Value(TEXT("r.ReflectionMethod")),Value(TEXT("r.Lumen.Reflections.Allow")));
+    if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetWorld())
+        for (TActorIterator<ADirectionalLight> It(GEngine->GameViewport->GetWorld());It;++It)
+            if (auto* Light=It->FindComponentByClass<UDirectionalLightComponent>(); Light &&
+                Light->IsUsedAsAtmosphereSunLight() && Light->Mobility==EComponentMobility::Movable &&
+                Light->CastShadows && Light->CastDynamicShadows)
+            {
+                ++S.SunLights;
+                S.Sun |= S.Master && Light->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled;
+            }
+    S.Mist=S.Sun && Value(TEXT("r.VolumetricFog.InjectRaytracedLights"))==1 &&
+        Value(TEXT("r.VolumetricFog"))==1;
+    return S;
+}
+static void TraceState(const TCHAR* Phase)
+{
+    const auto S=TracingState();
+    UE_LOG(LogTemp,Display,TEXT("RADIANCE_STATE phase=%s capable=%d saved_hw=%d active_hw=%d master_cvar=%d saved_lumen=%d lumen_cvar=%d gi=%d reflections=%d gi_quality=%d reflection_quality=%d saved_sun=%d sun=%d sun_lights=%d saved_mist=%d mist=%d restart=%d"),
+        Phase,int(S.Capable),int(Live.Hardware),int(S.Master),S.MasterCVar,int(Live.Lumen),S.LumenCVar,
+        int(S.GI),int(S.Reflections),S.GIQuality,S.ReflectionQuality,int(Live.Sun),int(S.Sun),S.SunLights,
+        int(Live.Fog),int(S.Mist),int(S.Capable && Live.Hardware!=S.Master));
+}
+FString SavedStatus()
+{
+    const auto S=TracingState();
+    using namespace Radiance::Tracing;
+    switch (Radiance::Tracing::Status(S.Capable,Live.Hardware,S.Master,Live.Lumen,S.GI,S.Reflections))
+    {
+    case EStatus::Unavailable: return TEXT("Hardware rays unavailable on this device");
+    case EStatus::PendingOn: return TEXT("Saved ON / active OFF - fully restart game");
+    case EStatus::PendingOff: return TEXT("Saved OFF / active ON - fully restart game");
+    case EStatus::Off: return TEXT("Hardware rays off");
+    case EStatus::Both: return TEXT("Hardware GI and reflections active");
+    case EStatus::GIOnly: return TEXT("Hardware GI active / HW reflections inactive");
+    case EStatus::ReflectionsOnly: return TEXT("HW reflections active / hardware GI inactive");
+    case EStatus::LumenInactive: return TEXT("Hardware Lumen saved but inactive - check High GI and reflections");
+    default: return TEXT("Hardware rays active / Hardware GI off");
+    }
+}
 void Save(const FQuality& Q)
 {
     Live=Q;
     Apply(Live);
     Store(Live,true);
     GConfig->Flush(false,GGameUserSettingsIni);
+    TraceState(TEXT("apply"));
 }
 void KeyLight(UDirectionalLightComponent* Light)
 {
@@ -252,6 +305,7 @@ void Start()
     UE_LOG(LogTemp,Display,TEXT("RADIANCE_DEVICE allowed=%d requested=%d enabled=%d sun=%d lumen=%d lighting=%d fog=%d safe=%d"),
         int(Capable()),int(Live.Hardware),int(Running()),int(Live.Sun),Value(TEXT("r.Lumen.HardwareRayTracing")),
         Value(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),Value(TEXT("r.VolumetricFog.InjectRaytracedLights")),int(Safe));
+    TraceState(TEXT("startup"));
     if (Risk || Failed)
     {
         FCoreDelegates::OnPreExit.AddStatic(&Recovery,false);
@@ -306,6 +360,6 @@ FString Status()
     return FString::Printf(TEXT("Tracing %s   /   Lumen HW %d   /   shadow samples %d   /   fog injection %d"),
         Running() ? TEXT("enabled") : Capable() ? TEXT("off") : TEXT("unavailable"),
         Running() ? Value(TEXT("r.Lumen.HardwareRayTracing")) : 0,Value(TEXT("r.RayTracing.Shadows.SamplesPerPixel")),
-        Running() ? Value(TEXT("r.VolumetricFog.InjectRaytracedLights")) : 0);
+        Running() ? Value(TEXT("r.VolumetricFog.InjectRaytracedLights")) : 0)+TEXT("\n")+SavedStatus();
 }
 }

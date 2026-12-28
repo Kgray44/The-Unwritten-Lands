@@ -46,5 +46,12 @@ void Confirm(const FOutput& V,const FString& Key);
 bool Good(const FPanel& P,const FOutput& V);
 FQuality Preset(int32 Index,Scalability::FQualityLevels& L);
 int32 PresetIndex(const FQuality& Q,const Scalability::FQualityLevels& L);
+struct FTracingState
+{
+    bool Capable=false, Master=false, GI=false, Reflections=false, Sun=false, Mist=false;
+    int32 MasterCVar=-1, LumenCVar=-1, GIQuality=-1, ReflectionQuality=-1, SunLights=0;
+};
+FTracingState TracingState();
+FString SavedStatus();
 FString Status();
 }

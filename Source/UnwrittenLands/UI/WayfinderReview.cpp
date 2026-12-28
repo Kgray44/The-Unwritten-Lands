@@ -1222,24 +1222,79 @@ bool AWayfinderHUD::ReviewStep(float)
         FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")))
     {
         const bool Reboot=FParse::Param(FCommandLine::Get(),TEXT("RadianceRestart"));
+        const bool Roundtrip=FParse::Param(FCommandLine::Get(),TEXT("RadianceRoundtrip"));
+        const bool OffRestart=FParse::Param(FCommandLine::Get(),TEXT("RadianceOffRestart"));
         const bool Traced=FParse::Param(FCommandLine::Get(),TEXT("RadianceSunPreset"));
         const bool AutoEye=FParse::Param(FCommandLine::Get(),TEXT("RadianceForestEye"));
         const bool EyeMode=AutoEye || FParse::Param(FCommandLine::Get(),TEXT("RadianceEyePreset"));
         switch (ReviewIndex)
         {
         case 0:
+            if (OffRestart)
+            {
+                const auto S=FieldVideo::TracingState();
+                if (FieldVideo::Quality().Hardware || S.Master || S.GI || S.Reflections || S.Sun || S.Mist ||
+                    S.MasterCVar!=0 || S.LumenCVar!=0) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS off_restart PASS"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
             if (Reboot)
             {
                 const auto& Q=FieldVideo::Quality();
                 if (!Q.Hardware || !Q.Lumen || Q.Sun!=Traced || Q.Fog!=Traced || Q.Reflections || Q.Shelter!=(AutoEye ? FieldVideo::ForestAuto : EyeMode ? FieldVideo::FirstEye+2 : 0) || Q.Samples!=1 || Q.Sharp!=((Traced || EyeMode) ? 0 : 1) || !FieldVideo::Running()) return Fail();
+                if (Roundtrip)
+                {
+                    const auto S=FieldVideo::TracingState();
+                    if (!S.Master || !S.GI || !S.Reflections || S.MasterCVar!=1 || S.LumenCVar!=1 ||
+                        S.Sun!=Traced || S.Mist!=Traced || S.SunLights<1) return Fail();
+                    Shot(TEXT("HardwareOn"));
+                    if (!Go(TEXT("Settings")) || !Go(TEXT("Graphics"))) return Fail();
+                    Key(EKeys::RightBracket);
+                    Key(EKeys::Gamepad_FaceButton_Top);
+                    if (!Go(TEXT("Hardware Lumen")) || !Go(TEXT("Apply")) || !At(EFieldPage::Settings)) return Fail();
+                    const auto Off=FieldVideo::TracingState();
+                    if (!Off.Master || Off.GI || Off.Reflections || Off.LumenCVar!=0) return Fail();
+                    UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS live_lumen_off PASS"));
+                    break;
+                }
                 UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS restart PASS"));
                 FPlatformMisc::RequestExit(false);
                 return false;
             }
             if (!Go(TEXT("Settings")) || !Go(TEXT("Graphics"))) return Fail();
             break;
-        case 1: Shot(TEXT("Scene")); break;
+        case 1:
+            if (Reboot && Roundtrip)
+            {
+                Shot(TEXT("HardwareLumenOff"));
+                if (!Go(TEXT("Graphics"))) return Fail();
+                Key(EKeys::RightBracket);
+                Key(EKeys::Gamepad_FaceButton_Top);
+                if (!Go(TEXT("Hardware Lumen")) || !Go(TEXT("Ray traced sun")) ||
+                    !Go(TEXT("Apply")) || !At(EFieldPage::Settings)) return Fail();
+                const auto On=FieldVideo::TracingState();
+                if (!On.Master || !On.GI || !On.Reflections || On.LumenCVar!=1 ||
+                    On.Sun==Traced || On.Mist==Traced) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS live_lumen_sun_mist PASS"));
+                break;
+            }
+            Shot(TEXT("Scene")); break;
         case 2:
+            if (Reboot && Roundtrip)
+            {
+                Shot(TEXT("HardwareLumenSunMistToggled"));
+                if (!Go(TEXT("Graphics"))) return Fail();
+                Key(EKeys::RightBracket);
+                Key(EKeys::Gamepad_FaceButton_Top);
+                if (!Go(TEXT("Hardware rays")) || !Go(TEXT("Apply")) || !At(EFieldPage::Settings)) return Fail();
+                const auto S=FieldVideo::TracingState();
+                if (FieldVideo::Quality().Hardware || !S.Master || S.GI || S.Reflections || S.Sun || S.Mist ||
+                    S.LumenCVar!=0) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS restart PASS"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
             if (!Go(TEXT("Scene preset")) || !Go(TEXT("Reset changes"))) return Fail();
             Key(EKeys::RightBracket);
             Key(EKeys::Gamepad_FaceButton_Top);
