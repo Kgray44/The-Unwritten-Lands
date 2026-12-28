@@ -1,5 +1,6 @@
 #include "Homestead.h"
 #include "HomeRules.h"
+#include "../Architect/Panel.h"
 #include "HearthShape.h"
 #include "../Horizon.h"
 #include "Components/BoxComponent.h"
@@ -173,14 +174,21 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
         Shape(Dark,{0,170,130},{16,18,260});
         for (double Y : {-155.,155.}) Shape(Dark,{0,Y,130},{17,12,260});
         Shape(Dark,{0,0,251},{18,322,18});
-        if (V==K::Wall) PanelBoards(0,322,0,246);
-        else
+        // Shared bounded panel layout, with a continuous query header above
+        // the 246 cm infill. Preserve the existing leaf and glass collision.
+        const auto Header=Architect::Panel::TopHeader;
+        Solid({0,0,Header.CentreZ},{Header.Depth,Header.Width,Header.Height});
+        Architect::Panel::Boards(V,PanelBoards);
+        if (V!=K::Wall)
         {
             const double Half=V==K::Door ? HomePhysics::DoorHalf : 102.;
-            for (double Side : {-1.,1.}) PanelBoards(Side*(161+Half)*.5,161-Half,0,246);
-            PanelBoards(0,Half*2,222,38);
             if (V==K::Door)
             {
+                Architect::Panel::DoorArch([&](unsigned Index,double Y,double Z,double Run,double Roll)
+                {
+                    const FRotator R(0.,0.,FMath::RadiansToDegrees(Roll));
+                    Shape(Index==6 ? Copper : Heart,{-7.,Y,Z},{2.,Run+.15,Index==6 ? 7. : 5.},R);
+                });
                 // Exterior guide and pulls keep an open doorway findable from
                 // the approach. The existing jamb boxes still take the aim ray.
                 Shape(Dark,{6,0,231},{2,296,12});
@@ -206,7 +214,6 @@ void AHomeAssembly::Make(UHomestead& Homes,const FHomePiece& P,bool Preview,bool
             }
             else
             {
-                PanelBoards(0,204,0,94);
                 Shape(Dark,{0,0,94},{21,218,7});
                 for (double Y : {-97.,0.,97.}) Shape(Dark,{0,Y,158},{9,5,130});
                 Shape(Wood,{0,0,174},{9,202,4});

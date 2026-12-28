@@ -42,6 +42,11 @@ void DoorArch(Add&& Emit)
     }
 }
 
+// Continuous header is the query-only closure above the board infill.
+// Its local envelope must not encroach into the door/window opening.
+struct Header { double CentreZ,Depth,Width,Height; };
+inline constexpr Header TopHeader{253.,18.,322.,14.};
+
 // Local millimetres. Cut the real infill between the returns, retaining
 // the original full-height lintel and the 246 cm side boards. The sliding
 // leaves and glass still have their own active collision in HomeAssembly.
