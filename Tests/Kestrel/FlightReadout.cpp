@@ -14,6 +14,11 @@ int main(){
     S.Mode=Phase::Loaded;S.Open=1;
     R=FlightReadout(true,S,1,true,16,-1,600);
     Check(R.Mode==ReadoutMode::Flying&&R.Percent==100&&R.LiftN==600,"fully loaded telemetry");
+    const auto Dive=FlightReadout(true,S,1,true,22,-12,-100);
+    Check(Dive.Mode==ReadoutMode::Flying&&Dive.LiftN==-100,"signed negative aerodynamic lift must not hide flight/stall readouts during a dive");
+    Check(FlightReadout(true,S,1,true,22,-12,0).Mode==ReadoutMode::Flying,"zero aerodynamic lift is a valid flight observation");
+    Check(FlightReadout(true,S,1,true,22,-12,NAN).Mode==ReadoutMode::Hidden,"invalid lift is never displayed");
+    Check(FlightReadout(true,S,1,true,-1,-12,-100).Mode==ReadoutMode::Hidden,"invalid negative airspeed remains hidden");
     S.Mode=Phase::Folding;S.Open=.5;
     Check(FlightReadout(true,S,.5,true,6,-5,200).Mode==ReadoutMode::Folding,"folding cue");
     S.Mode=Phase::Folded;S.Open=0;
