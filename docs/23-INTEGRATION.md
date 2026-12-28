@@ -411,3 +411,10 @@ Windows 138 is published. The worker took 139. The [field report](VERDANT-PROGRE
 Core sent scoped continuations to these seven owners, Landscape, Wilds and Optimization. The V5 portable pass subsequently found Wildwood paths of 304 and 448 m. Neither establishes a playable route. The first Corrie pair and Ridge holdout failed selection. Wilds found no resident close enough to use Wildwood fallen tree 9537249463940356182. A separate entrance for resident 2712963596 cannot demonstrate occupancy of that tree. Physical installation and animal use remain separate checks.
 
 On the Windows 138 walk, elapsed times from forest request to the last recorded young layer were 8.092 s in Wildwood, 7.959 s in High Corrie and 6.997 s on Ridge. These are registration observations, not display or input readiness. Independent inspection of shots 06–11 found gaps beneath the crowns. Shots 13–15 still show similar pale terrain on the two related islands. The reviewer recognized all three after shuffling but already knew landmarks. Unfamiliar routes, continuous motion and sound remain open.
+
+
+## Prospective shared-home integration
+
+**Status: design and prospective acceptance criteria. Related implementation has undergone separate source/model review outside this public snapshot; this document does not establish a shipped feature, native execution, physical contact, paired play, persistence, or owner acceptance.**
+
+The [Willowbend activity design](Touchstone/Willowbend.md), [Atelier construction](Architect/Atelier.md) and [natural material journey](Foundry/F10-Wet-Twig.md) specify future admission and acceptance boundaries. Keep actual world ownership, explicit consent, native contact, real save restoration and source qualification distinct. Do not treat a portable model as native or player-ready evidence.

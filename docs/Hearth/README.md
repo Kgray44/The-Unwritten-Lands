@@ -48,3 +48,10 @@ Place a pot over a valid fire, add compatible ingredients and choose a known mea
 | HE03 | The first supper | Cook together, interrupt a recipe, serve the last portion concurrently and check inventory. |
 | HE04 | Shared pages | Read a selected photo spread, revoke a print, leave the seat and verify privacy after a visitor joins. |
 | HE05 | Night at home | Return wet, close shutters, heat the room, agree to sleep and reopen the same home the next morning. |
+
+
+## Prospective shared-room and ordinary-home acceptance
+
+**Status: design and prospective acceptance criteria. Related implementation has undergone separate source/model review outside this public snapshot; this document does not establish a shipped feature, native execution, physical contact, paired play, persistence, or owner acceptance.**
+
+The [installed-room design](../Touchstone/InstalledRoom.md) specifies support, occupancy, visitor permission and controlled shared reading. Maintain independently owned furnishings, personal activities as optional; never infer a transfer from proximity or animation. For future optional home ornaments, furnishing and meal service, require actual fit, ordinary interaction, material custody and safe withdrawal before any persistent change. Meal and animal-care approvals remain separate from player visits. Real worlds, ordinary controls and cold restoration require native verification.
