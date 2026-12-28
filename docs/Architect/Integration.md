@@ -51,3 +51,10 @@ Test join during construction, disjoint edits with a common support, a revoked p
 ## Existing worlds
 
 Read legacy Homestead records conservatively. Keep unknown kinds as recoverable evidence with safe interaction limits. Migrate on a copy with explicit schema, identity and anchor mapping, validate referential integrity and preserve the last good version before replacing it. Rebuild display meshes from saved intent. Never rerun a generator over a home. Handle missing assets without losing contents, changing support or exposing private displays. Roll back the complete compatible world revision if validation fails. Never load a new destructive schema into an older writer.
+
+
+## Proposed Atelier boundary
+
+**Status: design and prospective acceptance criteria. Related implementation has undergone separate source/model review outside this public snapshot; this document does not establish a shipped feature, native execution, physical contact, paired play, persistence, or owner acceptance.**
+
+[Atelier construction and recovery](Atelier.md) defines a separate modeled workshop with independent save and stock authority. The ordinary-world provenance requirements are in [Foundry](../Foundry/AtelierOrdinaryProvenance.md). Construction, custody and cold return must remain independently verified.
