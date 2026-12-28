@@ -41,3 +41,7 @@ Begin with a small offline fixture, then put the same transaction into ordinary 
 6. Make revisions reproducible. A material correction needs an impact review and an explicit policy for existing worlds.
 
 This package specifies intended behavior. It ships no catalogue, menu, new check, UE asset or simulation. Examples are design fixtures. Existing work and proposed integrations are distinguished in [Integration](Integration.md).
+
+## Aether material traits
+
+[Project Aether · design](../Aether/Wandwright.md) — Age, a recorded lightning strike and a fitted magical core are distinct facts about a piece. Reuse species and stock definitions. Keep fictional response curves revisioned, actual charge on the instance and physical measurements independent of display units. Compare the same cherry branch in harvesting, crafting and the finished staff.

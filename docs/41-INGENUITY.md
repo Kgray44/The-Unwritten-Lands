@@ -122,3 +122,7 @@ Preserve completed IN01–IN04 foundations; verify current evidence and advance 
 Raise an anemometer above a roof, then move the rotor. Separate measured wind, motion of the cups, incident flux, shaft output and load demand. Moving a display alone cannot recover lost shaft power.
 
 [Living Air · world responses](Weatherglass/Living-Air/Consumers.md)
+
+## Artifice at the mill
+
+[Project Aether · design](Aether/Artifice.md) — Connect a real collector, capacitor, regulator, lamp and staff cradle on the existing assembly graph. Trace a loose contact and compare the ten-second 600 J split. Keep controllers, sensor validity, mechanical engagement and ordinary generation available when the field is absent.

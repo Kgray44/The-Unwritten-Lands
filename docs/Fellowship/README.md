@@ -59,3 +59,7 @@ The server checks identity, protocol, content, terrain digest, rules and saved c
 | FS04 | Life together | Read beside a friend, accept one gift and reject an unauthorized photo or machine edit. |
 | FS05 | Split travel | Sail and explore separately, rescue a swimmer and rejoin during a transfer without rollback. |
 | FS06 | Network qualification | Record distinct local, LAN, real internet and dedicated trials with latency, loss and actual player counts. |
+
+## Invitation to a shared cast
+
+[Project Aether · design](../Aether/Rituals.md) — Treat a shared target as an invitation. Accepting a light orbit grants neither movement control nor future consent. Revoke a lifting role immediately on withdrawal, recover the load through a prearranged support and reconcile actual work before anyone rejoins.

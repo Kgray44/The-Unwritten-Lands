@@ -65,6 +65,10 @@ Before closing, record enough detail to distinguish the players’ home from a f
 
 Use the world's ordinary sleep or time rules for morning. A real process restart is a separate check. Record the absence policy so a paused world and an advancing one can each be judged correctly.
 
+## Optional evening · First Light
+
+After the ordinary repair, [First Light](../Aether/First-Light.md) offers a separate walk in a world with Aether enabled. Bring a crystal home from the waterfall, fit a cherry staff and light the path beside the stream. A [shared magical lift](../Aether/Rituals.md) is another way to position a future beam. Keep the thirteen checks, ordinary installation evidence and Natural route unchanged.
+
 ## Evidence and acceptance
 
 Send [Foundry](../Foundry/Handoff.md#submit-today) the relevant check IDs in the player route, exact revisions, dependencies and expected observations. Core can group compatible work in one candidate. Carry the actual mill and its contents between linked steps. Isolate destructive controls on a copy. Use real peers for co-op and fresh processes for the return. Keep the [first native pilot](../Foundry/README.md#first-native-pilot) independently runnable.

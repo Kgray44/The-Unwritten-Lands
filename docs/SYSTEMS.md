@@ -159,6 +159,12 @@ Let the score make room for a nearby duet and return at a musical boundary when 
 
 [Symphony](Soundtrack/Production.md) preserves the [five-volume catalogue](Soundtrack/Catalogue.md), scoring sessions and individual editions. [Conductor](Soundtrack/Conductor.md) selects compatible sections on a shared audio timeline for each listener. Never delay a played note or a game action for a transition. Verify [first arrival and the return to quiet](Soundtrack/Listening-Tests.md) separately from approval of a recording.
 
+## From a floating pebble to a workshop lamp
+
+[Project Aether](Aether/README.md) introduces an optional field. A player recovers one crystal, fits it into one staff, guides a light to the mill and gives the lantern a supply. [The integration guide](Aether/Integration.md) follows the accepted action through inventory, energy, illumination and return. A second observer sees the same result without a second debit.
+
+In [Natural](Aether/World-Rules.md) the ordinary mill works without magical equipment. In Awakening a gust changes the common air, a cooler exports heat and an enchanted hoist must support the real load. Check [First Light](Aether/First-Light.md) separately from the ordinary beam repair.
+
 ## How to change a shared rule
 
 Update the owning guide, the consumer that would otherwise disagree and the [tracker](PROJECTS.md) together. Use [the shared tests](SHARED-PLAYTESTS.md) to name one normal result and one interruption. Record local versus shared scope, the last accepted state, and what survives reload. Keep historical build notes tied to their original version. Follow [Evermore](Evermore/README.md) for longer comparisons and [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) for playable evidence.

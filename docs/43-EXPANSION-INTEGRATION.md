@@ -189,3 +189,7 @@ Use [First snow](Stories.md#first-snow) for a cross-project review. Continue del
 | Ingenuity and [Daedalus](Daedalus/README.md) | Plan revision versus built instance | Try to build a second charged battery from a drawing |
 
 Related design guides include [Touchstone and Traverse](Touchstone/README.md), [Hanami](Hanami/README.md), [Earthworks](Earthworks/README.md), [Weatherglass](Weatherglass/README.md), [Causeway](Causeway/README.md), [Headway](Headway/README.md), [Keystone](Keystone/README.md) and [Meridian](Meridian/README.md). Resolve dependencies against admitted revisions. These references confer no implementation status.
+
+## Optional Aether exchanges
+
+[Project Aether · design](Aether/Integration.md) — Route one authorized pattern through the established domain owners. Reserve supply, resolve accepted work and commit the physical effect and custody changes once. A visual event may be thinned or omitted without a second simulation. Preserve the Natural route and independent acceptance of ordinary systems.

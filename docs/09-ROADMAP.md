@@ -12,6 +12,10 @@ A waypoint brings several projects together in one playable outing. The [tracker
 | --- | --- | --- |
 | [01 · The First Homestead](Waypoints/01-The-First-Homestead.md) | Two players discover a ruined watermill in a cherry valley, make it their home and return together the following morning. | [Deliver one beam, repair the mill and rejoin after a cold restart.](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam) |
 
+## Project Aether · 27 December 2026
+
+[The twelve proposed phases](Aether/README.md#delivery-sequence) begin with an unchanged Natural world and a metered source. [First Light](Aether/First-Light.md) brings one handmade staff and a lasting lantern to Willowbend. Player-authored patterns, shared wind, material changes, a cooperative lift, machines and a restored observatory build toward larger experiments. [Qualification](Aether/Qualification.md) keeps each result separate. These designs leave the first waypoint, Foundry queue and active delivery order intact.
+
 ## Related project priorities
 
 **[Architect](Architect/Roadmap.md)** starts with the existing Waypoint 01 beam and extends through editable rooms, hand-cut joints, building services and [Willowbend](Architect/Willowbend.md). [Atelier](Atelier/README.md) tests designs in a separate world. A plan can travel home without importing experimental state. Both sequences describe future work.

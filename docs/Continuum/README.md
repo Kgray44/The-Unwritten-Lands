@@ -70,3 +70,7 @@ Create a named snapshot before a river diversion, settlement, voyage, finished c
 Advance remote wind work over the accepted intervals and operating limits. Preserve gust phase, cumulative heating, storage and protective trips. Compare a continuous visit with departure, sleep and cold return. Never settle the same interval twice.
 
 [Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)
+
+## A lantern left burning
+
+[Project Aether · design](../Aether/Integration.md) — Resume each permitted interval once, up to exhaustion or a topology change. Rejoin with the current binding and residual charge. Never replay a discharge, refill an unloaded seam or run the same elapsed interval on both the host and a returning region. Older ordinary saves begin with magic disabled.

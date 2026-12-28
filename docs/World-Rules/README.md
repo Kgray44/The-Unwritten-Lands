@@ -52,3 +52,7 @@ In two profiles, change only Navigation, switch the settings view twice, cancel 
 A host can change supported environmental parameters through the shared registry. Record the effective tick, old and new revision and transition policy. Personal units, cue volume, reduced motion and independent sailing or gliding assistance cannot turn off another player's wind. Defer unsafe changes during flight.
 
 [Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)
+
+## Aether · shared laws
+
+[Project Aether · design](../Aether/World-Rules.md) — Keep Natural available and preserve pre-Aether saves. Offer Whispers, Awakening, Arcane, Mythic and Custom at creation. Spellcraft depth is personal. Source limits, permitted physical effects and the effective change tick are shared. A guest can always decline targeting. Land a supported craft and lower a suspended load before disabling the field.

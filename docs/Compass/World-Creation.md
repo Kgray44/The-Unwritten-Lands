@@ -55,3 +55,7 @@ Weather templates influence probabilities. A sensor reports conditions at its si
 Register ridge response, thermal activity, turbulence and shelter under the existing wind and weather controls. Keep reference weather, instrument assistance, pilot steering and cosmetic density separate. Preview the same crest and mast. Validate shared experimental changes atomically and retain personal settings on world reset.
 
 [Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)
+
+## Optional magic at creation
+
+[Project Aether · design](../Aether/World-Rules.md) — Offer the six Aether profiles in the recipe summary. An ordinary starter stays Natural. Recommend Awakening for a first magical outing. Preview deposits, history, creatures, energy supply, weather and site consequences together. Changing deposit distribution later may require a new world or compatible copy. Preserve ordinary seed streams and per-player assistance.

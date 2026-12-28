@@ -300,3 +300,7 @@ The player should be able to stand on an empty shore, record it, return after bu
 something with a friend, and open a book that remembers both visits. That is the standard.
 Start now.
 ```
+
+## Grimoire in the field journal
+
+[Project Aether · design](Aether/Grimoire.md) — When Aether is available, let a new pattern appear stroke by stroke beside sketches and observations. Offer immediate completed ink, readable text and equivalent tuning cues. Return focus to the previous tool on dismissal and consume the closing input before casting can resume.

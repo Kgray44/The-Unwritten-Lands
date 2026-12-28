@@ -56,3 +56,7 @@ Separate music, ambience, machinery, effects, dialogue or companions and interfa
 Let the crown rustle reach the quiet forest floor. Separate spatial wind, line tension and canvas flutter from the optional variometer. Mute or replace the instrument without changing either pilot's physics. Never imply atmospheric lift from a pull-up alone.
 
 [Living Air · soaring and instruments](../Weatherglass/Living-Air/Soaring.md)
+
+## Magical coupling and audible vibration
+
+[Project Aether · design](../Aether/Resonance.md) — Aether Resonance describes the fictional coupling curve of a core. Project Resonance keeps physical vibration, propagation and mechanical sound. A tuning tone can reveal a peak alongside a visual or tactile cue. Speaker volume never changes the transferred energy.

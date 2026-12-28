@@ -14,6 +14,7 @@ Open **Settings → Gameplay → Depth by category** from the title or pause men
 | Navigation | Point and observe | Choose sights, solve automatically | Plot bearings and reduce observations |
 | Sailing | Let the crew trim | Choose course and sail plan | Trim individual controls |
 | Crafting | Assemble a known recipe | Pick stock and process | Set up each operation |
+| [Spellcraft](../Aether/Spellcraft.md) | Simple · cast a learned pattern | Advanced · choose strength, geometry and timing | Engineering · assemble triggers, bindings and energy paths |
 | [Building](../Architect/Rules.md) | Quick room or assisted fitting | Architectural dimensions, offset, openings and finishes | Physical members, joints, datums and free placement |
 | Engineering | Connect compatible parts | Set ratios and test | Specify and diagnose individual stages |
 | Weather observation | Read a station summary | Compare trends | Interpret calibrated instruments |
