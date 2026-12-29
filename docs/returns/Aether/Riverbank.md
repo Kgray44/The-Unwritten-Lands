@@ -4,6 +4,8 @@
 
 **Unreal source only. Native controls, builds, rendering, restart and all peer cases are NOT RUN.** The terminal uses the same Session. Its prepared kit is unavailable on this route.
 
+[Power the mill, grow a plant, move freight and exchange an edition](ShoreWorks.md)
+
 ## Play the field model now
 
 From the checkout root, use Python 3 and GCC 14 or another C++20 compiler. Choose a fresh private file outside the checkout.
