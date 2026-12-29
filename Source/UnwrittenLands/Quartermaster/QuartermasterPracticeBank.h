@@ -20,7 +20,8 @@ public:
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
     static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false,const FString& ReceiptName=FString());
 #if !UE_BUILD_SHIPPING
-    bool StartLight(bool Resume);
+    static AQuartermasterPracticeBank* CreateLight(ACharacter& Player,AIsland& Island,bool Resume);
+    bool StartLight(const AIsland& Land,bool Resume);
     bool SaveLight() const;
     bool HasLight() const {return TrialLight.IsValid();}
 private:
@@ -50,6 +51,7 @@ public:
     virtual void Tick(float Dt) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    static AQuartermasterPracticeBank* Place(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName,const FTransform* Saved);
     bool Initialize(ACharacter& Player);
     bool RestorePractice(const FString& ReceiptName);
     bool SavePracticeAt(int64 RequestedTick) const;

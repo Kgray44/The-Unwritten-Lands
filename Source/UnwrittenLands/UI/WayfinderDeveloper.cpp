@@ -76,18 +76,16 @@ void SWayfinderMenu::Developer()
                 if(auto* Existing=AQuartermasterPracticeBank::Find(*Player)){
                     if(Existing->HasLight()){
                         Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
-                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel any cast first. A longer journal is protected."));
+                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel the cast and check journal integrity."));
                         },TEXT("Solo journal"));
                     }
                 }else for(bool Resume:{false,true}){
                     Add(Resume?TEXT("Resume First Light"):TEXT("First Light at the bank"),[this,Resume]{
                         auto* Walker=Session->PC->GetCharacter();auto* Land=Session->Island();
                         if(!Walker||!Land)return;
-                        if(auto* Bank=AQuartermasterPracticeBank::Create(*Walker,*Land)){
-                            if(Bank->StartLight(Resume)){Session->HUD->CloseFieldMenu();return;}
-                            Bank->Destroy();
-                        }
-                        Reopen(TEXT("Check clear level dry ground, stowed equipment and the selected journal."));
+                        if(AQuartermasterPracticeBank::CreateLight(*Walker,*Land,Resume)){Session->HUD->CloseFieldMenu();return;}
+                        Reopen(Resume?TEXT("Stand 2–4 m from the saved bank with equipment stowed. Check journal and clear ground."):
+                            TEXT("Check clear level dry ground and stow equipment."));
                     },TEXT("Solo practice"));
                 }
             }

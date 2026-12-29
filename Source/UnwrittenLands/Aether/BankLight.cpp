@@ -2,6 +2,11 @@
 #if !UE_BUILD_SHIPPING
 #include "FirstLight.h"
 #include "../UI/WayfinderHUD.h"
+#include "../UI/WayfinderPreferences.h"
+#include "Engine/LocalPlayer.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/SoftObjectPath.h"
+#include "UObject/StrongObjectPtr.h"
 #include "../Equipment/FieldCamera.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "Components/PointLightComponent.h"
@@ -12,10 +17,42 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Misc/Crc.h"
 
 struct FBankLight
 {
     Aether::Session Model;
+    FString Journal;
+    TWeakObjectPtr<const AIsland> Site;
+    uint32 Recipe=0;
+    FGuid WorldKey;
+    UStaticMeshComponent* Accent=nullptr;
+    TStrongObjectPtr<UMaterialInterface> DefaultFinish;
+    TMap<FName,TWeakObjectPtr<UMaterialInterface>> Palette;
+    FName LastCue;
+    void MapCues()
+    {
+        DefaultFinish.Reset(Accent->GetMaterial(0));
+        for(const TCHAR* Event:{TEXT("ChargeStart"),TEXT("WindingPulse"),TEXT("TipReady"),TEXT("Release"),
+            TEXT("GuidedMote"),TEXT("SocketSettle"),TEXT("Depleted"),TEXT("WindImpulse"),TEXT("IceGrowth"),
+            TEXT("RitualTrace"),TEXT("Shutdown")}){
+            FString Path;
+            if(GConfig->GetString(TEXT("AetherVeil"),Event,Path,GGameUserSettingsIni)&&Path.StartsWith(TEXT("/Game/"))){
+                // Only a resident material may override the built-in accent. Never load a package here.
+                if(auto* Material=Cast<UMaterialInterface>(FSoftObjectPath(Path).ResolveObject()))
+                    Palette.Add(FName(Event),Material);
+            }
+        }
+    }
+    void Cue(FName Event)
+    {
+        if(Event==LastCue)return;
+        LastCue=Event;
+        auto* Optional=Palette.FindRef(Event).Get();
+        Accent->SetMaterial(0,Optional?Optional:DefaultFinish.Get());
+    }
     USceneComponent* Shaft=nullptr;
     UPointLightComponent* Glow=nullptr;
     UPointLightComponent* Hearth=nullptr;
@@ -40,40 +77,76 @@ struct FBankLight
 
 // Separate practice slot. Keep the last verified generation until the next one reads back.
 namespace {
-FString LightSlot(int32 Index){return FString::Printf(TEXT("AetherSolo_v1_%d"),Index);}
-bool ReadLight(int32 Index,Aether::Session& Out)
+FString BankJournal(const AIsland& Land)
+{
+    return FString::Printf(TEXT("AetherSolo_v2_%s_%u_Bank7_"),*Land.WorldId.ToString(EGuidFormats::Digits),Land.Digest);
+}
+FString LightSlot(const FString& Name,int32 Index){return Name+FString::FromInt(Index);}
+struct FLightRecord {
+    FTransform Pose;
+    int64 Generation=0;
+    Aether::Session Model;
+};
+bool ReadLight(const FString& Name,int32 Index,FLightRecord& Out)
 {
     TArray<uint8> Bytes;
-    return UGameplayStatics::LoadDataFromSlot(Bytes,LightSlot(Index),0)&&Bytes.Num()>0&&Bytes.Num()<=900000&&
-        Out.restore(std::string(reinterpret_cast<const char*>(Bytes.GetData()),Bytes.Num()));
+    if(!UGameplayStatics::LoadDataFromSlot(Bytes,LightSlot(Name,Index),0)||Bytes.Num()<100||Bytes.Num()>901000)return false;
+    FMemoryReader In(Bytes);
+    uint32 Checksum=0;
+    In<<Checksum;
+    if(Checksum!=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4))return false;
+    In<<Out.Generation<<Out.Pose;
+    if(In.IsError()||In.AtEnd()||Out.Generation<=0||!Out.Pose.IsValid()||!Out.Pose.GetScale3D().Equals(FVector::OneVector))return false;
+    return Out.Model.restore(std::string(reinterpret_cast<const char*>(Bytes.GetData()+In.Tell()),Bytes.Num()-In.Tell()));
 }
-int32 LatestLight(Aether::Session& Out)
+int32 LatestLight(const FString& Name,FLightRecord& Out)
 {
-    Aether::Session Other;
-    const bool First=ReadLight(0,Out);
-    if(ReadLight(1,Other)&&(!First||Other.log.size()>Out.log.size())){Out=MoveTemp(Other);return 1;}
+    FLightRecord Other;
+    const bool First=ReadLight(Name,0,Out);
+    if(ReadLight(Name,1,Other)&&(!First||Other.Generation>Out.Generation)){Out=MoveTemp(Other);return 1;}
     return First?0:-1;
 }
 }
 bool AQuartermasterPracticeBank::SaveLight() const
 {
     if(!TrialLight||TrialLight->Model.mote||TrialLight->Model.aiming)return false;
-    Aether::Session Prior;
-    const int32 Latest=LatestLight(Prior);
-    const auto Data=TrialLight->Model.save();
-    if(Latest>=0&&Prior.log.size()>=TrialLight->Model.log.size())return Data==Prior.save();
-    if(Latest<0&&(UGameplayStatics::DoesSaveGameExist(LightSlot(0),0)||UGameplayStatics::DoesSaveGameExist(LightSlot(1),0)))return false;
+    const auto& Name=TrialLight->Journal;
+    FLightRecord Prior;
+    const int32 Latest=LatestLight(Name,Prior);
+    if(Latest<0&&(UGameplayStatics::DoesSaveGameExist(LightSlot(Name,0),0)||UGameplayStatics::DoesSaveGameExist(LightSlot(Name,1),0)))return false;
+    if(Prior.Generation==MAX_int64)return false;
+    int64 Generation=Prior.Generation+1;
+    FTransform Pose=GetActorTransform();
     const int32 Slot=Latest==0?1:0;
-    TArray<uint8> Bytes;Bytes.Append(reinterpret_cast<const uint8*>(Data.data()),int32(Data.size()));
-    return UGameplayStatics::SaveDataToSlot(Bytes,LightSlot(Slot),0)&&ReadLight(Slot,Prior)&&Prior.save()==Data;
+    auto Data=TrialLight->Model.save();
+    TArray<uint8> Bytes;
+    FMemoryWriter Out(Bytes);
+    uint32 Checksum=0;
+    Out<<Checksum<<Generation<<Pose;
+    Out.Serialize(Data.data(),Data.size());
+    Checksum=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4);
+    Out.Seek(0);Out<<Checksum;
+    return !Out.IsError()&&UGameplayStatics::SaveDataToSlot(Bytes,LightSlot(Name,Slot),0)&&ReadLight(Name,Slot,Prior)&&
+        Prior.Generation==Generation&&Prior.Pose.Equals(Pose)&&Prior.Model.save()==Data;
 }
-bool AQuartermasterPracticeBank::StartLight(bool Resume)
+AQuartermasterPracticeBank* AQuartermasterPracticeBank::CreateLight(ACharacter& Player,AIsland& Island,bool Resume)
+{
+    if(!Island.Ready||!Island.WorldId.IsValid()||Island.GetNetMode()!=NM_Standalone)return nullptr;
+    FLightRecord Record;
+    if(Resume&&(LatestLight(BankJournal(Island),Record)<0||Record.Model.mote||Record.Model.aiming))return nullptr;
+    auto* Bank=Place(Player,Island,false,FString(),Resume?&Record.Pose:nullptr);
+    if(!Bank)return nullptr;
+    if(!Bank->StartLight(Island,Resume)){Bank->Destroy();return nullptr;}
+    if(Resume)Bank->TrialLight->Model=MoveTemp(Record.Model);
+    return Bank;
+}
+bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
 {
     if(TrialLight||!Walker.IsValid()||GetNetMode()!=NM_Standalone||!HasAuthority()||!Cylinder||!Cube)return false;
     auto T=MakeShared<FBankLight>();
-    if(Resume){
-        if(LatestLight(T->Model)<0||T->Model.mote||T->Model.aiming)return false;
-    }else{
+    T->Site=&Land;T->Recipe=Land.Digest;T->WorldKey=Land.WorldId;
+    T->Journal=BankJournal(Land);
+    if(!Resume){
         T->Model.submit(1,"awakening");T->Model.submit(2,"bank");
     }
     T->Keys();
@@ -89,7 +162,8 @@ bool AQuartermasterPracticeBank::StartLight(bool Resume)
     Piece(T->Shaft,{0,0,-18},{3,3,115},Cherry,false,true);
     Piece(T->Shaft,{2,0,48},{3,3,19},Cherry,false,true)->SetRelativeRotation(FRotator(12,0,0));
     for(int Z=30;Z<=38;Z+=2)Piece(T->Shaft,{0,0,Z},{4,4,1},Brass,false,true);
-    Piece(T->Shaft,{4,0,59},{5,5,6},{255,191,86},false,true);
+    T->Accent=Piece(T->Shaft,{4,0,59},{5,5,6},{255,191,86},false,true);
+    T->MapCues();
     auto Light=[this](){
         auto* L=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
         AddInstanceComponent(L);L->SetMobility(EComponentMobility::Movable);L->SetupAttachment(GetRootComponent());
@@ -110,7 +184,7 @@ void AQuartermasterPracticeBank::TickLight()
 {
     auto& T=*TrialLight;auto& M=T.Model;
     auto* C=Walker.Get();auto* PC=C?Cast<AHorizonController>(C->GetController()):nullptr;
-    if(!PC||!PC->IsLocalController()||PC->GetPawn()!=C){Destroy();return;}
+    if(!T.Site.IsValid()||!T.Site->Ready||T.Site->Digest!=T.Recipe||T.Site->WorldId!=T.WorldKey||!PC||!PC->IsLocalController()||PC->GetPawn()!=C){Destroy();return;}
     auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
@@ -120,7 +194,7 @@ void AQuartermasterPracticeBank::TickLight()
     }
     const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
     const auto* Camera=C->FindComponentByClass<UFieldCamera>();
-    const bool Available=HUD&&Ready()&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&
+    const bool Available=HUD&&Ready()&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&!HUD->DeviceActive()&&!HUD->ConstructionActive()&&
         (!Wing||!Wing->Armed())&&(!Camera||!Camera->OwnsOptics())&&C->GetCharacterMovement()->IsMovingOnGround();
     if(!Available){
         T.Wait=true;
@@ -159,7 +233,12 @@ void AQuartermasterPracticeBank::TickLight()
     T.Shaft->SetVisibility(Available&&M.equipped,true);
     T.Glow->SetVisibility(Available&&M.mote!=0,true);
     T.Hearth->SetVisibility(M.bound&&M.lamp>0,true);
-    T.Hearth->SetIntensity(850.f+24.f*FMath::Sin(Now*2.));
+    const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+    const bool Still=Pref&&Pref->Options.ReducedMotion;
+    T.Hearth->SetIntensity(Still?850.f:850.f+24.f*FMath::Sin(Now*2.));
+    T.Cue(FName(!M.equipped?TEXT("Shutdown"):!M.core?TEXT("Depleted"):M.mote==2?TEXT("GuidedMote"):
+        M.mote?TEXT("Release"):M.aiming?TEXT("TipReady"):M.bound?TEXT("SocketSettle"):
+        M.selected?TEXT("WindingPulse"):TEXT("ChargeStart")));
     if(M.mote){
         const FVector Goal=M.mote==2?T.Socket:Tip+View.Vector()*45.;
         T.Glow->SetWorldLocation(Clear(Tip,Goal)?Goal:Tip);
