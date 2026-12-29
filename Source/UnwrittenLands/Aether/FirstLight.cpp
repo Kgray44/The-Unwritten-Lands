@@ -101,7 +101,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -374,12 +374,22 @@ Result Session::apply(const std::string& c,Focus f){
         if(core+lamp>600)return no("No room for residual charge.");
         core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
     }
-    if(equipped&&!aiming&&!mote&&(c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
+    if(equipped&&!aiming&&!mote&&(c.starts_with("fairwind ")||c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
         if(!weather)return no("Local weather disabled.");
         if(c=="autumn"&&air.draft.radius*air.draft.duration>complexity)return no("Pattern beyond complexity limit.");
         if(winding.fault())return no(winding.fault());
         if((c=="tempest"?30:c=="whisper"?1:10)>peak)return no("Above world power limit.");
+        if(c.starts_with("fairwind ")){
+            const auto end=c.data()+c.size();
+            int yaw=0;
+            auto parsed=std::from_chars(c.data()+9,end,yaw);
+            if(!f.aimed||parsed.ec!=std::errc{}||parsed.ptr!=end||yaw<0||yaw>=360)
+                return no("Aim along the water. Use a bearing of 0 to 359 degrees.");
+            if(!air.start("fairwind",core))return no("Need 200 J and a clear wind channel.");
+            air.bearing=yaw;
+            return yes("Fair wind anchored for 20 seconds. Stow, board and raise the sail.");
+        }
         if(!air.start(c,core))return no("Insufficient charge or active air.");
         return yes("Air started. Advance time and sample.");
     }

@@ -285,7 +285,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","fairwind","stow"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -551,7 +551,7 @@ void Step(AIsland& Land,double Time){
     auto* C=PC?PC->GetCharacter():nullptr;
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
-        R.Reader=C;R.Wait=true;
+        R.Tap.reset();R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
@@ -680,7 +680,7 @@ void Step(AIsland& Land,double Time){
             const bool SocketAction=Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
-            const bool Air=Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
+            const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
             const bool Kit=Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
@@ -701,6 +701,8 @@ void Step(AIsland& Land,double Time){
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
                 auto Intent=Cmd=="lay pair"?"wire "+std::to_string(T.separation()):Cmd;
+                if(Cmd=="fairwind"&&!View.ContainsNaN())
+                    Intent="fairwind "+std::to_string((FMath::RoundToInt(FRotator::NormalizeAxis(View.Yaw))+360)%360);
                 if(Cmd.starts_with("cinder ")){
                     const auto Weather=Land.SampleEnvironment(R.Mount->GetComponentLocation());
                     if(Weather.bValid){

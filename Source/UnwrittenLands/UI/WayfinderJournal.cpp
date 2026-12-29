@@ -278,6 +278,7 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
     Change(TEXT("Workshop · hold at battery post 0"),TEXT("ready workshop charge"),0);
     Change(TEXT("Prepare · wind"),TEXT("ready autumn"),0);
+    Change(TEXT("Fair wind · aim downriver · 200 J"),TEXT("ready fairwind"),0);
     Change(TEXT("Prepare · heat and water"),TEXT("ready ember"),0);
     Change(TEXT("Prepare · cold store"),TEXT("ready fridge"),0);
     Change(TEXT("Prepare · lifting"),TEXT("ready raise weight"),0);

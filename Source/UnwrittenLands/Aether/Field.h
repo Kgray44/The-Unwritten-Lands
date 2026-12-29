@@ -46,12 +46,12 @@ struct Pattern {
 struct Air {
     Pattern draft,copy,pulse;
     std::string kind;
-    int left=0,life=0;
+    int left=0,life=0,bearing=0;
     bool shared=false,anchored=false;
     int power() const{return kind=="tempest"?30:kind=="whisper"?1:10;}
     bool start(const std::string& name,int& core){
         if(left||!draft.valid())return false;
-        const bool column=name=="updraft";
+        const bool column=name=="updraft"||name=="fairwind";
         const int duration=column?20:name=="autumn"?draft.duration:6;
         const int watts=name=="tempest"?30:name=="whisper"?1:10;
         if(core<duration*watts)return false;
@@ -70,7 +70,7 @@ struct Air {
     Kestrel::AirResult sample(Kestrel::AirFacts facts,Kestrel::Vec p,bool current,double fraction=0)const{
         if(!(fraction>=0&&fraction<1))return {};
         const double age=life-left+fraction;
-        if(left&&anchored){
+        if(left&&anchored&&kind=="updraft"){
             if(facts.Seconds+1e-9<age)return {};
             Kestrel::Thermal column{71,{0,0,0},{},std::max(0.,facts.Seconds-age),double(life),10,40,4};
             facts.Heating=facts.Exposure;
@@ -81,7 +81,10 @@ struct Air {
         const auto radius=std::hypot(p.x,p.y);
         const auto envelope=facts.Exposure*std::sin(Kestrel::Pi*age/life)*std::max(0.,1.-std::abs(p.z)/30.);
         const double gain=envelope*std::max(0.,1.-radius/15.);
-        if(kind=="autumn"){
+        if(kind=="fairwind"){
+            const double yaw=bearing*Kestrel::Pi/180.;
+            out.Wind=out.Wind+Kestrel::Vec{std::cos(yaw),std::sin(yaw),0}*(2*gain);
+        }else if(kind=="autumn"){
             const double band=std::max(0.,1.-std::abs(radius-pulse.front(age))/2.);
             const double x=radius?p.x/radius:1.,y=radius?p.y/radius:0.;
             out.Wind=out.Wind+Kestrel::Vec{x+y*pulse.spin,y-x*pulse.spin,.4}*(band*envelope);
