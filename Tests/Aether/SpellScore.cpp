@@ -32,6 +32,37 @@ static void finish(Reach& r){
     assert(r.command("end score")&&s.stock.core.joules==494);
     std::cout<<"PASS Lanternfall 105 J, 30 J spent + 75 J recovered or 105 J delivered, original binding restored\n";
 }
+// Independently integrate accepted watts at every second and reopen
+// one millisecond before the next boundary, including silent gaps.
+static void sweep(){
+    Reach open;
+    assert(open.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}));
+    for(auto cmd:{"inspect","sketch","recover","gather 101","assemble","inscribe Wick 1 1","equip","light","aim","cast","steer","bind","advance 1"})
+        assert(open.command(cmd));
+    int cases=0;
+    for(int delay=0;delay<=3;++delay)for(int w=1;w<=6;++w)for(int duration=1;duration<=6;++duration){
+        auto r=open;
+        assert(r.command("score Sweep"));
+        assert(r.command("cue "+std::to_string(delay)+" lamp "+std::to_string(w)+" "+std::to_string(duration)));
+        assert(r.command("cue "+std::to_string(delay)+" ring 10 "+std::to_string(duration)+" -1"));
+        auto tail=delay+duration+2;
+        assert(r.command("cue "+std::to_string(tail)+" whisper 3")&&r.command("seal score"));
+        if(w==6){assert(!r.command("perform")&&r.model.stock.core.joules==599);continue;}
+        assert(r.command("perform")&&r.command("stow"));
+        for(int t=0;t<=tail+3;++t){
+            auto cut=r;
+            assert(cut.tick(t*1000+999));
+            const auto bytes=cut.bytes();
+            Reach cold;
+            assert(cold.read(bytes,31,32,33,34));
+            const int work=(10+w)*std::clamp(t-delay,0,duration)+std::clamp(t-tail,0,3);
+            assert(cold.command("end score")==bool(t<tail+3));
+            assert(cold.model.stock.core.joules==599-work&&!cold.model.air.left&&!cold.model.lamp);
+            ++cases;
+        }
+    }
+    std::cout<<"PASS "<<cases<<" cold interruptions, delayed and dark cues, 24 combined peak refusals, exact J balance\n";
+}
 int main(int argc,char** argv){
     if(argc==3&&std::string(argv[1])=="read"){
         std::ifstream f(argv[2]);
@@ -40,6 +71,7 @@ int main(int argc,char** argv){
         assert(!r.read(data,31,32,33,35)&&!r.read(data.substr(0,data.size()-2),31,32,33,34));
         assert(r.read(data,31,32,33,34));finish(r);return 0;
     }
+    if(argc==1)sweep();
     auto r=start();
     auto& s=r.model;
     assert(!r.command("perform")&&r.command("advance 1"));
