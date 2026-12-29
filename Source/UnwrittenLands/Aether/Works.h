@@ -37,7 +37,8 @@ struct Works {
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
         "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track","sustain bell","damp bell","warm plate","serve meal","slide hook","return hook",
         "mount crane 101","mount crane 102","mount courier 101","mount courier 102",
-        "sling parcel","cross span","catch spar","receive parcel","unlash"};
+        "sling parcel","cross span","catch spar","receive parcel","unlash",
+        "sling core","dock core","lower core","charge dock"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }

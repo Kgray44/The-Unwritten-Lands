@@ -247,7 +247,7 @@ Result Session::changeSpar(const std::string& c){
     if(c.starts_with("mount ")||c=="unlash"){
         const bool remove=c=="unlash";
         const bool courier=c.starts_with("mount courier");
-        if(remove?!spar.member()||spar.remaining||spar.loaded||spar.far:
+        if(remove?!spar.member()||spar.remaining||spar.loaded||spar.carryingCore()||spar.far:
             spar.member()||site.reserved||site.occupied||!site.loaded||(!courier&&site.bermG<1000))
             return no("Empty the home berth. A crane needs 1000 g of banked soil.");
         const Id item=remove?spar.member():(c.back()=='1'?101:102);
@@ -270,13 +270,19 @@ Result Session::changeSpar(const std::string& c){
         stock=next;works.spar=spar;
         return yes(remove?"Whole spar returned to your stack.":"Intact spar secured at the mill.");
     }
+    if(c=="sling core"&&(leadCm||trail.armed||trail.seconds||wingMounted))
+        return no("Isolate the lamp, wing and walking gear first.");
     auto pad=site;
     const int cost=spar.move(c,next,pad,site.bermG,peak);
+    if(cost<0&&(c=="sling core"||c=="lower core"||c=="dock core"))
+        return no("Use an empty courier. Lift a loose core at home or a coupled one across the span. Lower at source or dock after travel.");
     if(cost<0||!spar.valid(next))return no("Check pad, parcel, peak power and ballast.");
     if(cost>works.buffer)return no("Feed the mill first.");
     works.buffer-=cost;
     if(c=="catch spar"){works.wasteJ+=spar.escrow;spar.escrow=0;spar.plannedJ=0;}
     works.spar=spar;stock=next;site=pad;
+    if(c=="sling core")return yes("Core secured. Cross the span or lower it here.");
+    if(c=="lower core"||c=="dock core")return yes(spar.far?"Crystal seated at regulator. Charge from the cell or crank.":"Core returned. Seat it in your staff.");
     return {true,"Station accepted. "+std::to_string(cost)+" J drawn."};
 }
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
@@ -312,7 +318,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="catch spar"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -477,6 +483,16 @@ Result Session::apply(const std::string& c,Focus f){
         if(c=="thermostat"&&leadCm)return no("Unplug the lamp before switching the heater.");
         if(works.feeding||mote||aiming||air.left)return no("Isolate the input and end active channels first.");
         if(!alteration&&c!="damp bell"&&c!="exit sled"&&c!="lower weight")return no("Material work disabled.");
+        if(c=="charge dock"){
+            auto& dc=site.dc;
+            if(!works.installed||works.jam||works.signal||leadCm||equipped||stock.parent(41)!=48||
+               peak<10||!safeRules()||dc.cell.Tripped||!(dc.cell.StoredJ>=10.)||
+               !std::isfinite(dc.cell.StoredJ)||core>592)
+                return no("Seat a core with 8 J free. Isolate the lamp, release the brake and store 10 J in the mill cell. Wait one second.");
+            dc.cell.StoredJ-=10.;dc.heat+=2.;core+=8;
+            works.signal=1;
+            return yes("Regulator · 10 J from cell, 8 J to core, 2 J heat.");
+        }
         if(Spar::action(c))return changeSpar(c);
         auto staged=works;
         auto lot=site;
@@ -550,7 +566,7 @@ Result Session::apply(const std::string& c,Focus f){
         int length=0;
         auto end=c.data()+c.size();
         auto read=std::from_chars(c.data()+5,end,length);
-        if(!sketch||equipped||bound||leadCm||works.automatic||stock.parent(41)==48||!f.aimed)
+        if(!sketch||equipped||bound||leadCm||works.automatic||stock.parent(41)==48||works.spar.carryingCore()||!f.aimed)
             return no("Sketch, stow, uncouple and clear the socket.");
         if(read.ec!=std::errc{}||read.ptr!=end||length<10||length>500)
             return no("Two 5 m leads cannot reach this placement.");
@@ -793,7 +809,7 @@ std::string Session::status()const{
     out<<profile<<" "<<peak<<" W peak";
     if(works.installed)out<<" | bench "<<works.buffer<<" J"<<(works.feeding?" feeding":"");
     if(const auto& p=works.spar;p.member())out<<(p.courier?" | courier #":" | crane #")<<p.member()
-        <<(p.far?" far":" home")<<(p.loaded?" carrying #307":" empty")<<" | "<<p.remaining<<" s to latch";
+        <<(p.far?" far":" home")<<(p.carryingCore()?" carrying #41":p.loaded?" carrying #307":" empty")<<" | "<<p.remaining<<" s to latch";
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";

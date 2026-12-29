@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "Aether/MillLeaf.h"
 #include "Aether/BerthSurvey.h"
 #include "Glide.h"
 #include "WaterBench.h"
@@ -30,11 +31,22 @@ int main(int argc,char** argv){
     auto act=[&](std::string c)->Result{
         if(!shore)return s.submit(s.log.size()+1,c,{},practiceActor(c));
         if(!s.host){
+            if(c=="millbank"){
+                if(!course)course.emplace();
+                Confluence::RunOfRiver flow(course->q);
+                auto placement=course->millBank(course->first(flow));
+                if(!placement||!field.open(1166,32,35,34,*placement))return {false,"No dry work surface near the inlet."};
+                return {true,"Coast v7 · generated dry approach. Test lamp and bank stock. Inspect the brass."};
+            }
             if(c=="river")return {field.open(1166,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),
                 "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
         }
+        // Workshop actions settle a second inside their own transaction.
+        // They may not move an in-flight load past the safety checks below.
+        if(s.works.spar.remaining&&(c=="run stream"||c=="fill header"||c=="fill high"||
+            c=="hold post"||c=="drive mill"))return {false,"Wait for touchdown or catch spar."};
         if(c.starts_with("survey berth ")){
             if(!s.awake||s.origin!=1166||s.equipped||!s.sketch)return {false,"Start river, inspect, sketch and stow."};
             int east,north;
@@ -185,6 +197,15 @@ int main(int argc,char** argv){
             return {true,"Test weather selected."};
         }
         if(c.starts_with("exposure "))return {false,"Use a fixture weather sample."};
+        if(field.terrain==35&&(c=="cross span"||c.starts_with("mount ")||
+               (s.works.spar.remaining&&c.starts_with("advance ")))){
+            const bool clear=course&&courierFooting(field.shore,[&](auto p){return course->ground(p);})&&
+                weather&&Incline::weather(0,weather->crossCmS*.01,weather->rainPermille*.001);
+            if(!clear){
+                if(s.works.spar.remaining&&field.command("catch spar"))return {false,"Caught at source. Check ground and weather."};
+                return {false,"Dry support and shelter required."};
+            }
+        }
         if(c=="cross span"&&(!weather||!Incline::weather(0,weather->crossCmS*.01,weather->rainPermille*.001)))return {false,"Need a sheltered route and a weather reading."};
         if(weather&&c.starts_with("cinder "))c=weather->stamp(c.substr(7));
         if(c.starts_with("wire ")||c.starts_with("dormant "))return {false,"Use lay pair or unplug line."};
@@ -200,6 +221,7 @@ int main(int argc,char** argv){
         if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Use millbank for a generated work site. After powering the courier, detach core, sling core, cross span, advance 3, dock core, run stream, advance 1, charge dock. Sling and cross again, dock and seat core. Book has the return notes.\n";
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect, sketch, survey berth -252 -228. Or assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
             std::cout<<"Crane: bank soil twice. At top slide hook or return hook, advance 1 per stroke. Workshop: fridge, warm plate, serve meal. Ring with bell, advance 4, sustain bell, damp bell. After binding use lamp bearing with staff equipped. After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
@@ -290,6 +312,7 @@ int main(int argc,char** argv){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
+            else std::cout<<millLeaf(s)<<"\n";
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}
@@ -324,8 +347,18 @@ int main(int argc,char** argv){
             std::string data{std::istreambuf_iterator<char>(in),{}};
             RigImage image;
             if(shore&&!image.split(data,32,34))return 1;
-            if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)):s.restore(data)&&!s.host)){
+            if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)||field.read(data,1166,32,35,34)):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
+            }
+            if(shore&&field.terrain==35){
+                if(!course)course.emplace();
+                Confluence::RunOfRiver flow(course->q);
+                const auto site=course->millBank(course->first(flow));
+                if(field.model.works.spar.remaining){
+                    weather.reset();
+                    std::cout<<"Check the sky before resuming the crossing. Use calm, showers, crosswind or unknown sky.\n";
+                }
+                if(!site||*site!=field.shore){std::cerr<<"Mill site changed. Original preserved.\n";return 1;}
             }
             board.reset();
             if(shore&&s.waterBoard){

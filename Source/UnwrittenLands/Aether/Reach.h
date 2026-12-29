@@ -21,6 +21,20 @@ struct Shore {
                std::hypot(water.x-lamp.x,water.y-lamp.y)>=200;
     }
 };
+// Sample the entire 60 cm stroke, both 70 cm tips and the two
+// approaches at the same offsets as the installed shore presentation.
+// Weather and physics sweeps are separate, live owner checks.
+template<class Sample>
+bool courierFooting(const Shore& site,Sample sample){
+    if(!site.valid())return false;
+    for(int x:{-64,-49})for(int y=-105;y<=105;y+=15){
+        if(x==-49&&std::abs(y)>30)continue;
+        BankPoint at{site.crystal.x+x,site.crystal.y+y,site.crystal.z};
+        const auto p=sample(at);
+        if(!p.valid||p.wet||std::abs(double(p.height)-at.z)>5.)return false;
+    }
+    return true;
+}
 // Local bending response in degrees. Keep the island-wide material
 // vector untouched. This uses the same gain as the crown owner.
 inline Kestrel::Vec reedLean(double east,double north,double flex){

@@ -25,6 +25,39 @@ struct Course {
         r.FocusRapids();
         q.Build(f,r,land,true,&route,&basin);
     }
+    Aether::SurveyPoint ground(Aether::BankPoint p)const{
+        const Coast::Field field{1166,512.,84.};
+        if(std::abs(double(p.x))>51000||std::abs(double(p.y))>51000)return {};
+        const double x=p.x*.01,y=p.y*.01;
+        const auto f=Coast::RillFace(x*.25,y*.25);
+        auto z=[&](int a,int b){return Coast::TerrainHeight(field,7,4.*a,4.*b);};
+        const auto h=f.At(z(f.X,f.Y),z(f.X+f.Step,f.Y),z(f.X,f.Y+f.Step));
+        const auto v=r.Vertex(field,x,y,h);
+        if(!std::isfinite(v.Depth)||!(v.Bed>=-500&&v.Bed<=500))return {};
+        return {true,v.Bed<=0||v.Depth>0,int(std::lround(v.Bed*100))};
+    }
+    // Find a dry work surface beside the actual generating reach.
+    // Lamp, wheel and loose items here are still test fixtures.
+    std::optional<Aether::Shore> millBank(const Confluence::Stroke& stroke)const{
+        if(!stroke.valid()||stroke.inlet>=r.Count)return {};
+        const auto& center=r.Path[stroke.inlet];
+        Aether::BankPoint water{int(std::lround(center.X*100)),int(std::lround(center.Y*100)),0};
+        const auto flow=ground(water);
+        if(!flow.valid||!flow.wet)return {};
+        water.z=flow.height;
+        for(int radius=180;radius<=600;radius+=30)for(int i=0;i<32;++i){
+            const double angle=i*Kestrel::Pi/16;
+            auto point=[&](int d,int side){
+                Aether::BankPoint p{water.x+int(std::round(d*std::cos(angle)-side*std::sin(angle))),
+                    water.y+int(std::round(d*std::sin(angle)+side*std::cos(angle))),0};
+                auto hit=ground(p);p.z=hit.valid&&!hit.wet?hit.height:2000001;
+                return p;
+            };
+            Aether::Shore site{point(radius+250,0),point(radius,0),point(radius,100),water};
+            if(Aether::courierFooting(site,[&](auto p){return ground(p);}))return site;
+        }
+        return {};
+    }
     Confluence::Stroke steepest(const Confluence::RunOfRiver& book)const{
         Confluence::Stroke best;
         for(int i=0;i<q.End;++i)

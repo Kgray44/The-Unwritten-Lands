@@ -28,7 +28,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["LiftShop", "Slipway", "SlipwayLoads", "Spar", "TerrainSweep", "Ridge","LoadEnvelope","SailSweep", "Altitude", "FreeFlight", "Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
+    names = ["CoreJourney", "LiftShop", "Slipway", "SlipwayLoads", "Spar", "TerrainSweep", "Ridge","LoadEnvelope","SailSweep", "Altitude", "FreeFlight", "Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
         exe = folder / name
         subprocess.run([compiler, *flags, model,
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
-        if name in ("Slipway", "Spar", "Ridge","Altitude", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
+        if name in ("CoreJourney", "Slipway", "Spar", "Ridge","Altitude", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
             for phase in ("write", "read"):
                 subprocess.run([exe, phase, folder / "world"], check=True)
         if name != "Walk":
