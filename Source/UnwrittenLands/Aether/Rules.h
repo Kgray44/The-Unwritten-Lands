@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <sstream>
 #include <string>
 #include <cstdint>
 
@@ -10,6 +11,25 @@ struct RuleSet {
     bool weather=false,links=false,assistance=false,alteration=false;
     std::uint64_t revision=1,tick=0;
     static constexpr std::array<const char*,6> names{"natural","whispers","awakening","arcane","mythic","custom"};
+    bool operator==(const RuleSet&)const=default;
+    std::string command()const{
+        std::ostringstream out;
+        out<<"rules "<<profile<<" "<<tick<<" "<<peak<<" "<<complexity<<" "<<weather<<" "
+           <<links<<" "<<assistance<<" "<<alteration;
+        return out.str();
+    }
+    bool batch(const std::string& text){
+        if(!text.starts_with("rules "))return false;
+        RuleSet next=*this;
+        std::istringstream in(text.substr(6));
+        std::string name;
+        int watts,budget,w,l,a,p;
+        if(!(in>>name>>next.tick>>watts>>budget>>w>>l>>a>>p)||!next.choose(name)||next.tick<tick)return false;
+        if(name=="custom"&&(!next.edit("peak",watts)||!next.edit("complexity",budget)||
+            !next.edit("weather",w)||!next.edit("links",l)||!next.edit("assist",a)||!next.edit("alter",p)))return false;
+        if(next.command()!=text)return false;
+        *this=next;return true;
+    }
     bool choose(const std::string& name){
         for(unsigned i=0;i<names.size();++i)if(name==names[i]){
             profile=name;

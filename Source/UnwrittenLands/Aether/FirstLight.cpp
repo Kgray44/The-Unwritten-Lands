@@ -76,7 +76,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -123,7 +123,7 @@ Result Session::apply(const std::string& c,Focus f){
         return yes("Channel closed.");
     }
     RuleSet proposed=*this;
-    bool change=proposed.choose(c);
+    bool change=proposed.choose(c)||proposed.batch(c);
     if(!change&&profile=="custom"){
         const auto split=c.find(' ');
         if(split!=std::string::npos){
@@ -134,7 +134,8 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(change){
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
-        proposed.tick=elapsed;++proposed.revision;
+        if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
+        ++proposed.revision;
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
         if(!assistance||!awake)lift.release();

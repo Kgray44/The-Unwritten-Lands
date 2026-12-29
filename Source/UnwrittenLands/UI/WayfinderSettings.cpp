@@ -142,6 +142,21 @@ void SWayfinderMenu::QuickSettings()
         },Enabled?TEXT("Awakening"):TEXT("Natural"));
         Rows.Last().Hint=Enabled?TEXT("Choose Natural to suspend light and wind. Save the change with a Waymark."):
             TEXT("Solo host. Choose Awakening beside your unlit lantern on a clear shore. Save with a Waymark.");
+        if(Enabled){
+            auto Rule=[this](FName Key,const TCHAR* Label,const TCHAR* Hint){
+                const auto Current=FirstLight::Tune(*Session->Island(),Key);
+                if(Current.IsEmpty())return;
+                Choice(Label,[this,Key](int32 D){
+                    if(auto* Land=Session->Island())Applied=FirstLight::Tune(*Land,Key,D);
+                    Show(Page,Focus);
+                },Current);
+                Rows.Last().Hint=Hint;
+            };
+            Rule(TEXT("Profile"),TEXT("Aether profile"),TEXT("Solo owner. Changes apply at a safe boundary. Cycle to Awakening to reset. Existing bindings keep their edition."));
+            Rule(TEXT("Peak"),TEXT("Maximum power"),TEXT("Custom · 1–60 W. New casts above the limit are refused."));
+            Rule(TEXT("Sweep"),TEXT("Wind complexity"),TEXT("Custom · radius times seconds, up to 144. Lower values restrict larger patterns."));
+            Rule(TEXT("Weather"),TEXT("Local wind"),TEXT("Custom · allow or refuse new wind spells. Ordinary weather remains active."));
+        }
     }
     QuickApply=Rows.Num();
     Add(TEXT("Apply"),[this]{

@@ -174,6 +174,32 @@ FString Enable(AIsland& Land,ACharacter& Player){
     Commit(Land,MoveTemp(Candidate));
     return TEXT("Awakening. Look for a suspended pebble near your lantern.");
 }
+FString Tune(AIsland& Land,FName Setting,int32 Direction){
+    if(!Active(Land))return {};
+    auto& T=Land.RiverLight->Trip;
+    Aether::RuleSet Policy=T.model;
+    const int D=FMath::Clamp(Direction,-1,1);
+    if(Setting==TEXT("Profile")){
+        if(!D)return FString(UTF8_TO_TCHAR(Policy.profile.c_str()));
+        for(int I=1;I<6;++I)if(Policy.profile==Policy.names[I]){
+            Policy.choose(Policy.names[1+(I-1+D+5)%5]);break;
+        }
+    }else if(Policy.profile=="custom"){
+        if(Setting==TEXT("Peak")){
+            if(!D)return FString::Printf(TEXT("%d W"),Policy.peak);
+            Policy.peak=FMath::Clamp(Policy.peak+D,1,60);
+        }else if(Setting==TEXT("Sweep")){
+            if(!D)return FString::Printf(TEXT("%d m s"),Policy.complexity);
+            Policy.complexity=FMath::Clamp(Policy.complexity+D,1,144);
+        }else if(Setting==TEXT("Weather")){
+            if(!D)return Policy.weather?TEXT("On"):TEXT("Off");
+            Policy.weather=!Policy.weather;
+        }else return {};
+    }else return {};
+    Policy.tick=T.model.elapsed;
+    if(!T.command(Policy.command()))return TEXT("World unchanged. Wait for active wind or light to settle.");
+    return TEXT("World limit applied. Save a Waymark to retain it.");
+}
 bool Sketched(const AIsland& Land){return Active(Land)&&Land.RiverLight->Trip.model.sketch;}
 TArray<FTwig> Twigs(const AIsland& Land){
     TArray<FTwig> Result;
