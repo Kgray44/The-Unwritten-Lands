@@ -209,6 +209,8 @@ FString Enable(AIsland& Land,ACharacter& Player){
     if(Land.RiverLight){
         if(!Current(Land))return TEXT("Return to the original island.");
         auto& State=*Land.RiverLight;
+        if(!State.Trip.model.works.rail.docked())
+            return TEXT("Lower the freight cabin to its home latch first. Gravity return works with the breaker open.");
         if(!State.Trip.command(State.Trip.model.awake?"natural":"awakening"))
             return TEXT("Stow the staff and let the wind settle first.");
         State.Clear();State.Last=-1;
@@ -753,7 +755,12 @@ static void ApproachGround(AIsland& Land,ACharacter& Walker,Aether::Session& M){
     FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherSoles),false,&Walker);
     if(!Land.GetWorld()->LineTraceSingleByChannel(Hit,Feet,Feet-FVector(0,0,50),ECC_Pawn,Query)||
        Hit.bStartPenetrating||!Move->IsWalkable(Hit)||!Hit.GetComponent()||
-       Hit.GetComponent()->Mobility!=EComponentMobility::Static)return;
+       Hit.GetComponent()->IsSimulatingPhysics())return;
+    // The generated Headland is a runtime procedural root. A movable
+    // component flag alone does not tell us whether the terrain moves.
+    if(Hit.GetComponent()==Land.GetRootComponent()){
+        if(!Land.GetVelocity().IsNearlyZero())return;
+    }else if(Hit.GetComponent()->Mobility!=EComponentMobility::Static)return;
     const auto Contact=Land.SampleEnvironment(Hit.ImpactPoint);
     if(!Contact.bValid||(Contact.Water.Valid&&Contact.Water.SurfaceZ>=Hit.ImpactPoint.Z))return;
     M.arrest(Move->Mass,-Move->Velocity.Z*.01,Hit.Distance*.01,[&](Aether::Trail::Arrest Pad){
@@ -773,6 +780,12 @@ FVector WingAssist(AIsland& Land,ACharacter& Player,const Kestrel::MovementPropo
     if(!Active(Land)||Land.RiverLight->Reader.Get()!=&Player||Input.World!=Land.GetUniqueID()||
        Input.RigId!=Player.GetUniqueID()||!Player.HasAuthority())return FVector::ZeroVector;
     auto& R=*Land.RiverLight;
+    auto* PC=Cast<AHorizonController>(Player.GetController());
+    const auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;
+    if(!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||HUD->IsGestureWheelOpen()||
+       HUD->DeviceActive()||HUD->ConstructionActive()||PC->bShowMouseCursor||!Player.InputEnabled()){
+        R.Cell={};return FVector::ZeroVector;
+    }
     const auto A=R.Cell.thrust(R.Trip.model,Accepted,Input,MassKg,Rain);
     return FVector(A.x,A.y,A.z);
 }
@@ -850,7 +863,11 @@ void Step(AIsland& Land,double Time){
     R.Last+=Elapsed;
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
-    if(R.Reader.Get()!=C){
+    if(R.Reader.Get()!=C||R.Reader.IsStale()){
+        if(R.Reader.IsValid()||R.Reader.IsStale()){
+            if(M.trail.armed||M.trail.seconds)T.command("clear trail");
+            if(M.wingMounted)T.command("release wing");
+        }
         if(M.equipped)T.command("stow");
         if(M.works.rail.direction)T.command("stop cart");
         R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;R.Cell={};R.Reader=C;R.Wait=true;
