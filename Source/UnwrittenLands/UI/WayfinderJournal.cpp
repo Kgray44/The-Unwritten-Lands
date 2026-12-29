@@ -310,6 +310,14 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Crane · use smooth branch"),TEXT("ready mount crane 102"),0);
     Change(TEXT("Courier · use scarred branch"),TEXT("ready mount courier 101"),0);
     Change(TEXT("Courier · use smooth branch"),TEXT("ready mount courier 102"),0);
+    Change(TEXT("Thread · detach crystal"),TEXT("ready detach core"),0);
+    Change(TEXT("Thread · sling crystal"),TEXT("ready sling core"),0);
+    Change(TEXT("Thread · catch at departure"),TEXT("ready catch spar"),0);
+    Change(TEXT("Thread · lower here"),TEXT("ready lower core"),0);
+    Change(TEXT("Thread · dock on arrival"),TEXT("ready dock core"),0);
+    Change(TEXT("Thread · run the stream"),TEXT("ready run stream"),0);
+    Change(TEXT("Thread · charge 8 J"),TEXT("ready charge dock"),0);
+    Change(TEXT("Thread · seat in staff"),TEXT("ready seat core"),0);
     Change(TEXT("Spar · sling parcel"),TEXT("ready sling parcel"),0);
     Change(TEXT("Spar · cross in three seconds"),TEXT("ready cross span"),0);
     Change(TEXT("Spar · unload here"),TEXT("ready receive parcel"),0);
