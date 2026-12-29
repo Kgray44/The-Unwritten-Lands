@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "FirstLight.h"
 #include "Leaves.h"
+#include "../Character/ExplorerDrape.h"
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
 #include "Engine/LocalPlayer.h"
@@ -63,6 +64,10 @@ struct FBankLight
     USceneComponent* Shaft=nullptr;
     UPointLightComponent* Glow=nullptr;
     UPointLightComponent* Hearth=nullptr;
+    USceneComponent* Deck=nullptr;
+    UStaticMeshComponent* Floor=nullptr;
+    UStaticMeshComponent* Blind=nullptr;
+    UPointLightComponent* Beacon=nullptr;
     FVector Socket;
     TArray<UStaticMeshComponent*> Petals;
     double Last=0;
@@ -120,9 +125,100 @@ int32 LatestLight(const FString& Name,FLightRecord& Out)
     return First?0:-1;
 }
 }
+// Coordinates in the practice bank frame. Every accepted route includes
+// clearance for passive descent at the destination and along the stroke.
+static FVector DeckDatum(double X,double Y){return {100.*X,220.+100.*Y,14.};}
+static bool DeckRoom(AQuartermasterPracticeBank& Bank,FBankLight& T,ACharacter& Rider,
+        double X,double Y,double ToX,double ToY,bool IgnoreRider){
+    const auto Transform=Bank.GetActorTransform();
+    const auto A=Transform.TransformPosition(DeckDatum(X,Y));
+    const auto B=Transform.TransformPosition(DeckDatum(ToX,ToY));
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(AetherDeckRoute),false,&Bank);
+    if(IgnoreRider)Q.AddIgnoredActor(&Rider);
+    for(double U:{-150.,0.,150.})for(double V:{-75.,75.}){
+        const auto At=B+Transform.TransformVectorNoScale({U,V,0});
+        const auto Soil=T.Site->SampleEnvironment(At);
+        if(!Soil.bValid||At.Z-Soil.FloorZ<7.||At.Z-Soil.FloorZ>30.||
+           (Soil.Water.Valid&&Soil.Water.SurfaceZ>Soil.FloorZ))return false;
+    }
+    const auto Box=FCollisionShape::MakeBox({152,77,139});
+    const FVector Offset(0,0,133);
+    for(auto Channel:{ECC_Pawn,ECC_Visibility}){
+        if(Bank.GetWorld()->OverlapBlockingTestByChannel(B+Offset,Transform.GetRotation(),Channel,Box,Q))return false;
+        if(A!=B&&Bank.GetWorld()->SweepTestByChannel(A+Offset,B+Offset,Transform.GetRotation(),Channel,Box,Q))return false;
+    }
+    return true;
+}
+
+static bool DeckContact(const FBankLight& T,const ACharacter& Rider){
+    const auto* Move=Rider.GetCharacterMovement();
+    return T.Floor&&Move&&Move->IsMovingOnGround()&&Move->CurrentFloor.IsWalkableFloor()&&
+        Move->CurrentFloor.HitResult.GetComponent()==T.Floor;
+}
+
+static void FollowDeck(AQuartermasterPracticeBank& Bank,FBankLight& T,ACharacter& Rider,double Now){
+    auto& M=T.Model;
+    const auto& D=M.deck;
+    const bool Show=M.awake&&D.built;
+    if(!Show){
+        T.Deck->SetVisibility(false,true);
+        T.Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        return;
+    }
+    if(!T.Deck->IsVisible()){
+        if(!DeckRoom(Bank,T,Rider,D.x,D.y,D.x,D.y,false))return;
+        T.Deck->SetRelativeLocation(DeckDatum(D.x,D.y));
+        T.Deck->SetVisibility(true,true);
+        T.Floor->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    }
+    auto Submit=[&](const char* Cmd){return M.submit(M.log.size()+1,Cmd).ok;};
+    if(D.busy()){
+        const auto Local=T.Deck->GetComponentTransform().InverseTransformPosition(Rider.GetActorLocation());
+        const int U=Local.X>35?1:Local.X< -35?-1:0;
+        const int V=Local.Y>20?1:Local.Y< -20?-1:0;
+        if(!DeckContact(T,Rider)||FMath::Abs(Local.X)>135||FMath::Abs(Local.Y)>62||
+           FMath::RoundToInt(Rider.GetCharacterMovement()->Mass)!=D.riderKg||
+           (D.fore!=U&&!Submit(U>D.fore?"walk fore":"walk aft"))||
+           (D.side!=V&&!Submit(V>D.side?"walk right":"walk left")))Submit("lost footing");
+    }
+    const auto Target=DeckDatum(D.east(Now-T.Last),D.north(Now-T.Last))+FVector(0,0,D.aloft?50.:0.);
+    const auto Prior=T.Deck->GetRelativeLocation();
+    const auto Next=Prior+(Target-Prior).GetClampedToMaxSize(105.*FMath::Min(.1,double(Bank.GetWorld()->GetDeltaSeconds())));
+    // Recheck moved scenery and new occupants. Never move the actor or
+    // disable pawn collision. CharacterMovement owns the walking base.
+    if(!Next.Equals(Prior,.001)){
+        const auto Delta=Bank.GetActorTransform().TransformVectorNoScale(Next-Prior);
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(AetherDeckStep),false,&Bank);
+        if(DeckContact(T,Rider))Q.AddIgnoredActor(&Rider);
+        const FVector From=T.Deck->GetComponentLocation()+FVector(0,0,105);
+        const auto Volume=FCollisionShape::MakeBox({151,76,110});
+        bool Blocked=false;
+        for(auto Channel:{ECC_Pawn,ECC_Visibility})
+            Blocked|=Bank.GetWorld()->SweepTestByChannel(From,From+Delta,Bank.GetActorQuat(),Channel,Volume,Q);
+        if(!Blocked)T.Deck->SetRelativeLocation(Next);
+        else if(D.busy())Submit("lost footing");
+    }
+    T.Beacon->SetVisibility(D.light>0);
+    const auto Sky=T.Site->SampleEnvironment(T.Deck->GetComponentLocation());
+    const auto Sun=Sky.bValid?ExplorerDrape::Sun(Sky.Climate.Light,Sky.Climate.Elevation,Sky.Climate.CloudDensity,Sky.Rain):0.f;
+    T.Blind->SetVisibility(D.opening(Sun)<1.);
+}
+
+bool AQuartermasterPracticeBank::CanPackLight() const
+{
+    if(!TrialLight)return true;
+    const auto& T=*TrialLight;
+    return !T.Model.deck.busy()&&Walker.IsValid()&&!DeckContact(T,*Walker.Get())&&
+        (!T.Model.deck.built||!T.Deck->IsVisible()||
+         T.Deck->GetRelativeLocation().Equals(DeckDatum(T.Model.deck.x,T.Model.deck.y),.1));
+}
 bool AQuartermasterPracticeBank::SaveLight() const
 {
     if(!TrialLight||!TrialLight->Model.canBookmark()||!TrialLight->Site.IsValid()||TrialLight->Site->WorldId!=TrialLight->WorldKey||TrialLight->Site->Digest!=TrialLight->Recipe)return false;
+    const auto& D=TrialLight->Model.deck;
+    if(D.built&&TrialLight->Model.awake&&(!TrialLight->Deck->IsVisible()||
+       !TrialLight->Deck->GetRelativeLocation().Equals(DeckDatum(D.x,D.y),.1)||
+       !Walker.IsValid()||DeckContact(*TrialLight,*Walker.Get())))return false;
     const auto& Name=TrialLight->Journal;
     FLightRecord Prior;
     const int32 Latest=LatestLight(Name,Prior);
@@ -182,6 +278,23 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Smooth=Piece(GetRootComponent(),{-44,30,7},{4,4,136},{134,76,41},false,true);
     T->Smooth->SetRelativeRotation(FRotator(0,0,90));
     // One tenth scale captive model. Never a walkable or stock surface.
+    T->Deck=Anchor(GetRootComponent(),DeckDatum(0,0));
+    T->Floor=Piece(T->Deck,{0,0,-3},{300,150,6},Cherry,false);
+    T->Floor->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+    T->Floor->SetCanEverAffectNavigation(false);
+    for(double X:{-140.,140.})for(double Y:{-68.,68.}){
+        Piece(T->Deck,{X,Y,103},{5,5,206},Brass,false);
+        Piece(T->Deck,{X,Y,8},{12,12,16},Brass,false,true);
+    }
+    for(double Side:{-1.,1.})Piece(T->Deck,{140*Side,0,52},{4,138,6},Cherry,false);
+    Piece(T->Deck,{0,0,208},{298,148,4},{134,91,56},false);
+    T->Blind=Piece(T->Deck,{0,68,146},{275,2,120},{68,98,81},false);
+    T->Beacon=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+    AddInstanceComponent(T->Beacon);
+    T->Beacon->SetMobility(EComponentMobility::Movable);T->Beacon->SetupAttachment(T->Deck);T->Beacon->SetRelativeLocation({0,0,182});
+    T->Beacon->SetLightColor(FLinearColor(1.f,.52f,.16f));T->Beacon->SetIntensity(170.f);
+    T->Beacon->SetAttenuationRadius(280.f);T->Beacon->SetCastShadows(false);
+    T->Beacon->SetVisibility(false);T->Beacon->RegisterComponent();T->Deck->SetVisibility(false,true);
     T->Berth=Anchor(GetRootComponent(),{8,28,109});
     Piece(T->Berth,{0,0,0},{40,12,4},Cherry,false);
     for(double Side:{-15.,15.})Piece(T->Berth,{Side,0,3},{5,10,5},Brass,false);
@@ -225,7 +338,9 @@ FString AQuartermasterPracticeBank::LightPage() const
     if(!TrialLight||!TrialLight->Model.sketch)return TEXT("An empty leaf. Inspect and sketch the broken fitting.");
     const auto& M=TrialLight->Model;
     const auto Page=M.book.page(M.air.draft,M.stock.core.joules);
-    return UTF8_TO_TCHAR(Page.c_str());
+    FString Text=UTF8_TO_TCHAR(Page.c_str());
+    if(M.deck.built)Text+=FString(TEXT("\n"))+UTF8_TO_TCHAR(M.deck.status(M.lift.source).c_str());
+    return Text;
 }
 FString AQuartermasterPracticeBank::LightSetting(int32 Field)const
 {
@@ -245,6 +360,7 @@ FString AQuartermasterPracticeBank::EditLight(int32 Field,int32 Delta)
     if(!TrialLight||!Walker.IsValid()||!HasAuthority()||GetNetMode()!=NM_Standalone||!TrialLight->Site.IsValid()||
         TrialLight->Site->WorldId!=TrialLight->WorldKey)return TEXT("Return to your bank.");
     auto& M=TrialLight->Model;
+    if(Field==8&&M.deck.busy())return TEXT("Land and leave the deck before changing exercises.");
     const int D=Delta>0?1:-1;
     const auto& P=M.air.draft;
     const auto& L=M.book.light;
@@ -255,6 +371,7 @@ FString AQuartermasterPracticeBank::EditLight(int32 Field,int32 Delta)
         TrialLight->Choice=0;TrialLight->Wait=true;
         return LightSetting(8);
     }
+    if(Field==5&&DeckContact(*TrialLight,*Walker.Get()))return TEXT("Step off the deck before changing rules.");
     if(Field==5){
         const auto& Profiles=Aether::RuleSet::names;
         const int At=int(std::find(Profiles.begin(),Profiles.end(),M.profile)-Profiles.begin());
@@ -288,9 +405,10 @@ void AQuartermasterPracticeBank::TickLight()
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
     if(Seconds>0&&M.awake){
-        if((M.mote||M.lamp||M.air.left||M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ))&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
+        if((M.deck.aloft||M.deck.light||M.deck.shade||M.mote||M.lamp||M.air.left||M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ))&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
         T.Last+=Seconds;
     }
+    FollowDeck(*this,T,*C,Now);
     if(!M.awake){
         T.Berth->SetVisibility(false,true);T.Last=Now;T.Wait=true;T.Glow->SetVisibility(false,true);T.Hearth->SetVisibility(false,true);
         T.Shaft->SetVisibility(false,true);T.Twig->SetVisibility(false);T.Smooth->SetVisibility(false);T.Crystal->SetVisibility(false);
@@ -300,7 +418,9 @@ void AQuartermasterPracticeBank::TickLight()
     }
     const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
     const auto* Camera=C->FindComponentByClass<UFieldCamera>();
-    const bool Available=HUD&&Ready()&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&!HUD->DeviceActive()&&!HUD->ConstructionActive()&&
+    const bool AtHelm=M.deck.busy()&&DeckContact(T,*C)&&!PC->IsPaused()&&!PC->IsMoveInputIgnored()&&
+        PC->GetViewTarget()==C&&!PC->GrappleInHand()&&C->HasAuthority()&&C->InputEnabled();
+    const bool Available=HUD&&(Ready()||AtHelm)&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&!HUD->DeviceActive()&&!HUD->ConstructionActive()&&
         (!Wing||!Wing->Armed())&&(!Camera||!Camera->OwnsOptics())&&C->GetCharacterMovement()->IsMovingOnGround();
     if(!Available){
         T.Wait=true;
@@ -328,7 +448,7 @@ void AQuartermasterPracticeBank::TickLight()
             FString Message;
             if(Next)T.Choice=(T.Choice+1)%int32(Steps.size());
             else{
-                const std::string Action=Cancel?"cancel":Steps[T.Choice];
+                std::string Action=Cancel?(M.deck.aloft?"land ship":M.deck.busy()?"leave deck":"cancel"):Steps[T.Choice];
                 auto Target=Sight;
                 if(Action=="recover"||Action=="inspect"||Action=="sketch"||Action=="gather 101"||Action=="gather 102"){
                     const auto* Item=Action=="gather 101"?T.Twig:Action=="gather 102"?T.Smooth:T.Crystal;
@@ -337,15 +457,43 @@ void AQuartermasterPracticeBank::TickLight()
                     Target.clear=Clear(C->GetPawnViewLocation(),Object)&&
                         FVector::DotProduct(View.Vector(),(Object-Eye).GetSafeNormal())>.96;
                 }
+                if(Steps.data()==Aether::flight||M.deck.busy()){
+                    const auto& D=M.deck;
+                    const bool Aboard=DeckContact(T,*C);
+                    const bool Settled=T.Deck->GetRelativeLocation().Equals(
+                        DeckDatum(D.x,D.y)+FVector(0,0,D.aloft?50.:0.),.5);
+                    Target={};
+                    if(Action=="rig deck")Target.clear=DeckRoom(*this,T,*C,0,0,0,0,false);
+                    if(Action=="strike deck")Target.clear=!Aboard&&(Settled||!T.Deck->IsVisible());
+                    if(Action=="charge rig"||Action=="sun blind"||Action=="deck light"||Action=="open blind"){
+                        Target.near=Aboard||(T.Deck->IsVisible()&&FVector::Dist(C->GetActorLocation(),T.Deck->GetComponentLocation())<=280.);
+                        Target.clear=Aboard||Clear(Eye,T.Deck->GetComponentLocation()+FVector(0,0,80));
+                    }
+                    if(Action=="take helm"){
+                        const auto Local=T.Deck->GetComponentTransform().InverseTransformPosition(C->GetActorLocation());
+                        Target.near=Aboard&&Settled&&FMath::Abs(Local.X)<=35.&&FMath::Abs(Local.Y)<=20.;
+                        Action="board deck "+std::to_string(FMath::RoundToInt(C->GetCharacterMovement()->Mass));
+                    }
+                    if(Action=="launch ship"||Action.starts_with("fly ")){
+                        const int DX=int(Action=="fly fore")-int(Action=="fly aft");
+                        const int DY=int(Action=="fly right")-int(Action=="fly left");
+                        Target.clear=Aboard&&Settled&&DeckRoom(*this,T,*C,D.x,D.y,D.x+DX,D.y+DY,true);
+                    }
+                    if(Action=="leave deck")Target.clear=Settled;
+                }
                 auto R=M.submit(M.log.size()+1,Action,Target);
                 Message=UTF8_TO_TCHAR(R.reason.c_str());
+                if(Action=="rig deck")Message=R.ok?TEXT("Walk to the deck on the right. Stand at its centre before taking the helm."):
+                    TEXT("Stow the staff and check for flat, dry clearance on the right.");
+                if(Action.starts_with("board deck ")&&!R.ok)Message=TEXT("Stand on the central floor and check the load.");
+                if(Action=="leave deck"&&R.ok)Message=TEXT("Helm released. Walk onto dry ground before saving.");
                 if(!Cancel&&R.ok)T.Choice=(T.Choice+1)%int32(Steps.size());
             }
             const auto State=M.status();
             HUD->Notify(FString::Printf(TEXT("%s   > %s\n%s"),*Message,UTF8_TO_TCHAR(Steps[T.Choice]),UTF8_TO_TCHAR(State.c_str())));
         }
     }
-    const bool ShowBerth=M.site.canvas||M.site.suspendedJ||M.site.helm!=0;
+    const bool ShowBerth=!M.deck.built&&(M.site.canvas||M.site.suspendedJ||M.site.helm!=0);
     if(ShowBerth!=T.Berth->IsVisible())T.Berth->SetVisibility(ShowBerth,true);
     T.Sail->SetVisibility(ShowBerth&&M.site.canvas);
     T.Berth->SetRelativeLocationAndRotation(FVector(8+10*M.site.surge,28,M.site.suspendedJ?110:109),

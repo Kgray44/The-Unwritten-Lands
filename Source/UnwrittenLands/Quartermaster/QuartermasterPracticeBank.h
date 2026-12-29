@@ -23,6 +23,7 @@ public:
     static AQuartermasterPracticeBank* CreateLight(ACharacter& Player,AIsland& Island,bool Resume);
     bool StartLight(const AIsland& Land,bool Resume);
     bool SaveLight() const;
+    bool CanPackLight() const;
     FString LightPage() const;
     FString EditLight(int32 Field,int32 Delta);
     FString LightSetting(int32 Field) const;

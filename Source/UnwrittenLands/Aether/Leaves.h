@@ -11,6 +11,8 @@ inline constexpr const char* rings[]={"equip","bearing","seat","wire","align","c
 inline constexpr const char* lab[]={"equip","permit","timber","kindle","dry","condense","pond","kindle","cool","freeze","cross","exit","mix","expose","write","protect"};
 inline constexpr const char* hull[]={"equip","load","load","trim","hoist","set sail","port helm","fairwind 0","starboard helm","centre helm","furl","dock","unload","unload"};
 inline constexpr const char* page[]={"favorite","equip","light","aim","cast","steer","bind","watts 3","watts 5","edit Return 12 4 -1"};
+inline constexpr const char* flight[]={"stow","rig deck","take helm","deck light","sun blind","launch ship",
+    "fly fore","fly right","fly aft","fly left","land ship","leave deck","open blind","charge rig","strike deck"};
 inline constexpr Leaf leaves[]={{"First Light",evening},{"Staff bench",craft},{"Wind",sky},{"Mill circuit",station},
-    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page}};
+    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page},{"Walkable deck",flight}};
 }

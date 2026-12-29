@@ -83,7 +83,7 @@ void SWayfinderMenu::Developer()
                         Choice(TEXT("Practice actions"),[this,Book](int32 D){
                             if(Book.IsValid())Reopen(Book->EditLight(8,D));
                         },Existing->LightSetting(8));
-                        Rows.Last().Hint=TEXT("Select a bench exercise. Close the menu to use the first action.");
+                        Rows.Last().Hint=TEXT("Choose Walkable deck for solo flight. Stow, rig on clear ground to your right, then walk to the centre and take the helm.");
                         const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
                             TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
                         for(int32 Field=0;Field<6;++Field){
@@ -96,7 +96,7 @@ void SWayfinderMenu::Developer()
                         Add(TEXT("Bookmark both patterns"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(6,0));});
                         Add(TEXT("Recall bookmark"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(7,0));});
                         Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
-                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel the cast and check journal integrity."));
+                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Stow, land, leave the deck and step off. Check the journal if saving still fails."));
                         },TEXT("Solo journal"));
                     }
                 }else for(bool Resume:{false,true}){
@@ -113,7 +113,10 @@ void SWayfinderMenu::Developer()
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
             Add(TEXT("Quartermaster delivery bank"),[this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();if(!Walker||!Land)return;
-                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){Bank->Destroy();Reopen(TEXT("Practice bank packed away."));return;}
+                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
+                    if(!Bank->CanPackLight()){Reopen(TEXT("Land, release the helm and step off the deck first."));return;}
+                    Bank->Destroy();Reopen(TEXT("Practice bank packed away."));return;
+                }
                 if(AQuartermasterPracticeBank::Create(*Walker,*Land)){Session->HUD->CloseFieldMenu();return;}
                 Reopen(TEXT("Stand on level dry ground, with clear space ahead and other equipment stowed."));
             },TEXT("Solo physical trial"));
