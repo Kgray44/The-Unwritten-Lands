@@ -105,7 +105,7 @@ struct Session : RuleSet {
 private:
     friend struct Channel;
     bool relay(bool high){
-        if(!host||!awake||!sketch||!works.installed||!works.sensor||works.feeding||
+        if(!host||!awake||!sketch||!alteration||!works.installed||!works.sensor||works.feeding||
            !safeRules()||site.vibrationJ||site.dc.cell.Tripped||!(site.dc.cell.StoredJ>=11.)||
            log.size()>=6800||save().size()>18000)return false;
         site.dc.cell.StoredJ-=1;

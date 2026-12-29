@@ -139,6 +139,28 @@ bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
         Record.TerrainDigest,Identity(Candidate->Lamp)))return false;
     Pending=MoveTemp(Candidate);return true;
 }
+// Requested only when opting in. Search the existing fitted channel,
+// including the terrain owner's edits. No map spawn or placement grant.
+static FString FindStream(AIsland& Land,const ACharacter& Player){
+    const auto Course=Land.TraceCreekCourse();
+    const auto Here=Player.GetActorLocation();
+    double Best=TNumericLimits<double>::Max();
+    FVector Toward=FVector::ZeroVector;
+    int32 Segment=INDEX_NONE;
+    for(int32 I=1;I<Course.Num();++I){
+        const auto Point=(Course[I-1]+Course[I])*.5;
+        const auto D=FVector::DistSquared2D(Point,Here);
+        if(!FMath::IsFinite(D)||D>=Best)continue;
+        const auto Q=Confluence::AtReach(Land,Point);
+        if(Q.World!=Land.WorldId||Q.Body!=Confluence::EBody::Channel||
+           !Q.Reach.IsSet()||!Q.DischargeM3s.IsSet()||!Q.AlongMps.IsSet()||!(Q.DepthM>.06))continue;
+        Best=D;Toward=Point-Here;Segment=*Q.Reach;
+    }
+    if(Segment==INDEX_NONE)return TEXT("Build a lantern on dry ground by water. Switch it off and stand within 4 m.");
+    const double Turn=FRotator::NormalizeAxis(Toward.Rotation().Yaw-Player.GetControlRotation().Yaw);
+    return FString::Printf(TEXT("Stream %d · %.0f m · turn %.0f° %s. Build on a dry bank and switch off the lantern."),
+        Segment,FMath::Sqrt(Best)*.01,FMath::Abs(Turn),Turn<0?TEXT("left"):TEXT("right"));
+}
 FString Enable(AIsland& Land,ACharacter& Player){
     auto* PC=Cast<AHorizonController>(Player.GetController());
     auto* Homes=Land.FindComponentByClass<UHomestead>();
@@ -161,7 +183,7 @@ FString Enable(AIsland& Land,ACharacter& Player){
         const double D=FVector::Dist(Player.GetActorLocation(),Land.GetActorLocation()+Item.At);
         if(D<Range){Near=&Item;Range=D;}
     }
-    if(!Near)return TEXT("Build a lantern near water. Turn it off and stand within 4 m.");
+    if(!Near)return FindStream(Land,Player);
     auto Candidate=MakeShared<FRiverbank>();
     Candidate->Lamp=Near->Id;
     const auto Key=Identity(Near->Id);
@@ -206,6 +228,12 @@ FString Tune(AIsland& Land,FName Setting,int32 Direction){
         }else if(Setting==TEXT("Sweep")){
             if(!D)return FString::Printf(TEXT("%d m s"),Policy.complexity);
             Policy.complexity=FMath::Clamp(Policy.complexity+D,1,144);
+        }else if(Setting==TEXT("Links")){
+            if(!D)return Policy.links?TEXT("On"):TEXT("Off");
+            Policy.links=!Policy.links;
+        }else if(Setting==TEXT("Alter")){
+            if(!D)return Policy.alteration?TEXT("On"):TEXT("Off");
+            Policy.alteration=!Policy.alteration;
         }else if(Setting==TEXT("Weather")){
             if(!D)return Policy.weather?TEXT("On"):TEXT("Off");
             Policy.weather=!Policy.weather;
@@ -353,13 +381,11 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     if(Action==TEXT("station")){
         const auto Reading=M.works.report(M.site);
         const auto Water=Position(Land,T.shore.water);
-        const auto Sample=Land.SampleEnvironment(Water);
-        FString Gauge=TEXT("Creek supply unknown");
-        if(Sample.bValid&&Sample.Water.Valid&&Sample.Water.IsCreek){
-            int32 Segment=-1;
-            const auto Supply=Land.FittedSupply(Water,Sample.Wetness,nullptr,&Segment);
-            if(Supply.IsSet())Gauge=FString::Printf(TEXT("Creek %d · %.3f m³/s · isolated race"),Segment,*Supply);
-        }
+        const auto Q=Confluence::AtReach(Land,Water);
+        FString Gauge=TEXT("Channel unknown · float unavailable");
+        if(Q.Body==Confluence::EBody::Channel&&Q.Reach.IsSet()&&Q.DischargeM3s.IsSet()&&Q.AlongMps.IsSet())
+            Gauge=FString::Printf(TEXT("Creek %d · %.3f m³/s · %.2f m/s · %.2f m deep. Float trips in reverse, at 1.5 m/s or 0.5 m depth. Closed race."),
+                *Q.Reach,*Q.DischargeM3s,*Q.AlongMps,Q.DepthM);
         return Gauge+TEXT("\n")+UTF8_TO_TCHAR(Reading.c_str());
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){

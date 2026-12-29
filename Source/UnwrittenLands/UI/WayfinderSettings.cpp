@@ -139,7 +139,7 @@ void SWayfinderMenu::QuickSettings()
             Applied=FirstLight::Enable(*Land,*Walker);
             Category=Focus;
             Show(Page,Focus);
-        },Enabled?TEXT("Awakening"):TEXT("Natural"));
+        },Enabled?FirstLight::Tune(*Session->Island(),TEXT("Profile")):FString(TEXT("Natural")));
         Rows.Last().Hint=Enabled?TEXT("Choose Natural to suspend light and wind. Save the change with a Waymark."):
             TEXT("Solo host. Choose Awakening beside your unlit lantern on a clear shore. Save with a Waymark.");
         if(Enabled){
@@ -155,6 +155,8 @@ void SWayfinderMenu::QuickSettings()
             Rule(TEXT("Profile"),TEXT("Aether profile"),TEXT("Solo owner. Changes apply at a safe boundary. Cycle to Awakening to reset. Existing bindings keep their edition."));
             Rule(TEXT("Peak"),TEXT("Maximum power"),TEXT("Custom · 1–60 W. New casts above the limit are refused."));
             Rule(TEXT("Sweep"),TEXT("Wind complexity"),TEXT("Custom · radius times seconds, up to 144. Lower values restrict larger patterns."));
+            Rule(TEXT("Links"),TEXT("Linked pads"),TEXT("Custom · allow transfers between clear pads. Changing rules releases pending reservations."));
+            Rule(TEXT("Alter"),TEXT("Material changes"),TEXT("Custom · allow new mill work. Finish any crossing and lower the load first."));
             Rule(TEXT("Weather"),TEXT("Local wind"),TEXT("Custom · allow or refuse new wind spells. Ordinary weather remains active."));
         }
     }
