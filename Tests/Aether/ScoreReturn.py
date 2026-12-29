@@ -161,3 +161,39 @@ with tempfile.TemporaryDirectory() as folder:
             assert "Dew needs" in exhausted and "513 J at #900" in exhausted and "Header 12501 mL" in exhausted
         print(next(x for x in ring.splitlines() if "struck" in x))
         print(f"PASS Rainwright local header {ml} mL, 45 J committed, roots 100 mL, return 800 mL for {pump} J")
+
+    # Teach exposure timing only. Depths, print, lens, charge and notes
+    # remain with the local journal, including after a refused import.
+    author=Path(folder)/"atlas"
+    reader=Path(folder)/"student"
+    steps=(root/"Tests/Aether/Sunprint.txt").read_text().splitlines()[1:]
+    opening=play(author,*steps,"expose","advance 4")
+    assert "3849 mJ on leaf" in opening and "578 J at #900" in opening
+    active=author.read_bytes()
+    play(author,"unbind","equip","remove focus","natural","expose","clear pool","scores")
+    assert author.read_bytes()==active
+    stop=play(author,"end score","end score","scores")
+    assert "587 J at #900" in stop and "Interrupted" in stop and "Recovered 9 J" in stop
+    closed=play(author,"equip","expose","advance 8","scores","note Private site")
+    assert "Filed" in closed and "7836 mJ on leaf" in closed and "569 J at #900" in closed
+    signed=author.read_bytes()
+    play(reader,*start)
+    pristine=reader.read_bytes()
+    teach("Amber")
+    local=play(reader,"select score 1","equip","expose","stow","scores")
+    assert "Sound a local pool" in local and "599 J at #900" in local and "7836 mJ" not in local
+    first=play(reader,"equip","north","sound pool","south","scores","expose","advance 4")
+    assert "8028 mJ on leaf" in first and "lens #42 at workshop" in first,first[-800:]
+    final=play(reader,"advance 4","scores","equip","north","clear pool","south","stow","unbind","natural")
+    assert "Filed" in final and "578 J at #900" in final and "Ordinary play" in final,final[-850:]
+    leaf=play(reader,"awakening","scores")
+    assert "8028 mJ on leaf" in leaf and "7836 mJ" not in leaf and "Dry proof" not in leaf
+    assert author.read_bytes()==signed
+    print("PASS Sunprint local teaching, two distinct private studies 7836 and 8028 mJ, cold lens recovery")
+    metered=play(author,"meter Umber","scores","seal score","share score")
+    assert "Draft proof" in metered and "9 clear" in metered and "569 J at #900" in metered
+    code=metered.split("> score1 Umber ")[-1].splitlines()[0]
+    assert code=="0 lamp 7 1 2 lamp 7 1 4 lamp 6 1",code
+    filed=play(author,"equip","expose","advance 5","scores")
+    assert "549 J at #900" in filed and "edition 2" in filed and "edition 1" in filed
+    print("PASS meter chose 7, 7, 6 J and retained the earlier leaf")

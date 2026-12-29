@@ -424,7 +424,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -436,7 +436,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
     if(!focus.allowed)return no("Permission denied.");
-    if(focus.expectedPattern&&focus.expectedPattern!=Id(cmd=="perform"?score.selected:book.light.revision))return no("Stale pattern.");
+    if(focus.expectedPattern&&focus.expectedPattern!=Id((cmd=="perform"||cmd=="expose")?score.selected:book.light.revision))return no("Stale pattern.");
     if(focus.expectedRules&&focus.expectedRules!=revision)return no("Rules changed.");
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
@@ -506,10 +506,11 @@ Result Session::apply(const std::string& c,Focus f){
         const bool interlock=watering()&&(c=="brake"||c=="disconnect probe");
         if(!interlock&&c!="end score")return no("Finish the lantern score or end score first.");
         const int remaining=score.live().remaining(score.age);
-        if(!f.clear||!f.near||!f.aimed||!stock.complete(shaft)||stock.core.item!=score.source||
+        if(!f.clear||!f.near||!f.aimed||(!atlas.mounted&&!stock.complete(shaft))||stock.core.item!=score.source||
            !stock.held(41)||binding!=score.socket||core+remaining>600)
             return no("Face the original socket with room in the original staff.");
         if(interlock&&works.propose(c,site,stock,links,elapsed)!=0)return no("Check the mill interlock.");
+        if(atlas.mounted&&!atlas.finish(stock,false))return no("Restore the original lens.");
         core+=remaining;score.returned=remaining;
         score.age=score.live().duration;
         score.project(air,lamp,lampW);
@@ -569,7 +570,19 @@ Result Session::apply(const std::string& c,Focus f){
             if(const auto* error=next.settle(score.live(),score.age,seconds,stock,elapsed))return no(error);
             works=next.station;site=next.lot;fall=next.field;spray=next.cup;
         }
+        if(atlas.mounted&&(!atlas.intact(stock)||pool.identity!=atlas.current.survey))return no("Original lens or staff missing.");
         if(!dormant&&!supply(seconds))return no("Check the regulator and lead contacts.");
+        int endAge=score.age;
+        if(score.running()&&!dormant){
+            endAge+=int(std::min<Id>(seconds,score.live().duration-score.age));
+            if(atlas.mounted){
+                auto next=atlas;
+                next.current.expose(score.live(),score.age,endAge);
+                if(endAge==score.live().duration&&!next.finish(stock,true))
+                    return no("Make room for the lens in the original staff.");
+                atlas=std::move(next);
+            }
+        }
         if(deck.charging){
             const int pulses=int(std::min<Id>(deck.charging,seconds));
             deck.charging-=pulses;core-=10*pulses;lift.source+=8*pulses;deck.heat+=2*pulses;
@@ -581,7 +594,7 @@ Result Session::apply(const std::string& c,Focus f){
         elapsed+=seconds;
         const bool performing=score.running();
         if(performing&&!dormant){
-            score.age+=int(std::min<Id>(seconds,score.live().duration-score.age));
+            score.age=endAge;
             score.project(air,lamp,lampW);
         }
         if(!performing&&!dormant){homeward(seconds);spray.run(works,seconds,path.held()?100:0);}
@@ -596,13 +609,18 @@ Result Session::apply(const std::string& c,Focus f){
         lift.advance(seconds);
         return yes("World interval settled.");
     }
+    if(c.starts_with("meter ")){
+        if(!host||!sketch||!safeRules()||pool.ready>elapsed||!Sunprint::meter(score,pool,*this,c.substr(6)))
+            return no("Check local sounding, rules, name and blank draft.");
+        return yes("Metered three exposures. Review scores, adjust cues or seal score.");
+    }
     if(SpellScore::editCommand(c)){
         if(!host||!sketch||!safeRules()||!(c.starts_with("arrange ")?
            score.arrange(c.substr(8),book.light,air.draft):score.edit(c)))
             return no("Check the score name, ordered times, overlapping channels, units and page limits.");
         return yes("Score page updated. Use scores to review.");
     }
-    if(c=="perform"){
+    if(c=="perform"||c=="expose"){
         if(!host||!sketch||!score.selected)return no("Select a sealed lantern score first.");
         if(const auto reason=score.live().refusal(*this);!reason.empty())return no(reason.c_str());
         if(!f.near||!f.clear||!f.aimed||!bound||!binding||lamp||leadCm||path.held()||pool.charge||
@@ -615,9 +633,16 @@ Result Session::apply(const std::string& c,Focus f){
             Rainwright trial{works,site,fall,spray};
             if(const auto* error=trial.settle(score.live(),0,score.live().duration,stock,elapsed))return no(error);
         }
+        if(c=="expose"){
+            if(!Sunprint::recipe(score.live()))return no("Seal exactly three lamp cues, one per row.");
+            if(!atlas.start(pool,binding,shaft,score.selected,elapsed,stock))
+                return no("Sound a local pool and wait one second. Check the lens.");
+            equipped=selected=false;
+        }
         core-=score.live().cost;
         score.socket=binding;score.source=stock.core.item;score.age=score.returned=0;score.oldWatts=lampW;
         score.project(air,lamp,lampW);
+        if(atlas.mounted)return yes("Lens 42 at the workshop. End score returns lens and unused light.");
         return yes("Score anchored. Stow freely or end score at this lantern.");
     }
     if(bird.flying()&&(c=="bind"||c=="unbind"||c=="open path"||c=="erase path"))
@@ -1094,6 +1119,7 @@ std::string Session::status()const{
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(score.running())out<<" | score "<<score.live().name<<" #"<<score.selected<<" "<<score.age<<"/"
         <<score.live().duration<<" s, "<<score.live().remaining(score.age)<<" J reserved including lamp";
+    if(atlas.mounted)out<<" | lens #42 at workshop, "<<atlas.current.received()<<" mJ on leaf";
     if(watering())out<<" | spring "<<spray.springJ<<" J | nozzle "<<nozzle()<<" mL/s, roots "<<works.rootMl<<" mL, bell "<<site.vibrationJ<<" s";
     if(bird.flying())out<<" | flight "<<bird.flight<<" "<<bird.age<<"/"<<bird.total<<" s";
     else if(bird.delivered)out<<" | delivered "<<bird.delivered<<" J to #"<<bird.socket;

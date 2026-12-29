@@ -10,6 +10,7 @@
 #include "Winding.h"
 #include "Rules.h"
 #include "Rainwright.h"
+#include "Sunprint.h"
 #include "Works.h"
 #include "FallStudy.h"
 #include "Afterrain.h"
@@ -102,6 +103,8 @@ struct Session : RuleSet {
     Air air;
     Manuscript book;
     SpellScore score;
+    Sunprint atlas;
+    std::string atlasPage()const{return atlas.leaf(pool,score,binding,shaft,elapsed);}
     bool watering()const{return score.running()&&score.live().hydraulic();}
     int nozzle()const{
         if(!watering())return spray.left?spray.flow:0;

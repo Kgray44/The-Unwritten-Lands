@@ -255,7 +255,7 @@ int main(int argc,char** argv){
                 std::cout<<(s.score.selected?s.score.live().code():"Select a sealed score first.")<<"\n";
             }else{
                 if(c!="scores")depth=c=="simple"?0:c=="advanced"?1:2;
-                std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage();
+                std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage();
             }
             continue;
         }
@@ -266,6 +266,7 @@ int main(int argc,char** argv){
         }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Sunprint: equip, north, sound pool, south. Bind a short wick and let it fade. Try meter Amber, scores, seal score, expose, end score or finish to file.\n";
             std::cout<<"Rainwright: after Dew Stitch, try cue 0 spire 8, cue 8 chime 1, cue 9 dew 1. Fan takes 200 mL/s. Check scores before performing.\n";
             std::cout<<"Lamp scores: arrange Dawn combines current Light and Autumn. Or score Dawn, cue 0 lamp 5 4, cue 0 ring 12 4 1, engineering, seal score. Equip and perform at a dark bound lamp. End score to recover.\n"
                         "Simple, advanced or engineering (lowercase). Try rehearse 2, undo cue, discard score, revise score 1, replace cue 2 0 ring 12 4 -1, select score 1, share score, learn score1 ...\n";
@@ -365,7 +366,7 @@ int main(int argc,char** argv){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
-            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage();
+            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage();
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}
