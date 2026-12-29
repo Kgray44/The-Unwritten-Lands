@@ -1145,6 +1145,44 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFieldEquipment,"Unwritten.Aether.FieldEquipment",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherFieldEquipment::RunTest(const FString&)
+{
+    // An in-process editor check of the same command and Waymark owners.
+    // Capture, possession, actual contact and cold return still need a walk.
+    const FGuid World(17,3,4,1),Lamp(93,5,6,8);
+    Aether::Reach Bank;
+    if(!Bank.open(11,FirstLight::Identity(World),13,FirstLight::Identity(Lamp),
+        {{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Action:{"inspect","sketch","recover","gather 101","assemble","charge wing"})
+        if(!TestTrue(UTF8_TO_TCHAR(Action),Bank.command(Action)))return false;
+    TestTrue(TEXT("Staff gross kilograms"),FMath::Abs(Aether::WingCell::payload(Bank.model)-1.01)<1.e-7);
+    TestFalse(TEXT("No second winding"),Bank.command("charge wing"));
+    if(!Bank.command("release wing")||!Bank.command("prime soles"))return false;
+    TestFalse(TEXT("Insufficient stroke"),Bank.model.arrest(100,6,.04,[](auto){return true;}));
+    TestTrue(TEXT("Accepted landing reaction"),Bank.model.arrest(100,6,.4,[](auto Hit){
+        return FMath::Abs(Hit.impulse-30.)<1.e-7;
+    }));
+    if(!Bank.command("shed rain")||!Bank.tick(15000)||Bank.model.trail.seconds)return false;
+    for(auto Action:{"fit wheel","equip","feed","advance 14","bank soil","fit track","stow",
+        "open breaker","rig cabin","load cart","trim cart","close breaker","raise cabin"})
+        if(!TestTrue(UTF8_TO_TCHAR(Action),Bank.command(Action)))return false;
+    TestTrue(TEXT("No moving save"),Bank.bytes().empty());
+    if(!Bank.tick(4000)||!Bank.command("open breaker"))return false;
+    auto* Record=NewObject<UWaymark>();
+    Record->WorldId=World;Record->Recipe.Seed=11;Record->TerrainDigest=13;
+    TSharedPtr<FRiverbank> Reader;
+    if(!FirstLight::Encode(Record->RiverLight,Lamp,Bank.bytes())||
+       !FirstLight::Decode(*Record,Reader)||!Reader)return false;
+    auto& Restored=Reader->Trip;
+    const auto& Works=Restored.model.works;
+    TestTrue(TEXT("Top latch"),Works.rail.vertical&&Works.rail.stop==4&&Restored.model.stock.parent(307)==54);
+    const int32 Before=Works.buffer;
+    TestTrue(TEXT("Return without power"),Restored.command("lower cabin")&&Restored.tick(4000)&&
+        Works.buffer==Before&&Restored.command("unload cart")&&!Restored.command("unload cart"));
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherCistern,"Unwritten.Aether.Cistern",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherCistern::RunTest(const FString&)
