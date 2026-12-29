@@ -1,0 +1,19 @@
+cascade
+inspect
+sketch
+recover
+gather 101
+assemble
+equip
+light
+aim
+cast
+advance 10
+stow
+fit wheel
+lay pair
+dock pair
+run stream
+crank
+crank
+regulator

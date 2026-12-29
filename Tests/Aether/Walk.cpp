@@ -53,6 +53,8 @@ int main(int argc,char** argv){
         }
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
+            if(c=="dock pair"&&(!SurveyBoots::valid(feet,*course,field)||!course->tray(field)))
+                return {false,"Need a level dry regulator tray."};
             if(c=="scout left"||c=="scout right"){
                 const auto local=course->survey(field);
                 if(!local||!MillLedge::authorized(field,Custody::Maker,*local)||
@@ -383,6 +385,7 @@ int main(int argc,char** argv){
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
             for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
             std::cout<<"\n";
+            std::cout<<"At brass: fit wheel, lay pair, dock pair, crank, regulator, trim coil / raise coil, turn coil / align coil, open lamp / close lamp, advance 1, release pair.\n";
             std::cout<<"DC probes: trace, trace hold, trace live, trace trigger, trace recent, trace zoom (8 or 32 active seconds).\n";
             std::cout<<"awakening > inspect > sketch > recover > gather 101 > pack > keep 101 > release 101 > choose 101 > assemble\n"
                 "equip > light > aim > cast > invite > accept > revoke > steer > bind > stow > advance 20 > save > quit > resume\n"
@@ -401,7 +404,7 @@ int main(int argc,char** argv){
             if(!view.count)std::cout<<"No matching samples. Turn the crank, then advance time.\n";
             for(int i=0;i<view.count;++i){
                 const auto p=view.rows[i];
-                std::cout<<(i==view.trigger?"* ":"  ")<<(p.charging?"shaft to cell":"cell to lamp")
+                std::cout<<(i==view.trigger?"* ":"  ")<<(p.charging?"shaft to cell":p.shared?"cell to lamp + core":"cell to lamp")
                     <<" / "<<p.seconds<<" s / "<<p.inW<<" W -> "<<p.outW<<" W / "<<p.inW-p.outW<<" W loss\n";
             }
         }else if(c=="help"){
@@ -456,12 +459,15 @@ int main(int argc,char** argv){
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
             std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
+        }else if(shore&&s.awake&&c=="regulator"){
+            std::cout<<s.regulator()<<"\n";
         }else if(shore&&s.awake&&c=="works"){
             std::cout<<s.works.report(s.site)<<"\n";
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
             if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
+            if(shore&&s.twin.joined)std::cout<<s.regulator()<<"\n";
             if(shore&&field.terrain>=35)std::cout<<field.skyPage();
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";

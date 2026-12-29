@@ -460,7 +460,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "fold arch","open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!TwinLoad::action(cmd)&&!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -485,7 +485,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="release pair"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -578,6 +578,10 @@ Result Session::apply(const std::string& c,Focus f){
         if(bird.flying())return no("Let the swallow land or fold it at the bank first.");
         if(!works.rail.docked())return no("Lower the cabin before changing world rules.");
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
+        if(twin.joined){
+            if(!releasePair())return no("Restore the original cradle before changing rules.");
+            leadCm=0;
+        }
         if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
         if(path.held()&&(!proposed.links||!proposed.alteration||proposed.peak<lampW+1))path.socketBinding=0;
         spray.stop();
@@ -706,6 +710,24 @@ Result Session::apply(const std::string& c,Focus f){
         return no("The swallow still needs that path and socket.");
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(host&&TwinLoad::action(c)){
+        if(!f.aimed||equipped||!safeRules())return no("Stow, stop active work and face the regulator.");
+        if(c=="dock pair"){
+            if(!leadCm||!sketch||!works.installed||works.automatic||works.feeding||works.spar.courier||
+               works.jam||!works.sensor||!alteration||peak<5||wingMounted||trail.armed||trail.seconds||
+               !stock.complete(shaft)||winding.fault()||stock.parent(52)!=53||stock.parent(900)!=9||
+               !stock.move(41,900,48))return no("Fit wheel, lay pair and stow a sound staff. Check probe, brake and rules.");
+            ++stock.core.revision;
+            twin={};twin.joined=true;
+        }else if(!twin.joined)return no("Dock pair first.");
+        else if(c=="release pair"){
+            if(!releasePair())return no("Restore the original staff.");
+            return yes(leadCm?"Core back in staff. Lamp remains connected.":"Core back in staff. Pair recovered.");
+        }else if(!twin.adjust(c))return no("Unknown regulator setting.");
+        return {true,regulator()};
+    }
+    if(twin.joined&&c!="crank"&&c!="brake"&&c!="release brake"&&c!="attach probe"&&c!="disconnect probe")
+        return no("Release pair at the brass before moving stock or switching loads.");
     if(!host&&Slipway::action(c)){
         if(!f.aimed)return no("Face the slipway.");
         return buildHull(c);

@@ -9,18 +9,18 @@ namespace Aether {
 struct Probes {
     struct Pair {
         double seconds=0,inW=0,outW=0;
-        bool charging=false;
+        bool charging=false,shared=false;
     };
     std::array<Pair,32> samples{};
     int count=0;
-    void record(double seconds,double sourceJ,double sinkJ,bool charging){
+    void record(double seconds,double sourceJ,double sinkJ,bool charging,bool shared=false){
         if(!(seconds>0&&seconds<=1&&sourceJ>0&&sinkJ>=0&&sinkJ<=sourceJ+1e-7)||
            !std::isfinite(sourceJ/seconds)||!std::isfinite(sinkJ/seconds))return;
         if(count==32){
             std::move(samples.begin()+1,samples.end(),samples.begin());
             --count;
         }
-        samples[count++]={seconds,sourceJ/seconds,sinkJ/seconds,charging};
+        samples[count++]={seconds,sourceJ/seconds,sinkJ/seconds,charging,shared};
     }
     struct Window {
         std::array<Pair,32> rows{};

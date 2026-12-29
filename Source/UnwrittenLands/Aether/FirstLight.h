@@ -13,6 +13,7 @@
 #include "Sunprint.h"
 #include "Wayfold.h"
 #include "Works.h"
+#include "TwinLoad.h"
 #include "FallStudy.h"
 #include "FallLine.h"
 #include "Afterrain.h"
@@ -139,8 +140,27 @@ struct Session : RuleSet {
     int burnW()const{return lampW+(guiding()?1:0);}
     // Fixed shore loom uses the regulator's one existing storage cell.
     int leadCm=0;
-    bool lineLive()const{return awake&&leadCm&&site.dc.cell.StoredJ>0&&!site.dc.cell.Tripped;}
+    TwinLoad twin;
+    std::string regulator()const{
+        return twin.page(site.dc,stock.core.joules,leadCm,peak,works.sensor,works.jam);
+    }
+    bool releasePair(){
+        if(!twin.joined||stock.parent(900)!=9||!stock.move(41,48,900))return false;
+        ++stock.core.revision;
+        if(!twin.lamp)leadCm=0;
+        twin={};return true;
+    }
+    bool lineLive()const{return awake&&(!twin.joined||twin.lamp)&&leadCm&&site.dc.cell.StoredJ>0&&!site.dc.cell.Tripped;}
+    bool coilLive()const{
+        return awake&&leadCm&&site.dc.contact&&!site.dc.cell.Tripped&&
+            twin.active(site.dc.cell.StoredJ,stock.core.joules,peak,works.sensor,works.jam);
+    }
     bool supply(std::uint64_t seconds){
+        if(twin.joined&&awake&&seconds){
+            if(!leadCm||stock.parent(41)!=48||stock.parent(900)!=9||stock.parent(52)!=53||
+               !works.installed||!alteration)return false;
+            return twin.settle(site.dc,stock.core.joules,leadCm,peak,works.sensor,works.jam,seconds);
+        }
         if(!lineLive()||!seconds)return true;
         auto next=site.dc;
         next.cutCm=500;next.separationCm=leadCm;
