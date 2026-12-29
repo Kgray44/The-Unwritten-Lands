@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Aether/Riverbank.h"
 #include "Kestrel/KestrelPractice.h"
 #include "Components/InputComponent.h"
 #include "Character/ExplorerCrouch.h"
@@ -401,6 +402,8 @@ bool AHorizonController::IsProvinceVisit(const ACharacter* Visitor) const
 
 void AHorizonController::OnUnPossess()
 {
+    if (GetWorld() && GetNetMode()==NM_Standalone)
+        if (auto* Land=FindIsland(GetWorld())) FirstLight::Interrupt(*Land);
     ExplorerCrouch::Cancel(GetCharacter());
     Super::OnUnPossess();
 }

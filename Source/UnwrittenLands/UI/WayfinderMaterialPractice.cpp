@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "../Integration/FoundrySession.h"
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
@@ -147,6 +148,12 @@ void SWayfinderMenu::GameplayMaterials()
         if(Trial.Next)Add(TEXT("View crafted objects"),[this]{GameplayMaterialCategory=2;Show(EFieldPage::FieldInventory);});
         Add(TEXT("Save field journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Field journal saved."):TEXT("Journal not saved.");Show(Page,Focus);},TEXT("Immutable receipt"));
     }else{
+        if(Island&&FirstLight::Active(*Island)){
+            Add(TEXT("Riverbank · staff and crystal"),[this]{
+                LeafMessage.Reset();Show(EFieldPage::Grimoire);
+            },TEXT("World stock"));
+            Rows.Last().Hint=FirstLight::Pack(*Island);
+        }
         const TCHAR* Categories[]={TEXT("Twigs"),TEXT("Fibers"),TEXT("Woven baskets")};
         Choice(TEXT("Pack section"),[this](int32 D){GameplayMaterialCategory=(GameplayMaterialCategory+D+3)%3;GameplayMaterialPage=0;Show(Page,Focus);},Categories[GameplayMaterialCategory]);
         const int32 Count=GameplayMaterialCategory==0?int32(Trial.Twigs.Count):GameplayMaterialCategory==1?int32(Trial.Fiber.Count):int32(Trial.Next);

@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "WayfinderII/FieldInk.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Async/Async.h"
@@ -12,6 +13,7 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Rendering/DrawElements.h"
+#include "Widgets/Input/SEditableTextBox.h"
 
 namespace FieldJournal
 {
@@ -211,4 +213,62 @@ void SWayfinderMenu::Journal()
                 + SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
                 [ Words(TEXT("Readings at opening     ·     Notes from all journeys"),"Regular",12,Ink) ]
             ] ];
+}
+
+void SWayfinderMenu::Grimoire()
+{
+    Title=TEXT("Grimoire");Kicker=TEXT("FIRST LIGHT");
+    auto* Land=Session->Island();
+    if(!Land||!FirstLight::Active(*Land)){
+        Add(TEXT("Return to the journal"),[this]{Back();});return;
+    }
+    Detail=LeafMessage.IsEmpty()?TEXT("Edit the next cast. A bound lantern keeps its own edition."):LeafMessage;
+    auto Change=[this](FString Label,FString Action,int D){
+        Add(MoveTemp(Label),[this,Action,D]{
+            auto* Current=Session->Island();
+            if(!Current||!Session->Solo())return;
+            LeafMessage=FirstLight::Edit(*Current,Action,D);
+            Show(Page,Focus);
+        });
+        Rows.Last().Hint=Detail;
+    };
+    Change(TEXT("Light   +1 W"),TEXT("Power"),1);
+    Change(TEXT("Light   −1 W"),TEXT("Power"),-1);
+    Change(TEXT("Lantern   +5 s"),TEXT("Time"),1);
+    Change(TEXT("Lantern   −5 s"),TEXT("Time"),-1);
+    Change(TEXT("Autumn radius   +1 m"),TEXT("Radius"),1);
+    Change(TEXT("Autumn radius   −1 m"),TEXT("Radius"),-1);
+    Change(TEXT("Sweep   +1 s"),TEXT("Sweep"),1);
+    Change(TEXT("Sweep   −1 s"),TEXT("Sweep"),-1);
+    Change(TEXT("Reverse the spiral"),TEXT("Spin"),1);
+    Change(TEXT("Copy this edition"),TEXT("duplicate"),0);
+    Change(TEXT("Bookmark both patterns"),TEXT("pin"),0);
+    Change(TEXT("Recall bookmark"),TEXT("favorite"),0);
+    Add(TEXT("Return to the journal"),[this]{Back();});
+    WaymarksBegin=Rows.Num();
+    const WayfinderII::FFieldInk Palette(*Session);
+    const bool Contrast=Session->Preferences->Options.HighContrast;
+    const auto Paper=Contrast?Palette.Deep:FieldJournal::Colour(242,232,205);
+    const auto Ink=Contrast?Palette.Ivory:FieldJournal::Colour(27,56,59);
+    auto Words=[&](const FString& Text,int32 Pt){
+        return SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(Ink)
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(Pt*Palette.Scale)))
+            .WrapTextAt(490).LineHeightPercentage(1.15f);
+    };
+    const auto Epoch=Generation;
+    Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
+        [ SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("Margin note   ·   Enter to record"),13) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox)
+                .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
+                    if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
+                    if(auto* Current=Session->Island()){
+                        LeafMessage=FirstLight::Edit(*Current,FString(TEXT("note "))+Text.ToString());
+                        Show(Page,Focus);
+                    }
+                }) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,18)[ Words(Detail,13) ]
+        ];
 }

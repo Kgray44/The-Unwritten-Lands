@@ -1,0 +1,404 @@
+#include "Riverbank.h"
+#include "Reach.h"
+#include "../Horizon.h"
+#include "../Homestead/HomeRules.h"
+#include "../Equipment/FieldAccess.h"
+#include "../Kestrel/KestrelPractice.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
+#include "../UI/WayfinderHUD.h"
+#include "../UI/WayfinderPreferences.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Crc.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+
+struct FRiverbank {
+    Aether::Reach Trip;
+    FGuid Lamp;
+    TWeakObjectPtr<ACharacter> Reader;
+    TArray<TWeakObjectPtr<USceneComponent>> Parts;
+    TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount;
+    TWeakObjectPtr<UPointLightComponent> Spark,Pool;
+    FVector Column=FVector::ZeroVector;
+    double Last=-1,Drop=-1;
+    int32 Index=0;
+    bool Wait=true;
+    FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
+    void Clear(){
+        for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
+        Parts.Reset();Reader.Reset();Wait=true;
+    }
+    void Keys(){
+        auto Read=[](const TCHAR* Name,FKey& Key){
+            FString Text;
+            if(GConfig->GetString(TEXT("AetherControls"),Name,Text,GGameUserSettingsIni)){
+                FKey Candidate{FName(*Text)};
+                if(Candidate.IsValid()&&!Candidate.IsAnalog())Key=Candidate;
+            }
+        };
+        Read(TEXT("Next"),Next);Read(TEXT("Confirm"),Act);Read(TEXT("Cancel"),Back);
+    }
+};
+namespace FirstLight {
+static uint64 Identity(FGuid Id){
+    return Aether::channel((uint64(Id.A)<<32)|Id.B,(uint64(Id.C)<<32)|Id.D,1);
+}
+static bool Live(const AIsland& Land){
+    return Land.Ready&&Land.HasAuthority()&&Land.GetNetMode()==NM_Standalone&&Land.WorldId.IsValid()&&!Land.IsShowcase();
+}
+static FVector Position(const AIsland& Land,Aether::BankPoint P){
+    return Land.GetActorLocation()+FVector(P.x,P.y,P.z);
+}
+static bool Current(const AIsland& Land){
+    if(!Land.RiverLight||!Live(Land))return false;
+    const auto& T=Land.RiverLight->Trip;
+    return T.model.stock.graph.World==Identity(Land.WorldId)&&T.terrain==Land.Digest&&
+        T.model.origin==uint32(Land.Recipe.Seed);
+}
+bool Active(const AIsland& Land){return Current(Land)&&Land.RiverLight->Trip.model.awake;}
+void Interrupt(AIsland& Land){
+    if(!Land.RiverLight)return;
+    auto& R=*Land.RiverLight;
+    if(R.Trip.model.equipped)R.Trip.command("stow");
+    if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
+    if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
+    R.Wait=true;
+}
+bool Funded(const AIsland& Land,FGuid Id){
+    return Active(Land)&&Land.RiverLight->Lamp==Id&&Land.RiverLight->Trip.model.bound&&Land.RiverLight->Trip.model.lamp>0;
+}
+void Release(AIsland& Land){
+    if(Land.RiverLight)Land.RiverLight->Clear();
+    Land.RiverLight.Reset();
+}
+void Commit(AIsland& Land,TSharedPtr<FRiverbank> Pending){
+    Release(Land);
+    if(Pending)Pending->Keys();
+    Land.RiverLight=MoveTemp(Pending);
+}
+bool Capture(const AIsland& Land,UWaymark& Record){
+    if(!Land.RiverLight)return true;
+    if(!Current(Land)||Record.WorldId!=Land.WorldId||Record.TerrainDigest!=Land.Digest)return false;
+    auto Data=Land.RiverLight->Trip.bytes();
+    if(Data.empty())return false;
+    auto Id=Land.RiverLight->Lamp;
+    auto& Bytes=Record.RiverLight;
+    Bytes.Reset();
+    FMemoryWriter Out(Bytes);
+    uint32 Sum=0;
+    Out<<Sum<<Id;
+    Out.Serialize(Data.data(),Data.size());
+    if(Out.IsError()||Bytes.Num()>32768)return false;
+    Sum=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4);
+    Out.Seek(0);Out<<Sum;
+    TSharedPtr<FRiverbank> Verify;
+    return !Out.IsError()&&Decode(Record,Verify)&&Verify&&Verify->Trip.bytes()==Data;
+}
+bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
+    const auto& Bytes=Record.RiverLight;
+    if(Bytes.IsEmpty()){Pending.Reset();return true;}
+    if(Bytes.Num()<32||Bytes.Num()>32768||!Record.WorldId.IsValid())return false;
+    FMemoryReader In(Bytes);
+    auto Candidate=MakeShared<FRiverbank>();
+    uint32 Sum=0;
+    In<<Sum<<Candidate->Lamp;
+    if(In.IsError()||!Candidate->Lamp.IsValid()||Sum!=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4))return false;
+    const std::string Data(reinterpret_cast<const char*>(Bytes.GetData()+In.Tell()),Bytes.Num()-In.Tell());
+    if(!Candidate->Trip.read(Data,uint32(Record.Recipe.Seed),Identity(Record.WorldId),
+        Record.TerrainDigest,Identity(Candidate->Lamp)))return false;
+    Pending=MoveTemp(Candidate);return true;
+}
+FString Enable(AIsland& Land,ACharacter& Player){
+    auto* PC=Cast<AHorizonController>(Player.GetController());
+    auto* Homes=Land.FindComponentByClass<UHomestead>();
+    if(!Live(Land)||!PC||!PC->IsLocalController()||PC->GetPawn()!=&Player||!Homes||
+       Player.GetWorld()!=Land.GetWorld()||!Player.GetCharacterMovement()->IsMovingOnGround())
+        return TEXT("Stand on dry ground in your solo world.");
+    if(AQuartermasterPracticeBank::Find(Player))return TEXT("Pack the practice bank away first.");
+    if(Land.RiverLight){
+        if(!Current(Land))return TEXT("Return to the original island.");
+        auto& State=*Land.RiverLight;
+        if(!State.Trip.command(State.Trip.model.awake?"natural":"awakening"))
+            return TEXT("Stow the staff and let the wind settle first.");
+        State.Clear();State.Last=-1;
+        return Active(Land)?TEXT("Awake. Return to the original lantern."):TEXT("Natural. Your work and residual charge are preserved.");
+    }
+    const FHomePiece* Near=nullptr;
+    double Range=450.;
+    for(const auto& Item:Homes->State().Pieces){
+        if(Item.Kind!=EHomeKind::Lantern||Item.Active||HomeRules::Packed(Item)||!Homes->PlacedLantern(Item.Id))continue;
+        const double D=FVector::Dist(Player.GetActorLocation(),Land.GetActorLocation()+Item.At);
+        if(D<Range){Near=&Item;Range=D;}
+    }
+    if(!Near)return TEXT("Build a lantern near water. Turn it off and stand within 4 m.");
+    auto Candidate=MakeShared<FRiverbank>();
+    Candidate->Lamp=Near->Id;
+    const auto Key=Identity(Near->Id);
+    const auto Cm=[](double N){return FMath::RoundToInt(N);};
+    const Aether::BankPoint Lamp{Cm(Near->At.X),Cm(Near->At.Y),Cm(Near->At.Z)};
+    const auto Sample=[&](Aether::BankPoint P){
+        const FVector At=Position(Land,P);
+        const auto S=Land.SampleEnvironment(At);
+        if(!S.bValid)return Aether::SurveyPoint{};
+        const bool Wet=S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+6.;
+        const double Height=Wet?S.Water.SurfaceZ:S.FloorZ;
+        if(!FMath::IsFinite(Height))return Aether::SurveyPoint{};
+        if(!Wet){
+            FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(ReachGround),false,&Player);
+            FVector Ground(At.X,At.Y,Height);
+            if(!Land.GetWorld()->LineTraceSingleByChannel(Hit,Ground+FVector(0,0,110),Ground-FVector(0,0,35),ECC_Visibility,Q)
+                ||Hit.ImpactNormal.Z<.82||FMath::Abs(Hit.ImpactPoint.Z-Height)>8)return Aether::SurveyPoint{};
+        }
+        return Aether::SurveyPoint{true,Wet,Cm(Height-Land.GetActorLocation().Z)};
+    };
+    Aether::Shore Site;
+    if(!Aether::survey(Lamp,Key,Sample,Site)||
+       !Candidate->Trip.open(uint32(Land.Recipe.Seed),Identity(Land.WorldId),Land.Digest,Key,Site))
+        return TEXT("No clear shore within 14 m. Try a flatter bank beside water.");
+    Commit(Land,MoveTemp(Candidate));
+    return TEXT("Awakening. Look for a suspended pebble near your lantern.");
+}
+FString Pack(const AIsland& Land){
+    if(!Active(Land))return {};
+    const auto& M=Land.RiverLight->Trip.model;
+    FString Result;
+    for(const auto& Source:M.stock.sources)if(Source.event.History)
+        Result+=FString::Printf(TEXT("#%llu  %s  ·  %s\n"),uint64(Source.item),Source.item==41?TEXT("crystal"):
+            Source.item==101?TEXT("scarred cherry"):TEXT("smooth cherry"),
+            M.stock.parent(Source.item)==900?TEXT("fitted"):TEXT("loose"));
+    const auto Status=M.status();
+    return Result+UTF8_TO_TCHAR(Status.c_str());
+}
+FString Page(const AIsland& Land){
+    if(!Active(Land))return {};
+    const auto& R=*Land.RiverLight;
+    const auto& M=R.Trip.model;
+    FString Hint=FString::Printf(TEXT("%s next    %s confirm    %s cancel\n"),*R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString());
+    if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
+    return Hint+UTF8_TO_TCHAR(PageText.c_str())+TEXT("\n")+Pack(Land);
+}
+FString Edit(AIsland& Land,const FString& Action,int D){
+    if(!Active(Land))return TEXT("No active bank.");
+    auto& T=Land.RiverLight->Trip;
+    const auto& M=T.model;
+    if(!M.sketch)return TEXT("Sketch the winding first.");
+    const auto& L=M.book.light;const auto& P=M.air.draft;
+    std::string Cmd;
+    if(Action==TEXT("Power")||Action==TEXT("Time"))Cmd="inscribe "+L.name+" "+
+        std::to_string(L.watts+(Action==TEXT("Power")?D:0))+" "+std::to_string(L.seconds+(Action==TEXT("Time")?5*D:0));
+    else if(Action==TEXT("Radius")||Action==TEXT("Sweep")||Action==TEXT("Spin"))Cmd="edit "+P.name+" "+
+        std::to_string(P.radius+(Action==TEXT("Radius")?D:0))+" "+std::to_string(P.duration+(Action==TEXT("Sweep")?D:0))+
+        " "+std::to_string(Action==TEXT("Spin")?-P.spin:P.spin);
+    else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note ")))
+        Cmd=TCHAR_TO_UTF8(*Action);
+    if(!T.command(Cmd))return TEXT("Outside the safe range, or no free bookmark. Earlier edition retained.");
+    return TEXT("Edition recorded. Bound lanterns keep their original settings.");
+}
+void Wind(const AIsland& Land,FVector Point,FIslandSample& Sample){
+    if(!IsInGameThread()||!Active(Land))return;
+    const auto& R=*Land.RiverLight;
+    const auto& Air=R.Trip.model.air;
+    if(!Air.left||!Sample.bValid)return;
+    const FVector Offset=(Point-R.Column)*.01;
+    if(Offset.SizeSquared2D()>900.)return;
+    const auto* Homes=Land.FindComponentByClass<UHomestead>();
+    const double Exposure=Homes?1.-Homes->CoverAt(Point):1.;
+    // The ordinary horizontal sample remains intact. Apply local shelter
+    // only to the disturbance and share it across water and wing queries.
+    const auto Local=Air.sample({Identity(Land.WorldId),R.Trip.model.revision,Sample.ServerSeconds,
+        {Sample.Wind.X,Sample.Wind.Y,0},1.,0,0,(Sample.FloorZ-R.Column.Z)*.01,1.},
+        {Offset.X,Offset.Y,Offset.Z},true,R.Trip.millis*.001);
+    if(!Local.Valid)return;
+    Sample.Wind+=(FVector2D(Local.Wind.x,Local.Wind.y)-Sample.Wind)*Exposure;
+    Sample.LocalVerticalMps=Local.Wind.z*Exposure;
+}
+static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
+    if(!Homes.Round||!Homes.Timber||!Land.GetRootComponent())return false;
+    auto Place=[&](USceneComponent* Part,USceneComponent* Parent,FVector At){
+        Land.AddInstanceComponent(Part);Part->SetMobility(EComponentMobility::Movable);
+        Part->SetupAttachment(Parent);Part->SetRelativeLocation(At);
+        Part->RegisterComponent();R.Parts.Add(Part);
+    };
+    auto Shape=[&](USceneComponent* Parent,FVector At,FVector Cm,FColor Colour,bool Round=true){
+        auto* Part=NewObject<UStaticMeshComponent>(&Land,NAME_None,RF_Transient);
+        Part->SetStaticMesh(Round?Homes.Round.Get():Homes.Timber.Get());
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetRelativeScale3D(Cm/100.);
+        Part->SetMaterial(0,Homes.Finish(Colour));Place(Part,Parent,At);
+        return Part;
+    };
+    auto* Root=Land.GetRootComponent();
+    auto* Shaft=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Shaft,Root,FVector::ZeroVector);R.Shaft=Shaft;
+    const FColor Cherry(115,53,33),Copper(198,117,46);
+    Shape(Shaft,{0,0,-22},{3.5,3.5,114},Cherry);
+    Shape(Shaft,{2,0,47},{3,3,26},Cherry)->SetRelativeRotation(FRotator(10,0,0));
+    Shape(Shaft,{0,0,1},{4,4,16},{63,42,32});
+    for(int I=0;I<6;++I)Shape(Shaft,{0,0,25.+I*1.5},{4,4,.7},Copper);
+    Shape(Shaft,{4,0,61},{5,5,6},{133,202,194});
+    Shaft->SetVisibility(false,true);
+    const auto& Site=R.Trip.shore;
+    R.Mount=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,5),{24,19,10},Copper,false);
+    R.Stone=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,15),{8,9,14},{122,209,191});
+    auto Branch=[&](double Side,FColor Tone){
+        auto* Twig=Shape(Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(Side,0,4),{4,4,136},Tone);
+        Twig->SetRelativeRotation(FRotator(0,0,90));return Twig;
+    };
+    R.Scar=Branch(-6,Cherry);R.Smooth=Branch(6,{154,97,62});
+    R.Pebble=Shape(Root,FVector::ZeroVector,{9,7,6},{89,83,74});
+    auto Glow=[&](){
+        auto* Part=NewObject<UPointLightComponent>(&Land,NAME_None,RF_Transient);
+        Part->SetLightColor(FLinearColor(1.f,.53f,.17f));Part->SetAttenuationRadius(320);
+        Part->SetCastShadows(false);Place(Part,Root,FVector::ZeroVector);
+        auto* Centre=Shape(Part,FVector::ZeroVector,{3,3,5},{250,194,87});
+        Centre->SetMaterial(0,Homes.LanternGlass());
+        Part->SetVisibility(false,true);return Part;
+    };
+    R.Spark=Glow();R.Pool=Glow();
+    return true;
+}
+static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
+    if(R.Act==R.Next||R.Back==R.Next||R.Back==R.Act)return false;
+    for(const auto& Entry:AHorizonController::Bindings()){
+        const auto Key=PC.BoundKey(Entry.Original);
+        if(Key==R.Act||Key==R.Next||Key==R.Back)return false;
+    }
+    return true;
+}
+static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
+    "equip","light","aim","cast","steer","bind","stow","unbind","equip","autumn","updraft","gust",
+    "stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
+void Step(AIsland& Land,double Time){
+    if(!Current(Land)){Release(Land);return;}
+    auto& R=*Land.RiverLight;
+    auto& T=R.Trip;
+    auto& M=T.model;
+    if(!M.awake)return;
+    auto* H=Land.FindComponentByClass<UHomestead>();
+    if(!H||!FMath::IsFinite(Time))return;
+    const double Now=Time*1000.;
+    if(R.Last<0||Now<R.Last)R.Last=Now;
+    const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
+    if(Elapsed&&!T.tick(Elapsed)){R.Clear();return;}
+    R.Last+=Elapsed;
+    auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
+    auto* C=PC?PC->GetCharacter():nullptr;
+    if(R.Reader.Get()!=C){
+        if(M.equipped)T.command("stow");
+        R.Reader=C;R.Wait=true;
+    }
+    if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
+    for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
+    auto* Lamp=H->PlacedLantern(R.Lamp);
+    const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
+    const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
+    const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
+    R.Pool->SetVisibility(Open&&M.bound&&M.lamp>0,true);
+    R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*M.lampW);
+    R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
+    R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
+    R.Stone->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop);
+    R.Pebble->SetVisibility(false);
+    R.Shaft->SetVisibility(false,true);R.Spark->SetVisibility(false,true);
+    if(!C||!PC->IsLocalController()){Interrupt(Land);return;}
+    auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
+    auto* Wing=C->FindComponentByClass<UKestrelPractice>();
+    const auto Access=FFieldAccess::Read(*PC);
+    auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+    const bool Still=Pref&&Pref->Options.ReducedMotion;
+    const auto Water=Position(Land,T.shore.water);
+    if(!M.inspected&&R.Drop<0&&FVector::DistSquared(C->GetActorLocation(),Water)<500.*500.)R.Drop=Time;
+    const double Age=R.Drop<0?0.:FMath::Max(0.,Time-R.Drop-1.4);
+    const auto S=Land.SampleEnvironment(Water);
+    if(!M.inspected&&Age<.34&&S.bValid&&S.Water.Valid){
+        R.Pebble->SetWorldLocation(FVector(Water.X,Water.Y,S.Water.SurfaceZ+55.-(Still?0.:490.5*Age*Age)));
+        R.Pebble->SetVisibility(true);
+    }
+    const bool Available=HUD&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&
+        !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!PC->GrappleInHand()&&!PC->IsRefittingReel()&&
+        C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
+        (!Wing||!Wing->Armed())&&!Access.BlocksNewInteraction()&&PC->GetViewTarget()==C&&C->InputEnabled()&&!PC->IsMoveInputIgnored()&&!AQuartermasterPracticeBank::Find(*C)&&
+        !H->Uses.ContainsByPredicate([&](const FHomeUse& Use){return Use.Player==C->GetPlayerState();});
+    if(!Available){
+        if(M.equipped)T.command("stow");
+        R.Wait=true;return;
+    }
+    FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);
+    const auto* Body=C->GetMesh();
+    const auto Hand=Body&&Body->DoesSocketExist(TEXT("hand_r"))?Body->GetSocketLocation(TEXT("hand_r")):
+        C->GetActorLocation()+C->GetActorRightVector()*26.+C->GetActorForwardVector()*30.;
+    R.Shaft->SetWorldLocationAndRotation(Hand,C->GetActorRotation());
+    const FVector Tip=R.Shaft->GetComponentTransform().TransformPosition({4,0,62});
+    const FVector Free=Tip+View.Vector()*125.;
+    auto Visible=[&](FVector From,FVector To,AActor* Target){
+        FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(RiverLight),false,C);
+        return !Land.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)||
+            (Target&&Hit.GetActor()==Target);
+    };
+    if(R.Wait){
+        if(PC->IsInputKeyDown(R.Next)||PC->IsInputKeyDown(R.Act)||PC->IsInputKeyDown(R.Back))return;
+        if(!FreeKeys(*PC,R)){
+            HUD->Notify(TEXT("Staff key conflict. Check AetherControls."));R.Wait=false;return;
+        }
+        R.Wait=false;
+        HUD->Notify(FString::Printf(TEXT("%s next   %s confirm   %s cancel    ·    %s"),
+            *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(Actions[R.Index])));
+        return;
+    }
+    const bool Cycle=PC->WasInputKeyJustPressed(R.Next),Confirm=PC->WasInputKeyJustPressed(R.Act);
+    const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
+    if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
+        FString Message;
+        if(Cancel){T.command("cancel");Message=TEXT("Released.");}
+        else if(Cycle)R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+        else{
+            const std::string Cmd=Actions[R.Index];
+            const bool SocketAction=Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
+            const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
+            const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
+            const bool Casting=Cmd=="cast"||Cmd=="aim"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn";
+            const bool Kit=Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Look=SocketAction||Branch||Stone||Kit;
+            const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
+                Stone||Kit?R.Mount->GetComponentLocation():Free;
+            const FVector Start=M.equipped?Tip:C->GetPawnViewLocation();
+            const bool Focus=!Look||FVector::DotProduct(View.Vector(),(Goal-Eye).GetSafeNormal())>.965;
+            const bool Clear=(!Look&&!Casting)||(Visible(Start,Goal,SocketAction?Lamp:nullptr)&&
+                (!M.equipped||Visible(Hand,Tip,nullptr)));
+            const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
+            if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(!Focus)Message=TEXT("Face the marked object.");
+            else{
+                auto Result=M.submit(M.log.size()+1,Cmd,{Clear,Near,Focus});
+                Message=UTF8_TO_TCHAR(Result.reason.c_str());
+                if(Result.ok){
+                    if(Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"){
+                        R.Column=C->GetActorLocation();
+                        R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
+                    }
+                    R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+                }
+            }
+        }
+        const auto Status=M.status();
+        HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(Actions[R.Index]),UTF8_TO_TCHAR(Status.c_str())));
+    }
+    R.Shaft->SetVisibility(M.equipped,true);
+    if(M.mote){
+        const auto Goal=M.mote==2?Socket:Free;
+        R.Spark->SetWorldLocation(Visible(Tip,Goal,M.mote==2?Lamp:nullptr)?Goal:Tip);
+        R.Spark->SetIntensity(95.f*M.book.light.watts);R.Spark->SetVisibility(true,true);
+    }
+}
+}

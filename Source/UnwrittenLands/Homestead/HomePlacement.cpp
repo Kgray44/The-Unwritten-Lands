@@ -1,4 +1,5 @@
 #include "Homestead.h"
+#include "../Aether/Riverbank.h"
 #include "HomeRules.h"
 #include "HomeFrame.h"
 #include "Engine/GameInstance.h"
@@ -287,6 +288,8 @@ FString UHomestead::Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Aut
     if (!Owner && !Ledger.Shared) return TEXT("The host has kept this home private");
     FHomeLedger Next=Ledger;
     auto* Target=Next.Pieces.FindByPredicate([&](const auto& P){return P.Id==R.Target;});
+    if (Target && R.Action!=EHomeAction::Share && FirstLight::Funded(Island(),Target->Id))
+        return TEXT("Unbind the stored light before changing this lantern");
     // Consult the authoritative target even if the client's selected tool is allowed.
     if (Target && R.Action!=EHomeAction::Share && !UHomeBuilder::Offers(Target->Kind))
         return TEXT("This piece is unavailable here");

@@ -97,6 +97,7 @@ struct FIslandSample
     double FloorZ = 0.;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     FVector2D Wind = FVector2D::ZeroVector;
+    TOptional<double> LocalVerticalMps;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     float Gust = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
@@ -200,6 +201,8 @@ public:
     FReelRecord Reel;
     UPROPERTY()
     TArray<uint8> HomeData;
+    UPROPERTY()
+    TArray<uint8> RiverLight;
     UPROPERTY()
     FGuid WorldId;
     UPROPERTY()
@@ -535,6 +538,7 @@ public:
     int32 AuthoredRevision = 1;
     UPROPERTY(ReplicatedUsing=OnRep_Recipe, BlueprintReadOnly, Category="Island")
     FGuid WorldId;
+    TSharedPtr<struct FRiverbank> RiverLight;
     bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback,struct FWoodlandReturn* Pending=nullptr);
 
 protected:

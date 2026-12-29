@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "AudioDevice.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -129,6 +130,19 @@ void SWayfinderMenu::QuickSettings()
     Rows.Last().Hint=FWayfinderOptions::GazeTrial()
         ? TEXT("Skip menu fades and steady the camera, including head movement and sprint effects.")
         : TEXT("Skip the fade when opening a menu.");
+    if(!Session->FrontDoor&&Session->Solo()&&Session->IsReady()&&Session->Island()&&!Session->Island()->IsShowcase()){
+        const bool Enabled=FirstLight::Active(*Session->Island());
+        Add(TEXT("World rules · Aether"),[this]{
+            auto* Land=Session->Island();
+            auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
+            if(!Land||!Walker||!Session->Solo())return;
+            Applied=FirstLight::Enable(*Land,*Walker);
+            Category=Focus;
+            Show(Page,Focus);
+        },Enabled?TEXT("Awakening"):TEXT("Natural"));
+        Rows.Last().Hint=Enabled?TEXT("Choose Natural to suspend light and wind. Save the change with a Waymark."):
+            TEXT("Solo host. Choose Awakening beside your unlit lantern on a clear shore. Save with a Waymark.");
+    }
     QuickApply=Rows.Num();
     Add(TEXT("Apply"),[this]{
         if (!Session->Preferences->Apply(Draft)) SaveError=TEXT("Could not save preferences. Your changes are still here.");

@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting, Grimoire
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -284,6 +284,8 @@ private:
     FString Latest;
     bool NotesReady=false, LimitedNotes=false;
     void Journal();
+    void Grimoire();
+    FString LeafMessage;
     int32 JournalRow=0;
     TSharedPtr<SWidget> Folio;
     void ComposeEditor(const TSharedRef<class SVerticalBox>& Book);

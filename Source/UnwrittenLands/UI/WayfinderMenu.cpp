@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
@@ -461,6 +462,7 @@ void SWayfinderMenu::BuildPage()
                 *Session->PC->KeyLabel(EKeys::G),*Session->PC->KeyLabel(EKeys::H));
         break;
     }
+    case EFieldPage::Grimoire: Grimoire(); break;
     case EFieldPage::Journal:
     {
         Title = TEXT("Explorer’s Journal");
@@ -486,6 +488,10 @@ void SWayfinderMenu::BuildPage()
                 Rows.Last().Hint=Show ? TEXT("Follow the bearing on foot. Choose your own path to a clear bank.")
                                       : TEXT("Remove the bearing from your view.");
             }
+        }
+        if(auto* Land=Session->Island();Land&&FirstLight::Active(*Land)){
+            Add(TEXT("Grimoire"),[this]{LeafMessage.Reset();Show(EFieldPage::Grimoire);});
+            Rows.Last().Hint=TEXT("Read the bank sketch and prepare a pattern.");
         }
         Journal();
         WaymarksBegin=Rows.Num();
@@ -716,6 +722,7 @@ void SWayfinderMenu::Back()
     FTSTicker::RemoveTicker(RequestTimer);
     RequestTimer.Reset();
     Pending = nullptr;
+    if (Page==EFieldPage::Grimoire){Show(EFieldPage::Journal,JournalRow);return;}
     if (Fitting) { WardrobeBack(); return; }
     if (Page==EFieldPage::Controls && !BindingGroup.IsEmpty())
     {

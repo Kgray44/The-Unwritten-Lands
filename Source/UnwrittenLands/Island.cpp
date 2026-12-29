@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Aether/Riverbank.h"
 #include "Homestead/Homestead.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
@@ -453,6 +454,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    FirstLight::Release(*this);
     EndFirstValley();
     LightResponse.Reset();
     ForestGold.Reset();
@@ -2028,6 +2030,7 @@ void AIsland::Tick(float DeltaSeconds)
     const AGameStateBase* State = GetWorld()->GetGameState();
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
+    if (RiverLight) FirstLight::Step(*this,Time);
     if (HasFace()) ApplyFace(Time);
     else UpdateSun(Time);
     UpdateClouds(Time,Now);

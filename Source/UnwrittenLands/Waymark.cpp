@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Aether/Riverbank.h"
 #include "Character/ExplorerCrouch.h"
 #include "Driftwood/Dugout.h"
 #include "Spindrift.h"
@@ -292,6 +293,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     auto* Homes=FindComponentByClass<UHomestead>();
     if (!Homes || Homes->NeedsSave() || Destination.HomeData.Num()>8192) return false;
+    TSharedPtr<FRiverbank> PendingLight;
+    if (!FirstLight::Decode(Destination,PendingLight)) return false;
     if (AHorizonController::FieldTrial())
         if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
@@ -397,6 +400,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         if (!Found) return Restore();
     }
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
+    FirstLight::Commit(*this,MoveTemp(PendingLight));
     if (Outgoing.IsValid()) Outgoing->Destroy();
     Walker->GetCharacterMovement()->StopMovementImmediately();
     if (auto* Spray=ShoreSpray.Get()) Spray->CancelFootfall(*Walker);
@@ -488,6 +492,8 @@ void AHorizonController::SaveWaymark()
     if (CoveReturn() && Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
+    if (!FirstLight::Capture(*Island,*Mark))
+    { JourneyResult(TEXT("Stow the staff and let the wind settle before saving. Earlier saves kept.")); return; }
     const bool Saved=Store(Mark,LastSlot);
     if (Saved) Homes->MarkSaved();
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);

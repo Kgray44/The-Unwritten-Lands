@@ -373,7 +373,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     GroundNormal=Island->GetActorTransform().TransformVectorNoScale(GroundNormal);
     const double FloorRate=GroundNormal.Z>.3?-(GroundNormal.X*V.X+GroundNormal.Y*V.Y)/GroundNormal.Z:0.;
     LastClosingMs=(V.Z-FloorRate)*.01;
-    const double Speed=(V*.01-FVector(Sample.Wind.X,Sample.Wind.Y,0.)).Size();
+    const FVector SampledAir(Sample.Wind.X,Sample.Wind.Y,Sample.LocalVerticalMps.Get(0.));
+    const double Speed=(V*.01-SampledAir).Size();
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
@@ -385,7 +386,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
-        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
+        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{SampledAir.X,SampledAir.Y,SampledAir.Z},1.2,Facts,
         {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
@@ -397,7 +398,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     // Commit the terminal fold atomically: do not reacquire flight orientation
     // or add a stale aerodynamic force on the first fully folded native frame.
     if(State.Equipment.Mode==Kestrel::Phase::Folded){Fold(Dt);return;}
-    const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
+    const FVector Wind=SampledAir;
     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
     const double Blend=1.-FMath::Exp(-5.*Dt);
     VisualLoad.PressurePa=FMath::Lerp(VisualLoad.PressurePa,Proposal.Forces.PressurePa*(1.+.12*FMath::Clamp(double(Sample.Gust),0.,1.)),Blend);

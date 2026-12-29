@@ -297,6 +297,7 @@ void SWayfinderMenu::Compose()
         return;
     }
     if (Page==EFieldPage::Valleys && (Rows.Num()>=10 && Rows.Num()<=12)) { ComposeSpread(true); return; }
+    if (Page==EFieldPage::Grimoire && Folio){ComposeJournal();return;}
     if (Page==EFieldPage::Journal && Folio && !FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal")))
     { ComposeJournal(); return; }
     const auto* HUD = Session->HUD.Get();
