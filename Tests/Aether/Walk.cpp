@@ -214,7 +214,7 @@ int main(int argc,char** argv){
             std::cout<<"Bench coupons: assay cherry natural light fresh 0 5. Replace assay with drive for a paid 1 s test.\n"
                 "cherry/ash/willow/oak/maple/birch/yew, natural/lightning/mineral/gem/fossil/glass/shed/grown/composite, "
                 "light/air/water/hold/coil, fresh/ancient/struck, grain 0..90 degrees, request 1..60 W.\n";
-            std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig, lost footing.\n";
+            std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig then advance 10, isolate rig, lost footing.\n";
             std::cout<<"Cradle: load, unload, trim, hoist, set sail, port helm, fairwind 0, advance 10, starboard helm, advance 10, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
@@ -269,7 +269,7 @@ int main(int argc,char** argv){
         }else if(c=="save"){
             if(!writable){std::cout<<"Resume existing journal first, or choose a fresh path.\n";continue;}
             auto data=shore?field.bytes():s.save();
-            if(s.deck.busy()){std::cout<<"Land and leave first.\n";continue;}
+            if(s.deck.busy()||s.deck.charging){std::cout<<"Land, leave and isolate rig first.\n";continue;}
             if(data.empty()){std::cout<<"Stow, end the channel and wait for wind before saving.\n";continue;}
             if(shore&&s.waterBoard){
                 RigImage image;
@@ -284,7 +284,7 @@ int main(int argc,char** argv){
             if(!out||std::rename(tmp.c_str(),path.c_str())){std::cerr<<"Save failed\n";return 1;}
             std::cout<<"Saved\n";
         }else if(c=="resume"){
-            if(s.deck.busy()){std::cout<<"Land and leave first.\n";continue;}
+            if(s.deck.busy()||s.deck.charging){std::cout<<"Land, leave and isolate rig first.\n";continue;}
             std::ifstream in(path,std::ios::binary);
             if(!in||std::filesystem::file_size(path)>900000)return 1;
             std::string data{std::istreambuf_iterator<char>(in),{}};

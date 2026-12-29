@@ -9,7 +9,7 @@ struct AirDeck {
     bool built=false,aloft=false;
     int riderKg=0,x=0,y=0,fore=0,side=0,light=0;
     double leftN=0,rightN=0,heat=0,potential=0;
-    int shade=0;
+    int shade=0,charging=0;
     // Mechanical blind. Slats cover 75% of the opening in bright sun.
     double opening(double sun)const{return shade&&sun>=.35&&sun<=1?.25:1.;}
     int dx=0,dy=0,remaining=0;
@@ -85,6 +85,7 @@ struct AirDeck {
         out<<"deck ("<<east()<<","<<north()<<") m "<<(aloft?"flying":"landed")<<" | "<<riderKg
            <<" kg aboard ("<<fore<<","<<side<<") | supports "<<leftN<<"/"<<rightN
            <<" N | rig "<<source<<" J, brake and losses "<<heat<<" J, beacon "<<light<<" s, blind "<<shade<<" s";
+        if(charging)out<<" | 10 W input, "<<charging<<" s left";
         return out.str();
     }
 };

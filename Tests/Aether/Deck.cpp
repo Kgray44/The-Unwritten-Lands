@@ -18,7 +18,13 @@ int main(int argc,char** argv){
         assert(!run("launch ship")&&!run("leave deck")&&!run("strike deck"));
         assert(run("advance 26")&&!s.deck.light);
         balanced();
-        assert(run("charge rig")&&s.stock.core.joules==500&&s.deck.heat+double(s.lift.source)==2600);
+        auto partial=s;
+        assert(partial.submit(partial.log.size()+1,"charge rig").ok);
+        assert(partial.submit(partial.log.size()+1,"advance 3").ok&&partial.save().empty());
+        assert(!partial.submit(partial.log.size()+1,"board deck 100").ok);
+        assert(partial.submit(partial.log.size()+1,"isolate rig").ok&&partial.stock.core.joules==570);
+        assert(partial.lift.source==s.lift.source+24&&!partial.save().empty());
+        assert(run("charge rig")&&run("advance 10")&&s.stock.core.joules==500&&s.deck.heat+double(s.lift.source)==2600);
         std::cout<<"PASS cold deck location, unoccupied, no fresh power or duplicate lamp\n";return 0;
     }
     assert(!run("rig deck")&&run("awakening")&&run("prepared")&&run("rig deck"));
