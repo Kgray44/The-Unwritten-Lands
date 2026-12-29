@@ -175,21 +175,21 @@ The [ordinary shore](Riverbank.md) uses Waymark and island air directly. Earlier
 
 ## Evidence by phase and owner
 
-The [creek return](RunningWater.md) gives current tests and proposed native controls. All rows are partial. PASS applies only to named portable checks. All native and human acceptance cases remain NOT RUN.
+The [watermill return](WaterMill.md) gives current tests and proposed native controls. All rows are partial. PASS applies only to named portable checks. All native and human acceptance cases remain NOT RUN.
 
 | Phase | Owner | Current implementation and proof | First missing connection |
 | --- | --- | --- | --- |
 | AE01 | World Rules | Six profiles, custom limits and seven pinned Compass fields | Compass recipe, all settings, real matched old-save controls |
 | AE02 | Aether Resonance | Conversion, finite lamp, mill, winding preview and measured DC traces | Regional fields, instrument calibration and measured circuits |
-| AE03 | Wandwright, Arcana | Survey, field card, verified cut residues, standing species gate and retirement callback, field pack controls, staged craft, detachable core, 63 coupon pairs | World gathering, real component lots, actual family acquisition and fitting |
-| AE04 | Grimoire, Enchantment, Veil | Interactive portable journey, native shore, Grimoire and Waymark source, cold portable replay | Real waterfall and mill, manuscript art, smooth steering, UE restart |
+| AE03 | Wandwright, Arcana | Survey, field card, verified cut residues, accepted canopy identity and species gate and retirement callback, field pack controls, staged craft, detachable core, 63 coupon pairs | World gathering, real component lots, actual family acquisition and fitting |
+| AE04 | Grimoire, Enchantment, Veil | Interactive portable journey, native shore, following path light, Grimoire and Waymark source, cold portable replay | Real waterfall and mill, manuscript art, smooth steering, UE restart |
 | AE05 | Spellcraft | Named Light and Autumn edits, notes, bookmarks and independent leaf import | General grammar, peer exchange and actual native editing trial |
 | AE06 | Elemental | Eight wind actions, anchored fair wind, local reeds, matched Driftwood sail impulse and Kestrel proposals | Actual sail, foliage, wing and ridge walk |
-| AE07 | Elemental, Alchemy | Weather-sensitive heat, thaw, Artisan growth, soil, vibration and two PackGraph ink lots | Physical owner receipts, full heat matrix, supported crossing and growth |
+| AE07 | Elemental, Alchemy | Sensor-controlled flue, garden rain ward, thaw, Artisan growth, soil, vibration and two PackGraph ink lots | Physical owner receipts, full heat matrix, supported crossing and growth |
 | AE08 | Rituals | Paid hold, grip loss, HomeSpan bearing, Architect overlay and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
-| AE09 | Artifice, Enchantment | Removable core, paired Ingenuity installation, generated spring allocation, wired shore lamp, channel alarm, closed race, refrigerator and wearer-controlled gem, chain and dedication replay | Placeable network, actual gift and privacy pipeline |
+| AE09 | Artifice, Enchantment | Removable core, paired Ingenuity installation, retained water and ordered WorkshopWater loads, wired shore lamp, channel alarm, closed race, refrigerator and wearer-controlled gem, chain and dedication replay | Placeable network, actual gift and privacy pipeline |
 | AE10 | Arcana, Rituals | Forge contact, repair stock and funded optical replay | Mountain assembly, site history, distant sky and joint stabilization |
-| AE11 | Artifice, Elemental | Solo helm light, reserved parcel, swept freight interlock, shield reaction and captive hoist | Passenger authority, mobile engineering, hull and other machines |
+| AE11 | Artifice, Elemental | Funded stern drive, portable two-seat permissions, solo helm light, reserved parcel, swept freight interlock, shield reaction and captive hoist | Live passenger consent, mobile cabins, glider core mass and powered airship |
 | AE12 | Veil and all owners | Connection-bound orbit, bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
 
 ## Veil and follow-up

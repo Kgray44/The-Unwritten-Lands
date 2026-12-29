@@ -198,17 +198,17 @@ These are end-to-end tests of the projects above. The percentages credit only th
 
 ## Project Aether
 
-**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. [Generated supply and paired workshop evidence](returns/Aether/RunningWater.md) separates host tests from native gates. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
+**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. [Watermill, staff and lamp evidence](returns/Aether/WaterMill.md) separates host tests from native gates. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Shore](returns/Aether/Riverbank.md) · Return to the same placed lamp in a fresh Unreal process. |
 | [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify measured regulator traces against a native crank and lamp. |
-| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish the tested marked-stem handoff from a real Verdant settlement. |
+| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Register a real standing cherry and publish the cut from the [accepted canopy](returns/Aether/WaterMill.md). |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
 | [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify [leaf exchange](returns/Aether/ShoreWorks.md) in the native journal. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the ridge with the wind owner. |
-| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the [stream runner and paired board](returns/Aether/RunningWater.md) on Windward. |
+| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the [ordered water drive and switched cradle](returns/Aether/WaterMill.md) on Windward. |
 | [Enchantment](Aether/Enchantment.md) | Prototype | AE04, AE09 | 10% | [Practice](returns/Aether/FirstLight.md) · Transfer the pendant through ordinary inventory. |
 | [Alchemy](Aether/Alchemy.md) | Prototype | AE07 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish ink lots through the material owner. |
 | [Rituals](Aether/Rituals.md) | Prototype | AE08, AE10 | 10% | [Practice](returns/Aether/FirstLight.md) · Retest a single receipt with two peers. |
