@@ -122,7 +122,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -139,6 +139,10 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="dock"&&site.suspendedJ){site.dock();return yes("Cradle grounded. Brake absorbed descent.");}
     if((c=="sera leave"||c=="drop"||c=="lower")&&lift.invited){
         lift.release();return yes("Load grounded by passive brake. Grips released.");
+    }
+    if(host&&works.rail.direction&&c=="stop cart"){
+        works.rail.direction=0;
+        return yes("Cart latched. Check for people and obstructions.");
     }
     if(c=="stow"||c=="cancel"){
         works.feeding=false;aiming=false;mote=0;

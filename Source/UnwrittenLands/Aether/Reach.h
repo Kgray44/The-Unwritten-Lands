@@ -85,6 +85,21 @@ struct Reach {
         auto cmd=action=="lay pair"?"wire "+std::to_string(separation()):action;
         return model.submit(model.log.size()+1,cmd,sight).ok;
     }
+    // Sweep every remaining span, including on a long frame. Never
+    // consume the next interval if the passive latch cannot be recorded.
+    template<class Clear>
+    bool clearRoute(int direction,Clear clear)const{
+        const int at=model.works.rail.stop;
+        if((direction!=1&&direction!=-1)||at<0||at>4||at+direction<0||at+direction>4)return false;
+        const int end=direction>0?4:0;
+        for(int i=at;i!=end;i+=direction)if(!clear(i,i+direction))return false;
+        return true;
+    }
+    template<class Clear>
+    bool interlock(Clear clear){
+        const int d=model.works.rail.direction;
+        return !d||clearRoute(d,clear)||command("stop cart");
+    }
     bool tick(Id ms,bool connected=true){
         if(!connected&&!model.mote&&!model.air.left&&!model.works.active(model.site))return true;
         if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.lineLive()&&!model.works.active(model.site))){millis=0;return true;}

@@ -85,6 +85,7 @@ void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
+    if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
     R.Tap.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
@@ -555,6 +556,21 @@ void Step(AIsland& Land,double Time){
             Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
     };
     const bool Connected=M.leadCm?PathClear():Open;
+    auto SpanClear=[&](int From,int To){
+        const auto Centre=[&](int Stop){
+            return Position(Land,T.shore.crystal)+FVector(-49.,-30.+15.*Stop,13.+100.*Aether::Incline::height(Stop));
+        };
+        const FVector A=Centre(From),B=Centre(To);
+        const auto Floor=Land.SampleEnvironment(B);
+        if(!Floor.bValid||Floor.FloorZ>B.Z-7.||(Floor.Water.Valid&&Floor.Water.SurfaceZ>B.Z-7.))return false;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(AetherFreight),false);
+        const auto Box=FCollisionShape::MakeBox(FVector(8,10,6));
+        const auto Clear=[&](ECollisionChannel Channel){
+            return !Land.GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,Channel,Box,Params);
+        };
+        return Clear(ECC_Visibility)&&Clear(ECC_Pawn);
+    };
+    if(!T.interlock(SpanClear))return;
     const double Now=Time*1000.;
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
@@ -564,6 +580,7 @@ void Step(AIsland& Land,double Time){
     auto* C=PC?PC->GetCharacter():nullptr;
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
+        if(M.works.rail.direction)T.command("stop cart");
         R.Tap.reset();R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
@@ -686,7 +703,7 @@ void Step(AIsland& Land,double Time){
     R.Tap.reset();
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
-        if(Cancel){if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");Message=TEXT("Released.");}
+        if(Cancel){if(M.works.rail.direction)T.command("stop cart");if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");Message=TEXT("Released.");}
         else if(Cycle)R.Index=(R.Index+1)%ActionCount;
         else{
             const std::string Cmd=ActionAt(R.Index);
@@ -706,6 +723,8 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
+                Message=TEXT("Check direction, water and people along the track.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
                 Message=TEXT("Destination blocked. Parcel stays on its original pad.");

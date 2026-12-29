@@ -22,6 +22,11 @@ int main(int argc,char** argv){
     assert(r.command("trim cart")&&rail.rightN<8&&r.command("stow"));
     auto start=w.buffer;
     assert(r.command("depart")&&r.tick(1000)&&rail.stop==1&&r.bytes().empty());
+    int swept=0;
+    assert(r.interlock([&](int from,int to){++swept;return to==from+1&&to!=3;}));
+    assert(swept==2&&!rail.direction&&rail.stop==1&&m.stock.parent(307)==54);
+    assert(!r.clearRoute(0,[](int,int){return true;}));
+    assert(r.tick(500000)&&rail.stop==1&&r.command("depart"));
     assert(r.command("open breaker")&&r.tick(10000000)&&rail.stop==1&&!r.command("unload cart"));
     assert(std::abs(start-w.buffer-rail.potential()-rail.driveHeat)<1e-9);
     if(argc==3){

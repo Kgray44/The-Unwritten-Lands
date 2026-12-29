@@ -2,6 +2,7 @@
 #include "../Aether/Riverbank.h"
 #include "WayfinderII/FieldInk.h"
 #include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
@@ -260,7 +261,8 @@ void SWayfinderMenu::Grimoire()
     if(!Land||!FirstLight::Active(*Land)){
         Add(TEXT("Return to the journal"),[this]{Back();});return;
     }
-    Detail=LeafMessage.IsEmpty()?TEXT("Edit the next cast. A bound lantern keeps its own edition."):LeafMessage;
+    Detail=LeafMessage.IsEmpty()?TEXT("Edit the next cast. A bound lantern keeps its own edition."):
+        LeafMessage.Len()>120?TEXT("Read the full instrument entry on the facing leaf."):LeafMessage;
     const bool Learned=FirstLight::Sketched(*Land);
     auto Change=[this,Learned](FString Label,FString Action,int D){
         if(!Learned)return;
@@ -282,6 +284,7 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Fair wind · aim downriver · 200 J"),TEXT("ready fairwind"),0);
     Change(TEXT("Prepare · heat and water"),TEXT("ready ember"),0);
     Change(TEXT("Prepare · cold store"),TEXT("ready fridge"),0);
+    Change(TEXT("Prepare · stop freight"),TEXT("ready stop cart"),0);
     Change(TEXT("Prepare · lifting"),TEXT("ready raise weight"),0);
     Change(TEXT("Prepare · freight line"),TEXT("ready fit track"),0);
     Change(TEXT("Prepare · linked pads"),TEXT("ready mark pad"),0);
@@ -314,8 +317,10 @@ void SWayfinderMenu::Grimoire()
     };
     const auto Epoch=Generation;
     Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
-        [ SNew(SVerticalBox)
+        [ SNew(SScrollBox).AlwaysShowScrollbar(true)
+          + SScrollBox::Slot()[ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,FirstLight::Scope(*Land))
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
@@ -337,6 +342,6 @@ void SWayfinderMenu::Grimoire()
                         Show(Page,Focus);
                     }
                 }) ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,18)[ Words(Detail,13) ]
+          ]
         ];
 }
