@@ -103,6 +103,12 @@ struct Session : RuleSet {
     Id waterBoard=0,millMicroJ=0;
     Confluence::Stroke lastRun;
     Air air;
+    struct FieldTrial {
+        Id branch=0,wood=0,history=0;
+        int seconds=0,paid=0;
+        bool manual=false;
+        bool learned()const{return seconds==2;}
+    } first;
     Manuscript book;
     std::array<std::string,3> ties{};
     int ribbon=0;

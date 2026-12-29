@@ -1,5 +1,6 @@
 #include "Course.h"
 #include "Aether/Ribbons.h"
+#include "Aether/FirstSteps.h"
 #include "SurveyBoots.h"
 #include "Lookout.h"
 #include "ScoreVisit.h"
@@ -259,6 +260,26 @@ int main(int argc,char** argv){
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
+        if(shore&&s.awake&&(c=="lesson"||c=="next"||FirstSteps::edit(c))){
+            hand.reset();
+            if(c=="lesson"){
+                std::cout<<FirstSteps::page(s)<<"Choose follow scarred, follow hand smooth or follow off. Use next for one step.\n";
+            }else if(c=="next"){
+                const auto step=FirstSteps::next(s);
+                if(!s.first.branch)std::cout<<"Choose a route with lesson first.\n";
+                else{
+                    if(!step.action.empty()){
+                        auto result=act(step.action);
+                        std::cout<<step.action<<" · "<<(result.ok?"":"Refused: ")<<result.reason<<"\n";
+                    }
+                    std::cout<<FirstSteps::page(s);
+                }
+            }else{
+                auto result=s.submit(s.log.size()+1,c);
+                std::cout<<(result.ok?"":"Refused: ")<<result.reason<<"\n";
+            }
+            std::cout<<s.status()<<"\n";continue;
+        }
         if(c=="help"&&shore&&s.awake)std::cout<<"Sketch, find wind, ribbon 1 whisper, ribbons, draw 1 or next ribbon, confirm to equip, confirm again. Use cancel or ribbon 1 clear.\n";
         if(c!="confirm"&&c!="ribbons"&&!c.starts_with("find "))hand.reset();
         if(shore&&s.awake&&s.sketch){
@@ -310,6 +331,7 @@ int main(int argc,char** argv){
         }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Fresh start: millbank, lesson, follow hand scarred, next for each step. After cast, advance 2, stow, study 120.\n";
             std::cout<<"Wayfold: after Dew Stitch mark three dry places. Stand on either end, check arch, weave arch, advance until ready, step through. Return with step through or fold arch. Survey walker 80 kg plus pack. Use paired step PATH with Tests/Aether/Lookout.py PATH for a second vote.\n";
             std::cout<<"Sunprint: equip, north, sound pool, south. Bind a short wick and let it fade. Try meter Amber, scores, seal score, expose, end score or finish to file.\n";
             std::cout<<"Rainwright: after Dew Stitch, try cue 0 spire 8, cue 8 chime 1, cue 9 dew 1. Fan takes 200 mL/s. Check scores before performing.\n";
@@ -407,6 +429,7 @@ int main(int argc,char** argv){
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
+            if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
             if(shore&&field.terrain>=35)std::cout<<field.skyPage();
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
@@ -474,8 +497,15 @@ int main(int argc,char** argv){
                 std::cout<<"Restored installation "<<s.waterBoard<<" pack "<<board->C.Power.StoredJ<<" J\n";
             }else if(image.pending())return 1;
             ledger.reset();hold.reset();ticket.reset();writable=true;
+            if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
         }else{
             auto r=act(c);
+            if(shore&&s.awake&&r.ok&&(c=="millbank"||c=="cascade"||c=="awakening"||c=="river"))
+                std::cout<<"Read lesson for an optional first walk.\n";
+            if(shore&&s.first.branch&&s.awake&&(c=="cancel"||c=="stow"||s.mote)){
+                std::cout<<FirstSteps::page(s);
+                if(FirstSteps::measured(s)&&!s.bound)std::cout<<"Stow and try study 120.\n";
+            }
             std::cout<<(r.ok?"":"Refused: ")<<r.reason<<"\n";
         }
         std::cout<<s.status()<<"\n";

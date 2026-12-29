@@ -1,5 +1,6 @@
 #include "FirstLight.h"
 #include "Ribbons.h"
+#include "FirstSteps.h"
 #include "../Engineering/ForgeDrive.h"
 #include <charconv>
 #include "Slipway.inl"
@@ -445,7 +446,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "fold arch","open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -483,6 +484,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    if(FirstSteps::edit(c))return FirstSteps::change(*this,c);
     if(Ribbons::edit(c))return Ribbons::change(*this,c);
     auto& core=stock.core.joules;
     const bool crystal=stock.sources[0].event.History!=0;
@@ -631,7 +633,15 @@ Result Session::apply(const std::string& c,Focus f){
             score.project(air,lamp,lampW);
         }
         if(!performing&&!dormant){homeward(seconds);spray.run(works,seconds,path.held()?100:0);}
-        if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
+        if(mote){
+            const int spent=int(std::min<Id>(core,seconds*book.light.watts));
+            if(first.branch&&!first.learned()&&first.wood==shaft&&mote==1&&!dormant&&stock.complete(shaft)){
+                const int full=std::min(2-first.seconds,spent/book.light.watts);
+                first.seconds+=full;first.paid+=full*book.light.watts;
+            }
+            core-=spent;
+            if(!core)mote=0;
+        }
         if(works.installed){
             works.settle(site,core,peak,seconds);
             if(!waterStep)works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
@@ -842,6 +852,9 @@ Result Session::apply(const std::string& c,Focus f){
         return {true,works.report(site)};
     }
     if(works.feeding)return no("Isolate the bench input first.");
+    if(host&&!f.aimed&&(c=="inspect"||c=="sketch"||c=="recover"||c=="gather 101"||
+       c=="gather 102"||c=="shape"||c=="mount"||c=="wind"||c=="grip"||c=="assemble"))
+        return no("Face the piece or fitting first.");
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
@@ -1102,7 +1115,14 @@ Result Session::apply(const std::string& c,Focus f){
     if(!f.aimed)return no("Face the socket.");
     if(c=="aim"&&book.light.watts>peak)return no("Reduce Light watts to the world peak.");
     if(c=="aim"&&!mote&&(!air.left||air.anchored)&&book.light.watts<=peak){aiming=true;return yes("Clear. Release with cast.");}
-    if(c=="cast"&&aiming&&core>=book.light.watts){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
+    if(c=="cast"&&aiming&&core>=book.light.watts){
+        if(first.branch&&shaft>=101&&shaft<=103&&(!first.learned()||first.wood!=shaft||
+            first.history!=bench.history[shaft-100].History)){
+            first.wood=shaft;first.history=bench.history[shaft-100].History;
+            first.seconds=first.paid=0;
+        }
+        aiming=false;mote=1;return yes("A golden light leaves the tip.");
+    }
     if(c=="steer"&&mote==1){mote=2;return yes("Mote beside brass socket.");}
     if(c=="bind"){
         if(mote!=2)return no("Steer a free light here.");
