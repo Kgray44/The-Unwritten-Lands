@@ -1,5 +1,7 @@
 # Build a passenger hull and bring it home
 
+For a workshop start, use [Make the two lift coils](LiftShop.md) before surveying the log. The route below supplies the complete kit.
+
 **Portable bank practice on hosted Linux.** From the draft source root with Python 3 and a C++20 compiler, keep this shell for the restart.
 
 ```sh
