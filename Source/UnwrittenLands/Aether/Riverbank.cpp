@@ -533,6 +533,10 @@ FString Page(const AIsland& Land){
         const auto Passage=M.arch.page();
         Hint+=FString(UTF8_TO_TCHAR(Passage.c_str()));
     }
+    if(M.race.first){
+        const auto MillNote=M.race.page();
+        Hint+=FString(UTF8_TO_TCHAR(MillNote.c_str()))+TEXT("\n");
+    }
     const auto StarPage=R.Trip.skyPage();
     Hint+=FString(UTF8_TO_TCHAR(StarPage.c_str()))+TEXT("\n");
     if(M.fall.learned){
@@ -570,7 +574,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","star 5","equip","star 6","equip","star 7","equip","star 8","equip","star 9",
     "equip","ripple","equip","light pool","equip","fold pool","equip","clear pool","equip","copy pool",
     "equip","send swallow","equip","send twins","equip","perform","end score","equip","expose",
-    "equip","check arch","equip","weave arch","equip","step through","fold arch"};
+    "equip","check arch","equip","weave arch","equip","step through","fold arch",
+    "read falls","sight lip","sight tail","prove wheel"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -732,6 +737,11 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             M.lastRun.inlet,M.lastRun.tail,M.lastRun.dropMm,uint64(M.routedMl));
         if(M.works.divertedMl)Gauge+=FString::Printf(TEXT("\nStored route %d → %d · %d mm · %.3f J to workshop"),
             M.works.inlet,M.works.tail,M.works.fallMm,double(M.millMicroJ)*1.e-6);
+        if(M.race.first){
+            const auto Note=M.race.page();
+            Gauge+=FString::Printf(TEXT("\n%s\nCell %.2f J · lamp %.2f J · heat %.2f J"),
+                UTF8_TO_TCHAR(Note.c_str()),M.site.dc.cell.StoredJ,M.site.dc.light,M.site.dc.heat);
+        }
         return Gauge+TEXT("\n")+UTF8_TO_TCHAR(Reading.c_str());
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
@@ -1741,7 +1751,7 @@ void Step(AIsland& Land,double Time){
     const bool Cycle=Selection==ESelect::Cycle;
     const auto CurrentAction=std::string_view(ActionAt(R.Index));
     const bool Store=CurrentAction=="fill header";
-    const bool Runner=Store||CurrentAction=="run stream";
+    const bool Runner=Store||CurrentAction=="run stream"||CurrentAction=="prove wheel";
     if(CurrentAction=="drive mill"){
         auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if(!Cycle&&Board&&FreeKeys(*PC,R)&&!PC->IsInputKeyDown(R.Back)&&PC->IsInputKeyDown(R.Act)){
@@ -1835,7 +1845,69 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Aether::Swallow::send(Cmd)||Aether::Poolglass::action(Cmd)||Cmd=="copy pool"){
+            if(Cmd=="read falls"||Cmd=="sight lip"||Cmd=="sight tail"||Cmd=="prove wheel"){
+                R.Drive=-1;R.Wait=true;
+                const auto MountPoint=R.Mount->GetComponentLocation()+FVector(0,0,30);
+                auto Survey=[&]()->FString{
+                    if(!OriginalSocket||!H->CollisionReady()||M.equipped)
+                        return TEXT("Stow and restore the original lamp on a clear shore.");
+                    FVector Lip,Tail;
+                    uint64 Stamp=0;
+                    Confluence::Stroke Plan;
+                    if(!Land.ReadRunner(Land.WorldId,Land.Digest,Water,MountPoint,true,Plan,Lip,Tail,Stamp)||
+                       Lip.ContainsNaN()||Tail.ContainsNaN()||FVector::Dist(Brass,Tail)>1600.)
+                        return TEXT("No connected, flowing race within 12 m. Check the intake.");
+                    auto Local=[&](FVector At)->FPetal{
+                        const auto D=At-Brass;
+                        return {FMath::RoundToInt(D.X),FMath::RoundToInt(D.Y),FMath::RoundToInt(D.Z)};
+                    };
+                    const Aether::FallLine::Site Measured{Identity(Land.WorldId),Land.Digest,Identity(R.Lamp),
+                        Plan,Local(Lip),Local(Tail)};
+                    if(!Measured.valid())return TEXT("Seek a longer cascade with at least one metre of fall.");
+                    if(M.race.first&&!Measured.matches(M.race.site))
+                        return TEXT("The reach changed. The earlier survey cannot drive this wheel.");
+                    if(Cmd=="prove wheel"){
+                        if(M.race.proof)return TEXT("Stroke recorded. Read mill and garden for the remaining charge.");
+                        if(!M.works.installed)return TEXT("Fit the supplied practice wheel at the brass.");
+                        if(M.works.jam)return TEXT("Brake engaged. Release it at the brass.");
+                        if(!M.works.sensor)return TEXT("Missing reading. Attach the probe first.");
+                        if(M.leadCm)return TEXT("Unplug the lamp pair to isolate the test.");
+                        if(!BenchReady(*C)||!FitsTray(Land,R,*C))
+                            return TEXT("Clear the wheel tray and stand near your Homestead worktable.");
+                        const auto Done=Aether::Turbine::prove(T,Aether::Custody::Maker,M.log.size()+1,
+                            Measured,{Clear,Near,Focus},true,[&](auto Take){
+                                return Land.DriveRunner(Land.WorldId,Land.Digest,Water,MountPoint,Take,false,true);
+                            });
+                        return UTF8_TO_TCHAR(Done.reason.c_str());
+                    }
+                    const bool Lower=Cmd=="sight tail"||(Cmd=="read falls"&&M.race.first);
+                    const auto Surface=(Lower?Tail:Lip)+FVector(0,0,8);
+                    const auto Delta=Surface-Eye;
+                    if(Cmd=="read falls"){
+                        if(M.race.second){
+                            const auto Note=M.race.page();
+                            return UTF8_TO_TCHAR(Note.c_str());
+                        }
+                        const double Turn=FRotator::NormalizeAxis(Delta.Rotation().Yaw-View.Yaw);
+                        return FString::Printf(TEXT("%s · %.1f m across · %.0f° %s. Sight from dry ground within 2.25 m."),
+                            Lower?TEXT("Tail"):TEXT("Lip"),Delta.Size2D()*.01,FMath::Abs(Turn),
+                            Turn<0?TEXT("left"):TEXT("right"));
+                    }
+                    const auto Foot=C->GetActorLocation()-FVector(0,0,C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+                    if(Foot.ContainsNaN()||FVector::Dist(Foot,Brass)>2600.)return TEXT("Return to the bank.");
+                    auto Stance=Local(Foot);
+                    const auto Dry=SurveyFloor(Stance.x,Stance.y);
+                    if(!Dry.valid||FMath::Abs(Dry.height-Stance.z)>8)return TEXT("Find dry, level footing.");
+                    Stance.z=Dry.height;
+                    const Aether::Focus LookAtWater{Visible(Eye,Surface,nullptr)&&Visible(C->GetPawnViewLocation(),Surface,nullptr),
+                        true,FVector::DotProduct(View.Vector(),Delta.GetSafeNormal())>.94};
+                    const auto Entry=T.gauge(Aether::Custody::Maker,M.log.size()+1,Measured,Lower,Stance,LookAtWater,true);
+                    if(Entry.ok)R.Index=ActionIndex("read falls");
+                    return UTF8_TO_TCHAR(Entry.reason.c_str());
+                };
+                Message=Survey();
+            }
+            else if(Aether::Swallow::send(Cmd)||Aether::Poolglass::action(Cmd)||Cmd=="copy pool"){
                 const auto Drawn=Cmd=="copy pool"&&R.StarEdition.empty()?
                     Aether::Result{false,"Enter a stars1 shape in the Grimoire first."}:
                     DrawPool(Cmd=="copy pool"?R.StarEdition:Cmd);
@@ -2083,6 +2155,46 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+// Receipt / Waymark fixture only. A real site must independently pass
+// ReadRunner, both pawn traces, FitsTray, BenchReady and the owner's turn.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherMillSurvey,"Unwritten.Aether.Grimoire.MillSurvey",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherMillSurvey::RunTest(const FString&)
+{
+    auto* Mark=NewObject<UWaymark>();
+    Mark->WorldId=FGuid(4,5,6,7);Mark->Recipe.Seed=1166;Mark->TerrainDigest=36;
+    const FGuid Lamp(31,32,33,34);
+    auto Site=MakeShared<FRiverbank>();
+    const Aether::FallLine::Site Note{FirstLight::Identity(Mark->WorldId),36,FirstLight::Identity(Lamp),
+        {1,8,1073,4041},{0,270,-45},{872,789,-449}};
+    for(auto Name:{"read falls","sight lip","sight tail","prove wheel"})
+        if(FirstLight::ActionIndex(Name)==INDEX_NONE)return false;
+    if(!Site->Trip.open(1166,Note.world,36,Note.socket,{{0,0,0},{180,-60,0},{180,70,0},{300,0,0}}))return false;
+    auto Reload=[&](){
+        if(!FirstLight::Encode(Mark->RiverLight,Lamp,Site->Trip.bytes()))return false;
+        TArray<uint8> Bytes;
+        if(!UGameplayStatics::SaveGameToMemory(Mark,Bytes))return false;
+        auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        return Copy&&FirstLight::Decode(*Copy,Site)&&Site&&Site->Lamp==Lamp;
+    };
+    auto Read=[&](bool Lower,bool Clear){
+        auto& Trip=Site->Trip;
+        return Trip.gauge(Aether::Custody::Maker,Trip.model.log.size()+1,Note,Lower,
+            Lower?Aether::FallLine::Point{900,600,-400}:Aether::FallLine::Point{0,100,-10},
+            {Clear,true,true},true).ok;
+    };
+    if(Read(false,false)||!Read(false,true)||!Reload()||!Read(true,true))return false;
+    for(auto Op:{"inspect","sketch","fit wheel","brake"})if(!Site->Trip.command(Op))return false;
+    auto Turn=[&](){
+        auto& Trip=Site->Trip;
+        return Aether::Turbine::prove(Trip,Aether::Custody::Maker,Trip.model.log.size()+1,
+            Note,{},true,[&](auto Take){return Take(Note.span);}).ok;
+    };
+    if(Turn()||!Site->Trip.command("release brake")||!Turn()||!Reload()||Turn())return false;
+    const auto& M=Site->Trip.model;
+    return TestTrue(TEXT("One surveyed stroke through Waymark"),M.routedMl==1073&&M.race.proof&&
+        M.stock.parent(52)==53&&FMath::Abs(M.site.dc.cell.StoredJ-21.6)<1.e-6);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFirstSteps,"Unwritten.Aether.Grimoire.FirstSteps",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherFirstSteps::RunTest(const FString&)

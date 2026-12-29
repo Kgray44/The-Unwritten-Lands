@@ -1022,9 +1022,10 @@ TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness,FV
     return Station.RateM3s;
 }
 
-bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
-    TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store)
+bool AIsland::ReadRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,bool Greatest,
+    Confluence::Stroke& Best,FVector& Lip,FVector& Tail,uint64& Stamp)
 {
+    Best={};
     using namespace Confluence;
     if (!IsInGameThread() || !HasAuthority() || GetNetMode()!=NM_Standalone || !Ready ||
         !WorldId.IsValid() || World!=WorldId || Terrain!=Digest || !ChannelRunner ||
@@ -1044,7 +1045,6 @@ bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Moun
     if (GetWorld()->LineTraceTestByChannel(Mount,Intake+FVector(0,0,10),ECC_Visibility,Trace))return false;
     // The direct runner uses the first wet fall. For the storage race
     // keep the greatest measured fall before the channel or run ends.
-    Confluence::Stroke Best;
     // Exclude the submerged extension and any coastal overlap.
     double Run=0.;
     FVector Last=Intake;
@@ -1059,9 +1059,28 @@ bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Moun
             !Out.Reach.IsSet() || *Out.Reach!=J || !Out.SurfaceM.IsSet() || Out.DepthM<.08 ||
             !Out.AlongMps.IsSet() || *Out.AlongMps<=0.)break;
         const auto Plan=Ledger->propose(I,J,*In.SurfaceM-*Out.SurfaceM);
-        if (Plan.valid() && Plan.dropMm>Best.dropMm) Best=Plan;
-        if (!Store && Best.valid())break;
+        if (Plan.valid() && Plan.dropMm>Best.dropMm)
+        {
+            Best=Plan;
+            Tail=Point;
+            Tail.Z=*Out.SurfaceM*100.;
+        }
+        if (!Greatest && Best.valid())break;
     }
-    return Best.valid() && Ledger->turn(uint64(In.ServerSeconds*1000.),Best,Take,
+    Lip=Intake;
+    Stamp=uint64(In.ServerSeconds*1000.);
+    return Best.valid();
+}
+
+bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
+    TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store,bool Surveyed)
+{
+    using namespace Confluence;
+    Stroke Best;
+    FVector Lip,Tail;
+    uint64 Stamp=0;
+    if (!ReadRunner(World,Terrain,Intake,Mount,Store||Surveyed,Best,Lip,Tail,Stamp))return false;
+    const auto Ledger=ChannelRunner;
+    return Ledger && Ledger->turn(Stamp,Best,Take,
         Store?RunOfRiver::Route::Store:RunOfRiver::Route::Return);
 }

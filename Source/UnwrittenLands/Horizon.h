@@ -368,8 +368,10 @@ public:
     TArray<FVector> TraceCreekCourse() const;
     // A single world-owned split and downstream return. Only the
     // receiver callback can publish work, never a read of FittedSupply.
+    bool ReadRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,bool Greatest,
+        Confluence::Stroke& Best,FVector& Lip,FVector& Tail,uint64& Stamp);
     bool DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
-        TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store);
+        TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store,bool Surveyed=false);
     // Only enrich a winning Channel sample from the current island.
     TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction=nullptr,int32* Segment=nullptr) const;
 

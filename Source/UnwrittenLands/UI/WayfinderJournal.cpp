@@ -565,6 +565,10 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Sunprint · expose a pool study at the lamp"),TEXT("ready expose"),0);
     Change(TEXT("End score and recover"),TEXT("ready end score"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
+    Change(TEXT("Cascade · find the next reading"),TEXT("ready read falls"),0);
+    Change(TEXT("Sight the lip · stow and face the inlet"),TEXT("ready sight lip"),0);
+    Change(TEXT("Sight the tail · follow the bank downhill"),TEXT("ready sight tail"),0);
+    Change(TEXT("Prove practice wheel · hold at brass by worktable"),TEXT("ready prove wheel"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     if(Study.Petals.Num()>=3){
         Change(TEXT("Wayfold · check round trip at an end petal"),TEXT("ready check arch"),0);
@@ -619,6 +623,10 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Survey · berth 4.2 m ahead"),TEXT("ready survey berth"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
+    Change(TEXT("Isolate · recover the lamp pair"),TEXT("ready unplug line"),0);
+    Change(TEXT("Wheel · release brake"),TEXT("ready release brake"),0);
+    Change(TEXT("Wheel · attach sensor"),TEXT("ready attach probe"),0);
+    Change(TEXT("Strike the mill bell · 10 J from cell"),TEXT("ready bell"),0);
     Change(TEXT("Workshop · hold at battery post 0"),TEXT("ready workshop charge"),0);
     Change(TEXT("Prepare · wind"),TEXT("ready autumn"),0);
     Change(TEXT("Enable stern assist · at brass"),TEXT("ready enable jet"),0);
