@@ -87,13 +87,8 @@ void Commit(AIsland& Land,TSharedPtr<FRiverbank> Pending){
     if(Pending)Pending->Keys();
     Land.RiverLight=MoveTemp(Pending);
 }
-bool Capture(const AIsland& Land,UWaymark& Record){
-    if(!Land.RiverLight)return true;
-    if(!Current(Land)||Record.WorldId!=Land.WorldId||Record.TerrainDigest!=Land.Digest)return false;
-    auto Data=Land.RiverLight->Trip.bytes();
-    if(Data.empty())return false;
-    auto Id=Land.RiverLight->Lamp;
-    auto& Bytes=Record.RiverLight;
+static bool Encode(TArray<uint8>& Bytes,FGuid Id,std::string Data){
+    if(!Id.IsValid()||Data.empty()||Data.size()>32748)return false;
     Bytes.Reset();
     FMemoryWriter Out(Bytes);
     uint32 Sum=0;
@@ -102,8 +97,17 @@ bool Capture(const AIsland& Land,UWaymark& Record){
     if(Out.IsError()||Bytes.Num()>32768)return false;
     Sum=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4);
     Out.Seek(0);Out<<Sum;
+    return !Out.IsError();
+}
+bool Capture(const AIsland& Land,UWaymark& Record){
+    if(!Land.RiverLight)return true;
+    if(!Current(Land)||Record.WorldId!=Land.WorldId||Record.TerrainDigest!=Land.Digest)return false;
+    auto Data=Land.RiverLight->Trip.bytes();
+    if(Data.empty())return false;
+    auto Id=Land.RiverLight->Lamp;
+    if(!Encode(Record.RiverLight,Id,Data))return false;
     TSharedPtr<FRiverbank> Verify;
-    return !Out.IsError()&&Decode(Record,Verify)&&Verify&&Verify->Trip.bytes()==Data;
+    return Decode(Record,Verify)&&Verify&&Verify->Trip.bytes()==Data;
 }
 bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
     const auto& Bytes=Record.RiverLight;
@@ -145,7 +149,7 @@ FString Enable(AIsland& Land,ACharacter& Player){
     auto Candidate=MakeShared<FRiverbank>();
     Candidate->Lamp=Near->Id;
     const auto Key=Identity(Near->Id);
-    const auto Cm=[](double N){return FMath::RoundToInt(N);};
+    const auto Cm=[](double N){return int32(FMath::RoundToInt(N));};
     const Aether::BankPoint Lamp{Cm(Near->At.X),Cm(Near->At.Y),Cm(Near->At.Z)};
     const auto Sample=[&](Aether::BankPoint P){
         const FVector At=Position(Land,P);
@@ -169,6 +173,7 @@ FString Enable(AIsland& Land,ACharacter& Player){
     Commit(Land,MoveTemp(Candidate));
     return TEXT("Awakening. Look for a suspended pebble near your lantern.");
 }
+bool Sketched(const AIsland& Land){return Active(Land)&&Land.RiverLight->Trip.model.sketch;}
 FString Pack(const AIsland& Land){
     if(!Active(Land))return {};
     const auto& M=Land.RiverLight->Trip.model;
@@ -203,6 +208,10 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     else if(Action==TEXT("Radius")||Action==TEXT("Sweep")||Action==TEXT("Spin"))Cmd="edit "+P.name+" "+
         std::to_string(P.radius+(Action==TEXT("Radius")?D:0))+" "+std::to_string(P.duration+(Action==TEXT("Sweep")?D:0))+
         " "+std::to_string(Action==TEXT("Spin")?-P.spin:P.spin);
+    else if(Action.StartsWith(TEXT("name ")))Cmd="inscribe "+std::string(TCHAR_TO_UTF8(*Action.Mid(5)))+
+        " "+std::to_string(L.watts)+" "+std::to_string(L.seconds);
+    else if(Action.StartsWith(TEXT("wind ")))Cmd="edit "+std::string(TCHAR_TO_UTF8(*Action.Mid(5)))+
+        " "+std::to_string(P.radius)+" "+std::to_string(P.duration)+" "+std::to_string(P.spin);
     else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note ")))
         Cmd=TCHAR_TO_UTF8(*Action);
     if(!T.command(Cmd))return TEXT("Outside the safe range, or no free bookmark. Earlier edition retained.");
@@ -412,3 +421,36 @@ void Step(AIsland& Land,double Time){
     }
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherWaymarkRoundTrip,"Unwritten.Aether.WaymarkRoundTrip",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherWaymarkRoundTrip::RunTest(const FString&)
+{
+    auto* Mark=NewObject<UWaymark>();
+    TSharedPtr<FRiverbank> Reader;
+    TestTrue(TEXT("Legacy world"),FirstLight::Decode(*Mark,Reader)&&!Reader);
+    Mark->WorldId=FGuid(4,5,6,7);Mark->Recipe.Seed=11;Mark->TerrainDigest=13;
+    FGuid Id(31,32,33,34);
+    Aether::Reach Trial;
+    if(!Trial.open(11,FirstLight::Identity(Mark->WorldId),13,FirstLight::Identity(Id),
+        {{0,0,0},{180,-60,0},{180,70,0},{300,0,0}}))return false;
+    for(auto Action:{"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","stow"})
+        if(!TestTrue(UTF8_TO_TCHAR(Action),Trial.command(Action)))return false;
+    if(!Trial.tick(20999))return false;
+    auto Payload=Trial.bytes();
+    if(!FirstLight::Encode(Mark->RiverLight,Id,Payload))return false;
+    TArray<uint8> Bytes;
+    if(!UGameplayStatics::SaveGameToMemory(Mark,Bytes)||Bytes.Num()>65536)return false;
+    auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    if(!Copy||!FirstLight::Decode(*Copy,Reader)||!Reader)return false;
+    TestTrue(TEXT("Socket and charge"),Reader->Lamp==Id&&Reader->Trip.model.lamp==200);
+    TestTrue(TEXT("Remainder"),Reader->Trip.tick(1)&&Reader->Trip.model.lamp==195);
+    Copy->RiverLight.Last()^=1;
+    TestFalse(TEXT("Reject torn record"),FirstLight::Decode(*Copy,Reader));
+    TestTrue(TEXT("Keep live state"),Reader&&Reader->Trip.model.lamp==195);
+    return true;
+}
+#endif

@@ -9,6 +9,7 @@ namespace FirstLight {
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
 FString Pack(const AIsland& Land);
+bool Sketched(const AIsland& Land);
 FString Edit(AIsland& Land,const FString& Action,int Delta=0);
 bool Active(const AIsland& Land);
 void Step(AIsland& Land,double Time);

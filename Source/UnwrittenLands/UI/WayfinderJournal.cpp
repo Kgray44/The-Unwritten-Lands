@@ -215,6 +215,37 @@ void SWayfinderMenu::Journal()
             ] ];
 }
 
+namespace FieldJournal
+{
+class SCrystalPlate final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SCrystalPlate) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,FLinearColor ColourIn){Ink=ColourIn;}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,94);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
+        int32 Layer,const FWidgetStyle& Style,bool)const override
+    {
+        auto Stroke=[&](TArray<FVector2f> Points,float Width=1.4f){
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),
+                ESlateDrawEffect::None,Ink*Style.GetColorAndOpacityTint(),true,Width);
+        };
+        Stroke({{19,67},{22,34},{45,6},{66,28},{61,70},{39,86},{19,67}});
+        Stroke({{45,6},{39,38},{39,86},{53,65},{56,32},{45,6}},.9f);
+        Stroke({{22,34},{39,38},{56,32},{66,28}},.9f);
+        Stroke({{101,69},{193,62},{272,47},{344,44},{380,26},{383,34},{346,51},{273,56},{194,71},{101,75},{101,69}},2.f);
+        for(int X=290;X<325;X+=5)Stroke({{float(X),45},{float(X+3),55}});
+        Stroke({{382,29},{393,16},{414,18},{403,31},{382,32}});
+        Stroke({{227,55},{248,25},{267,18},{272,20},{263,33},{248,37},{227,55}});
+        Stroke({{248,36},{267,20}},.8f);
+        return Layer;
+    }
+private:
+    FLinearColor Ink;
+};
+}
+
 void SWayfinderMenu::Grimoire()
 {
     Title=TEXT("Grimoire");Kicker=TEXT("FIRST LIGHT");
@@ -223,7 +254,9 @@ void SWayfinderMenu::Grimoire()
         Add(TEXT("Return to the journal"),[this]{Back();});return;
     }
     Detail=LeafMessage.IsEmpty()?TEXT("Edit the next cast. A bound lantern keeps its own edition."):LeafMessage;
-    auto Change=[this](FString Label,FString Action,int D){
+    const bool Learned=FirstLight::Sketched(*Land);
+    auto Change=[this,Learned](FString Label,FString Action,int D){
+        if(!Learned)return;
         Add(MoveTemp(Label),[this,Action,D]{
             auto* Current=Session->Island();
             if(!Current||!Session->Solo())return;
@@ -259,13 +292,19 @@ void SWayfinderMenu::Grimoire()
     Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
         [ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink)
+                .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("Margin note   ·   Enter to record"),13) ]
-            + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox)
+            + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
+                .HintText(FText::FromString(TEXT("Note, /light Dusk or /wind East")))
                 .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
-                        LeafMessage=FirstLight::Edit(*Current,FString(TEXT("note "))+Text.ToString());
+                        const FString Input=Text.ToString();
+                        const FString Edit=Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
+                            Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;
+                        LeafMessage=FirstLight::Edit(*Current,Edit);
                         Show(Page,Focus);
                     }
                 }) ]
