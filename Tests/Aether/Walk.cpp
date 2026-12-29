@@ -19,7 +19,7 @@ int main(int argc,char** argv){
             std::cout<<"awakening > prepared OR bank > inspect > sketch > recover > gather 101 or gather 102 > assemble\n"
                 "equip > light > aim > cast > steer > bind > advance 20 > save > quit > resume\n"
                 "invite, accept, decline, revoke (simulated), cancel, stow, unbind, recharge, disassemble, natural\n";
-            std::cout<<"whispers, arcane, mythic, custom > peak 10, watts 5, unplug, connect, jam, repair, mill\n"
+            std::cout<<"whispers, arcane, mythic, custom > peak 10, watts 5, unplug, connect, jam, repair, mill, overlap\n"
                 "sketch > teach > edit Return 12 4 -1 > book > equip > autumn > advance 2 > sample\n"
                 "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"

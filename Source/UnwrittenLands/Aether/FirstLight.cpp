@@ -92,10 +92,13 @@ Result Session::apply(const std::string& c,Focus f){
         else mill.connected=c=="connect";
         return yes("Circuit changed.");
     }
-    if(c=="mill"&&crystal&&!mote&&!air.left){
-        int input=mill.run(core);
+    if((c=="mill"||c=="overlap")&&crystal&&!mote&&!air.left&&!aiming){
+        int input=mill.run(core,elapsed);
         if(!input)return no("Jammed or collector depleted.");
-        return {true,"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
+        if(c=="overlap")mill.run(core,elapsed);
+        elapsed+=10;site.advance(10);
+        if(bound)lamp-=std::min(lamp,10*lampW);
+        return {true,std::string(c=="overlap"?"Shared aperture reserved. Second draw refused. ":"")+"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
             std::to_string(mill.lighting)+" J, loss "+std::to_string(mill.heat)+" J, buffer "+std::to_string(mill.buffer)+" J."};
     }
     if(c=="teach"&&sketch){air.copy=air.draft;air.shared=true;return yes("Edition copied to practice companion.");}
@@ -111,7 +114,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(r.ec!=std::errc{}||r.ptr!=end||w<1||w>peak)return no("Outside world peak.");
         lightW=w;return yes("Light revision saved.");
     }
-    if(c=="recharge"&&crystal&&!mote){
+    if(c=="recharge"&&crystal&&!mote&&!air.left&&!aiming){
         int amount=std::min(600-core,reserve);
         if(!amount)return no("Core full or supply empty.");
         reserve-=amount;core+=amount;return yes("Practice cradle transferred reserve.");
@@ -144,6 +147,7 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(equipped&&!aiming&&!mote&&(c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
+        if(winding.fault())return no(winding.fault());
         if((c=="tempest"?30:c=="whisper"?1:10)>peak)return no("Above world power limit.");
         if(!air.start(c,core))return no("Insufficient charge or active air.");
         return yes("Air started. Advance time and sample.");
@@ -162,11 +166,13 @@ Result Session::apply(const std::string& c,Focus f){
         const bool wearer=c.starts_with("sera ");
         int cost=next.propose(wearer?c.substr(5):c,wearer);
         if(cost>=0){
+            if(cost&&winding.fault())return no(winding.fault());
             if(cost&&(!equipped||cost>core))return no("Equip and check core charge.");
             site=next;core-=cost;
             return {true,"Practice receiver, "+std::to_string(cost)+" J from staff. "+site.readout()};
         }
     }
+    if(c=="bind"&&bound)return no("Socket occupied.");
     if(!equipped||!selected)return no("Need equipment and Light, or missing workshop step.");
     if(c=="invite"&&mote==1){mote=3;return yes("Awaiting simulated companion.");}
     if(c=="accept"&&mote==3){mote=4;return yes("Orbit.");}
@@ -176,7 +182,6 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="cast"&&aiming&&core>=lightW){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
     if(c=="steer"&&mote==1){mote=2;return yes("Mote beside brass socket.");}
     if(c=="bind"){
-        if(bound)return no("Socket occupied.");
         if(mote!=2)return no("Steer a free light here.");
         lampW=lightW;lamp=std::min(core,300);core-=lamp;bound=true;binding=log.size()+1;mote=0;
         return yes("Bank lantern #7 now draws only its own reserve.");

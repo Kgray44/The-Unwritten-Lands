@@ -17,7 +17,9 @@ inline Flow convert(double joules,double capW,double efficiency,double seconds,d
 struct Mill {
     int field=1200,buffer=0,heat=0,lighting=0;
     bool connected=true,jammed=false;
-    int run(int& core){
+    std::uint64_t freeAt=0;
+    int run(int& core,std::uint64_t now){
+        if(now<freeAt||now>10000000000000ULL||&core==&field||&core==&buffer||&core==&lighting||&core==&heat)return 0;
         if(jammed||field<150||core<0||core>600||buffer<0||buffer>600)return 0;
         const int budget=std::min(600,field);
         auto charge=convert(budget-150,connected?35:0,.8,10,600-core);
@@ -26,6 +28,7 @@ struct Mill {
         const int retained=std::min(600-buffer,budget-150-draw);
         const int input=150+draw+retained;
         lighting+=150;core+=credit;heat+=draw-credit;buffer+=retained;field-=input;
+        freeAt=now+10;
         return input;
     }
 };
