@@ -62,12 +62,59 @@ The first cast, protected member and loose winding should be refused. The operat
 
 After resume, run `advance 40`, `unbind`, `mill`, `teach`, `edit East 12 4 -1`, `book`, `autumn`, `advance 2`, `sample`. The original edition remains clockwise. Another option is `cancel`, `updraft`, `stow`, `advance 10`, `sample`. Type `help` for receiver experiments. Companion commands switch roles in one process. `survey` reads practice state. `natural` suspends this trial and refuses a transition under the beam or on the ice. It cannot test an old Unreal save.
 
+## Returning with Sera
+
+The second hosted increment continues from 03274b92021907607780d0d629b1be95447200d0. I exercised this route in two separate terminal processes on the hosted Linux machine. Repeat in a fresh journal with one command per line. The protected branch attempt is intentionally refused.
+
+```text
+awakening
+bank
+inspect
+sketch
+recover
+gather 100
+gather 101
+shape
+mount
+wind
+grip
+assemble
+inscribe Dusk 4 30
+note Below the mill
+pin
+teach
+equip
+light
+aim
+cast
+steer
+bind
+stow
+gift staff
+advance 15
+save
+quit
+```
+
+Start the same command again. Enter `resume`, `equip`, `book`, `sera return staff`, `unbind`, `disassemble`, `provenance`. PASS. Sera retained the staff. Equip was refused. Dusk v2 and the annotation persisted. Socket #7 showed binding #21 with 60 J at 4 W. The 480 J in core #41 became 540 J after unbinding. The returned branch and loose core rested in pack #9. This is simulated consent and custody on one machine. The test driver repeats the positive steps and preserves damaged files on rejected cold reads.
+
+The practice host projects roots for the bank, workshop, fitting tray and two roles into Quartermaster PackGraph. The six parts and selected specimen must move together. A pinned winding blocks the entire proposal. Natural source identity uses seed, bank and purpose. The sole charge record follows node #41. Try `detach core`, `seat core`, `remove focus` and `fit focus` while stowed. These items exist in the practice projection only. Publishing the result into the ordinary character inventory needs the receiving owner and a durable joint transaction.
+
+### Further experiments
+
+* Use `preview custom`, `custom`, `peak 3`, `rules`, then `awakening` to reset. The editable subset includes complexity, weather, assistance, links and alteration. Other world settings are unavailable. Try `edit East 12 4 -1`, `duplicate`, `recall 1`, `favorite` and `book`. Named editions stay separate from the operating lantern.
+* After sketch and equip, compare `assay cherry natural light fresh 0 5` with `drive willow fossil water ancient 0 60`. The preview is free. The latter clips at 4 W and uses 4 J over one second. Seven timber and nine core coupons exercise Artisan mass and grain calculations. Age and strike are independent of species. These fictional samples do not grant actual loot.
+* Try `coil`, `move cell`, `bench lamp`, `reroute`, `bench lamp`. Ingenuity StorageDC accepted 34 J at the shaft, stored 21.6 J and accounted for 12.4 J of loss. A three-metre lead delivered 11.3847 J at the lamp. With `sensor off` current reads unknown. `grow` accepted 2 cm³ through Artisan with 100 g water and one nutrient unit. Shade refused the same inputs.
+* Try `permit`, `snow` and four `kindle` pulses. The 400 J input melts 1 g with 66 J remaining. The supplied fuel pays for drying. Test `pond`, `kindle`, `cool`, `freeze`, `cross`, `advance 22` and `survey` in a new equipped session with permission. Only a 500 g test sled crosses the 0.10 m² patch. The retreat rail catches it as the modeled support falls.
+* Try `invite beam`, `join`, `lift`, `sling`, `lift`, `turn beam`, `install`, `align beam`, `advance 53` and `install`. A 2500 J rig paid 1962 J for height and 530 J for holding. One more second before installation activates the brake. The outriggers span 4 m. The member is 3.24 m. The same #505 moves from rack to bay #600. Grip departure, blocked span and misalignment preserve the rack.
+* Try `load` twice, `hoist`, `trim`, `hoist`, `dock`. Quartermaster measured 858.375 N on the right against an 800 N support limit. Centering the two 25 kg boxes permits a 10 cm captive stroke costing 148 J. `invite link`, `sera board`, `clear`, `link` moves parcel #307 exactly once. Retry, disconnect and unloaded arrival tests use fixture endpoints.
+
 ## Reproduction and observations
 
 ```sh
 python3 Tools/Aether.py
 python3 Tools/Aether.py --sanitize
-git apply --check docs/returns/Aether/Kestrel.patch
+git apply --check docs/returns/Aether/Kestrel.patch docs/returns/Aether/Waymark.patch
 ```
 
 The first two commands compile the production FirstLight.cpp and its real dependencies in a temporary folder with C++20 and warnings as errors. Sanitizers are GCC address and undefined behavior checks. The harness launches independent writer and reader executables. Journal replay is limited to 8192 accepted local commands with an integrity check. The practice clock uses integer seconds. There is no charge for wall time while the program is closed. No live world or inventory owner is replaced.
@@ -82,14 +129,25 @@ The first two commands compile the production FirstLight.cpp and its real depend
 | Beam | 613.125 and 367.875 N, 1962 J. Two 500 N grips fail. Moving the right grip to 3 m balances them. The 4 m statics regression and 3420 mm Homestead seat fixture are distinct. Installation consumes one practice rack member. |
 | Adversarial | Invalid numbers, stale revisions, altered and incomplete journals, occupation, actor mismatch, duplicate/reordered requests, loss of grip, missing ground support, protection, finite reserves and cancellation exercised in Tests/Aether. No real peers. |
 
-Existing Tests/Kestrel/LivingAir.cpp, Tests/Quartermaster/InstalledMembers.cpp and Tests/Quartermaster/InstallationReceipt.cpp passed separately with GCC 14.2, -std=c++20 -Wall -Wextra -Werror. An optional header overlay check is reproducible with the objects for #170 and #136 available locally.
+These eight existing owner tests passed separately with GCC 14.2. Reproduce in Bash. The optional header check requires the exact objects listed below.
 
 ```sh
-git fetch --depth=1 --filter=blob:none origin refs/pull/170/head refs/pull/136/head
+set -e
+S=Source/UnwrittenLands
+d=$(mktemp -d)
+for test in Tests/{Artisan/Cultivation,Quartermaster/{PackGraph,InstalledMembers,InstallationReceipt,CargoBalance},Kestrel/{LivingAir,MovementBoundary},Ingenuity/TestCableEnds}.cpp
+do
+  g++ -std=c++20 -Wall -Wextra -Werror -I"$S" -I"$S/Engineering" "$test" -o "$d/test"
+  "$d/test"
+done
+```
+
+```sh
+git fetch --depth=1 --filter=blob:none origin refs/pull/170/head refs/pull/135/head refs/pull/136/head
 python3 Tests/Aether/Candidate.py
 ```
 
-This overlays only HomeSpan.h and HomePhysics.h from ffa801440e8b51c4b3859bfd74559eff9f2c97c4 and LivingAir.h from 57776633ad5cc33dc35403f958f382d1973c7d37 in a disposable folder. It does not merge or qualify either PR. No runtime dependency on those drafts. Reviewed separate boundaries include Compass #135 ec6cef97313af44891b39534b9e9eb473d1a2f03, ordinary assembly #181 7fa3f5735a3ac9ce16beb6494944f708ca655105, air #130 e8c3752f8c02878177f1ddff4c358ae1c5171b7b and #134 405a426f84e1fa298b0c77cefdf3616f504f6e02.
+This overlays HomeSpan, HomePhysics, BankGather and Architect Beam from ffa801440e8b51c4b3859bfd74559eff9f2c97c4 plus the Compass registry and world host from ec6cef97313af44891b39534b9e9eb473d1a2f03 and LivingAir.h from 57776633ad5cc33dc35403f958f382d1973c7d37 in a disposable folder. This checks CollectLoose and retirement, Inspect and Compass safe tick, join, permissions and persistence refusal using a controlled service. No combined native build or PR qualification. No runtime dependency on those drafts. Reviewed separate boundaries include Compass #135 ec6cef97313af44891b39534b9e9eb473d1a2f03, ordinary assembly #181 7fa3f5735a3ac9ce16beb6494944f708ca655105, air #130 e8c3752f8c02878177f1ddff4c358ae1c5171b7b and #134 405a426f84e1fa298b0c77cefdf3616f504f6e02.
 
 ## Native route proposed for Core
 
@@ -100,12 +158,18 @@ This overlays only HomeSpan.h and HomePhysics.h from ffa801440e8b51c4b3859bfd745
 ```
 
 1. Enter solo play. On dry, level ground with clearance and equipment stowed, make an ordinary Waymark with K. F10 → Settings → Developer → First Light at the bank places the existing practice bank 255 cm ahead. Use F10 to return. This is a temporary site.
-2. Face the small brass cage on the tray. Backslash confirms the suggested step, semicolon advances without confirming, apostrophe cancels the channel. Defaults are proposed. Local GameUserSettings.ini section [AetherPractice] accepts Next, Confirm and Cancel key names. Avoid remapped conflicts. No dedicated controller layout has been qualified.
-3. Confirm inspect, sketch, recover, gather 101, assemble, equip, light, aim, cast, steer and bind. Look toward the cage with clear path from grip through tip. Steer currently snaps to the socket. Opening the menu or switching equipment stows the staff. Inspect Grimoire under Developer. Use Save First Light with no active channel. Note residual charge at save.
+2. Face the pale crystal, then the selected branch for gathering, then the brass cage for Light. Backslash confirms the suggested step, semicolon advances without confirming, apostrophe cancels the channel. Defaults are proposed. Local GameUserSettings.ini section [AetherPractice] accepts Next, Confirm and Cancel key names. Avoid remapped conflicts. No dedicated controller layout has been qualified.
+3. Confirm inspect, sketch, recover, gather 101, assemble, equip, light, aim, cast, steer and bind. Look toward the cage with clear path from grip through tip. Steer currently snaps to the socket. Opening the menu or switching equipment stows the staff. Inspect Grimoire under Developer and adjust watts, duration, radius, sweep, spin, profile and bookmark. Use Save First Light with no active channel. Note residual charge at save.
 4. Quit the process. Load the same ordinary Waymark and select Resume First Light from 2–4 m away. Recheck the identity, pose, charge and the next decrement. Repeat twice. A changed world ID, unsupported pose, obstruction or invalid record must prevent restoration. The menu's delivery bank toggle removes the temporary bank. Return to ordinary play without launching the practice. No extension was added to Waymark.
 5. Verify the source path from UnwrittenLands module through AHorizonMode, AHorizonController, AWayfinderHUD and SWayfinderMenu to AQuartermasterPracticeBank. Its TickLight reads local logical input, traces grip and tip, calls Session::submit and draws with transient bank components. Closing or losing the pawn removes the actor. Two UGameplayStatics practice slots alternate by generation with CRC, world key, pose and journal verification. The Editor automation name Unwritten.Aether.PracticeModel covers only the model.
 
 The [separate Kestrel patch](Kestrel.patch) applies to the admitted base plus this branch. Core and Kestrel should review the optional wind consumption at their next boundary. The patch has only been checked for applicability. Replace its per-frame fixture lookup with an owner registration before wider use. It assumes open exposure and must be reconciled with #136. Do not apply it on top of a second air implementation. Omit it to roll back the consumer. Remove this feature range to roll back the trial. Keep any isolated saves separate.
+
+### Optional Waymark owner change
+
+[Waymark.patch](Waymark.patch) is disabled and applies against this draft. It proposes a bounded 32 KiB practice extension within the existing 64 KiB Waymark limit. It validates the world, terrain digest, pose, generation-independent journal and checksum before travel. A successful landing retires the previous practice actor and stages bytes until explicit Resume near the site. A rejected placement keeps the pending bytes. No extension means no automatic practice. Old AE1 terminal sessions with incompatible coil, growth or lift semantics refuse migration. Retain originals and use the previous checkpoint to inspect them. Native journals without a matching world key are refused. These choices prevent a silent reassignment of energy or stock.
+
+PASS for patch application check and portable seed, world, missing extension and corruption cases. NOT RUN for UHT, build, menu, engine write/read, travel rollback and actual stage lifetime. Core should test an ordinary old Waymark, a damaged extension, full save budget, two returns, missing site, same-world reload and an isolated fresh process. Test only in Development. Shipping rejects practice-bearing saves with this patch. Omit the patch for rollback and retain all prior saves. No published inventory or live world migration is implied.
 
 ## Evidence by phase and owner
 
@@ -113,17 +177,17 @@ All rows are partial. PASS applies only to named portable checks. All native and
 
 | Phase | Owner | Current implementation and proof | First missing connection |
 | --- | --- | --- | --- |
-| AE01 | World Rules | Six practice profiles, peak limits, blocked transition tests | Compass recipe, all settings, real matched old-save controls |
+| AE01 | World Rules | Six profiles, custom limits and pinned Compass host tests | Compass recipe, all settings, real matched old-save controls |
 | AE02 | Aether Resonance | Conversion, finite lamp, mill and two-probe preview | Regional fields, instrument calibration and measured circuits |
-| AE03 | Wandwright, Arcana | Practice discovery, scarred member, manual staging and recovery | World gathering, real component lots, timber and nine core families |
+| AE03 | Wandwright, Arcana | PackGraph discovery, staged craft, detachable core, 63 coupon pairs | World gathering, real component lots, actual family acquisition and fitting |
 | AE04 | Grimoire, Enchantment, Veil | Interactive portable journey, native bank source and two generations | Real waterfall and mill, manuscript art, smooth steering, UE restart |
-| AE05 | Spellcraft | Bounded Autumn edits and copied edition, Light wattage | General grammar, named Light copies, exchange and native editing |
+| AE05 | Spellcraft | Named Light and Autumn edits, notes, bookmarks and edition copies | General grammar, peer exchange and actual native editing trial |
 | AE06 | Elemental | Eight wind actions and Kestrel proposals | Owner wind injection, actual sail, foliage, wing and ridge walk |
-| AE07 | Elemental, Alchemy | Small material, heat, ice, plant, soil, vibration and ink fixtures | Physical owner receipts, full heat matrix, supported crossing and growth |
-| AE08 | Rituals | Simulated grip loss, real HomeSpan bearing and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
-| AE09 | Artifice, Enchantment | Mill balance and pendant role, chain and charge replay | Placeable network, actual gift and privacy pipeline |
+| AE07 | Elemental, Alchemy | Medium-specific heat, thaw, Artisan growth, soil, vibration and ink fixtures | Physical owner receipts, full heat matrix, supported crossing and growth |
+| AE08 | Rituals | Paid hold, grip loss, HomeSpan bearing, Architect overlay and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
+| AE09 | Artifice, Enchantment | Ingenuity cell and routed leads, mill balance and pendant role, chain and charge replay | Placeable network, actual gift and privacy pipeline |
 | AE10 | Arcana, Rituals | Staged repair and timed optical state, replay | Real bearing, gear train, site history and joint stabilization |
-| AE11 | Artifice, Elemental | Link clearance, ward and static mooring loads | Passenger authority, mobile engineering, hull and other machines |
+| AE11 | Artifice, Elemental | Reserved parcel, ward, Quartermaster cargo moments and captive hoist | Passenger authority, mobile engineering, hull and other machines |
 | AE12 | Veil and all owners | Bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
 
 ## Veil and follow-up

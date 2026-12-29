@@ -204,11 +204,11 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | --- | --- | ---: | ---: | --- |
 | [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Practice](returns/Aether/FirstLight.md) · Return to the same placed lamp in a fresh Unreal process. |
 | [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Compare the two-probe preview with measured circuit samples. |
-| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Replace the supplied fitting kit with recorded stock. |
+| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish the tested PackGraph fittings and detachable crystal through ordinary custody. |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
-| [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Exchange named versions between real players. |
+| [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Exchange the tested named editions and bookmarks between real players. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the ridge with the wind owner. |
-| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Connect the metered loads to placed ports. |
+| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Connect the tested Ingenuity charger and captive hoist to placed ports. |
 | [Enchantment](Aether/Enchantment.md) | Prototype | AE04, AE09 | 10% | [Practice](returns/Aether/FirstLight.md) · Transfer the pendant through ordinary inventory. |
 | [Alchemy](Aether/Alchemy.md) | Prototype | AE07 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish ink lots through the material owner. |
 | [Rituals](Aether/Rituals.md) | Prototype | AE08, AE10 | 10% | [Practice](returns/Aether/FirstLight.md) · Retest a single receipt with two peers. |

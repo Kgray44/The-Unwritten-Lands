@@ -2,7 +2,7 @@
 
 ## 29 December · Aether hosted practice
 
-[Draft #203](https://github.com/Kgray44/The-Unwritten-Lands/pull/203) · [First Light return, commands and phase evidence](returns/Aether/FirstLight.md). GCC 14.2 portable checks, sanitizer run and terminal restart passed. UE 5.9 development source is uncompiled. Native play, visuals, multiplayer, packaging and owner acceptance remain NOT RUN. No live Foundry submission or change to the published build.
+[Draft #203](https://github.com/Kgray44/The-Unwritten-Lands/pull/203) · [First Light return, commands and phase evidence](returns/Aether/FirstLight.md). GCC 14.2 checks, sanitizer run and separate terminal processes passed. A named 4 W binding resumed with 60 J and the gifted staff remained with Sera. Optional Compass, Artisan and Architect header checks passed. Waymark and Kestrel patches await Core review. UE 5.9 development source is uncompiled. Native play, visuals, multiplayer, packaging and owner acceptance remain NOT RUN. No live Foundry submission or change to the published build.
 
 ## 27 December development checkpoint
 
