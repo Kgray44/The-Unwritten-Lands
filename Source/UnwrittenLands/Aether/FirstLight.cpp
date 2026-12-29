@@ -225,10 +225,10 @@ Result Session::apply(const std::string& c,Focus f){
         deck.exit();return yes("Passive landing. Occupancy released.");
     }
     const bool shared=c=="invite aboard"||c=="sera accept deck"||c=="sera release deck"||c.starts_with("sera walk ");
-    const bool sailing=c=="spread sail"||c=="snub rope"||c=="reef sail"||c=="turn port"||c=="turn starboard"||
+    const bool sailing=AirDeck::control(c)||c=="spread sail"||c=="snub rope"||c=="reef sail"||c=="turn port"||c=="turn starboard"||
         c=="straight"||c.starts_with("breeze ");
     if(shared&&(!assistance||!deck.busy()))return no("Check helm and passenger consent.");
-    if(sailing&&(!weather||!deck.aloft))return no("Launch first and enable local weather.");
+    if(sailing&&((!weather&&!AirDeck::control(c))||!deck.aloft))return no("Launch first and enable local weather.");
     if(deck.busy()&&!shared&&!sailing&&!c.starts_with("advance ")&&!c.starts_with("walk ")&&!c.starts_with("fly ")&&
        c!="launch ship"&&c!="land ship"&&c!="leave deck"&&c!="deck light"&&c!="sun blind"&&c!="open blind")
         return no("Land and leave the deck first.");
@@ -323,6 +323,7 @@ Result Session::apply(const std::string& c,Focus f){
         auto staged=deck;
         int available=lift.source;
         if(!staged.command(c,site,available)){
+            if(c=="climb")return no("Level off, centre the load and allow 5% station margin plus one climb pulse and 20 J.");
             if(c=="snub rope")return no("Need outward travel within 2 m, 35 J available and at most 300 N on the bollard.");
             return no("Check berth, supports, energy, deck edge and flight bounds.");
         }
@@ -345,13 +346,15 @@ Result Session::apply(const std::string& c,Focus f){
         }
         if(c=="thermostat"&&leadCm)return no("Unplug the lamp before switching the heater.");
         if(works.feeding||mote||aiming||air.left)return no("Isolate the input and end active channels first.");
-        if(!alteration&&c!="exit sled"&&c!="lower weight")return no("Material work disabled.");
+        if(!alteration&&c!="damp bell"&&c!="exit sled"&&c!="lower weight")return no("Material work disabled.");
         auto staged=works;
         auto lot=site;
         auto graph=stock;
         const int cost=staged.propose(c,lot,graph,links);
         if(cost<0&&(c=="depart"||c=="reverse cart"||c=="raise cabin"||c=="lower cabin"))
             return no("Check direction and clearance. Trim to keep both supports below 8 N.");
+        if(cost<0&&(c=="sustain bell"||c=="damp bell"))return no("Ring first. Sustain at 1 to 6 J with a connected probe and 5 J cell charge.");
+        if(cost<0&&(c=="warm plate"||c=="serve meal"))return no("Chill food and recover 20 J of room heat. Check plate and probe.");
         if(cost<0)return no("Check support, water, contact, destination and available materials.");
         if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");
         if(lot.rainG+lot.runoffG+lot.snowG+lot.wetG+lot.vapourG+staged.packet.divertedG!=5||!staged.balanced()||staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");

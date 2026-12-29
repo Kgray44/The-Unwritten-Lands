@@ -9,6 +9,25 @@ namespace Aether {
 struct AirDeck : FreeSail {
     int guest=0,bow=0,beam=0;
     double flightMass=0;
+    int heightCm=0,vertical=0;
+    bool approaching=false;
+    int climbCost()const{return int(std::ceil(flightMass*9.81*.05/.8));}
+    bool thrustRoom()const{
+        // Allow acceleration and braking at both lift stations.
+        return std::max(leftN,rightN)*1.05<=1350;
+    }
+    void approach(){
+        brake(flightMass);vertical=0;approaching=true;
+    }
+    void lower(int cm){
+        heightCm=std::max(0,heightCm-cm);
+        const double next=flightMass*9.81*heightCm*.01;
+        heat+=potential-next;potential=next;
+        if(!heightCm)land();
+    }
+    static bool control(const std::string& c){
+        return c=="free yaw"||c=="lock yaw"||c=="climb"||c=="descend"||c=="level"||c=="approach";
+    }
     bool invited=false;
     bool built=false,aloft=false;
     int riderKg=0,fore=0,side=0,light=0;
@@ -36,19 +55,37 @@ struct AirDeck : FreeSail {
         leftN=a;rightN=b;fore=u;side=v;
         return true;
     }
-    void land(){brake(flightMass);flightMass=0;heat+=potential+pending;pending=0;remaining=dx=dy=0;potential=0;aloft=false;}
+    void land(){heightCm=vertical=0;approaching=false;brake(flightMass);flightMass=0;heat+=potential+pending;pending=0;remaining=dx=dy=0;potential=0;aloft=false;}
     void exit(){land();invited=false;guest=bow=beam=0;riderKg=fore=side=0;leftN=rightN=0;}
     void tick(Id seconds,int& source,Air air={}){
         const int burn=int(std::min<Id>(seconds,light));light-=burn;heat+=burn;
         const int motor=int(std::min<Id>(seconds,shade));shade-=motor;heat+=motor;
         if(!aloft)return;
-        if(sailing){
-            while(seconds&&source>=10){
-                --seconds;source-=10;heat+=10;
-                if(!second(flightMass,air)){land();return;}
+        if(sailing||vertical||approaching||heightCm!=50){
+            // Energy bounds powered flight. A passive governor can lower
+            // the maximum height in ten seconds even with a dead source.
+            while(seconds&&aloft){
+                --seconds;
+                if(source<10)approach();
+                if(approaching){lower(10);continue;}
+                source-=10;heat+=10;
+                if(vertical>0){
+                    const int draw=climbCost();
+                    if(source<draw+10||!thrustRoom())vertical=0;
+                    else{
+                        source-=draw;heightCm+=5;
+                        const double rise=flightMass*9.81*.05;
+                        heat+=draw-rise;potential+=rise;
+                        if(heightCm>=100)vertical=0;
+                    }
+                }else if(vertical<0){
+                    lower(5);
+                    if(heightCm<=10)vertical=0;
+                }
+                if(sailing&&!second(flightMass,air,heightCm*.01))approach();
                 if(air.left)--air.left;
+                if(source<10)approach();
             }
-            if(source<10)land();
             return;
         }
         if(remaining&&seconds>=Id(remaining)){
@@ -61,7 +98,7 @@ struct AirDeck : FreeSail {
     bool command(const std::string& c,const Mooring& hull,int& source){
         if(c=="rig deck"&&!built&&!hull.suspendedJ){built=true;return true;}
         if(!built)return false;
-        if(c=="strike deck"&&!busy()&&std::hypot(x,y)<.05&&!light&&!shade){x=y=0;built=false;return true;}
+        if(c=="strike deck"&&!busy()&&std::hypot(x,y)<.05&&!light&&!shade){x=y=yaw=0;built=false;return true;}
         if(c=="sun blind"&&!shade&&source>=20+(aloft?30:0)){source-=20;shade=20;return true;}
         if(c=="open blind"&&shade){heat+=shade;shade=0;return true;}
         if(c=="deck light"&&!light&&source>=30+(aloft?30:0)){source-=30;light=30;return true;}
@@ -97,14 +134,23 @@ struct AirDeck : FreeSail {
             const double rise=mass*9.81*.5;
             const int cost=int(std::ceil(rise/.8));
             if(source<cost+30)return false;
-            source-=cost;heat+=cost-rise;flightMass=mass;potential=rise;aloft=true;return true;
+            source-=cost;heat+=cost-rise;flightMass=mass;heightCm=50;potential=rise;aloft=true;return true;
         }
         if(!aloft||remaining)return false;
+        if(approaching)return false;
+        if(c=="approach"||(c=="land ship"&&heightCm!=50)){approach();return true;}
         if(c=="land ship"){land();return true;}
+        if(c=="climb"&&vertical!=1&&heightCm<100&&thrustRoom()&&source>=climbCost()+20){
+            vertical=1;return true;
+        }
+        if(c=="descend"&&vertical!=-1&&heightCm>10){vertical=-1;return true;}
+        if(c=="level"&&vertical){vertical=0;return true;}
+        if(c=="free yaw"&&sailing&&!unlocked){unlocked=true;return true;}
+        if(c=="lock yaw"&&unlocked){lock(mass);return true;}
         if(c=="snub rope"&&source>=35&&snub(mass)){source-=5;heat+=5;return true;}
         if(c=="reef sail"&&sailing){brake(mass);return true;}
         if(helm(c))return true;
-        if(sailing)return false;
+        if(sailing||vertical||heightCm!=50)return false;
         const int forward=int(c=="fly fore")-int(c=="fly aft");
         const int across=int(c=="fly right")-int(c=="fly left");
         if((!forward&&!across)||std::abs(x+forward)>2||y+across<0||y+across>1)return false;
@@ -119,6 +165,8 @@ struct AirDeck : FreeSail {
         out<<"deck ("<<east()<<","<<north()<<") m "<<(aloft?"flying":"landed")<<" | "<<riderKg
            <<" kg aboard ("<<fore<<","<<side<<") | supports "<<leftN<<"/"<<rightN
            <<" N | rig "<<source<<" J, brake and losses "<<heat<<" J, beacon "<<light<<" s, blind "<<shade<<" s";
+        if(aloft||yaw)out<<" | "<<heightCm<<" cm "<<(approaching?"approach":vertical>0?"climbing":vertical<0?"descending":"level")
+            <<" | yaw "<<yaw*180./Kestrel::Pi<<" deg "<<(unlocked?"free":"locked")<<" | "<<omega<<" rad/s";
         if(invited)out<<" | awaiting guest";
         if(guest)out<<" | passenger "<<guest<<" kg ("<<bow<<","<<beam<<")";
         if(tension)out<<" | last rope "<<tension<<" N over "<<stretch<<" m";

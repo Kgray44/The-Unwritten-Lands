@@ -12,7 +12,7 @@ struct Works {
     static constexpr double head=1.1,gravity=9.80665,potential=5*gravity*head;
     static constexpr int capacity=200;
     int buffer=0,upperG=0,cycles=0,heatRoom=0,foodHeat=100;
-    int weightJ=0,signal=0;
+    int weightJ=0,signal=0,plateJ=0;
     // Separate vented stores, 1 m² each. The teaching bath stays closed.
     int inlet=-1,tail=-1,fallMm=0,headerMl=0,basinMl=0,gardenMl=0,rootMl=0;
     Id divertedMl=0,waterRevision=0;
@@ -33,12 +33,12 @@ struct Works {
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad",
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
-        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track"};
+        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track","sustain bell","damp bell","warm plate","serve meal"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
     bool active(const Outing& s)const{
-        return installed&&((flue&&sensor&&s.fireJ>=10&&heatRoom<=32)||rail.direction||feeding||s.iceG||s.vibrationJ||s.projection||signal||
+        return installed&&(plateJ||(flue&&sensor&&s.fireJ>=10&&heatRoom<=32)||rail.direction||feeding||s.iceG||s.vibrationJ||s.projection||signal||
             (automatic&&sensor&&s.pondG&&!s.iceG&&s.waterHeatJ<=35&&s.dc.cell.StoredJ>=5));
     }
     int water(const Outing& s)const{
@@ -46,6 +46,9 @@ struct Works {
     }
     void settle(Outing& s,int& core,int peak,Id seconds){
         if(!installed||!seconds)return;
+        // One watt of conductive loss from the enclosed warming plate.
+        const int lost=int(std::min<Id>(seconds,plateJ));
+        plateJ-=lost;wasteJ+=lost;
         rail.advance(seconds,s,buffer);
         if(feeding){
             const int draw=std::min({core,capacity-buffer,int(std::min<Id>(seconds,capacity))*peak});
@@ -103,6 +106,13 @@ struct Works {
         if(c=="fridge"&&s.dc.cell.StoredJ>=10&&foodHeat>=20){
             s.dc.cell.StoredJ-=10;foodHeat-=20;heatRoom+=30;return 0;
         }
+        if(c=="warm plate"&&sensor&&heatRoom>=20&&!plateJ&&foodHeat<100){
+            heatRoom-=20;plateJ=18;wasteJ+=2;return 0;
+        }
+        if(c=="serve meal"&&plateJ&&foodHeat<100){
+            const int transfer=std::min(100-foodHeat,plateJ);
+            plateJ-=transfer;foodHeat+=transfer;return 0;
+        }
         if(c=="greenhouse"&&heatRoom>=20&&s.pondG&&!s.iceG){
             heatRoom-=20;s.waterHeatJ+=20;return 0;
         }
@@ -141,6 +151,15 @@ struct Works {
         if(c=="bell"&&s.dc.cell.StoredJ>=10&&!s.vibrationJ){
             s.dc.cell.StoredJ-=10;s.vibrationJ=10;return 0;
         }
+        // Drive the installed chime only while it still vibrates. The
+        // paid impulse needs a probe and a live cell. Muting is passive.
+        if(c=="sustain bell"&&sensor&&s.vibrationJ>0&&s.vibrationJ<=6&&
+           !s.dc.cell.Tripped&&s.dc.cell.StoredJ>=5){
+            s.dc.cell.StoredJ-=5;s.vibrationJ+=4;wasteJ+=1;return 0;
+        }
+        if(c=="damp bell"&&s.vibrationJ){
+            wasteJ+=s.vibrationJ;s.vibrationJ=0;return 0;
+        }
         if(c=="shield"&&s.wardJ<50){const int cost=50-s.wardJ;s.wardJ=50;return cost;}
         if(c=="raise weight"&&!weightJ&&s.bermG>=500){
             // 10 kg guided mass with a passive pawl. 50 J is 0.510 m.
@@ -177,7 +196,7 @@ struct Works {
            <<" J | bath "<<s.waterHeatJ<<" J"<<(sensor?(automatic?" auto":" manual"):" sensor unknown")
            <<" | ice "<<s.thickness()<<" mm"<<(s.crossing?" sled on ice":"")<<" | sphere "<<s.sphereG<<" g"
            <<" | fire "<<s.fireJ<<" J, cloth "<<s.wetG<<" g, dew "<<s.runoffG<<" g"
-           <<" | food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
+           <<" | plate "<<plateJ<<" J, food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
            <<" cm3 | pawl "<<weightJ<<" J, ward "<<s.wardJ<<" J, support "<<reaction
            <<" Ns | bell "<<s.vibrationJ<<" J, image "<<s.projection<<" s | parcel "<<(s.away?"far":"near");
         if(rail.fitted)out<<(rail.vertical?" | captive cabin ":" | cart ")<<rail.stop<<"/4 "<<(rail.direction?"moving":"latched")

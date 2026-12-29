@@ -5,8 +5,16 @@
 
 namespace Aether {
 // Bank frame in metres. The sail and angled stern foil transfer momentum
-// from the same local flow. The lifting frame holds the hull heading fixed.
+// from the same local flow. The pilot can release the heading brake.
 struct FreeSail {
+    double yaw=0,omega=0;
+    bool unlocked=false;
+    // 3 m by 1.5 m distributed hull and load, uniform plate approximation.
+    static double inertia(double mass){return mass*(9.+2.25)/12.;}
+    void lock(double mass){
+        dissipated+=.5*inertia(mass)*omega*omega;
+        omega=0;unlocked=false;
+    }
     double x=0,y=0,vx=0,vy=0,windJ=0,dissipated=0;
     // Paid rope take-up on the original bank bollard. Rated working
     // load includes a 2x margin to the 600 N failure load. A constant
@@ -14,7 +22,7 @@ struct FreeSail {
     double stretch=0,tension=0;
     bool snub(double mass){
         const double radius=std::hypot(x,y),speed=std::hypot(vx,vy);
-        if(!sailing||radius<.02||radius>=2||speed<.01)return false;
+        if(!sailing||unlocked||radius<.02||radius>=2||speed<.01)return false;
         const double radial=(x*vx+y*vy)/(speed*radius);
         if(radial<.95)return false;
         // The running fairlead follows the heading. Require a near
@@ -28,10 +36,10 @@ struct FreeSail {
     }
     bool sailing=false;
     int rudder=0,windX=0,windY=0;
-    double kinetic(double mass)const{return .5*mass*(vx*vx+vy*vy);}
+    double kinetic(double mass)const{return .5*(mass*(vx*vx+vy*vy)+inertia(mass)*omega*omega);}
     void brake(double mass){
         dissipated+=kinetic(mass);
-        sailing=false;vx=vy=0;rudder=windX=windY=0;
+        omega=0;unlocked=false;sailing=false;vx=vy=0;rudder=windX=windY=0;
     }
     bool helm(const std::string& c){
         if(c=="spread sail"&&!sailing){sailing=true;return true;}
@@ -48,25 +56,33 @@ struct FreeSail {
         }
         return false;
     }
-    bool second(double mass,const Air& air){
+    bool second(double mass,const Air& air,double height=.5){
         constexpr double dt=1./60;
         for(int n=0;n<60;++n){
             auto local=air.sample({1,1,30.,{windX*.01,windY*.01,0},1,0,0,0,1},
-                                  {x,y,1},true,(n+.5)*dt);
+                                  {x,y,height+.5},true,(n+.5)*dt);
             if(!local.Valid)return false;
             const auto w=local.Wind;
-            const double u=w.x-vx,v=w.y-vy;
-            const double a=.65*rudder,b=std::sqrt(1-a*a);
+            const double cs=std::cos(yaw),sn=std::sin(yaw);
+            const double u=cs*(w.x-vx)+sn*(w.y-vy);
+            // At the foil 1.3 m aft the angular velocity contributes
+            // negative transverse speed in the moving hull frame.
+            const double v=-sn*(w.x-vx)+cs*(w.y-vy)+1.3*omega;
+            const double a=(unlocked?-.65:.65)*rudder,b=std::sqrt(1-a*a);
             const double slip=a*u+b*v;
             const double foil=.5*1.225*1.2*slip*std::abs(slip);
-            const double fx=.5*1.225*2*u*std::abs(u)+a*foil,fy=b*foil;
+            const double forward=.5*1.225*2*u*std::abs(u)+a*foil,lateral=b*foil;
+            const double fx=cs*forward-sn*lateral,fy=sn*forward+cs*lateral;
+            const double torque=unlocked?-1.3*lateral:0.;
             // Limit energy extracted from a paid disturbance to its
             // instantaneous budget. Never credit braking back to the rig.
             const double power=fx*w.x+fy*w.y;
             const double scale=air.left&&power>air.power()?air.power()/power:1.;
             const double before=kinetic(mass);
             const double nextX=vx+dt*scale*fx/mass,nextY=vy+dt*scale*fy/mass;
-            if(std::hypot(nextX,nextY)>3)return false;
+            const double spin=omega+dt*scale*torque/inertia(mass);
+            if(std::hypot(nextX,nextY)>3||std::abs(spin)>.6)return false;
+            omega=spin;yaw=std::remainder(yaw+omega*dt,2*Kestrel::Pi);
             vx=nextX;vy=nextY;x+=dt*vx;y+=dt*vy;
             windJ+=dt*scale*power;
             dissipated+=before+dt*scale*power-kinetic(mass);
