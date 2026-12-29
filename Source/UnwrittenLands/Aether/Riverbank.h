@@ -33,6 +33,9 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
 struct FTrace {
     TArray<FVector2f> Supply,Load;
     FString Reading;
+    bool WaterStudy=false;
+    int32 EchoMJ[3]{};
+    int32 RootDoses=0;
 };
 FTrace Scope(const AIsland& Land);
 struct FTwig {

@@ -238,6 +238,39 @@ public:
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
         }
+        if(Trace.WaterStudy){
+            // A droplet, three rings in notebook order, and one new
+            // pair of leaves for each irrigation accepted by the plot.
+            Stroke({{14,52},{42,48},{64,52},{93,49},{126,55},{170,50},{212,52},{291,49},{320,52}},.8f);
+            Stroke({{23,5},{18,20},{14,29},{16,35},{23,39},{30,34},{31,28},{23,5}});
+            const int32 Highest=FMath::Max(1,FMath::Max3(Trace.EchoMJ[0],Trace.EchoMJ[1],Trace.EchoMJ[2]));
+            for(int32 I=0;I<3;++I){
+                const float Centre=83.f+92.f*I;
+                const float Response=float(Trace.EchoMJ[I])/float(Highest);
+                if(!Trace.EchoMJ[I]){
+                    Stroke({{Centre-6,65},{Centre+6,65}},1.f);
+                    continue;
+                }
+                for(int32 Band=1;Band<=3;++Band){
+                    TArray<FVector2f> Ring;
+                    const float Radius=Band*(6.f+7.f*Response);
+                    for(int32 K=0;K<=40;++K){
+                        const float A=K*.15707963f;
+                        Ring.Emplace(Centre+Radius*FMath::Cos(A),56.f+Radius*.35f*FMath::Sin(A));
+                    }
+                    Stroke(MoveTemp(Ring),Band==1?2.f:.8f);
+                }
+                Stroke({{Centre,38},{Centre,38.f-30.f*Response}},2.f);
+            }
+            Stroke({{320,76},{351,66},{374,72},{409,70}},1.f);
+            Stroke({{352,86},{358,71},{372,82},{360,70},{365,47},{361,34}});
+            for(int32 I=0;I<Trace.RootDoses;++I){
+                const float Y=51.f-18.f*I;
+                Stroke({{363,Y},{342,Y-3},{333,Y-17},{351,Y-14},{363,Y}});
+                Stroke({{363,Y-4},{376,Y-18},{396,Y-22},{386,Y-8},{363,Y-4}});
+            }
+            return Layer;
+        }
         Stroke({{19,67},{22,34},{45,6},{66,28},{61,70},{39,86},{19,67}});
         Stroke({{45,6},{39,38},{39,86},{53,65},{56,32},{45,6}},.9f);
         Stroke({{22,34},{39,38},{56,32},{66,28}},.9f);
@@ -277,6 +310,15 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
+    if(FirstLight::Scope(*Land).WaterStudy){
+        Change(TEXT("Fall · slow pulse, 640 ms"),TEXT("ready pulse slow"),0);
+        Change(TEXT("Fall · even pulse, 256 ms"),TEXT("ready pulse even"),0);
+        Change(TEXT("Fall · quick pulse, 128 ms"),TEXT("ready pulse quick"),0);
+        Change(TEXT("Sketch · slow"),TEXT("ready sketch slow"),0);
+        Change(TEXT("Sketch · even"),TEXT("ready sketch even"),0);
+        Change(TEXT("Sketch · quick"),TEXT("ready sketch quick"),0);
+        Change(TEXT("Dew Stitch · 100 mL to roots"),TEXT("ready dew stitch"),0);
+    }
     Change(TEXT("Water drive · hold at battery post 0"),TEXT("ready drive mill"),0);
     Change(TEXT("Garden ward · charge"),TEXT("ready shield"),0);
     Change(TEXT("Garden ward · arm rain sensor"),TEXT("ready arm garden"),0);

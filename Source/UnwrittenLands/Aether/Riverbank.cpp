@@ -63,7 +63,9 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> Mast,Cabin,Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image,PlateGauge;
     FVector Column=FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
-    double Fired=-1,NextWeather=0;
+    double Fired=-1,NextWeather=0,EchoStart=-1,DewStart=-1;
+    int32 StrengthMJ=0;
+    TWeakObjectPtr<USceneComponent> DropBead;
     bool Escort=false;
     FGuid NextLantern;
     double SearchAt=-1,GuidedAt=-1;
@@ -117,6 +119,9 @@ void Interrupt(AIsland& Land){
     R.Untrack();R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
+    R.EchoStart=R.DewStart=-1;
+    for(auto& Arc:R.Ripples)if(Arc.IsValid())Arc->SetVisibility(false);
+    if(R.DropBead.IsValid())R.DropBead->SetVisibility(false);
     R.Wait=true;
 }
 bool Funded(const AIsland& Land,FGuid Id){
@@ -362,8 +367,15 @@ FString Pack(const AIsland& Land){
 }
 FTrace Scope(const AIsland& Land){
     FTrace Out;
-    if(!Active(Land)||!Land.RiverLight->TraceOpen)return Out;
+    if(!Active(Land))return Out;
     const auto& R=*Land.RiverLight;
+    if(!R.TraceOpen){
+        const auto& M=R.Trip.model;
+        Out.WaterStudy=M.works.divertedMl>0;
+        Out.RootDoses=M.fall.doses;
+        for(int32 I=0;I<3;++I)Out.EchoMJ[I]=M.fall.echo[I];
+        return Out;
+    }
     const auto& DC=R.Trip.model.site.dc;
     const auto View=(R.Frozen?*R.Frozen:DC.probes).read(R.Span,R.Trigger);
     if(!View.count){
@@ -401,6 +413,10 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    if(M.works.divertedMl){
+        const auto Leaf=M.fall.leaf(M.works,M.site);
+        Hint+=FString(UTF8_TO_TCHAR(Leaf.c_str()))+TEXT("\n");
+    }
     if(!M.shaft&&!Verdant::Arbor::hasStandingCherry())
         Hint+=TEXT("Cherry · choose a loose branch. No standing sweet cherry is registered here.\n");
     if(M.works.installed){
@@ -417,7 +433,9 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing","survey berth"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing","survey berth",
+    "equip","pulse slow","equip","pulse even","equip","pulse quick",
+    "sketch slow","sketch even","sketch quick","equip","dew stitch"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -455,7 +473,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             // equip step too, but never cast on the dismissal input.
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
-                Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
+                Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
             return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
         }
@@ -570,6 +588,8 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Shutter=Shape(Mill,{-12,-11,28},{13,16,1},Copper,false);
     R.Header=Shape(Mill,{-23,0,114},{9,20,6},{63,139,158},false);
     R.Basin=Shape(Mill,{-23,0,4},{9,20,6},{63,139,158},false);
+    R.DropBead=Shape(Mill,{0,0,0},{2,2,3},{118,193,181});
+    R.DropBead->SetVisibility(false);
     R.Crop=Shape(Mill,{-12,-10,13},{5,6,18},{87,130,49});
     auto* Track=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(Track,Mill,{-17,0,8});R.Rail=Track;
@@ -1071,6 +1091,13 @@ void Step(AIsland& Land,double Time){
                 Car+FVector(-17,Rail.centered?0.:5.,14)):
             FVector(-17,M.site.away?30.:-30.,14));
         R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
+        const double Fraction=Time-R.DewStart;
+        const bool Dew=!Still&&R.DewStart>=0.&&Fraction>=0.&&Fraction<1.;
+        R.DropBead->SetVisibility(Dew);
+        if(Dew){
+            const FVector Trail=FMath::Lerp(R.Header->GetComponentLocation(),R.Crop->GetComponentLocation(),Fraction);
+            R.DropBead->SetWorldLocation(Trail+FVector(0,0,80.*Fraction*(1.-Fraction)));
+        }
         R.Crop->SetRelativeScale3D({.05,.06,.018*M.site.plot.VolumeCm3});
     }
     const auto ReedSite=Position(Land,T.shore.twig);
@@ -1085,17 +1112,21 @@ void Step(AIsland& Land,double Time){
     const auto Water=Position(Land,T.shore.water);
     if(!M.inspected&&R.Drop<0&&FVector::DistSquared(C->GetActorLocation(),Water)<500.*500.)R.Drop=Time;
     const double Age=R.Drop<0?0.:FMath::Max(0.,Time-R.Drop-1.4);
-    const auto S=!M.inspected&&Age<1.1?Land.SampleEnvironment(Water):FIslandSample{};
+    const double WaveTime=Time-R.EchoStart;
+    const bool Echoing=!Still&&R.EchoStart>=0.&&WaveTime>=0.&&WaveTime<1.;
+    const auto S=(Echoing||(!M.inspected&&Age<1.1))?Land.SampleEnvironment(Water):FIslandSample{};
     const bool Wet=S.bValid&&S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ;
-    R.Pebble->SetVisibility(Wet&&Age<.335);
-    if(Wet&&Age<.335)
+    R.Pebble->SetVisibility(!M.inspected&&Wet&&Age<.335);
+    if(!M.inspected&&Wet&&Age<.335)
         R.Pebble->SetWorldLocation(FVector(Water.X,Water.Y,S.Water.SurfaceZ+55.-(Still?0.:490.5*Age*Age)));
-    const bool Splash=Wet&&!Still&&Age>=.335&&Age<1.1;
+    const bool Splash=Wet&&!Still&&(Echoing||(!M.inspected&&Age>=.335&&Age<1.1));
     for(int I=0;I<R.Ripples.Num();++I){
         auto& Arc=R.Ripples[I];
         Arc->SetVisibility(Splash);
         if(!Splash)continue;
-        const double Angle=I*2.*UE_PI/R.Ripples.Num(),Radius=5.+(Age-.335)*40.;
+        const double Angle=I*2.*UE_PI/R.Ripples.Num();
+        const double Radius=Echoing?5.+(WaveTime<.5?55.*WaveTime:
+            (1.-WaveTime)*(20.+35.*R.StrengthMJ/1600.)):5.+(Age-.335)*40.;
         Arc->SetWorldLocationAndRotation(FVector(Water.X+Radius*FMath::Cos(Angle),
             Water.Y+Radius*FMath::Sin(Angle),S.Water.SurfaceZ+.5),FRotator(0,FMath::RadiansToDegrees(Angle),0));
     }
@@ -1155,6 +1186,17 @@ void Step(AIsland& Land,double Time){
         FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(RiverLight),false,C);
         return !Land.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)||
             (Target&&Hit.GetActor()==Target);
+    };
+    auto ReadableFall=[&](){
+        const auto Channel=ChannelAt(Land,R);
+        if(!Channel.current||Channel.world!=M.stock.graph.World||Channel.terrain!=T.terrain||
+           Channel.socket!=M.host||Channel.segment!=M.works.inlet||!(Channel.flow>0.&&Channel.flow<=100000.)||
+           !(Channel.along>0.&&Channel.along<=100.)||!(Channel.depth>=.08&&Channel.depth<100.))return false;
+        const auto At=R.Mount->GetComponentLocation()+FVector(0,0,30);
+        const auto Sample=Land.SampleEnvironment(Water);
+        if(!Sample.bValid||!Sample.Water.Valid||!FMath::IsFinite(Sample.Water.SurfaceZ))return false;
+        const FVector Face(Water.X,Water.Y,Sample.Water.SurfaceZ);
+        return FVector::Dist(At,Face)<=350.&&Visible(At,Face+FVector(0,0,10),nullptr);
     };
     if(M.works.feeding&&(!Visible(Tip,R.Mount->GetComponentLocation(),nullptr)||
         FVector::Dist(Tip,R.Mount->GetComponentLocation())>=350.))T.command("isolate");
@@ -1239,7 +1281,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -1282,6 +1324,8 @@ void Step(AIsland& Land,double Time){
                 Message=TEXT("Check cabin stops, wind, rain and people along the guide.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
                 Message=TEXT("Check direction, water and people along the track.");
+            else if(Cmd.starts_with("pulse ")&&!ReadableFall())
+                Message=TEXT("The stream is unreadable. Wait for the channel to return.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
                 Message=TEXT("Destination blocked. Parcel stays on its original pad.");
@@ -1317,12 +1361,27 @@ void Step(AIsland& Land,double Time){
                         if(Cmd=="bell"||Cmd=="sustain bell"||Cmd=="damp bell")
                             Message=FString::Printf(TEXT("Chime %d s · cell %.1f J · sustain at 1 to 6 s"),M.site.vibrationJ,M.site.dc.cell.StoredJ);
                     }
+                    if(Cmd.starts_with("pulse ")){
+                        R.EchoStart=Time;
+                        R.StrengthMJ=M.fall.echo[Aether::FallStudy::index(Cmd)];
+                    }
+                    if(Cmd=="dew stitch")R.DewStart=Time;
                     if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
                     if(Air){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(Aether::Spar::action(Cmd)||(M.works.spar.courier&&
+                    if(Aether::FallStudy::action(Cmd)){
+                        const char* NextStudy=M.fall.learned?"dew stitch":
+                            !M.fall.echo[0]?"pulse slow":!M.fall.echo[1]?"pulse even":
+                            !M.fall.echo[2]?"pulse quick":"sketch slow";
+                        for(int32 I=1;I<WorkStart;++I)
+                            if(std::string_view(ActionAt(I))==NextStudy){
+                                R.Index=I-((!M.equipped&&std::string_view(ActionAt(I-1))=="equip")?1:0);
+                                break;
+                            }
+                    }
+                    else if(Aether::Spar::action(Cmd)||(M.works.spar.courier&&
                        (Cmd=="detach core"||Cmd=="charge dock"||Cmd=="seat core"))){
                         const auto& Rig=M.works.spar;
                         const char* NextStep=!Rig.member()?"gather 102":
@@ -1357,6 +1416,29 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFallStudy,"Unwritten.Aether.FallStudy",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherFallStudy::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(1166,32,35,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,13501,321});
+    },true);
+    if(!TestTrue(TEXT("Fixture stroke"),Fill.ok))return false;
+    for(auto Cmd:{"advance 1","equip","pulse slow","advance 1","pulse even","advance 1",
+                  "pulse quick","advance 1","sketch even","dew stitch","stow"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    auto Restored=MakeUnique<Aether::Reach>();
+    if(!TestTrue(TEXT("Restore marks"),Restored->read(Bank->bytes(),1166,32,35,34)))return false;
+    const auto& M=Restored->model;
+    TestTrue(TEXT("Probe, model and plot"),M.fall.learned&&M.fall.echo[1]==1590&&
+        M.works.balanced()&&M.works.headerMl==13401&&M.works.rootMl==100&&
+        M.site.plot.VolumeCm3==12&&M.stock.core.joules==590);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherCoreJourney,"Unwritten.Aether.CoreJourney",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherCoreJourney::RunTest(const FString&)
