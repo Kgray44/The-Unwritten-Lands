@@ -48,3 +48,23 @@ with tempfile.TemporaryDirectory() as tmp:
         if expected not in result.stdout or "Refused" in result.stdout:
             raise SystemExit(result.stdout)
         print("PASS", expected)
+    outing = folder / "Dusk"
+    for script, check in [
+        ("awakening bank inspect sketch recover gather_101 shape mount wind grip assemble "
+         "inscribe_Dusk_4_30 note_Below_the_mill pin teach equip light aim cast steer bind stow "
+         "gift_staff advance_15 save quit", "binding 21 60 J"),
+        ("resume book", "Shared Dusk v2"),
+        ("resume sera_return_staff unbind disassemble provenance", "core #41 540 J at #9"),
+    ]:
+        proc = subprocess.run([exe, outing], text=True, check=True, capture_output=True,
+                              input=script.replace(" ", "\n").replace("_", " ")+"\n")
+        if check not in proc.stdout or "Refused" in proc.stdout:
+            raise SystemExit(proc.stdout)
+        print("PASS", check)
+    original = outing.read_bytes()
+    for broken in [original[:-2], b"AE99\n", original.replace(b"Dusk", b"Dawn")]:
+        outing.write_bytes(broken)
+        proc = subprocess.run([exe, outing], input="resume\nsave\n", text=True, capture_output=True)
+        if proc.returncode != 1 or outing.read_bytes() != broken or "Original preserved" not in proc.stderr:
+            raise SystemExit("Damaged save handling failed")
+    print("PASS torn, unknown and altered journals preserved on disk")
