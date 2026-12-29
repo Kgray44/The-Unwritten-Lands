@@ -288,8 +288,11 @@ FString UHomestead::Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Aut
     if (!Owner && !Ledger.Shared) return TEXT("The host has kept this home private");
     FHomeLedger Next=Ledger;
     auto* Target=Next.Pieces.FindByPredicate([&](const auto& P){return P.Id==R.Target;});
-    if (Target && R.Action!=EHomeAction::Share && FirstLight::Funded(Island(),Target->Id))
-        return TEXT("Unbind the stored light before changing this lantern");
+    // An ordinary flame lit during suspension must still switch off after reawakening.
+    if (Target && R.Action!=EHomeAction::Share && !(R.Action==EHomeAction::Use && Target->Active) &&
+        FirstLight::Funded(Island(),Target->Id,R.Action==EHomeAction::Move || R.Action==EHomeAction::Remove))
+        return FirstLight::Active(Island()) ? TEXT("Unbind the stored light before changing this lantern")
+            : TEXT("Turn off the flame, choose Awakening and unbind the stored light before moving this lantern");
     // Consult the authoritative target even if the client's selected tool is allowed.
     if (Target && R.Action!=EHomeAction::Share && !UHomeBuilder::Offers(Target->Kind))
         return TEXT("This piece is unavailable here");

@@ -1,4 +1,5 @@
 #include "Riverbank.h"
+#include "Kismet/GameplayStatics.h"
 #include "BerthSurvey.h"
 #include "Reach.h"
 #include "MillLedge.h"
@@ -168,11 +169,8 @@ void Interrupt(AIsland& Land){
     if(R.DropBead.IsValid())R.DropBead->SetVisibility(false);
     R.Wait=true;
 }
-bool Funded(const AIsland& Land,FGuid Id){
-    if(!Active(Land)||Land.RiverLight->Lamp!=Id)return false;
-    const auto& M=Land.RiverLight->Trip.model;
-    // Hold the original socket through dark cues and incoming flights.
-    return M.bound&&(M.lamp>0||M.score.running()||M.bird.flying());
+bool Funded(const AIsland& Land,FGuid Id,bool Structural){
+    return Current(Land)&&Land.RiverLight->Lamp==Id&&Land.RiverLight->Trip.holdsLantern(Structural);
 }
 void Release(AIsland& Land){
     if(Land.RiverLight)Land.RiverLight->Clear();
@@ -232,6 +230,16 @@ bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
     if(Candidate->Trip.model.waterBoard&&
        Candidate->Trip.model.waterBoard!=Candidate->PendingBoard.key.Installation)return false;
     Pending=MoveTemp(Candidate);return true;
+}
+// Verify the actual UObject serialization before creating a new slot. The
+// original Capture checked only the inner journal, before SaveGame reflected it.
+bool VerifySave(const UWaymark& Source,const TArray<uint8>& Bytes){
+    if(Source.RiverLight.IsEmpty())return true;
+    auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    TSharedPtr<FRiverbank> Pending;
+    return Copy&&Copy->WorldId==Source.WorldId&&Copy->TerrainDigest==Source.TerrainDigest&&
+        Copy->Recipe.Seed==Source.Recipe.Seed&&Copy->HomeData==Source.HomeData&&
+        Copy->RiverLight==Source.RiverLight&&Decode(*Copy,Pending)&&Pending.IsValid();
 }
 // Requested only when opting in. Search the existing fitted channel,
 // including the terrain owner's edits. No map spawn or placement grant.
@@ -1369,7 +1377,10 @@ void Step(AIsland& Land,double Time){
     if(!H||!(Time>=0.&&Time<1.e15)){Interrupt(Land);return;}
     auto* Lamp=H->PlacedLantern(R.Lamp);
     const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
-    const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
+    const FVector Delta=Present?Lamp->Piece.At-FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z):FVector::ZeroVector;
+    const bool Open=Present&&H->State().World==Land.WorldId&&Lamp->Piece.Id==R.Lamp&&
+        T.liveSocket(Identity(Land.WorldId),Identity(R.Lamp),Present,!Lamp->Piece.Active,
+            H->HasLightRoom(),H->CollisionReady(),Delta.X,Delta.Y,Delta.Z);
     auto PathClear=[&](){
         if(!Open||!Lamp->Piece.At.Equals(FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.))return false;
         FHitResult Hit;FCollisionQueryParams Query(SCENE_QUERY_STAT(ShoreWire),false,Lamp);
@@ -1401,8 +1412,7 @@ void Step(AIsland& Land,double Time){
     const bool Connected=M.bird.flying()?FlightClear():((M.leadCm||M.path.held())?PathClear():Open);
     // A restored score is fixed to the original lantern, never to the
     // viewer. Suppress the field while the host cannot validate contact.
-    const bool SocketPresent=Open&&H->CollisionReady()&&Lamp->Piece.At.Equals(
-        FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.);
+    const bool SocketPresent=Open;
     // Stored water needs its own runner, even when no new flow is taken.
     const auto OriginalInlet=[&](){
         const auto Q=ChannelAt(Land,R);
@@ -2376,7 +2386,6 @@ void Step(AIsland& Land,double Time){
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
-#include "Kismet/GameplayStatics.h"
 // Receipt / Waymark fixture only. A real site must independently pass
 // ReadRunner, both pawn traces, FitsTray, BenchReady and the owner's turn.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherTwinLoad,"Unwritten.Aether.Artifice.TwinLoad",
@@ -2994,8 +3003,19 @@ bool FAetherWaymarkRoundTrip::RunTest(const FString&)
     if(!UGameplayStatics::SaveGameToMemory(Mark,Bytes)||Bytes.Num()>65536)return false;
     auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
     if(!Copy||!FirstLight::Decode(*Copy,Reader)||!Reader)return false;
+    TestTrue(TEXT("Reflected Waymark before slot creation"),FirstLight::VerifySave(*Mark,Bytes));
+    Mark->HomeData.Add(1);
+    TestFalse(TEXT("Reject different home image"),FirstLight::VerifySave(*Mark,Bytes));
+    Mark->HomeData.Reset();
+    Mark->RiverLight.Last()^=1;
+    TestFalse(TEXT("Reject different binding image"),FirstLight::VerifySave(*Mark,Bytes));
+    Mark->RiverLight.Last()^=1;
     TestTrue(TEXT("Socket and charge"),Reader->Lamp==Id&&Reader->Trip.model.lamp==200);
     TestTrue(TEXT("Remainder"),Reader->Trip.tick(1)&&Reader->Trip.model.lamp==195);
+    if(!Reader->Trip.command("natural"))return false;
+    TestTrue(TEXT("Protect suspended host but allow ordinary use"),
+        Reader->Trip.holdsLantern(true)&&!Reader->Trip.holdsLantern(false));
+    if(!Reader->Trip.command("awakening"))return false;
     Copy->RiverLight.Last()^=1;
     TestFalse(TEXT("Reject torn record"),FirstLight::Decode(*Copy,Reader));
     TestTrue(TEXT("Keep live state"),Reader&&Reader->Trip.model.lamp==195);

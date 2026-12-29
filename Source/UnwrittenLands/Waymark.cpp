@@ -145,7 +145,7 @@ bool Store(UWaymark* Mark, FString& Last)
     TArray<uint8> Data;
     if (UGameplayStatics::DoesSaveGameExist(Slot,0) ||
         !UGameplayStatics::SaveGameToMemory(Mark,Data) || Data.Num()>65536 ||
-        !UGameplayStatics::SaveDataToSlot(Data,Slot,0)) return false;
+        !FirstLight::VerifySave(*Mark,Data) || !UGameplayStatics::SaveDataToSlot(Data,Slot,0)) return false;
     TArray<uint8> Check;
     if (!UGameplayStatics::LoadDataFromSlot(Check,Slot,0) || Check!=Data) return false;
     TraceReturn(TEXT("saved"),*Mark);

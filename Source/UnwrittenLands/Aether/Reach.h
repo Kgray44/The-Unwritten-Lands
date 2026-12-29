@@ -80,6 +80,17 @@ struct Reach {
     Shore shore{};
     Id terrain=0;
     int millis=0;
+    // A dormant binding may share the flame switch, never lose its host
+    // while it still holds a payment. The caller resolves the exact GUID.
+    bool holdsLantern(bool structural)const{
+        return model.host&&model.bound&&(model.awake||structural)&&
+            (model.lamp>0||model.score.running()||model.bird.flying());
+    }
+    bool liveSocket(Id world,Id key,bool placed,bool dark,bool room,bool collision,
+                    double dx,double dy,double dz)const{
+        return model.awake&&world&&world==model.stock.graph.World&&key&&key==model.host&&
+            placed&&dark&&room&&collision&&std::abs(dx)<=1.&&std::abs(dy)<=1.&&std::abs(dz)<=1.;
+    }
     int separation()const{
         const auto& a=shore.crystal;const auto& b=shore.lamp;
         return int(std::ceil(std::hypot(double(a.x)-b.x,double(a.y)-b.y,double(a.z)-b.z-5.)));
