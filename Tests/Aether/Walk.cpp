@@ -38,6 +38,12 @@ int main(int argc,char** argv){
                 int at=(std::max(0,trace.falling)+i*stride)%32;
                 std::cout<<at<<"  "<<trace.input[at]<<" -> "<<trace.output[at]<<" W\n";
             }
+            std::cout<<"rules or preview custom. In custom: peak 1..60, complexity 1..144, weather/assist/links/alter 0 or 1.\n";
+        }else if(c=="rules")std::cout<<s.describeRules()<<"\n";
+        else if(c.starts_with("preview ")){
+            Session next=s;
+            auto r=next.submit(s.log.size()+1,c.substr(8));
+            std::cout<<s.describeRules()<<"\nProposed "<<(r.ok?next.describeRules():r.reason)<<"\n";
         }else if(c=="provenance"&&s.awake){
             for(const auto& source:s.stock.sources)
                 std::cout<<"#"<<source.item<<" origin "<<source.natural<<" gather event "<<source.event.History

@@ -56,6 +56,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
     if(!focus.allowed)return no("Permission denied.");
+    if(focus.expectedRules&&focus.expectedRules!=revision)return no("Rules changed.");
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
     if(focus.expectedStaff&&focus.expectedStaff!=bench.staff.Revision)return no("Stale staff revision.");
@@ -70,28 +71,35 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
 Result Session::apply(const std::string& c,Focus f){
     auto& core=stock.core.joules;
     const bool crystal=stock.sources[0].event.History!=0;
-    if(c=="natural"&&(lift.raised||site.crossing))return no("Lower the beam or clear the ice first.");
-    if(c=="natural"||c=="stow"||c=="cancel"){
-        aiming=false; mote=0;
+    if(c=="stow"||c=="cancel"){
+        aiming=false;mote=0;
         if(!air.anchored)air.left=0;
-        if(c!="cancel")equipped=selected=false;
+        if(c=="stow")equipped=selected=false;
         winding.stage=0;
-        if(c=="natural"){air.left=0;awake=false;profile=c;peak=0;}
         return yes("Channel closed.");
     }
-    if(c=="awakening"||c=="whispers"||c=="arcane"||c=="mythic"||c=="custom"){
-        if(air.left||mote||aiming)return no("Finish the active pattern first.");
-        awake=true;profile=c;
-        peak=c=="whispers"?5:c=="awakening"?15:c=="arcane"?30:c=="mythic"?60:10;
-        return yes("Follow the bank at dusk.");
+    RuleSet proposed=*this;
+    bool change=proposed.choose(c);
+    if(!change&&profile=="custom"){
+        const auto split=c.find(' ');
+        if(split!=std::string::npos){
+            int value=0;
+            auto end=c.data()+c.size();auto r=std::from_chars(c.data()+split+1,end,value);
+            if(r.ec==std::errc{}&&r.ptr==end)change=proposed.edit(c.substr(0,split),value);
+        }
     }
-    if(awake&&profile=="custom"&&c.starts_with("peak ")&&!air.left&&!mote&&!aiming){
-        int value=0;
-        auto end=c.data()+c.size();auto r=std::from_chars(c.data()+5,end,value);
-        if(r.ec!=std::errc{}||r.ptr!=end||value<1||value>60)return no("Choose 1 to 60 W.");
-        peak=value;return yes("Peak changed for new casts.");
+    if(change){
+        if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
+        proposed.tick=elapsed;++proposed.revision;
+        static_cast<RuleSet&>(*this)=proposed;
+        awake=profile!="natural";
+        if(!awake){equipped=selected=false;winding.stage=0;}
+        return yes(awake?"Rules applied. Follow the bank at dusk.":"Ordinary play. Anchors dormant.");
     }
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
+    if(!links&&c=="link")return no("Linked travel disabled.");
+    if(!alteration&&(c=="earth"||c=="kindle"||c=="freeze"))return no("World protection prevents this change.");
+    if(!assistance&&(c=="invite"||c=="invite beam"||c=="join"))return no("Assistance disabled.");
     if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
     if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
     if(c=="prepared"&&!crystal&&!inspected&&!picked){
@@ -143,7 +151,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c.starts_with("edit ")&&sketch&&!mote&&!aiming){
         std::istringstream in(c.substr(5));std::string extra;
         Pattern p;
-        if(!(in>>p.name>>p.radius>>p.duration>>p.spin)||in>>extra||!p.valid())return no("Use name, radius m, seconds, spin +1/-1. Area-time limit applies.");
+        if(!(in>>p.name>>p.radius>>p.duration>>p.spin)||in>>extra||!p.valid()||p.radius*p.duration>complexity)return no("Use name, radius m, seconds, spin +1/-1. Area-time limit applies.");
         p.revision=air.draft.revision+1;air.draft=p;
         return yes("Autumn revision saved.");
     }
@@ -190,6 +198,8 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(equipped&&!aiming&&!mote&&(c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
+        if(!weather)return no("Local weather disabled.");
+        if(c=="autumn"&&air.draft.radius*air.draft.duration>complexity)return no("Pattern beyond complexity limit.");
         if(winding.fault())return no(winding.fault());
         if((c=="tempest"?30:c=="whisper"?1:10)>peak)return no("Above world power limit.");
         if(!air.start(c,core))return no("Insufficient charge or active air.");
@@ -239,6 +249,13 @@ std::string Outing::readout()const{
         <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
         <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N";
     return s.str();
+}
+std::string Session::describeRules()const{
+    std::ostringstream out;
+    out<<profile<<" v"<<revision<<" at "<<tick<<" s, world owner only, applies at a safe tick. Peak "<<peak
+       <<" W, radius x duration "<<complexity<<" m s, weather "<<weather<<", assist "<<assistance
+       <<", links "<<links<<", alter "<<alteration<<". Reset with awakening. Natural suspends bindings.";
+    return out.str();
 }
 std::string Session::status()const{
     if(!awake)return "Natural";
