@@ -175,7 +175,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -244,7 +244,7 @@ Result Session::apply(const std::string& c,Focus f){
         awake=profile!="natural";
         if(!assistance||!awake)lift.release();
         site.cancelTrip();
-        if(!awake){equipped=selected=false;winding.stage=0;}
+        if(!awake){wingReady=wingMounted=false;equipped=selected=false;winding.stage=0;}
         return yes(awake?"Rules applied. Follow the bank at dusk.":"Ordinary play. Anchors dormant.");
     }
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
@@ -314,6 +314,19 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&c=="release wing"&&wingMounted){
+        wingReady=wingMounted=false;
+        return yes("Harness free. Any unused winding dissipated.");
+    }
+    if(host&&c=="charge wing"){
+        if(!sketch||!safeRules()||!alteration||peak<15||core<15||equipped||wingReady||
+           !f.aimed||!f.clear||!f.near||!stock.complete(shaft)||winding.fault())
+            return no("Face the bench with a sound stowed staff and 15 J. Check the winding.");
+        core-=15;wingReady=wingMounted=true;
+        return yes("15 J wound. One second of assist on loaded deployment. Release wing to remove.");
+    }
+    if(wingMounted&&(c=="equip"||c=="detach core"||c=="disassemble"||c=="remove focus"||c=="couple"))
+        return no("Release wing before handling the staff.");
     if(host&&(c=="enable jet"||c=="disable jet")){
         if(!safeRules()||equipped||!sketch||!stock.complete(shaft)||!f.aimed)
             return no("Stow a complete staff and face the fitting.");
@@ -570,6 +583,7 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
+    if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl
         <<" mL, garden "<<works.gardenMl<<" mL, shaft "<<millMicroJ*1.e-6<<" J";
@@ -640,6 +654,10 @@ bool Session::restore(const std::string& data){
             Id craft;
             std::istringstream row(line.substr(5));
             if(!(row>>craft)||!next.jetPulse(craft))return false;
+            continue;
+        }
+        if(anchor&&line=="wing15"){
+            if(!next.fireWing())return false;
             continue;
         }
         if(anchor&&line=="bow5"){

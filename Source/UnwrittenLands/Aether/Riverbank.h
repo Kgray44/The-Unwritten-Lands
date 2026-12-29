@@ -8,7 +8,12 @@ struct FIslandSample;
 struct FRiverbank;
 namespace Aether {struct CherryDelivery;struct RigImage;}
 namespace Verdant::Arbor {struct StandingCut;}
+namespace Kestrel {struct FrameInput;struct MovementProposal;}
 namespace FirstLight {
+double HarnessKg(AIsland& Land,ACharacter& Player);
+FVector WingAssist(AIsland& Land,ACharacter& Player,const Kestrel::MovementProposal& Accepted,
+    const Kestrel::FrameInput& Input,double MassKg,double Rain);
+void CutWing(AIsland& Land,ACharacter& Player);
 Aether::RigImage* StoredRig(AIsland& Land);
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);

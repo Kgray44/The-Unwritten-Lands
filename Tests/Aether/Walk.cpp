@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "Glide.h"
 #include "WaterBench.h"
 #include "Aether/WorkshopTap.h"
 #include "Aether/Reach.h"
@@ -32,6 +33,13 @@ int main(int argc,char** argv){
                 "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
+        }
+        if(c=="glide"||c=="glide rain"){
+            if(!s.wingMounted)return {false,"Charge wing first."};
+            auto r=Glide::pass(s,60,c=="glide"?0.:1.);
+            std::ostringstream out;
+            out<<"Two-second Kestrel pass, "<<r.kg<<" kg, "<<r.work<<" J output, "<<r.impulse<<" Ns wake, height "<<r.height<<" m";
+            return {true,out.str()};
         }
         if(c=="fit cradle"||c=="hold post"||c=="drive mill"||c=="isolate mill"||c=="link mill"){
             using namespace Ingenuity::Forge::Spatial;
@@ -157,6 +165,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
+            std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
             std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";

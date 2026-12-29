@@ -73,7 +73,8 @@ struct Session : RuleSet {
     Works works;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
-    bool jetEnabled=false;
+    bool jetEnabled=false,wingMounted=false,wingReady=false;
+    Id wingShots=0;
     Id jetPulses=0,lastHull=0;
     Id waterBoard=0,millMicroJ=0;
     Confluence::Stroke lastRun;
@@ -126,6 +127,17 @@ private:
             site.dc.cell.StoredJ-=10;site.vibrationJ=10;works.jam=true;
         }
         log.push_back({high?"relay trip":"relay sample","Float sampled."});
+        return true;
+    }
+    friend struct WingCell;
+    bool canFly()const{
+        return host&&awake&&wingMounted&&safeRules()&&alteration&&!equipped&&peak>=15&&
+            stock.complete(shaft)&&!winding.fault();
+    }
+    bool fireWing(){
+        if(!wingReady||!canFly()||log.size()>=6800||save().size()>18000)return false;
+        wingReady=false;++wingShots;
+        log.push_back({"wing15","Winding released."});
         return true;
     }
     friend struct SternDrive;

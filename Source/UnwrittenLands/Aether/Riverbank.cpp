@@ -3,6 +3,7 @@
 #include "WorkshopTap.h"
 #include "RigImage.h"
 #include "BowLight.h"
+#include "WingCell.h"
 #include "SternDrive.h"
 #include "../Driftwood/Dugout.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -38,6 +39,7 @@ struct FRiverbank {
     Ingenuity::Forge::Spatial::Stamp MillSeen{};
     uint64 TankRevision=0;
     Aether::BowLight Bow;
+    Aether::WingCell Cell;
     Aether::SternDrive Jet;
     Aether::RigImage PendingBoard;
     bool Paired=false;
@@ -67,7 +69,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
+        Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Cell={};Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -395,7 +397,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -721,6 +723,21 @@ static Aether::Pilot PilotOf(ADugout& Boat,AController& Driver){
     return {Identity(Boat.WorldIdentity()),Identity(Boat.CraftIdentity()),Driver.GetUniqueID(),
         Boat.CrewGeneration(),Boat.Crew(),true,true};
 }
+double HarnessKg(AIsland& Land,ACharacter& Player){
+    if(!Active(Land)||Land.RiverLight->Reader.Get()!=&Player)return 0;
+    return Aether::WingCell::payload(Land.RiverLight->Trip.model);
+}
+void CutWing(AIsland& Land,ACharacter& Player){
+    if(Land.RiverLight&&Land.RiverLight->Reader.Get()==&Player)Land.RiverLight->Cell={};
+}
+FVector WingAssist(AIsland& Land,ACharacter& Player,const Kestrel::MovementProposal& Accepted,
+        const Kestrel::FrameInput& Input,double MassKg,double Rain){
+    if(!Active(Land)||Land.RiverLight->Reader.Get()!=&Player||Input.World!=Land.GetUniqueID()||
+       Input.RigId!=Player.GetUniqueID()||!Player.HasAuthority())return FVector::ZeroVector;
+    auto& R=*Land.RiverLight;
+    const auto A=R.Cell.thrust(R.Trip.model,Accepted,Input,MassKg,Rain);
+    return FVector(A.x,A.y,A.z);
+}
 double Stern(AIsland& Land,ADugout& Boat,double Now,double Dt,bool Wet){
     if(!Active(Land)||Boat.Island()!=&Land||!(Now>=0.&&Now<1.e15))return 0;
     auto& R=*Land.RiverLight;
@@ -784,7 +801,7 @@ void Step(AIsland& Land,double Time){
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
         if(M.works.rail.direction)T.command("stop cart");
-        R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;R.Reader=C;R.Wait=true;
+        R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;R.Cell={};R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
@@ -991,7 +1008,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
