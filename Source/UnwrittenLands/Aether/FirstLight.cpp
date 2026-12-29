@@ -38,12 +38,19 @@ bool Session::collect(Id item){
         bench.wood=stack;
         bench.history[item-100]=event;
     }
+    if(host)for(const auto& source:pending.sources)
+        if(source.item==item)archive.push_back(source.event);
     stock=pending;
     return true;
 }
 bool Session::fit(Id item,bool remove){
     auto next=bench;
-    if(!next.fit(item,remove)||!stock.assemble(item,remove))return false;
+    if(!next.fit(item,remove))return false;
+    const auto& event=next.history[item-100];
+    if(host&&(archive.size()>=Quartermaster::MaxHistoryTrace-3||
+        Quartermaster::TraceOrigins(event,archive,true).Status!=Quartermaster::HistoryStatus::Complete))return false;
+    if(!stock.assemble(item,remove))return false;
+    if(host)archive.push_back(event);
     bench=next;return true;
 }
 static Result no(const char* why){return {false,why};}
@@ -55,7 +62,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "seat core","remove focus","fit focus","autumn","updraft","gust","pin","favorite","duplicate"};
+            "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note "))return no("Unavailable in this world.");
@@ -149,6 +156,24 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&c=="couple"&&!equipped&&shaft&&stock.move(41,900,48)){
+        ++stock.core.revision;return yes("Crystal in the regulator. Hold confirm to crank.");
+    }
+    if(host&&c=="uncouple"&&!equipped&&shaft&&stock.move(41,48,900)){
+        ++stock.core.revision;return yes("Crystal returned to the same staff.");
+    }
+    if(host&&c=="crank"){
+        if(stock.parent(41)!=48||equipped)return no("Stow and couple the crystal at the brass regulator.");
+        if(core>=600)return no("Crystal full. Uncouple it.");
+        auto next=site.dc;
+        if(next.transfer(true)<=0||next.cell.Tripped)return no("Generator cannot deliver.");
+        const int accepted=std::min(600-core,int(std::floor(next.cell.StoredJ*.8)));
+        if(!accepted)return no("Charger below threshold.");
+        const double spent=accepted/.8;
+        next.cell.StoredJ-=spent;next.heat+=spent-accepted;
+        site.dc=next;core+=accepted;
+        return {true,"Hand crank +"+std::to_string(accepted)+" J. Hold for more or uncouple."};
+    }
     if(c=="detach core"&&!equipped&&shaft&&stock.move(41,900,9)){++stock.core.revision;return yes("Crystal detached.");}
     if(c=="seat core"&&!equipped&&shaft&&stock.move(41,9,900)){++stock.core.revision;return yes("Crystal seated.");}
     if(c=="remove focus"&&!equipped&&shaft&&stock.move(42,900,32))return yes("Lens returned to tray.");

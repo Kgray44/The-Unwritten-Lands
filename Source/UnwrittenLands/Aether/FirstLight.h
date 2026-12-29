@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "../Quartermaster/HistoryCatalog.h"
 #include "Coupon.h"
 #include "Field.h"
 #include "Winding.h"
@@ -39,6 +40,11 @@ struct Session : RuleSet {
     }
     Id origin,host;
     Custody stock;
+    std::vector<Quartermaster::ItemHistory> archive;
+    Quartermaster::CatalogPage inventory(bool authorized)const{
+        const Quartermaster::MemberStack* wood=&bench.wood;
+        return Quartermaster::QueryHistoryCatalog(stock.graph.World,archive,{&wood,1},{},authorized&&host);
+    }
     Bench bench;
     Winding winding;
     double couponOutput=0,couponHeat=0;

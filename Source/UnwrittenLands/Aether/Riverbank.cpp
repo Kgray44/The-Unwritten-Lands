@@ -1,5 +1,6 @@
 #include "Riverbank.h"
 #include "Reach.h"
+#include <string_view>
 #include "../Horizon.h"
 #include "../Homestead/HomeRules.h"
 #include "../Equipment/FieldAccess.h"
@@ -29,7 +30,7 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     FVector Column=FVector::ZeroVector;
-    double Last=-1,Drop=-1;
+    double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
@@ -69,6 +70,7 @@ void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
+    R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.Wait=true;
@@ -170,11 +172,13 @@ FString Enable(AIsland& Land,ACharacter& Player){
 FString Pack(const AIsland& Land){
     if(!Active(Land))return {};
     const auto& M=Land.RiverLight->Trip.model;
-    FString Result;
+    const auto Catalog=M.inventory(true);
+    if(Catalog.Status!=Quartermaster::HistoryStatus::Complete)return TEXT("Stock history incomplete.");
+    FString Result=FString::Printf(TEXT("World pack   ·   %d recorded changes\n"),int32(Catalog.Total));
     for(const auto& Source:M.stock.sources)if(Source.event.History)
         Result+=FString::Printf(TEXT("#%llu  %s  ·  %s\n"),uint64(Source.item),Source.item==41?TEXT("crystal"):
             Source.item==101?TEXT("scarred cherry"):TEXT("smooth cherry"),
-            M.stock.parent(Source.item)==900?TEXT("fitted"):TEXT("loose"));
+            M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):TEXT("loose"));
     const auto Status=M.status();
     return Result+UTF8_TO_TCHAR(Status.c_str());
 }
@@ -215,12 +219,11 @@ void Wind(const AIsland& Land,FVector Point,FIslandSample& Sample){
     const double Exposure=Homes?1.-Homes->CoverAt(Point):1.;
     // The ordinary horizontal sample remains intact. Apply local shelter
     // only to the disturbance and share it across water and wing queries.
-    const auto Local=Air.sample({Identity(Land.WorldId),R.Trip.model.revision,Sample.ServerSeconds,
-        {Sample.Wind.X,Sample.Wind.Y,0},1.,0,0,(Sample.FloorZ-R.Column.Z)*.01,1.},
-        {Offset.X,Offset.Y,Offset.Z},true,R.Trip.millis*.001);
-    if(!Local.Valid)return;
-    Sample.Wind+=(FVector2D(Local.Wind.x,Local.Wind.y)-Sample.Wind)*Exposure;
-    Sample.LocalVerticalMps=Local.Wind.z*Exposure;
+    const auto Local=R.Trip.wind({Offset.X,Offset.Y,Offset.Z},{Sample.Wind.X,Sample.Wind.Y,0},
+        Exposure,(Sample.FloorZ-R.Column.Z)*.01,Sample.ServerSeconds);
+    if(!Local)return;
+    Sample.Wind=FVector2D(Local->x,Local->y);
+    Sample.LocalVerticalMps=Local->z;
 }
 static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     if(!Homes.Round||!Homes.Timber||!Land.GetRootComponent())return false;
@@ -277,7 +280,7 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
     return true;
 }
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
-    "equip","light","aim","cast","steer","bind","stow","unbind","equip","autumn","updraft","gust",
+    "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
 void Step(AIsland& Land,double Time){
     if(!Current(Land)){Release(Land);return;}
@@ -330,10 +333,7 @@ void Step(AIsland& Land,double Time){
         C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
         (!Wing||!Wing->Armed())&&!Access.BlocksNewInteraction()&&PC->GetViewTarget()==C&&C->InputEnabled()&&!PC->IsMoveInputIgnored()&&!AQuartermasterPracticeBank::Find(*C)&&
         !H->Uses.ContainsByPredicate([&](const FHomeUse& Use){return Use.Player==C->GetPlayerState();});
-    if(!Available){
-        if(M.equipped)T.command("stow");
-        R.Wait=true;return;
-    }
+    if(!Available){Interrupt(Land);return;}
     FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);
     const auto* Body=C->GetMesh();
     const auto Hand=Body&&Body->DoesSocketExist(TEXT("hand_r"))?Body->GetSocketLocation(TEXT("hand_r")):
@@ -356,7 +356,17 @@ void Step(AIsland& Land,double Time){
             *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(Actions[R.Index])));
         return;
     }
-    const bool Cycle=PC->WasInputKeyJustPressed(R.Next),Confirm=PC->WasInputKeyJustPressed(R.Act);
+    const bool Cycle=PC->WasInputKeyJustPressed(R.Next);
+    const bool Crank=std::string_view(Actions[R.Index])=="crank";
+    bool Confirm=PC->WasInputKeyJustPressed(R.Act);
+    if(Crank&&PC->IsInputKeyDown(R.Act)&&!Cycle&&Visible(C->GetPawnViewLocation(),R.Mount->GetComponentLocation(),nullptr)&&
+       FVector::Dist(C->GetActorLocation(),R.Mount->GetComponentLocation())<350.&&
+       FVector::DotProduct(View.Vector(),(R.Mount->GetComponentLocation()-Eye).GetSafeNormal())>.965){
+        if(R.Drive<0)R.Drive=Time;
+        Confirm=Time-R.Drive>=1.;
+        if(Confirm)R.Drive=Time;
+    }else R.Drive=-1;
+    if(Crank&&R.Drive<0)Confirm=false;
     const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
@@ -368,7 +378,7 @@ void Step(AIsland& Land,double Time){
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn";
-            const bool Kit=Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Crank||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -387,7 +397,7 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+                    if(!Crank||M.stock.core.joules==600)R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
                 }
             }
         }

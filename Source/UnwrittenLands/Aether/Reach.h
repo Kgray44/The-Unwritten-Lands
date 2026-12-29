@@ -56,6 +56,7 @@ struct Reach {
     int millis=0;
     bool viable()const{
         return model.host&&model.bank&&shore.valid()&&
+            model.inventory(true).Status==Quartermaster::HistoryStatus::Complete&&
             Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
     }
     bool open(Id seed,Id world,Id digest,Id socket,Shore site){
@@ -73,6 +74,15 @@ struct Reach {
         const Id total=ms+millis;
         if(total>=1000&&!command("advance "+std::to_string(total/1000)))return false;
         millis=int(total%1000);return true;
+    }
+    std::optional<Kestrel::Vec> wind(Kestrel::Vec position,Kestrel::Vec ambient,
+            double exposure,double ground,double seconds)const{
+        if(!model.awake||!model.air.left||!(exposure>=0&&exposure<=1)||
+           !position.Finite(1e6)||std::hypot(position.x,position.y)>30.)return {};
+        auto sampled=model.air.sample({model.stock.graph.World,model.revision,seconds,ambient,
+            1.,0,0,ground,1.},position,true,millis*.001);
+        if(!sampled.Valid)return {};
+        return ambient+(sampled.Wind-ambient)*exposure;
     }
     // Canonical bytes under the Waymark owner's 64 KiB aggregate budget.
     std::string bytes()const{

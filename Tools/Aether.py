@@ -31,6 +31,9 @@ with tempfile.TemporaryDirectory() as tmp:
         exe = folder / name
         subprocess.run([compiler, *flags, model,
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
+        if name == "Reach":
+            for phase in ("write", "read"):
+                subprocess.run([exe, phase, folder / "world"], check=True)
         if name != "Walk":
             subprocess.run([exe], check=True)
     if args.play:
