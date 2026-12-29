@@ -2,7 +2,9 @@
 #include "Reach.h"
 #include "WorkshopTap.h"
 #include "../Engineering/WindwardWorkshop.h"
-#include "../Hydrology/PortV1.h"
+#include "../Hydrology/ShaftPort.h"
+#include "../Hydrology/WaterQuery.h"
+#include "Channel.h"
 #include <string_view>
 #include "../Horizon.h"
 #include "../Homestead/HomeRules.h"
@@ -28,6 +30,8 @@
 struct FRiverbank {
     Aether::Reach Trip;
     Aether::WorkshopTap Tap;
+    TUniquePtr<Confluence::PortV1::FShaftPort> Outlet;
+    uint64 Stroke=0;
     std::optional<Aether::Probes> Frozen;
     bool TraceOpen=false,Trigger=false;
     int Span=8;
@@ -285,7 +289,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","fairwind","stow"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","fairwind","stow","test float"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -510,7 +514,14 @@ static bool PadClear(AIsland& Land,const FRiverbank& R){
     return !Land.GetWorld()->OverlapBlockingTestByChannel(To,FQuat::Identity,ECC_Visibility,
         FCollisionShape::MakeBox(FVector(5,5,5)),Query);
 }
-static bool RaceAccepts(const FGuid& World,const FRiverbank& R){
+static Aether::Channel ChannelAt(const AIsland& Land,const FRiverbank& R){
+    const auto Q=Confluence::AtReach(Land,Position(Land,R.Trip.shore.water));
+    if(Q.World!=Land.WorldId||Q.Body!=Confluence::EBody::Channel||
+       !Q.DischargeM3s.IsSet()||!Q.AlongMps.IsSet()||!Q.Reach.IsSet())return {};
+    return {Identity(Q.World),Land.Digest,Identity(R.Lamp),*Q.Reach,
+        *Q.DischargeM3s,*Q.AlongMps,Q.DepthM,true};
+}
+static bool TakeStroke(const FGuid& World,FRiverbank& R,double Joules){
     using namespace Confluence::PortV1;
     const auto& M=R.Trip.model;
     if(!World.IsValid()||M.stock.graph.World!=Identity(World)||M.host!=Identity(R.Lamp))return false;
@@ -519,9 +530,11 @@ static bool RaceAccepts(const FGuid& World,const FRiverbank& R){
     const uint64 Rev=uint64(M.works.cycles);
     FStore Upper{World,R.Lamp,Rev,5000000,5000000,Aether::Works::head,.1};
     FStore Lower{World,Tail,Rev,0,5000000,0.,.1};
-    const auto Flow=Confluence::PortV1::Commit(Upper,Lower,{World,Upper.Id,Lower.Id,Rev,Rev,1.,.005,.005,0.,.8});
+    if(!R.Outlet)R.Outlet=MakeUnique<FShaftPort>(Upper,Lower);
+    const auto Flow=R.Outlet->Advance(++R.Stroke,Upper,Lower,{World,Upper.Id,Lower.Id,Rev,Rev,1.,.005,.005,0.,.8});
     return Flow.IsSet()&&Flow->SignedUL==5000000&&Upper.VolumeUL==0&&Lower.VolumeUL==5000000&&
-        FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7;
+        FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7&&
+        R.Outlet->TakeJ(R.Stroke,M.host,Upper,Lower,Joules);
 }
 void Step(AIsland& Land,double Time){
     if(!Current(Land)){Release(Land);return;}
@@ -683,7 +696,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -696,7 +709,6 @@ void Step(AIsland& Land,double Time){
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
                 Message=TEXT("Destination blocked. Parcel stays on its original pad.");
-            else if(Cmd=="gate"&&!RaceAccepts(Land.WorldId,R))Message=TEXT("Confluence refused the transfer. Check both tanks.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
@@ -710,7 +722,9 @@ void Step(AIsland& Land,double Time){
                         if(Reading)Intent=Reading->stamp(Cmd.substr(7));
                     }
                 }
-                auto Result=M.submit(M.log.size()+1,Intent,{Clear,Near,Focus});
+                const Aether::Focus Sight{Clear,Near,Focus};
+                auto Result=Cmd=="gate"?Aether::openRace(T,Sight,[&](double J){return TakeStroke(Land.WorldId,R,J);}):
+                    Cmd=="test float"?ChannelAt(Land,R).test(T,Sight):M.submit(M.log.size()+1,Intent,Sight);
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){
                     if(Aether::Works::recognizes(Cmd)){
@@ -754,14 +768,16 @@ bool FAetherRaceGate::RunTest(const FString&)
     auto& Reach=Site.Trip;
     if(!Reach.open(11,FirstLight::Identity(World),13,FirstLight::Identity(Site.Lamp),
         {{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
-    TestFalse(TEXT("No header charge"),FirstLight::RaceAccepts(World,Site));
+    TestFalse(TEXT("No header charge"),FirstLight::TakeStroke(World,Site,34.));
     for(auto Action:{"inspect","sketch","recover","gather 101","assemble","fit wheel","equip",
                      "feed","advance 14","bank soil","pump","stow"})
         if(!TestTrue(UTF8_TO_TCHAR(Action),Reach.command(Action)))return false;
-    TestFalse(TEXT("Wrong world"),FirstLight::RaceAccepts(FGuid(1,1,1,1),Site));
-    if(!TestTrue(TEXT("Confluence agrees on head and volume"),FirstLight::RaceAccepts(World,Site)))return false;
-    if(!TestTrue(TEXT("Wheel accepted"),Reach.command("gate")))return false;
-    TestFalse(TEXT("No reuse of released water"),FirstLight::RaceAccepts(World,Site));
+    TestFalse(TEXT("Wrong world"),FirstLight::TakeStroke(FGuid(1,1,1,1),Site,34.));
+    const auto Paid=Aether::openRace(Reach,{},[&](double J){return FirstLight::TakeStroke(World,Site,J);});
+    if(!TestTrue(TEXT("Wheel accepted"),Paid.ok))return false;
+    TestTrue(TEXT("Only unused shaft work remains"),Site.Outlet&&
+        FMath::Abs(Site.Outlet->RemainingJ(Site.Stroke)-(.8*Aether::Works::potential-34.))<1.e-7);
+    TestFalse(TEXT("No reuse of released water"),FirstLight::TakeStroke(World,Site,34.));
     TestTrue(TEXT("Cell accepts generator output"),FMath::Abs(Reach.model.site.dc.cell.StoredJ-21.6)<1.e-7);
     if(!Reach.command("lay pair")||!Reach.tick(3000))return false;
     TestTrue(TEXT("Lamp received work"),Reach.model.site.dc.light>20.9&&Reach.model.site.dc.cell.StoredJ==0.);

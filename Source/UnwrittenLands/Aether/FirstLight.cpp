@@ -538,6 +538,10 @@ bool Session::restore(const std::string& data){
             }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
         }
+        if(anchor&&(line=="relay trip"||line=="relay sample")){
+            if(!next.relay(line=="relay trip"))return false;
+            continue;
+        }
         if(anchor&&line=="workshop8"){
             if(!next.canTakePulse())return false;
             next.takePulse();continue;

@@ -102,6 +102,19 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    friend struct Channel;
+    bool relay(bool high){
+        if(!host||!awake||!sketch||!works.installed||!works.sensor||works.feeding||
+           !safeRules()||site.vibrationJ||site.dc.cell.Tripped||!(site.dc.cell.StoredJ>=11.)||
+           log.size()>=6800||save().size()>18000)return false;
+        site.dc.cell.StoredJ-=1;
+        ++works.wasteJ;
+        if(high){
+            site.dc.cell.StoredJ-=10;site.vibrationJ=10;works.jam=true;
+        }
+        log.push_back({high?"relay trip":"relay sample","Float sampled."});
+        return true;
+    }
     friend struct WorkshopTap;
     bool canTakePulse()const{
         return host&&awake&&sketch&&shaft&&!equipped&&safeRules()&&peak>=8&&

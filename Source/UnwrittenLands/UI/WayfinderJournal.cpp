@@ -273,6 +273,7 @@ void SWayfinderMenu::Grimoire()
         Rows.Last().Hint=Detail;
     };
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
+    Change(TEXT("Test river float · 1 J + 10 J alarm"),TEXT("ready test float"),0);
     Change(TEXT("Prepare · staff"),TEXT("ready equip"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);

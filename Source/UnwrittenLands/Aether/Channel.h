@@ -1,0 +1,41 @@
+#pragma once
+#include "Reach.h"
+
+namespace Aether {
+// A single sampled float relay, powered by the installed cell. A discharge
+// target is telemetry. Only a shaft grant can supply work.
+struct Channel {
+    Id world=0,terrain=0,socket=0;
+    int segment=-1;
+    double flow=0,along=0,depth=0;
+    bool current=false;
+    Result test(Reach& r,Focus f)const{
+        auto& m=r.model;
+        if(!f.allowed||!f.clear||!f.near||!f.aimed||!current||!world||!socket||
+           m.stock.graph.World!=world||r.terrain!=terrain||m.host!=socket||
+           segment<0||!(flow>0&&flow<=100000)||!(depth>.06&&depth<100)||
+           !(along>=-100&&along<=100))
+            return {false,"No current channel reading. Check depth and the fitted stream."};
+        const bool surge=along<0||along>=1.5||depth>=.5;
+        if(!m.relay(surge))return {false,"Fit the wheel, reconnect the probe and leave 11 J in the cell."};
+        return {true,surge?"High or reversing water. Brake set and bell struck.":"Below trip point. Brake unchanged."};
+    }
+};
+
+// Candidate publication is last. The native owner takes the required
+// shaft work once, only after all receiving conditions have passed.
+template<class Take>
+Result openRace(Reach& r,Focus focus,Take take){
+    auto& live=r.model;
+    auto next=live;
+    const auto before=live.site.dc.input;
+    const auto result=next.submit(next.log.size()+1,"gate",focus);
+    if(!result.ok)return result;
+    const double joules=next.site.dc.input-before;
+    if(!live.host||next.works.cycles!=live.works.cycles+1||
+       !(joules>0&&joules<=.8*Works::potential)||!take(joules))
+        return {false,"Shaft work refused. Header and cell unchanged."};
+    live=std::move(next);
+    return result;
+}
+}
