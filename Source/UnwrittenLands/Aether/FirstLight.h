@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "Cherry.h"
 #include "../Quartermaster/HistoryCatalog.h"
 #include "Coupon.h"
 #include "Field.h"
@@ -16,7 +17,7 @@ namespace Aether {
 struct Bench {
     Quartermaster::MemberStack wood{1,20,1,70,1};
     Quartermaster::InstalledSet staff{1,900,1};
-    Quartermaster::ItemHistory history[3]{};
+    Quartermaster::ItemHistory history[4]{};
     Bench();
     bool fit(Id item, bool remove=false);
 };
@@ -45,6 +46,22 @@ struct Session : RuleSet {
         const Quartermaster::MemberStack* wood=&bench.wood;
         return Quartermaster::QueryHistoryCatalog(stock.graph.World,archive,{&wood,1},{},authorized&&host);
     }
+    Quartermaster::FieldCard cherryCard(bool permitted)const{
+        return Quartermaster::InspectFieldStack(bench.wood,archive,permitted&&host);
+    }
+    // Called only by a trusted host at settlement. Publish must atomically
+    // retire the standing source and store this exact prospective journal.
+    template<class Publish>
+    bool receive(const CherryDelivery& delivery,Publish publish){
+        auto accepted=delivery.verify(stock.graph.World,stock.graph.Revision);
+        if(accepted.Status!=Artisan::HarvestStatus::Ready||!host||!awake||!bank||!safeRules()||
+           !delivery.tree.Member||stock.parent(103)||save().size()>18000||log.size()>=6800)return false;
+        Session next=*this;
+        if(!next.admit(delivery.tree.Member,accepted.TrunkWater)||
+           !publish(accepted,next))return false;
+        *this=std::move(next);
+        return true;
+    }
     Bench bench;
     Winding winding;
     double couponOutput=0,couponHeat=0;
@@ -70,6 +87,7 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    bool admit(Id member,int water);
     bool collect(Id item);
     bool fit(Id item,bool remove=false);
     Result apply(const std::string&, Focus);

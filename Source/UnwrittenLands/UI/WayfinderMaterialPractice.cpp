@@ -149,6 +149,22 @@ void SWayfinderMenu::GameplayMaterials()
         Add(TEXT("Save field journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Field journal saved."):TEXT("Journal not saved.");Show(Page,Focus);},TEXT("Immutable receipt"));
     }else{
         if(Island&&FirstLight::Active(*Island)){
+            const auto Members=FirstLight::Twigs(*Island);
+            if(!Members.IsEmpty()){
+                const auto Act=[this](FirstLight::FTwig Seen,bool Toggle){
+                    if(auto* Land=Session->Island())Feedback=FirstLight::Choose(*Land,Seen,Toggle);
+                    Show(Page,Focus);
+                };
+                for(const auto& Member:Members){
+                    const TCHAR* Grain=Member.Item==101?TEXT("scarred"):Member.Item==102?TEXT("smooth"):TEXT("cut");
+                    Add(FString::Printf(TEXT("Cherry · %s #%llu"),Grain,Member.Item),
+                        [Act,Member]{Act(Member,false);},Member.Selected?TEXT("Selected"):TEXT("Choose for staff"));
+                    Rows.Last().Hint=FString::Printf(TEXT("Source %llu · history %llu · stack of %d"),
+                        Member.Tree,Member.History,Members.Num());
+                    Add(Member.Protected?TEXT("Release keepsake"):TEXT("Keep this branch"),
+                        [Act,Member]{Act(Member,true);},FString::Printf(TEXT("#%llu"),Member.Item));
+                }
+            }
             Add(TEXT("Riverbank · staff and crystal"),[this]{
                 LeafMessage.Reset();Show(EFieldPage::Grimoire);
             },TEXT("World stock"));

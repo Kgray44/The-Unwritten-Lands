@@ -9,6 +9,12 @@ namespace FirstLight {
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
 FString Pack(const AIsland& Land);
+struct FTwig {
+    uint64 World,Item,History,Revision,Tree;
+    bool Protected,Selected;
+};
+TArray<FTwig> Twigs(const AIsland& Land);
+FString Choose(AIsland& Land,FTwig Seen,bool Toggle);
 bool Sketched(const AIsland& Land);
 FString Edit(AIsland& Land,const FString& Action,int Delta=0);
 bool Active(const AIsland& Land);

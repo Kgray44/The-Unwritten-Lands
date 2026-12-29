@@ -23,12 +23,13 @@ struct Core {
 struct Source {
     Id ground=0,item=0,material=0,natural=0;
     Quartermaster::ItemHistory event{};
+    Id moisturePpm=0;
 };
 struct Custody {
     static constexpr Id Workshop=30,Bank=31,Kit=32,Staff=900,Maker=9,Guest=10;
     Quartermaster::PackGraph graph{};
     Core core;
-    std::array<Source,3> sources{};
+    std::array<Source,4> sources{};
     static constexpr std::array<Id,6> parts{41,42,43,44,45,46}; // core, lens, seat, wire, grip, insulation
     Id parent(Id item)const{
         auto n=Quartermaster::FindPack(graph,item);
@@ -58,6 +59,7 @@ struct Custody {
             const auto& form=graph.Nodes[FindPack(graph,item)].Shell;
             ItemHistory event{graph.World,1000+item,item,source.material,1,source.ground,source.natural,Maker,HistoryKind::Gathered};
             event.Facts={KnownMass|KnownLength,Id(form.MassGrams),Id(form.EnvelopeMm[0]),0,0};
+            if(item==103){event.Facts.Known|=KnownMoisture;event.Facts.MoisturePpm=source.moisturePpm;}
             if(!ValidItemHistory(event))return false;
 #if defined(AETHER_WITH_BANK_GATHER) && AETHER_WITH_BANK_GATHER
             const Artisan::LooseSource loose{graph.World,source.natural,1,source.ground,item,source.material,

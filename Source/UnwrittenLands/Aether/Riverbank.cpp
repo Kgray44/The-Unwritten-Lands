@@ -175,6 +175,27 @@ FString Enable(AIsland& Land,ACharacter& Player){
     return TEXT("Awakening. Look for a suspended pebble near your lantern.");
 }
 bool Sketched(const AIsland& Land){return Active(Land)&&Land.RiverLight->Trip.model.sketch;}
+TArray<FTwig> Twigs(const AIsland& Land){
+    TArray<FTwig> Result;
+    if(!Active(Land))return Result;
+    const auto& M=Land.RiverLight->Trip.model;
+    const auto Card=M.cherryCard(true);
+    for(const auto& Row:Card.Rows){
+        const auto Ref=Row.Member.Ref;
+        Result.Add(FTwig{Card.Group.World,Ref.Item,Ref.History,Card.Revision,Row.Tree,
+            Row.Member.Protected,M.picked==Ref.Item});
+    }
+    return Result;
+}
+FString Choose(AIsland& Land,FTwig Seen,bool Toggle){
+    if(!Active(Land)||Land.RiverLight->Trip.model.stock.graph.World!=Seen.World)
+        return TEXT("Return to the original world.");
+    auto& M=Land.RiverLight->Trip.model;
+    const std::string Verb=Toggle?(Seen.Protected?"release ":"keep "):"choose ";
+    const auto R=M.submit(M.log.size()+1,Verb+std::to_string(Seen.Item)+" "+
+        std::to_string(Seen.History)+" "+std::to_string(Seen.Revision));
+    return FString(UTF8_TO_TCHAR(R.reason.c_str()));
+}
 FString Pack(const AIsland& Land){
     if(!Active(Land))return {};
     const auto& M=Land.RiverLight->Trip.model;
@@ -183,7 +204,7 @@ FString Pack(const AIsland& Land){
     FString Result=FString::Printf(TEXT("World pack   ·   %d recorded changes\n"),int32(Catalog.Total));
     for(const auto& Source:M.stock.sources)if(Source.event.History)
         Result+=FString::Printf(TEXT("#%llu  %s  ·  %s\n"),uint64(Source.item),Source.item==41?TEXT("crystal"):
-            Source.item==101?TEXT("scarred cherry"):TEXT("smooth cherry"),
+            Source.item==101?TEXT("scarred cherry"):Source.item==102?TEXT("smooth cherry"):TEXT("cut cherry"),
             M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):TEXT("loose"));
     const auto Status=M.status();
     return Result+UTF8_TO_TCHAR(Status.c_str());

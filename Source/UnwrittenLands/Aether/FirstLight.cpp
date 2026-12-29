@@ -13,7 +13,7 @@ Bench::Bench(){
 }
 bool Bench::fit(Id item,bool remove){
     using namespace Quartermaster;
-    if(item<100||item>102)return false;
+    if(item<100||item>103)return false;
     auto& prior=history[item-100];
     InstallationOrder order{wood.World,900,staff.Revision,wood.Revision,2,2000+staff.Revision,staff.Revision+1,5000,9};
     order.Observed=prior.Facts;
@@ -22,6 +22,19 @@ bool Bench::fit(Id item,bool remove){
         InstallMember(wood,staff,PickMembers(wood,{&item,1},true),prior,order,access);
     if(plan.Status!=PackResult::Ready)return false;
     prior=plan.Event; wood=plan.Stack; staff=plan.Assembly;
+    return true;
+}
+bool Session::admit(Id member,int water){
+    if(!host||!awake||!bank||!safeRules()||member<=900||water<0||water>480||stock.parent(103))return false;
+    for(const auto& source:stock.sources)if(source.natural==member)return false;
+    auto& graph=stock.graph;
+    if(graph.Count>=graph.Nodes.size())return false;
+    graph.Nodes[graph.Count++]={103,Custody::Bank,{720,1200,{1400,38,38}}};
+    ++graph.Revision;
+    stock.sources[3]={Custody::Bank,103,70,member};
+    stock.sources[3].moisturePpm=Id(water)*1000000/(720-water);
+    if(!collect(103))return false;
+    log.push_back({"settled "+std::to_string(member)+" "+std::to_string(water),"Cherry delivered."});
     return true;
 }
 bool Session::collect(Id item){
@@ -65,7 +78,8 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
-           !cmd.starts_with("note "))return no("Unavailable in this world.");
+           !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
+           !cmd.starts_with("release "))return no("Unavailable in this world.");
     }
     if(actor!=practiceActor(cmd))return no("This staff belongs to another explorer.");
     if(!serial||serial>log.size()+1)return no("Out of order.");
@@ -225,10 +239,31 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="mount"&&winding.stage==1){winding.stage=2;return yes("Seat aligned. Wind copper.");}
     if(c=="wind"&&winding.stage==2){winding.stage=3;return yes("Copper placed. Grip and insulate.");}
     if(c=="grip"&&winding.stage==3){winding.stage=4;return yes("Leather ready. Assemble to accept.");}
+    if(host&&(c.starts_with("choose ")||c.starts_with("keep ")||c.starts_with("release "))){
+        if(winding.stage||equipped||shaft)return no("Finish or cancel assembly first.");
+        const auto card=cherryCard(true);
+        for(const auto& row:card.Rows){
+            const auto ref=row.Member.Ref;
+            const auto key=std::to_string(ref.Item)+" "+std::to_string(ref.History)+" "+std::to_string(card.Revision);
+            if(c=="choose "+key){
+                if(!row.Eligible()||stock.parent(ref.Item)!=Custody::Maker)return no("Protected or reserved.");
+                picked=ref.Item;return yes("Selected exact branch.");
+            }
+            if(c=="keep "+key||c=="release "+key){
+                const bool keep=c.starts_with("keep ");
+                if(Quartermaster::SetFieldFavorite(bench.wood,card,ref,keep,true)!=Quartermaster::PackResult::Ready)
+                    return no("Stock changed.");
+                if(keep&&picked==ref.Item)picked=0;
+                return yes(keep?"Protected from assembly.":"Released for assembly.");
+            }
+        }
+        return no("Stale field selection.");
+    }
     if(c=="gather 100")return no("Protected keepsake.");
     if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&!shaft){
         const Id item=c.back()=='1'?101:102;
         if(!stock.held(item)&&!collect(item))return no("Unavailable specimen.");
+        if(host&&!Quartermaster::PickMembers(bench.wood,{&item,1},true).Count)return no("Protected or reserved.");
         picked=item;return yes("Branch selected for assembly.");}
     if(c=="assemble"&&winding.stage&&winding.stage!=4)return no("Finish manual fit or cancel.");
     if(c=="assemble"&&!shaft&&crystal&&fit(picked)){
@@ -408,6 +443,12 @@ bool Session::restore(const std::string& data){
                 if(data.substr(end)!="END "+std::to_string(next.log.size())+" "+std::to_string(sum)+"\n")return false;
             }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
+        }
+        if(anchor&&line.starts_with("settled ")){
+            std::istringstream record(line.substr(8));
+            Id member;int water;
+            if(!(record>>member>>water)||!next.admit(member,water))return false;
+            continue;
         }
         // These AE1 receiver operations changed energy or stock semantics.
         // Preserve their source rather than silently replaying different work.
