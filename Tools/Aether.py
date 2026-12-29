@@ -9,9 +9,12 @@ root = pathlib.Path(__file__).resolve().parents[1]
 src = root / "Source/UnwrittenLands"
 parser = argparse.ArgumentParser()
 parser.add_argument("--play", type=pathlib.Path, metavar="JOURNAL")
+parser.add_argument("--shore", action="store_true", help="Use a measured shore fixture with --play")
 parser.add_argument("--sanitize", action="store_true")
 parser.add_argument("--candidate", action="store_true", help="Enable the pinned draft adapters in Candidate.py")
 args = parser.parse_args()
+if args.shore and not args.play:
+    parser.error("--shore needs --play JOURNAL")
 compiler = shutil.which("g++") or shutil.which("clang++")
 if not compiler:
     raise SystemExit("Install a C++20 compiler (g++ or clang++).")
@@ -21,7 +24,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["Checks", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
+    names = ["Checks", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
@@ -37,7 +40,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if name != "Walk":
             subprocess.run([exe], check=True)
     if args.play:
-        raise SystemExit(subprocess.call([exe, args.play]))
+        raise SystemExit(subprocess.call([exe, args.play] + (["--shore"] if args.shore else [])))
+    for steps, expected in [
+        ("awakening inspect sketch recover gather_101 keep_101 release_101 choose_101 assemble equip light aim cast "
+         "invite accept revoke steer bind stow advance_20 save quit", "200 J"),
+        ("resume advance_40 unbind lay_pair crank crank crank advance_1 save quit", "lead 301 cm"),
+        ("resume advance_200 unplug_line couple crank uncouple save quit", "317 J at #900"),
+    ]:
+        result = subprocess.run([exe, folder / "shore", "--shore"], text=True, check=True, capture_output=True,
+                                input=steps.replace(" ", "\n").replace("_", " ")+"\n")
+        if expected not in result.stdout or "Refused" in result.stdout:
+            raise SystemExit(result.stdout)
+        print("PASS shore", expected)
     for steps, expected in [
         ("awakening prepared equip light aim cast steer bind advance_20 save quit", "binding 8 200 J"),
         ("resume advance_39", "binding 8 5 J"),

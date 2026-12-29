@@ -1,4 +1,5 @@
-#include "Aether/FirstLight.h"
+#include "Aether/Reach.h"
+#include "Aether/Orbit.h"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -6,16 +7,56 @@
 using namespace Aether;
 
 int main(int argc,char** argv){
-    if(argc!=2)return 2;
-    Session s;
-    auto act=[&](std::string c){return s.submit(s.log.size()+1,c,{},practiceActor(c));};
+    const bool shore=argc==3&&std::string(argv[2])=="--shore";
+    if(argc!=2&&!shore)return 2;
+    Reach field;
+    Session& s=field.model;
+    Orbit consent(1);
+    std::optional<Orbit::Ticket> ticket;
+    const Seat maker{9,101},sera{10,102};
+    auto act=[&](std::string c)->Result{
+        if(!shore)return s.submit(s.log.size()+1,c,{},practiceActor(c));
+        if(!s.host){
+            if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
+            return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
+        }
+        if(c=="invite"){
+            auto offer=consent.invite(s,maker,maker,sera,{});
+            if(offer)ticket=offer;
+            return {bool(offer),offer?"Awaiting Sera.":"No free mote."};
+        }
+        if(c=="accept"||c=="decline"||c=="revoke"||c=="disconnect"){
+            bool ok=c=="disconnect"?consent.disconnect(s,sera):ticket&&consent.reply(s,sera,*ticket,
+                c=="accept"?Orbit::Reply::Accept:c=="decline"?Orbit::Reply::Decline:Orbit::Reply::Revoke);
+            return {ok,!ok?"No current invitation.":consent.recipient(s)?"Circling Sera.":"Free above water."};
+        }
+        if(c=="pack"){
+            for(const auto& row:s.cherryCard(true).Rows)
+                std::cout<<"#"<<row.Member.Ref.Item<<" tree "<<row.Tree<<(row.Member.Protected?" protected":" available")<<"\n";
+            return {true,"Field inventory"};
+        }
+        for(std::string verb:{"keep ","choose ","release "})if(c.starts_with(verb)){
+            const auto card=s.cherryCard(true);
+            for(const auto& row:card.Rows)if(c==verb+std::to_string(row.Member.Ref.Item)){
+                c+=" "+std::to_string(row.Member.Ref.History)+" "+std::to_string(card.Revision);break;
+            }
+        }
+        if(c.starts_with("wire ")||c.starts_with("dormant "))return {false,"Use lay pair or unplug line."};
+        if(c=="lay pair")c="wire "+std::to_string(field.separation());
+        return s.submit(s.log.size()+1,c);
+    };
     std::string path=argv[1], c;
     Winding::Trace trace;bool frozen=false;int stride=1;
     bool writable=!std::filesystem::exists(path);
-    std::cout<<"First Light | isolated practice | help, awakening, natural or resume\n";
+    std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
-        if(c=="help"){
+        if(shore&&c=="help"){
+            std::cout<<"awakening > inspect > sketch > recover > gather 101 > pack > keep 101 > release 101 > choose 101 > assemble\n"
+                "equip > light > aim > cast > invite > accept > revoke > steer > bind > stow > advance 20 > save > quit > resume\n"
+                "advance 40 > unbind > lay pair > crank > advance 1 > unplug line > couple > crank > uncouple\n"
+                "equip > gust > sample. Try the other winds, inscribe Dusk 4 30, edit East 8 4 -1, pin, favorite or natural.\n";
+        }else if(c=="help"){
             std::cout<<"awakening > prepared OR bank > inspect > sketch > recover > gather 101 or gather 102 > assemble\n"
                 "equip > light > aim > cast > steer > bind > advance 20 > save > quit > resume\n"
                 "invite, accept, decline, revoke (simulated), cancel, stow, unbind, recharge, disassemble, natural\n";
@@ -77,18 +118,22 @@ int main(int argc,char** argv){
             }
         }else if(c=="save"){
             if(!writable){std::cout<<"Resume existing journal first, or choose a fresh path.\n";continue;}
+            auto data=shore?field.bytes():s.save();
+            if(data.empty()){std::cout<<"Stow, end the channel and wait for wind before saving.\n";continue;}
             auto tmp=path+".part";
             if(std::filesystem::exists(tmp)){std::cerr<<"Partial file exists. Choose a fresh path.\n";return 1;}
             std::ofstream out(tmp,std::ios::binary);
-            out<<s.save();out.close();
+            out<<data;out.close();
             if(!out||std::rename(tmp.c_str(),path.c_str())){std::cerr<<"Save failed\n";return 1;}
             std::cout<<"Saved\n";
         }else if(c=="resume"){
             std::ifstream in(path,std::ios::binary);
-            if(!in||std::filesystem::file_size(path)>900000||!s.restore({std::istreambuf_iterator<char>(in),{}})){
+            if(!in||std::filesystem::file_size(path)>900000)return 1;
+            std::string data{std::istreambuf_iterator<char>(in),{}};
+            if(!(shore?field.read(data,31,32,33,34):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
-            writable=true;
+            ticket.reset();writable=true;
         }else{
             auto r=act(c);
             std::cout<<(r.ok?"":"Refused: ")<<r.reason<<"\n";

@@ -68,6 +68,16 @@ bool Session::fit(Id item,bool remove){
 }
 static Result no(const char* why){return {false,why};}
 static Result yes(const char* why){return {true,why};}
+bool Session::orbitEvent(const std::string& choice){
+    if(!host||!awake||!equipped||!mote||log.size()>=8191||
+       (choice!="invite"&&choice!="accept"&&choice!="decline"&&choice!="revoke"))return false;
+    auto result=apply(choice,{});
+    if(!result.ok)return false;
+    log.push_back({"orbit "+choice,result.reason});
+    if(choice=="invite")invitation=log.size();
+    if(mote==1)invitation=0;
+    return true;
+}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(host){
         // The solo world never accepts developer provisioning, role play
@@ -210,7 +220,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(core>=600)return no("Crystal full. Uncouple it.");
         auto next=site.dc;
         if(next.transfer(true)<=0||next.cell.Tripped)return no("Generator cannot deliver.");
-        const int accepted=std::min(600-core,int(std::floor(next.cell.StoredJ*.8)));
+        const int accepted=std::min({600-core,28,int(std::floor(next.cell.StoredJ*.8))});
         if(!accepted)return no("Charger below threshold.");
         const double spent=accepted/.8;
         next.cell.StoredJ-=spent;next.heat+=spent-accepted;
@@ -469,6 +479,10 @@ bool Session::restore(const std::string& data){
                 if(data.substr(end)!="END "+std::to_string(next.log.size())+" "+std::to_string(sum)+"\n")return false;
             }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
+        }
+        if(anchor&&line.starts_with("orbit ")){
+            if(!next.orbitEvent(line.substr(6)))return false;
+            continue;
         }
         if(anchor&&line.starts_with("settled ")){
             std::istringstream record(line.substr(8));

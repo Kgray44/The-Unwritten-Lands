@@ -101,6 +101,9 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    friend struct Orbit;
+    Id invitation=0;
+    bool orbitEvent(const std::string& choice);
     bool admit(Id member,int water);
     bool collect(Id item);
     bool fit(Id item,bool remove=false);
