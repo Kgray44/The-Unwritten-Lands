@@ -222,7 +222,7 @@ class SCrystalPlate final : public SLeafWidget
 public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
-    void Construct(const FArguments&,FLinearColor ColourIn){Ink=ColourIn;}
+    void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
     FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,94);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
@@ -231,6 +231,12 @@ public:
             FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),
                 ESlateDrawEffect::None,Ink*Style.GetColorAndOpacityTint(),true,Width);
         };
+        if(!Trace.Reading.IsEmpty()){
+            Stroke({{10,40},{410,40}},.5f);
+            Stroke({{10,85},{410,85}},.5f);
+            if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
+            return Layer;
+        }
         Stroke({{19,67},{22,34},{45,6},{66,28},{61,70},{39,86},{19,67}});
         Stroke({{45,6},{39,38},{39,86},{53,65},{56,32},{45,6}},.9f);
         Stroke({{22,34},{39,38},{56,32},{66,28}},.9f);
@@ -243,6 +249,7 @@ public:
     }
 private:
     FLinearColor Ink;
+    FirstLight::FTrace Trace;
 };
 }
 
@@ -277,6 +284,10 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Copy this edition"),TEXT("duplicate"),0);
     Change(TEXT("Bookmark both patterns"),TEXT("pin"),0);
     Change(TEXT("Recall bookmark"),TEXT("favorite"),0);
+    Change(TEXT("Regulator probes / sketch"),TEXT("scope"),0);
+    Change(TEXT("Freeze / follow"),TEXT("freeze"),0);
+    Change(TEXT("Time base · 8 or 32 active seconds"),TEXT("zoom"),0);
+    Change(TEXT("Trigger · charge to load / recent"),TEXT("trigger"),0);
     Add(TEXT("Return to the journal"),[this]{Back();});
     WaymarksBegin=Rows.Num();
     const WayfinderII::FFieldInk Palette(*Session);
@@ -292,17 +303,18 @@ void SWayfinderMenu::Grimoire()
     Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
         [ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
-            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink)
+            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,FirstLight::Scope(*Land))
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("Margin note   ·   Enter to record"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
-                .HintText(FText::FromString(TEXT("Note, /light Dusk or /wind East")))
+                .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))
                 .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
                         const FString Edit=Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
+                            Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;
                         LeafMessage=FirstLight::Edit(*Current,Edit);
                         Show(Page,Focus);

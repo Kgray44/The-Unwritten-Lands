@@ -1,5 +1,6 @@
 #pragma once
 #include "../Engineering/StorageDC.h"
+#include "Probes.h"
 #include "../Artisan/Cultivation.h"
 
 namespace Aether {
@@ -7,6 +8,7 @@ namespace Aether {
 // powers the test lamp, bell and observatory. No second spendable balance.
 struct Circuit {
     Ingenuity::Forge::Copper::PackDC cell;
+    Probes probes;
     int separationCm=250,cutCm=250;
     bool contact=true,meter=true;
     double turns=13.6/3.,lastA=0,heat=0,light=0,input=0;
@@ -30,6 +32,8 @@ struct Circuit {
         // Staff quantization goes to the winding. Include conversion and
         // lead losses once, excluding work already booked to the lamp.
         heat+=cost-r.StoredChangeJ-useful;
+        if(meter)probes.record(r.Seconds,drive?r.ShaftJ:-r.StoredChangeJ,
+            drive?r.StoredChangeJ:useful,drive);
         light+=useful;input+=cost;cell=r.After;lastA=r.Amps[0];
         return cost;
     }

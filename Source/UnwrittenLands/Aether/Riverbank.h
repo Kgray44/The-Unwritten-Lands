@@ -9,6 +9,11 @@ namespace FirstLight {
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
 FString Pack(const AIsland& Land);
+struct FTrace {
+    TArray<FVector2f> Supply,Load;
+    FString Reading;
+};
+FTrace Scope(const AIsland& Land);
 struct FTwig {
     uint64 World,Item,History,Revision,Tree;
     bool Protected,Selected;

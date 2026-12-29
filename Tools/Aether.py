@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ("awakening inspect sketch recover gather_101 keep_101 release_101 choose_101 assemble equip light aim cast "
          "invite accept revoke steer bind stow advance_20 save quit", "200 J"),
         ("resume advance_40 unbind lay_pair crank crank crank advance_1 save quit", "lead 301 cm"),
+        ("resume trace_trigger trace_hold advance_200 trace_live quit", "* cell to lamp"),
         ("resume advance_200 unplug_line couple crank uncouple save quit", "317 J at #900"),
     ]:
         result = subprocess.run([exe, folder / "shore", "--shore"], text=True, check=True, capture_output=True,

@@ -12,6 +12,9 @@ int main(int argc,char** argv){
     Reach field;
     Session& s=field.model;
     Orbit consent(1);
+    std::optional<Probes> hold;
+    bool trigger=false;
+    int window=8;
     std::optional<Orbit::Ticket> ticket;
     const Seat maker{9,101},sera{10,102};
     auto act=[&](std::string c)->Result{
@@ -52,10 +55,27 @@ int main(int argc,char** argv){
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
         if(shore&&c=="help"){
+            std::cout<<"DC probes: trace, trace hold, trace live, trace trigger, trace recent, trace zoom (8 or 32 active seconds).\n";
             std::cout<<"awakening > inspect > sketch > recover > gather 101 > pack > keep 101 > release 101 > choose 101 > assemble\n"
                 "equip > light > aim > cast > invite > accept > revoke > steer > bind > stow > advance 20 > save > quit > resume\n"
                 "advance 40 > unbind > lay pair > crank > advance 1 > unplug line > couple > crank > uncouple\n"
                 "equip > gust > sample. Try the other winds, inscribe Dusk 4 30, edit East 8 4 -1, pin, favorite or natural.\n";
+        }else if(shore&&s.awake&&(c=="trace"||c=="trace hold"||c=="trace live"||
+                 c=="trace trigger"||c=="trace recent"||c=="trace zoom")){
+            if(c=="trace hold")hold=s.site.dc.probes;
+            if(c=="trace live")hold.reset();
+            if(c=="trace trigger")trigger=true;
+            if(c=="trace recent")trigger=false;
+            if(c=="trace zoom")window=window==8?32:8;
+            auto view=(hold?*hold:s.site.dc.probes).read(window,trigger);
+            std::cout<<(hold?"Frozen":"Live")<<" DC / "<<window<<" active seconds / "
+                <<(trigger?"charge to load":"recent")<<"\n";
+            if(!view.count)std::cout<<"No matching samples. Turn the crank, then advance time.\n";
+            for(int i=0;i<view.count;++i){
+                const auto p=view.rows[i];
+                std::cout<<(i==view.trigger?"* ":"  ")<<(p.charging?"shaft to cell":"cell to lamp")
+                    <<" / "<<p.seconds<<" s / "<<p.inW<<" W -> "<<p.outW<<" W / "<<p.inW-p.outW<<" W loss\n";
+            }
         }else if(c=="help"){
             std::cout<<"awakening > prepared OR bank > inspect > sketch > recover > gather 101 or gather 102 > assemble\n"
                 "equip > light > aim > cast > steer > bind > advance 20 > save > quit > resume\n"
@@ -133,7 +153,7 @@ int main(int argc,char** argv){
             if(!(shore?field.read(data,31,32,33,34):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
-            ticket.reset();writable=true;
+            hold.reset();ticket.reset();writable=true;
         }else{
             auto r=act(c);
             std::cout<<(r.ok?"":"Refused: ")<<r.reason<<"\n";

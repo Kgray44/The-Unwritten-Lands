@@ -24,6 +24,9 @@
 
 struct FRiverbank {
     Aether::Reach Trip;
+    std::optional<Aether::Probes> Frozen;
+    bool TraceOpen=false,Trigger=false;
+    int Span=8;
     FGuid Lamp;
     TWeakObjectPtr<ACharacter> Reader;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
@@ -236,11 +239,39 @@ FString Pack(const AIsland& Land){
     const auto Status=M.status();
     return Result+UTF8_TO_TCHAR(Status.c_str());
 }
+FTrace Scope(const AIsland& Land){
+    FTrace Out;
+    if(!Active(Land)||!Land.RiverLight->TraceOpen)return Out;
+    const auto& R=*Land.RiverLight;
+    const auto& DC=R.Trip.model.site.dc;
+    const auto View=(R.Frozen?*R.Frozen:DC.probes).read(R.Span,R.Trigger);
+    if(!View.count){
+        Out.Reading=R.Trigger?TEXT("Waiting for charge to load transition."):TEXT("No probe samples. Turn the crank.");
+        return Out;
+    }
+    double Time=0;
+    for(int I=0;I<View.count;++I){
+        const auto P=View.rows[I];
+        const auto X=[&](){return float(10.+400.*Time/View.seconds);};
+        const float A=float(85.-35.*P.inW/View.maximum);
+        const float B=float(40.-35.*P.outW/View.maximum);
+        Out.Supply.Emplace(X(),A);Out.Load.Emplace(X(),B);
+        Time+=P.seconds;
+        Out.Supply.Emplace(X(),A);Out.Load.Emplace(X(),B);
+    }
+    const auto P=View.rows[View.count-1];
+    Out.Reading=FString::Printf(TEXT("%s · %.2f active s · %.1f W scale\nLast %s · lower %.2f W in · upper %.2f W out\n%.2f W lost over %.3f s"),
+        R.Frozen?TEXT("Frozen"):TEXT("Live"),View.seconds,View.maximum,
+        P.charging?TEXT("shaft to cell"):TEXT("cell to lamp"),P.inW,P.outW,P.inW-P.outW,P.seconds);
+    return Out;
+}
 FString Page(const AIsland& Land){
     if(!Active(Land))return {};
     const auto& R=*Land.RiverLight;
     const auto& M=R.Trip.model;
     FString Hint=FString::Printf(TEXT("%s next    %s confirm    %s cancel\n"),*R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString());
+    auto Trace=Scope(Land);
+    if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
     auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
     return Hint+UTF8_TO_TCHAR(PageText.c_str())+TEXT("\n")+Pack(Land);
@@ -250,6 +281,17 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     auto& T=Land.RiverLight->Trip;
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
+    auto& R=*Land.RiverLight;
+    if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
+        R.TraceOpen=Action!=TEXT("scope")||!R.TraceOpen;
+        if(Action==TEXT("freeze")){
+            if(R.Frozen)R.Frozen.reset();else R.Frozen=M.site.dc.probes;
+        }
+        if(Action==TEXT("zoom"))R.Span=R.Span==8?32:8;
+        if(Action==TEXT("trigger"))R.Trigger=!R.Trigger;
+        return FString::Printf(TEXT("DC probes · %d active s · %s"),R.Span,
+            R.Trigger?TEXT("charge to load"):TEXT("recent samples"));
+    }
     const auto& L=M.book.light;const auto& P=M.air.draft;
     std::string Cmd;
     if(Action==TEXT("Power")||Action==TEXT("Time"))Cmd="inscribe "+L.name+" "+
@@ -261,7 +303,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
         " "+std::to_string(L.watts)+" "+std::to_string(L.seconds);
     else if(Action.StartsWith(TEXT("wind ")))Cmd="edit "+std::string(TCHAR_TO_UTF8(*Action.Mid(5)))+
         " "+std::to_string(P.radius)+" "+std::to_string(P.duration)+" "+std::to_string(P.spin);
-    else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note ")))
+    else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note "))||Action.StartsWith(TEXT("recall ")))
         Cmd=TCHAR_TO_UTF8(*Action);
     if(!T.command(Cmd))return TEXT("Outside the safe range, or no free bookmark. Earlier edition retained.");
     return TEXT("Edition recorded. Bound lanterns keep their original settings.");
