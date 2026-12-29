@@ -160,13 +160,16 @@ def test(exe):
             try:
                 assert host.stdout.readline().startswith("ready")
                 for action in ("awakening","bank","inspect","sketch","recover","gather 101","assemble",
-                               "survey log","sling log","land log","saw billet","carve light","shape rudder",
+                               "loft log","clamp blank","turn form","turn form","clamp blank","turn form","turn form",
+                               "wind port","wind starboard","lace sail","prove coils",
+                               "sling log","land log","saw billet","carve light","shape rudder",
                                "ridge hull","board deck 80"):
                     pilot(action)
                 with connect() as guest:
                     pilot("invite aboard")
                     grant = guest.recv(512).decode().split()[1]
                     reply("1 pack hull", "refused")
+                    reply("1 retire kit","refused")
                     reply("1 accept deck")
                     pilot("launch ship")
                     pilot("spread sail")
@@ -177,6 +180,7 @@ def test(exe):
                     pilot("nose down")
                     state = pilot("advance 2")
                     assert "107.676 kg" in state and "flying" in state
+                    assert "#805 ready" in state and "590 J" in state
                     reply("4 haul home","refused")
                 caught = host.stdout.readline().strip()
                 assert "landed" in caught and "reset catches" in caught, caught
