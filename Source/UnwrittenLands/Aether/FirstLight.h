@@ -1,0 +1,34 @@
+#pragma once
+#include "../Quartermaster/InstalledMembers.h"
+#include <string>
+#include <vector>
+
+namespace Aether {
+using Id = std::uint64_t;
+// One isolated practice lot. The mounted specimen is absent from the stack.
+struct Bench {
+    Quartermaster::MemberStack wood{1,20,1,70,3};
+    Quartermaster::InstalledSet staff{1,900,1};
+    Quartermaster::ItemHistory history[3]{};
+    Bench();
+    bool fit(Id item, bool remove=false);
+};
+struct Result { bool ok; std::string reason; };
+struct Focus { bool clear=true, near=true, aimed=true; };
+struct Receipt { std::string command, message; };
+struct Session {
+    Bench bench;
+    bool awake=false, bank=false, inspected=false, sketch=false, crystal=false;
+    bool equipped=false, selected=false, aiming=false, bound=false;
+    int mote=0; // free, guided, invited, orbit
+    Id picked=0, shaft=0, elapsed=0, binding=0;
+    int core=0, lamp=0, reserve=1200;
+    std::vector<Receipt> log;
+    Result submit(Id serial, const std::string& command, Focus focus={}, Id actor=9);
+    std::string status() const;
+    std::string save() const;
+    bool restore(const std::string&);
+private:
+    Result apply(const std::string&, Focus);
+};
+}
