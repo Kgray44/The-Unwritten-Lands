@@ -109,6 +109,12 @@ The practice host projects roots for the bank, workshop, fitting tray and two ro
 * Try `invite beam`, `join`, `lift`, `sling`, `lift`, `turn beam`, `install`, `align beam`, `advance 53` and `install`. A 2500 J rig paid 1962 J for height and 530 J for holding. One more second before installation activates the brake. The outriggers span 4 m. The member is 3.24 m. The same #505 moves from rack to bay #600. Grip departure, blocked span and misalignment preserve the rack.
 * Try `load` twice, `hoist`, `trim`, `hoist`, `dock`. Quartermaster measured 858.375 N on the right against an 800 N support limit. Centering the two 25 kg boxes permits a 10 cm captive stroke costing 148 J. `invite link`, `sera board`, `clear`, `link` moves parcel #307 exactly once. Retry, disconnect and unloaded arrival tests use fixture endpoints.
 
+### Tower, pendant and ink
+
+* With a fresh prepared staff use `equip`, `bearing`, `seat`, `wire`, `jam gears`, `turn ring`, `phase`, `align`, `coil`, `coil`, `aurora`, `advance 17`, `save`. The jam should reject the turn. The practice rack supplied a bearing, crystal and conductor. They move into assembly #400. Ingenuity Forge checks seating and the intermeshing 20-tooth gears. The operator hand-cranks the ring to 90°. The separate cell funds 40 s at 1 W. Tests recovered 23 s and retained the repair after depletion. The proposed native visualization is a local miniature of 15 reused pieces. The mountain site, shared stabilization and distant sky remain outstanding.
+* Try `pendant`, `dedicate First Light`, `gift`, `sera chain`, `sera inspect`, `sera remove gem`, `sera petals`, `sera refit gem`, `sera petals`. The disconnected socket refuses activation. Refit retains the balance. A pinned replacement chain leaves the original seated. #415 is a separate uncharged workshop fragment from the regulator lot, funded with 20 J from the staff. The terminal can switch roles so it provides no actual network privacy proof.
+* The tray supplies two measured lots and loose fines. `mix` moves 10 g of carrier, 2 g binder and 1 g fines into the 13 g vessel. One gram goes to residue. `expose` sends 8 J into ink and 2 J to heat. `write` transfers the constituents to the page. Tests interrupted the first exposure, verified 8 and 16 s glow intervals, recovered 26 g of page material plus 2 g of residue and rejected a third mix. The remains are practice components. Full material chemistry, growing cores and shared recipes are open.
+
 ## Reproduction and observations
 
 ```sh
@@ -129,13 +135,13 @@ The first two commands compile the production FirstLight.cpp and its real depend
 | Beam | 613.125 and 367.875 N, 1962 J. Two 500 N grips fail. Moving the right grip to 3 m balances them. The 4 m statics regression and 3420 mm Homestead seat fixture are distinct. Installation consumes one practice rack member. |
 | Adversarial | Invalid numbers, stale revisions, altered and incomplete journals, occupation, actor mismatch, duplicate/reordered requests, loss of grip, missing ground support, protection, finite reserves and cancellation exercised in Tests/Aether. No real peers. |
 
-These eight existing owner tests passed separately with GCC 14.2. Reproduce in Bash. The optional header check requires the exact objects listed below.
+These nine existing owner tests passed separately with GCC 14.2. Reproduce in Bash. The optional header check requires the exact objects listed below.
 
 ```sh
 set -e
 S=Source/UnwrittenLands
 d=$(mktemp -d)
-for test in Tests/{Artisan/Cultivation,Quartermaster/{PackGraph,InstalledMembers,InstallationReceipt,CargoBalance},Kestrel/{LivingAir,MovementBoundary},Ingenuity/TestCableEnds}.cpp
+for test in Tests/{Artisan/Cultivation,Quartermaster/{PackGraph,InstalledMembers,InstallationReceipt,CargoBalance},Kestrel/{LivingAir,MovementBoundary},Ingenuity/{TestCableEnds,TestGearChain}}.cpp
 do
   g++ -std=c++20 -Wall -Wextra -Werror -I"$S" -I"$S/Engineering" "$test" -o "$d/test"
   "$d/test"
@@ -159,7 +165,7 @@ This overlays HomeSpan, HomePhysics, BankGather and Architect Beam from ffa80144
 
 1. Enter solo play. On dry, level ground with clearance and equipment stowed, make an ordinary Waymark with K. F10 → Settings → Developer → First Light at the bank places the existing practice bank 255 cm ahead. Use F10 to return. This is a temporary site.
 2. Face the pale crystal, then the selected branch for gathering, then the brass cage for Light. Backslash confirms the suggested step, semicolon advances without confirming, apostrophe cancels the channel. Defaults are proposed. Local GameUserSettings.ini section [AetherPractice] accepts Next, Confirm and Cancel key names. Avoid remapped conflicts. No dedicated controller layout has been qualified.
-3. Confirm inspect, sketch, recover, gather 101, assemble, equip, light, aim, cast, steer and bind. Look toward the cage with clear path from grip through tip. Steer currently snaps to the socket. Opening the menu or switching equipment stows the staff. Inspect Grimoire under Developer and adjust watts, duration, radius, sweep, spin, profile and bookmark. Use Save First Light with no active channel. Note residual charge at save.
+3. Confirm inspect, sketch, recover, gather 101, assemble, equip, light, aim, cast, steer and bind. Look toward the cage with clear path from grip through tip. Steer currently snaps to the socket. Opening the menu or switching equipment stows the staff. Use Practice actions in Developer to select First Light, Staff bench, Wind, Mill circuit, Tower model, Heat and ink, Captive hoist or Bookmark. The shared portable command order was exercised for First Light through bind, then the tower through activation. Inspect Grimoire under Developer and adjust watts, duration, radius, sweep, spin, profile and bookmark. Use Save First Light with no active channel. Note residual charge at save.
 4. Quit the process. Load the same ordinary Waymark and select Resume First Light from 2–4 m away. Recheck the identity, pose, charge and the next decrement. Repeat twice. A changed world ID, unsupported pose, obstruction or invalid record must prevent restoration. The menu's delivery bank toggle removes the temporary bank. Return to ordinary play without launching the practice. No extension was added to Waymark.
 5. Verify the source path from UnwrittenLands module through AHorizonMode, AHorizonController, AWayfinderHUD and SWayfinderMenu to AQuartermasterPracticeBank. Its TickLight reads local logical input, traces grip and tip, calls Session::submit and draws with transient bank components. Closing or losing the pawn removes the actor. Two UGameplayStatics practice slots alternate by generation with CRC, world key, pose and journal verification. The Editor automation name Unwritten.Aether.PracticeModel covers only the model.
 
@@ -183,16 +189,16 @@ All rows are partial. PASS applies only to named portable checks. All native and
 | AE04 | Grimoire, Enchantment, Veil | Interactive portable journey, native bank source and two generations | Real waterfall and mill, manuscript art, smooth steering, UE restart |
 | AE05 | Spellcraft | Named Light and Autumn edits, notes, bookmarks and edition copies | General grammar, peer exchange and actual native editing trial |
 | AE06 | Elemental | Eight wind actions and Kestrel proposals | Owner wind injection, actual sail, foliage, wing and ridge walk |
-| AE07 | Elemental, Alchemy | Medium-specific heat, thaw, Artisan growth, soil, vibration and ink fixtures | Physical owner receipts, full heat matrix, supported crossing and growth |
+| AE07 | Elemental, Alchemy | Medium-specific heat, thaw, Artisan growth, soil, vibration and two PackGraph ink lots | Physical owner receipts, full heat matrix, supported crossing and growth |
 | AE08 | Rituals | Paid hold, grip loss, HomeSpan bearing, Architect overlay and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
-| AE09 | Artifice, Enchantment | Ingenuity cell and routed leads, mill balance and pendant role, chain and charge replay | Placeable network, actual gift and privacy pipeline |
-| AE10 | Arcana, Rituals | Staged repair and timed optical state, replay | Real bearing, gear train, site history and joint stabilization |
+| AE09 | Artifice, Enchantment | Ingenuity cell and routed leads, mill balance and wearer-controlled gem, chain and dedication replay | Placeable network, actual gift and privacy pipeline |
+| AE10 | Arcana, Rituals | Forge contact, repair stock and funded optical replay | Mountain assembly, site history, distant sky and joint stabilization |
 | AE11 | Artifice, Elemental | Reserved parcel, ward, Quartermaster cargo moments and captive hoist | Passenger authority, mobile engineering, hull and other machines |
 | AE12 | Veil and all owners | Bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
 
 ## Veil and follow-up
 
-No pack was installed, inspected or downloaded. Vendor trial NOT RUN. No Niagara dependency. The developer build includes a local [AetherVeil] mapping in GameUserSettings.ini. Keys ChargeStart, WindingPulse, TipReady, Release, GuidedMote, SocketSettle, Depleted, WindImpulse and Shutdown select an already resident local surface material for the small tip accent. IceGrowth and RitualTrace are reserved. Missing or wrong types retain the original finish. The current fallback uses engine cube and cylinder shapes, a segmented shaft and brass winding, two transient point lights and 18 reused petal shapes. The petal visualization is illustrative. No visual or acoustic verdict.
+No pack was installed, inspected or downloaded. Vendor trial NOT RUN. No Niagara dependency. The developer build includes a local [AetherVeil] mapping in GameUserSettings.ini. Keys ChargeStart, WindingPulse, TipReady, Release, GuidedMote, SocketSettle, Depleted, WindImpulse and Shutdown select an already resident local surface material for the small tip accent. RitualTrace selects the focus accent during the miniature display. IceGrowth is reserved. Missing or wrong types retain the original finish. The current fallback uses engine cube and cylinder shapes, a segmented shaft and brass winding, two transient point lights and 18 reused petal shapes plus the 15-piece optical curtain. The petal visualization is illustrative. No visual or acoustic verdict.
 
 For a permitted local artist trial, keep assets outside public Git. Confirm entitlement, engine compatibility, runtime module and cooking policy. Review one warm focus accent at the 5 cm tip, a subsecond impulse at the bank and an optional ritual mark on an approved surface. Verify color in linear space, scale in cm, strength, lifetime in seconds, bounds and socket against the actual local asset. Confirm fade, pool reuse, no orphan loops, reduced motion, failed-load fallback and no gameplay changes. Compare one, dozens and storm against the same camera without effects. Capture hands, journal, water, restart and moving Autumn in SDR/HDR at 16:9 and 16:10 including 2560×1600 and 130% UI. All captures outstanding.
 
