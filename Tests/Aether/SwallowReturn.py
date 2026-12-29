@@ -114,6 +114,19 @@ with tempfile.TemporaryDirectory() as folder:
     assert "111 J (22.2 s)" in run("advance 1")
     print("PASS two processes, invitation, decline, revoke, disconnect, stale grant, accepted drawing, cold 24 + 56 J")
 
+    # Return after the lamp goes dark. A packet that would arrive
+    # empty must stay at the bank, available for a single recall.
+    short=run("advance 23",*steps,"equip","light pool","advance 14","send twins",
+              "fold pool","fold pool","stow")
+    assert "Check petals" in short and "No light to recover" in short and "146 J at #900" in short,short[-800:]
+    again=run(*steps,"equip","light pool","advance 1","send twins","stow","advance 1","book")
+    assert "due 52 J" in again and "66 J at #900" in again and "Guest wing 125" in again,again[-900:]
+    arrived=run("advance 7","book")
+    assert "binding 24 52 J" in arrived and "28 J emitted" in arrived,arrived[-900:]
+    assert "binding 24 2 J" in run("advance 10")
+    assert "binding 24 0 J" in run("advance 1")
+    print("PASS retained drawing, empty arrival refused, 24 J recalled, dark binding relit for 52 J")
+
     entry="cascade"
     journal=Path(folder)/entry
     prep[prep.index("sketch even")]="sketch slow"
