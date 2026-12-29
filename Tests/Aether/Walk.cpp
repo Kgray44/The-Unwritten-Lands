@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "Aether/MillLedge.h"
 #include "Aether/Ribbons.h"
 #include "Aether/FirstSteps.h"
 #include "SurveyBoots.h"
@@ -52,6 +53,14 @@ int main(int argc,char** argv){
         }
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
+            if(c=="scout left"||c=="scout right"){
+                const auto local=course->survey(field);
+                if(!local||!MillLedge::authorized(field,Custody::Maker,*local)||
+                   !SurveyBoots::valid(feet,*course,field))
+                    return {false,"Stow, sight the cascade lip and stand on dry ground."};
+                const auto bed=MillLedge::find(*local,c=="scout left",[&](int x,int y){return walk.ground(x,y);});
+                return {true,bed.record(s,feet)};
+            }
             if(c=="falls"||c=="sight lip"||c=="sight tail"||c=="prove wheel"){
                 auto local=course->survey(field);
                 if(!local)return {false,"No measured cascade on this route."};
@@ -59,7 +68,7 @@ int main(int argc,char** argv){
                 if(c=="falls"){
                     std::ostringstream page;
                     page<<"Cascade · practice workshop · east,north cm from brass\nYou "<<feet.x<<","<<feet.y
-                        <<" · lip "<<local->lip.x<<","<<local->lip.y<<" · sight lip / sight tail\n"
+                        <<" · lip "<<local->lip.x<<","<<local->lip.y<<" · sight lip / sight tail · scout left / scout right\n"
                         <<s.race.page()<<"\nCell "<<s.site.dc.cell.StoredJ<<" J · lamp "<<s.site.dc.light
                         <<" J · heat "<<s.site.dc.heat<<" J · bell "<<s.site.vibrationJ<<" J";
                     return {true,page.str()};

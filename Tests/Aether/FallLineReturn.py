@@ -39,6 +39,13 @@ with tempfile.TemporaryDirectory() as directory:
     assert "No measured cascade" in play("low", "millbank", "falls")
     assert "Follow the bank" in play("race", "cascade", "north", "sight lip")
     assert "You 0,100" in unchanged("falls", "sight tail", "sight lip", "prove wheel")
+    left = unchanged("scout left")
+    assert "52 wet · 137 uneven" in left and "relief 26 cm" in left, left[-900:]
+    visit = play("race", "south", "west", "west", "scout right")
+    assert "Ground screen passed" in visit and "inlet 296 cm" in visit, visit[-900:]
+    cold = unchanged("scout right", "prove wheel")
+    assert "you -200,0" in cold and "No placement" in cold, cold[-900:]
+    play("race", "east", "east", "north")
     down = play("race", "south", *(["east"]*9), *(["north"]*6), "sight tail")
     assert "4041 mm fall · 1073 mL · 42.5216 J gross" in down, down[-900:]
     assert "You 900,600" in unchanged("falls", "prove wheel", "fit wheel")
@@ -59,4 +66,9 @@ with tempfile.TemporaryDirectory() as directory:
     dark = play("race", "advance 2", "falls")
     assert "Cell 0 J · lamp 20.9032 J · heat 13.0968 J" in dark, dark[-900:]
     assert "20.9032 J" in unchanged("prove wheel", "falls")
+    again = play("race", "unplug line", "west", "west", "scout right")
+    assert "Overlaps the installed practice mill" in again, again[-1000:]
+    back = unchanged("scout right", "falls")
+    assert "1073 mL returned at reach 8" in back and "Cell 0 J · lamp 20.9032 J" in back, back[-1000:]
+    print("PASS 378 bank candidates, dry return, overlap, no placement and no duplicate energy")
     print("PASS two dry stances, interrupted workshop, brake, disconnected sensor, 1073 mL return, lamp and bell branches.")
