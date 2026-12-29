@@ -30,7 +30,7 @@ int main(int argc,char** argv){
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > turn beam, shift beam, align beam > install (or lower, sera leave), load, unload, mix > expose > write\n"
-                "pendant > gift > sera chain > sera petals, bearing > seat > wire > turn ring or align > coil twice > aurora. jam gears, phase.\n";
+                "pendant > dedicate First Light > gift > sera chain > sera petals. sera remove gem, sera refit gem, sera inspect, bearing > seat > wire > turn ring or align > coil twice > aurora. jam gears, phase.\n";
             std::cout<<"Stow before detach core, seat core, remove focus, fit focus, gift staff or sera return staff. Use provenance to trace custody.\n";
             std::cout<<"After sketch: duplicate, inscribe Dusk 4 30, note Near the mill, pin, recall 1, favorite, book, teach.\n"
                 "rules or preview custom. In custom: peak 1..60, complexity 1..144, weather/assist/links/alter 0 or 1.\n";
@@ -60,6 +60,8 @@ int main(int argc,char** argv){
                     <<" support #"<<s.stock.parent(source.item)<<"\n";
             std::cout<<"Staff #900 held by #"<<s.stock.parent(900)<<" | stock v"<<s.stock.graph.Revision
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
+        }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
+            std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){

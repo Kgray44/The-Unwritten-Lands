@@ -295,7 +295,7 @@ std::string Outing::readout()const{
         <<" J, current "<<(dc.amps()?std::to_string(*dc.amps()):"unknown")<<" A, losses "<<dc.heat
         <<" J, lamp "<<dc.light<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
         <<reactionNs<<" Ns | image "<<projection<<" s | "<<(away?"far":"home")<<" | ink "<<inkG<<" g "<<inkJ<<" J "
-        <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
+        <<(written?"legible":"vessel")<<" page "<<pageG<<" g, residue "<<residueG<<" g"<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
         <<" s | tower "<<bearing<<"/4, ring "<<turns*30<<" deg, "<<(clash?"jam":"free")<<", sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N"
         <<" | "<<mass<<" kg, raised "<<suspendedJ<<" J, brake "<<brakeJ<<" J"
         <<" | arrival "<<(reserved?"reserved":"open request")<<", Sera "<<(guestAway?"far":"home");

@@ -31,6 +31,7 @@ struct Session : RuleSet {
         bench.wood.World=bench.staff.World=world;
         for(auto& h:bench.history)h.World=world;
         site.plot.World=world;
+        Keepsake::kit(stock.graph);
     }
     Id origin;
     Custody stock;
