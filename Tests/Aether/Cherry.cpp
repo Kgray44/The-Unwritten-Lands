@@ -1,4 +1,5 @@
 #include "Aether/Reach.h"
+#include "Verdant/Arbor/StandingCut.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -34,6 +35,18 @@ int main(int argc,char** argv){
     d.stockRevision=m.stock.graph.Revision;
     d.cherry=d.reachable=true;
     assert(d.verifySettlement(22,d.stockRevision).DetachedId==103);
+    // Every currently registered Wildwood form must fail. A boolean
+    // from a delivery cannot turn a spruce, maple or birch into cherry.
+    Verdant::Arbor::StandingCut owner{d.tree,23,77,0,{},true};
+    const auto receipt=d.verifySettlement(22,d.stockRevision);
+    auto refused=[&](){
+        assert(!owner.admitsCherry(23,77,d.tree));
+        assert(!owner.retire(23,77,d.tree,receipt,d.preview,d.settled,[](const auto&){assert(false);return true;}));
+        assert(owner.survey==d.tree&&!owner.retired.DetachedId);
+    };
+    refused();
+    for(const auto& form:Verdant::Arbor::Stand::Forms){owner.form=form.Code;refused();}
+    std::cout<<"PASS Verdant refused unknown and all registered non-cherry forms\n";
     auto initial=field.bytes();
     int publications=0;
     auto sink=[&](const auto& receipt,const Session& next){

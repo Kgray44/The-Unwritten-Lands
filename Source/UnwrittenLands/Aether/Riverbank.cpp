@@ -5,6 +5,7 @@
 #include "../Hydrology/ShaftPort.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Channel.h"
+#include "../Verdant/Arbor/StandingCut.h"
 #include <string_view>
 #include "../Horizon.h"
 #include "../Homestead/HomeRules.h"
@@ -268,13 +269,16 @@ FString Choose(AIsland& Land,FTwig Seen,bool Toggle){
 // Called on the game thread by the settlement owner, never by a player RPC.
 // Publish must persist the source retirement and the encoded Waymark field
 // in one transaction. No standing tree is inferred from a foliage mesh.
-bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,const Aether::CherryDelivery& Delivery,
-    TFunctionRef<bool(const Artisan::HarvestProposal&,const TArray<uint8>&)> Publish){
+bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::StandingCut& Source,
+    uint64 Lease,const Aether::CherryDelivery& Delivery,
+    TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish){
     if(!IsInGameThread()||!Active(Land)||World!=Land.WorldId||Terrain!=Land.Digest)return false;
+    if(!Source.admitsCherry(Terrain,Lease,Delivery.tree))return false;
     auto& R=*Land.RiverLight;
     return R.Trip.settleTree(Terrain,Delivery,[&](const auto& Cut,const std::string& Data){
         TArray<uint8> Field;
-        return Encode(Field,R.Lamp,Data)&&Publish(Cut,Field);
+        return Encode(Field,R.Lamp,Data)&&Source.retire(Terrain,Lease,Delivery.tree,Cut,
+            Delivery.preview,Delivery.settled,[&](const auto& Retired){return Publish(Retired,Field);});
     });
 }
 TOptional<FCoreCard> ReadCore(const AIsland& Land){

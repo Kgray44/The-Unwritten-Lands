@@ -6,7 +6,7 @@ class UWaymark;
 struct FIslandSample;
 struct FRiverbank;
 namespace Aether {struct CherryDelivery;}
-namespace Artisan {struct HarvestProposal;}
+namespace Verdant::Arbor {struct StandingCut;}
 namespace FirstLight {
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
@@ -18,8 +18,9 @@ struct FCoreCard {
 };
 TOptional<FCoreCard> ReadCore(const AIsland& Land);
 FString MoveCore(AIsland& Land,FCoreCard Seen);
-bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,const Aether::CherryDelivery& Delivery,
-    TFunctionRef<bool(const Artisan::HarvestProposal&,const TArray<uint8>&)> Publish);
+bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::StandingCut& Source,
+    uint64 Lease,const Aether::CherryDelivery& Delivery,
+    TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish);
 struct FTrace {
     TArray<FVector2f> Supply,Load;
     FString Reading;
