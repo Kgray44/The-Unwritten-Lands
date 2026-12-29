@@ -625,6 +625,16 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Survey · berth 4.2 m ahead"),TEXT("ready survey berth"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
+    if(Study.GripService){
+        Change(TEXT("Wash seam · 50 mL to basin and cup"),TEXT("ready wash grip"),0);
+        Change(TEXT("Probe grip · spend 4 J"),TEXT("ready probe grip"),0);
+        Change(TEXT("Drain cup into basin"),TEXT("ready drain cuff"),0);
+        Change(TEXT("Cross wrap · reuse the same strip"),TEXT("ready cross wrap"),0);
+        Change(TEXT("Refit tested grip"),TEXT("ready refit grip"),0);
+        Change(TEXT("Cancel · restore original fit"),TEXT("ready cancel cuff"),0);
+    }else if(Study.HasStaff&&!Study.SharedCradle){
+        Change(TEXT("Rainproof · stow and strip grip at stand"),TEXT("ready strip grip"),0);
+    }
     if(Study.SharedCradle){
         Change(TEXT("Trim coil · 5 W limit"),TEXT("ready trim coil"),0);
         Change(TEXT("Raise coil · 10 W limit"),TEXT("ready raise coil"),0);
@@ -686,10 +696,10 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Copy this edition"),TEXT("duplicate"),0);
     Change(TEXT("Bookmark both patterns"),TEXT("pin"),0);
     Change(TEXT("Recall bookmark"),TEXT("favorite"),0);
-    Change(TEXT("Regulator probes / sketch"),TEXT("scope"),0);
+    Change(Study.GripService?TEXT("Grip probes / sketch"):TEXT("Regulator probes / sketch"),TEXT("scope"),0);
     Change(TEXT("Freeze / follow"),TEXT("freeze"),0);
-    Change(TEXT("Time base · 8 or 32 active seconds"),TEXT("zoom"),0);
-    Change(TEXT("Trigger · charge to load / recent"),TEXT("trigger"),0);
+    Change(Study.GripService?TEXT("Time base · 8 or 32 grip samples"):TEXT("Time base · 8 or 32 active seconds"),TEXT("zoom"),0);
+    Change(Study.GripService?TEXT("Trigger · falling edge / start"):TEXT("Trigger · charge to load / recent"),TEXT("trigger"),0);
     Add(TEXT("Return to the journal"),[this]{Back();});
     WaymarksBegin=Rows.Num();
     const WayfinderII::FFieldInk Palette(*Session);

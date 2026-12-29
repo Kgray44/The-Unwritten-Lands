@@ -55,12 +55,14 @@ struct FRiverbank {
     TUniquePtr<Confluence::PortV1::FShaftPort> Outlet;
     uint64 Stroke=0;
     std::optional<Aether::Probes> Frozen;
+    std::optional<Aether::Winding::Trace> HeldPulse;
     bool TraceOpen=false,Trigger=false;
     int Span=8;
     FGuid Lamp;
     TWeakObjectPtr<ACharacter> Reader;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount,CrankArm,DockRing;
+    TWeakObjectPtr<USceneComponent> SealStand,SealTie,Drip,Needle;
     TWeakObjectPtr<USceneComponent> StaffScar[2],StaffCore,StaffLens;
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
@@ -104,7 +106,7 @@ struct FRiverbank {
         if(SkyLight.IsValid())SkyLight->SetVisibility(false,true);
     }
     void Clear(){
-        StarEdition.clear();StarCursor=1;
+        HeldPulse.reset();StarEdition.clear();StarCursor=1;
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
         Forget();Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Cell={};Reader.Reset();Wait=true;Drive=Fired=-1;
     }
@@ -398,6 +400,7 @@ FString Pack(const AIsland& Land){
             M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):
             M.stock.parent(Source.item)==53&&Source.item==41?TEXT("in courier sling"):
             M.stock.parent(Source.item)==53?(M.works.spar.courier?TEXT("courier spar"):TEXT("crane jib")):TEXT("loose"));
+    if(M.cuff.active)Result+=TEXT("Leather #45 and insulation #46 · on the wheel stand · cancel cuff to recover\n");
     if(M.cut.DetachedId)
         Result+=FString::Printf(TEXT("Source %llu · stump %lld g · chips %lld g (wet)\n"),
             uint64(M.cut.Order.Member),int64(M.cut.StumpDry+M.cut.StumpWater),int64(M.cut.ChipsDry+M.cut.ChipsWater));
@@ -413,6 +416,7 @@ FTrace Scope(const AIsland& Land){
     Out.HasRoute=R.Trip.model.first.branch!=0;
     Out.CanStudy=Aether::FirstSteps::measured(R.Trip.model)&&!R.Trip.model.bound;
     Out.SharedCradle=R.Trip.model.twin.joined;
+    Out.GripService=R.Trip.model.cuff.active;
     Out.HasStaff=R.Trip.model.shaft!=0;
     Out.HasSketch=R.Trip.model.sketch;
     Out.HasCore=R.Trip.model.stock.held(41);
@@ -491,6 +495,26 @@ FTrace Scope(const AIsland& Land){
         for(int32 I=0;I<3;++I)Out.EchoMJ[I]=M.fall.echo[I];
         return Out;
     }
+    if(Out.GripService){
+        const auto& Jig=R.Trip.model.cuff;
+        if(!Jig.sampled&&!R.HeldPulse){
+            Out.Reading=TEXT("Wash the wrap, wait one second and probe the grip.");
+            return Out;
+        }
+        const auto& Pulse=R.HeldPulse?*R.HeldPulse:Jig.trace;
+        const int Start=R.Trigger?FMath::Clamp(Pulse.falling-R.Span/2,0,32-R.Span):0;
+        double WindowJ=0.;
+        for(int I=0;I<R.Span;++I){
+            const int At=Start+I;
+            const float X=10.f+400.f*I/(R.Span-1);
+            Out.Supply.Emplace(X,float(85.-35.*Pulse.input[At]/8.));
+            Out.Load.Emplace(X,float(40.-35.*Pulse.output[At]/8.));
+            WindowJ+=Pulse.output[At]/32.;
+        }
+        Out.Reading=FString::Printf(TEXT("%s grip · lower input / upper load · 8 W scale\n%d samples × 31.25 ms · %.3f J load in view\n%.0f deg · falling sample %d (-1 absent)"),
+            R.HeldPulse?TEXT("Frozen"):TEXT("Last paid"),R.Span,WindowJ,Pulse.phase,Pulse.falling);
+        return Out;
+    }
     const auto& DC=R.Trip.model.site.dc;
     const auto View=(R.Frozen?*R.Frozen:DC.probes).read(R.Span,R.Trigger);
     if(!View.count){
@@ -528,6 +552,10 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    if(M.cuff.active){
+        const auto Service=M.cuff.page(M);
+        return Hint+FString(UTF8_TO_TCHAR(Service.c_str()));
+    }
     if(M.twin.joined){
         const auto Meter=M.regulator();
         Hint+=FString(UTF8_TO_TCHAR(Meter.c_str()))+TEXT("\n");
@@ -583,7 +611,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","send swallow","equip","send twins","equip","perform","end score","equip","expose",
     "equip","check arch","equip","weave arch","equip","step through","fold arch",
     "read falls","sight lip","sight tail","prove wheel","scout left","scout right",
-    "dock pair","trim coil","raise coil","turn coil","align coil","open lamp","close lamp","release pair"};
+    "dock pair","trim coil","raise coil","turn coil","align coil","open lamp","close lamp","release pair",
+    "strip grip","wash grip","probe grip","drain cuff","cross wrap","refit grip","cancel cuff"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -758,6 +787,16 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
         R.TraceOpen=Action!=TEXT("scope")||!R.TraceOpen;
+        if(M.cuff.active){
+            if(Action==TEXT("freeze")){
+                if(R.HeldPulse)R.HeldPulse.reset();
+                else if(M.cuff.sampled)R.HeldPulse=M.cuff.trace;
+                else return TEXT("Probe grip before freezing a trace.");
+            }
+            if(Action==TEXT("zoom"))R.Span=R.Span==8?32:8;
+            if(Action==TEXT("trigger"))R.Trigger=!R.Trigger;
+            return FString::Printf(TEXT("Grip · %d samples · %s"),R.Span,R.Trigger?TEXT("falling edge"):TEXT("start"));
+        }
         if(Action==TEXT("freeze")){
             if(R.Frozen)R.Frozen.reset();else R.Frozen=M.site.dc.probes;
         }
@@ -921,6 +960,26 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
         Shape(R.DockRing.Get(),{7.*FMath::Cos(A),7.*FMath::Sin(A),0},{1.,3.9,1.},
             I==0?FColor(240,202,112):Copper,false)->SetRelativeRotation(FRotator(0,30.*I,0));
     }
+    // The stand is a view of the two removed components. No item actor
+    // and no local timer. Brass needle shows useful energy per pulse.
+    auto* Stand=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    R.SealStand=Stand;
+    Place(Stand,Root,From-Land.GetActorLocation());
+    Shape(Stand,{0,0,-1},{16,4,4},{63,42,32});
+    for(int Side:{-1,1}){
+        Shape(Stand,{7.*Side,0,-2},{1,5,6},Copper,false);
+        Shape(Stand,{4.*Side,0,-1},{1,4.2,4.2},{185,157,111});
+    }
+    Shape(Stand,{0,0,-1},{.7,4.4,4.4},{204,182,133})->SetRelativeRotation(FRotator(32,0,0));
+    R.SealTie=Shape(Stand,{0,0,-1},{.7,4.4,4.4},{204,182,133});
+    R.SealTie->SetRelativeRotation(FRotator(-32,0,0));
+    Shape(Stand,{0,-5,-4},{5,5,1.8},Copper);
+    R.Drip=Shape(Stand,{0,-5,-3.3},{4,4,1.1},{63,139,158});
+    R.Needle=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(R.Needle.Get(),Stand,{0,2,1});
+    Shape(R.Needle.Get(),{0,0,3},{.4,.4,6},Copper,false);
+    Shape(R.Needle.Get(),{0,0,6},{1,1,1},{244,210,119});
+    Stand->SetVisibility(false,true);
     R.CrankArm=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(R.CrankArm.Get(),Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(15,0,14));
     Shape(R.CrankArm.Get(),{0,0,4},{2,2,10},Copper,false);
@@ -1444,7 +1503,7 @@ void Step(AIsland& Land,double Time){
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
     if(R.Reader.Get()!=C||R.Reader.IsStale()){
-        R.Forget();R.HideStars();
+        R.Forget();R.HideStars();R.HeldPulse.reset();
         if(R.Reader.IsValid()||R.Reader.IsStale()){
             if(M.trail.armed||M.trail.seconds)T.command("clear trail");
             if(M.wingMounted)T.command("release wing");
@@ -1457,6 +1516,13 @@ void Step(AIsland& Land,double Time){
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
     const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
+    R.SealStand->SetVisibility(M.cuff.active,true);
+    if(M.cuff.active){
+        R.SealTie->SetVisibility(M.cuff.crossed);
+        R.Drip->SetVisibility(M.works.cuffMl>0);
+        R.Needle->SetVisibility(M.cuff.sampled,true);
+        R.Needle->SetRelativeRotation(FRotator(60.-30.*M.cuff.output,0.,0.));
+    }
     R.DockRing->SetVisibility(M.twin.joined,true);
     R.DockRing->SetRelativeRotation(FRotator(M.twin.skew?60.:0.,0.,0.));
     for(auto& Wire:R.Leads)Wire->SetVisibility(M.leadCm&&ContactOK);
@@ -1943,7 +2009,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Aether::TwinLoad::action(Cmd)||Aether::Kingfisher::action(Cmd)||Cmd=="pour path"||Cmd=="close path"||Cmd=="erase path"||Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Aether::Cuff::action(Cmd)||Aether::TwinLoad::action(Cmd)||Aether::Kingfisher::action(Cmd)||Cmd=="pour path"||Cmd=="close path"||Cmd=="erase path"||Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -2091,6 +2157,9 @@ void Step(AIsland& Land,double Time){
                 Message=TEXT("Wait for the original channel and the fitted wheel.");
             else if((Cmd=="expose"||Cmd=="perform"||Cmd=="end score")&&!SocketPresent)
                 Message=TEXT("Restore the original lantern and clear its socket.");
+            else if(Aether::Cuff::action(Cmd)&&Cmd!="cancel cuff"&&
+                    (!BenchReady(*C)||!FitsTray(Land,R,*C)||(Cmd=="wash grip"&&!OriginalInlet())))
+                Message=TEXT("Check worktable, dry tray and original inlet. Cancel cuff recovers the parts at the brass.");
             else if(Cmd=="dock pair"&&(!OriginalSocket||!PathClear()||!FitsTray(Land,R,*C)))
                 Message=TEXT("Check the original dark lamp, lead route and level dry cradle.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
@@ -2144,7 +2213,15 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(R.Following){
+                    if(Aether::Cuff::action(Cmd)){
+                        R.Following=false;R.Wait=true;R.TraceOpen=false;
+                        if(!M.cuff.active||Cmd=="strip grip")R.HeldPulse.reset();
+                        const char* Next=!M.cuff.active?"equip":M.cuff.verified?"refit grip":
+                            M.works.cuffMl&&M.cuff.sampled?"drain cuff":
+                            M.cuff.loose&&M.cuff.sampled?"cross wrap":M.cuff.washed?"probe grip":"wash grip";
+                        R.Index=ActionIndex(Next);
+                    }
+                    else if(R.Following){
                         const auto Hint=FollowField(R,false);
                         if(!R.Following)Message=Hint;
                     }
@@ -2539,6 +2616,36 @@ bool FAetherRainwright::RunTest(const FString&)
     TestTrue(TEXT("Gravity pays the cup"),Reader->tick(5000)&&M.site.vibrationJ==1&&M.spray.struckJ==1);
     TestTrue(TEXT("One living shoot"),Reader->tick(4000)&&M.works.rootMl==100&&M.site.plot.VolumeCm3==12);
     return TestTrue(TEXT("Whole score paid once"),M.stock.core.joules==548&&M.works.balanced()&&!M.watering());
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRainproof,"Unwritten.Aether.Wandwright.Rainproof",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherRainproof::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Op:{"inspect","sketch","recover","gather 101","assemble","fit wheel","advance 1"})
+        if(!Bank->command(Op))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,1073,4041});
+    },true);
+    if(!TestTrue(TEXT("Canned high head for registration test"),Fill.ok)||!Bank->tick(1000))return false;
+    auto Confirm=[](Aether::Reach& Trip,const char* Name){
+        const int32 Index=FirstLight::ActionIndex(Name);
+        return Index!=INDEX_NONE&&Trip.command(FirstLight::ActionAt(Index));
+    };
+    if(!Confirm(*Bank,"strip grip")||!Confirm(*Bank,"wash grip")||!Bank->tick(1000)||
+       !Confirm(*Bank,"probe grip")||Confirm(*Bank,"refit grip"))return false;
+    auto Back=MakeUnique<Aether::Reach>();
+    if(!Back->read(Bank->bytes(),31,32,33,34))return false;
+    const auto& M=Back->model;
+    if(!TestTrue(TEXT("Isolated 2 mL and no output"),M.works.cuffMl==2&&M.cuff.sampled&&
+        M.cuff.output==0&&M.stock.parent(45)==53&&M.stock.core.joules==596))return false;
+    if(!Confirm(*Back,"drain cuff")||!Back->tick(1000)||!Confirm(*Back,"probe grip")||
+       M.cuff.trace.phase!=45||!Confirm(*Back,"cross wrap")||!Back->tick(1000)||
+       !Confirm(*Back,"wash grip")||!Back->tick(1000)||!Confirm(*Back,"probe grip"))return false;
+    return TestTrue(TEXT("Service once, with original grip and insulation"),Confirm(*Back,"refit grip")&&
+        !Confirm(*Back,"refit grip")&&M.stock.complete(101)&&M.stock.core.joules==588&&
+        M.works.balanced()&&M.works.basinMl==100&&M.works.headerMl==973);
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherKingfisher,"Unwritten.Aether.Kingfisher",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
