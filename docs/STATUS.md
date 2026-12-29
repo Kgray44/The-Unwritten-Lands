@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## 29 December · Aether hosted practice
+
+[Draft #203](https://github.com/Kgray44/The-Unwritten-Lands/pull/203) · [First Light return, commands and phase evidence](returns/Aether/FirstLight.md). GCC 14.2 portable checks, sanitizer run and terminal restart passed. UE 5.9 development source is uncompiled. Native play, visuals, multiplayer, packaging and owner acceptance remain NOT RUN. No live Foundry submission or change to the published build.
+
 ## 27 December development checkpoint
 
 [Current independent evidence and next work](returns/Development-20261227.md) covers the merged Foundry #167 controlled AUTO qualification, private Hanami 74/78 grouped technical checks after read-only reparse (four holds), and actual Kestrel bank authority with landing-quality HOLD. No new package or final art/owner acceptance.

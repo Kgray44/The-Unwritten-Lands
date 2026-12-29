@@ -1,0 +1,36 @@
+--- a/Source/UnwrittenLands/Kestrel/KestrelPractice.cpp
++++ b/Source/UnwrittenLands/Kestrel/KestrelPractice.cpp
+@@ -1,4 +1,7 @@
+ #include "KestrelPractice.h"
+ #include "../Horizon.h"
++#if !UE_BUILD_SHIPPING
++#include "../Quartermaster/QuartermasterPracticeBank.h"
++#endif
+ #include "../UI/WayfinderHUD.h"
+ #include "../UI/WayfinderPreferences.h"
+@@ -374,5 +377,10 @@
+     const double FloorRate=GroundNormal.Z>.3?-(GroundNormal.X*V.X+GroundNormal.Y*V.Y)/GroundNormal.Z:0.;
+     LastClosingMs=(V.Z-FloorRate)*.01;
+-    const double Speed=(V*.01-FVector(Sample.Wind.X,Sample.Wind.Y,0.)).Size();
++    FVector SampledWind(Sample.Wind.X,Sample.Wind.Y,0.);
++#if !UE_BUILD_SHIPPING
++    if(auto* Fixture=AQuartermasterPracticeBank::Find(*Walker.Get());Fixture&&Fixture->HasLight())
++        Fixture->PracticeAir(Walker->GetActorLocation(),Sample.Wind,1.,SampledWind);
++#endif
++    const double Speed=(V*.01-SampledWind).Size();
+     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+     const auto View=PC->GetControlRotation().GetNormalized();
+@@ -386,5 +394,5 @@
+     VisualLoad.BankInput=Bank;
+     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
+-        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
++        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{SampledWind.X,SampledWind.Y,SampledWind.Z},1.2,Facts,
+         {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
+     FlightAge+=Dt;
+@@ -398,5 +406,5 @@
+     // or add a stale aerodynamic force on the first fully folded native frame.
+     if(State.Equipment.Mode==Kestrel::Phase::Folded){Fold(Dt);return;}
+-    const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
++    const FVector Wind=SampledWind;
+     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
+     const double Blend=1.-FMath::Exp(-5.*Dt);

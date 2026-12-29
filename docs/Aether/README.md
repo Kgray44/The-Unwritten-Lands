@@ -1,6 +1,6 @@
 # Project Aether · The hidden science of The Unwritten Lands
 
-[Tracker](../PROJECTS.md#project-aether) · [Roadmap](../09-ROADMAP.md) · [Systems](../SYSTEMS.md) · **Design · 27 December 2026 · Playtests NOT RUN**
+[Tracker](../PROJECTS.md#project-aether) · [Roadmap](../09-ROADMAP.md) · [Systems](../SYSTEMS.md) · [Hosted terminal practice · 29 December 2026](../returns/Aether/FirstLight.md) · **Native playtests NOT RUN**
 
 > The world has always possessed another force. You simply haven’t learned how to wield it yet.
 
@@ -58,4 +58,4 @@ Each phase is an independently reviewable outcome. The specialist rows in the [t
 
 [Integration and ownership](Integration.md) · [Field tests and Foundry handoff](Qualification.md) · [Visual asset evaluation](Effects.md)
 
-All work here is design scope. No runtime, acquisition, build, specialist dispatch or change to current release priorities follows from registration. Numeric examples are fixtures for testing the design.
+These guides describe the design. See the practice return for the implemented subset and current checks. Numeric examples are fixtures for testing the design.
