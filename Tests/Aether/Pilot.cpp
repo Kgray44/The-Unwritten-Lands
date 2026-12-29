@@ -34,6 +34,38 @@ int main(int argc,char** argv){
         assert(!drive.supply(s,bad,2,.1,i!=7)&&!drive.supply(s,seat,3,.1,true));
         assert(s.stock.core.joules==600);
     }
+    // The host grants an auxiliary motor, never control of the rider.
+    // Two distinct endpoints are modeled here, not UE network peers.
+    {
+        auto copy=s;
+        Pilot pair=seat;pair.occupants=2;pair.passenger=100;pair.epoch=21;
+        assert(!drive.control(copy,pair,100,true));
+        assert(!drive.invite(copy,pair,100,100));
+        auto ticket=drive.invite(copy,pair,99,100);
+        assert(ticket&&!drive.answer(copy,pair,99,*ticket,110,true));
+        assert(drive.answer(copy,pair,100,*ticket,120,false));
+        assert(!drive.answer(copy,pair,100,*ticket,130,true));
+        auto expired=drive.invite(copy,pair,99,200);
+        assert(expired&&!drive.answer(copy,pair,100,*expired,10200,true));
+        auto fresh=drive.invite(copy,pair,99,11000);
+        assert(fresh&&!drive.answer(copy,pair,100,*ticket,11010,true));
+        assert(drive.answer(copy,pair,100,*fresh,11020,true)&&drive.control(copy,pair,11025,true));
+        const double dt=drive.supply(copy,pair,11030,1./120.,true);
+        assert(dt>0);
+        Driftwood::Hull two;two.count=2;
+        Driftwood::State body;body.keel={0,0,-two.draft()};
+        Driftwood::Water cells[Driftwood::Contacts],blades[2];
+        for(auto& point:cells)point={true,0,-2,{}, {0,0,1},{}};
+        Driftwood::Stroke strokes[2];
+        assert(Driftwood::advance(body,two,cells,strokes,blades,{},dt,dt).jetN>0);
+        assert(drive.answer(copy,pair,100,*fresh,11031,false)&&!drive.supply(copy,pair,11040,.1,true));
+        auto again=drive.invite(copy,pair,99,11100);
+        assert(again&&drive.answer(copy,pair,100,*again,11101,true)&&drive.control(copy,pair,11102,true));
+        ++pair.crewRevision;
+        assert(!drive.supply(copy,pair,11103,.1,true)&&copy.stock.core.joules==585);
+        assert(!drive.answer(copy,pair,100,*again,11104,true));
+        std::cout<<"PASS two-seat refusal, expiry, accepted impulse, revocation and changed crew\n";
+    }
     for(int hz:{24,60,120}){
         auto trial=s;
         using namespace Driftwood;

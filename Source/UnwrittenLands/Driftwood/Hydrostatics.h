@@ -412,7 +412,7 @@ inline Readout advance(State& s,const Hull& h,const Water (&water)[Contacts],
     // Symmetric outlets through the centre of mass. A 4 kg/s stream
     // receives the opposite impulse. At most 10 W of a prepaid 15 W input
     // reaches the water and hull. Include the impulse self-work term.
-    if(poweredSeconds>0. && poweredSeconds<=dt && h.count==1 && r.volume>0. && intake(water))
+    if(poweredSeconds>0. && poweredSeconds<=dt && (h.count==1||h.count==2) && r.volume>0. && intake(water))
     {
         const double slip=std::abs((s.velocity-flow).yaw(-s.yaw).x+r.force.x*dt/h.mass());
         const double cost=.5*(.25+poweredSeconds/h.mass());
