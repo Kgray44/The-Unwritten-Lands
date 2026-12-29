@@ -21,7 +21,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["Checks", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Field", "Outing", "Wing"]
+    names = ["Checks", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")

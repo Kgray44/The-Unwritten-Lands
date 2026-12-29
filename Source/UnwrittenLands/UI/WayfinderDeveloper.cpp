@@ -80,6 +80,10 @@ void SWayfinderMenu::Developer()
                         },TEXT("Field notes"));
                         Rows.Last().Hint=Existing->LightPage();
                         const TWeakObjectPtr<AQuartermasterPracticeBank> Book=Existing;
+                        Choice(TEXT("Practice actions"),[this,Book](int32 D){
+                            if(Book.IsValid())Reopen(Book->EditLight(8,D));
+                        },Existing->LightSetting(8));
+                        Rows.Last().Hint=TEXT("Select a bench exercise. Close the menu to use the first action.");
                         const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
                             TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
                         for(int32 Field=0;Field<6;++Field){

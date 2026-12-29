@@ -3,6 +3,7 @@
 #include "../Homestead/HomeSpan.h"
 #include "Receiver.h"
 #include "Mooring.h"
+#include "Observatory.h"
 #include "WeatherLot.h"
 #if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
 #include "../Architect/Beam.h"
@@ -78,13 +79,13 @@ struct Lift {
 
 // Isolated receiving fixtures. Each accepted operation is applied to a
 // candidate copy before the caller commits the cost and the changed lot.
-struct Outing : WeatherLot, Mooring, Passage {
+struct Outing : WeatherLot, Mooring, Passage, Observatory {
     int soilG=2000,bermG=0,plantWaterG=0,nutrients=2;
     Circuit dc;
     Artisan::Plot plot{1,303,1,1,0,10};
     bool habitat=true;
     int vibrationJ=0,wardJ=0,reactionNs=0;
-    int projection=0,aurora=0,bearing=0,pendantJ=0,petals=0;
+    int projection=0,pendantJ=0,petals=0;
     int carrierG=20,binderG=4,finesG=4,inkG=0,residueG=0,inkJ=0;
     bool written=false,gifted=false,replaced=false;
     void advance(std::uint64_t seconds){
@@ -131,11 +132,7 @@ struct Outing : WeatherLot, Mooring, Passage {
         }
         if(c=="expose"&&inkG&&inkJ<=16){inkJ+=8;heatJ+=2;return 10;}
         if(c=="write"&&inkG&&inkJ){inkG=0;written=true;return 0;}
-        if(c=="bearing"&&bearing==0){bearing=1;return 0;}
-        if(c=="seat"&&bearing==1){bearing=2;return 0;}
-        if(c=="wire"&&bearing==2){bearing=3;return 0;}
-        if(c=="align"&&bearing==3){bearing=4;return 0;}
-        if(c=="aurora"&&bearing==4&&!aurora&&dc.cell.StoredJ>=40){dc.cell.StoredJ-=40;aurora=40;return 0;}
+        if(auto outcome=repair(c,stock,dc);outcome>=0)return outcome;
         if(c=="load"||c=="unload")return cargo(stock,c=="load")?0:-1;
         if(c=="trim"&&!suspendedJ)return measure(stock,true)?0:-1;
         if(c=="hoist")return hoist();

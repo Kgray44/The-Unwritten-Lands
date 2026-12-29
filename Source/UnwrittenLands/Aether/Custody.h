@@ -100,6 +100,8 @@ struct Custody {
         for(Id support:{299,300,305,306})g.Nodes[g.Count++]={support,0,{100,100,{100,100,100}},hold,true};
         for(Id box:{301,302,303,304})g.Nodes[g.Count++]={box,299,{25000,15625,{250,250,250}}};
         g.Nodes[g.Count++]={307,305,{500,250,{100,50,50}}};
+        g.Nodes[g.Count++]={400,0,{1200,4000,{300,300,300}},room,true};
+        for(Id repair:{401,402,403})g.Nodes[g.Count++]={repair,Kit,{150,200,{100,50,50}}};
         result.sources={Source{Workshop,41,71,channel(seed,7,41)},
             Source{Bank,101,70,channel(seed,7,101)},Source{Bank,102,70,channel(seed,7,102)}};
         return result;

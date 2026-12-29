@@ -245,6 +245,8 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="install"&&lift.raised&&lift.blocked)return no("Clear the occupied span.");
     if(c=="install"&&lift.install(9))return yes("Bay #600 seated. Timber #505 installed once.");
     if(!mote&&!aiming&&!air.left){
+        if(c=="aurora"&&site.fault(site.dc))return no(site.fault(site.dc));
+        if((c=="turn ring"||c=="align")&&site.clash)return no("Teeth clash. Use phase.");
         auto next=site;
         const bool wearer=c.starts_with("sera ");
         if(!wearer&&(c=="coil"||c=="bench lamp")){
@@ -294,7 +296,7 @@ std::string Outing::readout()const{
         <<" J, lamp "<<dc.light<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
         <<reactionNs<<" Ns | image "<<projection<<" s | "<<(away?"far":"home")<<" | ink "<<inkG<<" g "<<inkJ<<" J "
         <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
-        <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N"
+        <<" s | tower "<<bearing<<"/4, ring "<<turns*30<<" deg, "<<(clash?"jam":"free")<<", sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N"
         <<" | "<<mass<<" kg, raised "<<suspendedJ<<" J, brake "<<brakeJ<<" J"
         <<" | arrival "<<(reserved?"reserved":"open request")<<", Sera "<<(guestAway?"far":"home");
     return s.str();
