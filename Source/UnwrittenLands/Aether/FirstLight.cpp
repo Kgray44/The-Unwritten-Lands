@@ -528,6 +528,10 @@ bool Session::restore(const std::string& data){
             }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
         }
+        if(anchor&&line=="workshop8"){
+            if(!next.canTakePulse())return false;
+            next.takePulse();continue;
+        }
         if(anchor&&line.starts_with("orbit ")){
             if(!next.orbitEvent(line.substr(6)))return false;
             continue;

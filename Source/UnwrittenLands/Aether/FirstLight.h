@@ -102,6 +102,16 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    friend struct WorkshopTap;
+    bool canTakePulse()const{
+        return host&&awake&&sketch&&shaft&&!equipped&&safeRules()&&peak>=8&&
+            stock.parent(900)==9&&stock.parent(41)==900&&stock.core.joules<=592&&
+            log.size()<6800&&save().size()<=18000;
+    }
+    void takePulse(){
+        stock.core.joules+=8;++stock.core.revision;
+        log.push_back({"workshop8","Installed pack delivered 8 J."});
+    }
     friend struct Orbit;
     Id invitation=0;
     bool orbitEvent(const std::string& choice);

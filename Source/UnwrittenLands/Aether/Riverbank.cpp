@@ -1,5 +1,7 @@
 #include "Riverbank.h"
 #include "Reach.h"
+#include "WorkshopTap.h"
+#include "../Engineering/WindwardWorkshop.h"
 #include "../Hydrology/PortV1.h"
 #include <string_view>
 #include "../Horizon.h"
@@ -25,6 +27,7 @@
 
 struct FRiverbank {
     Aether::Reach Trip;
+    Aether::WorkshopTap Tap;
     std::optional<Aether::Probes> Frozen;
     bool TraceOpen=false,Trigger=false;
     int Span=8;
@@ -44,7 +47,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
+        Tap.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -78,7 +81,7 @@ void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
-    R.Drive=-1;
+    R.Tap.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.Wait=true;
@@ -282,7 +285,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -655,6 +658,19 @@ void Step(AIsland& Land,double Time){
     }else R.Drive=-1;
     if(Crank&&R.Drive<0)Confirm=false;
     const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
+    if(!Cycle&&!Cancel&&PC->IsInputKeyDown(R.Act)&&FreeKeys(*PC,R)&&
+       std::string_view(ActionAt(R.Index))=="workshop charge"){
+        auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        if(!Board){R.Tap.reset();return;}
+        const bool Starting=!R.Tap.contact.Item;
+        const auto* TipText=Board->ChargeStaff(*PC,Land,R.Tap,M);
+        if(TipText&&(Starting||!R.Tap.contact.Item)){
+            HUD->Notify(FString(UTF8_TO_TCHAR(TipText)));
+            if(!R.Tap.contact.Item)R.Wait=true;
+        }
+        return;
+    }
+    R.Tap.reset();
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
         if(Cancel){if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");Message=TEXT("Released.");}

@@ -1,5 +1,6 @@
 #include "WindwardWorkshop.h"
 #include "WalkInstall.h"
+#include "../Aether/WorkshopTap.h"
 #include "../UI/WayfinderII/FieldDevice.h"
 #include "../Camera/GazeInteraction.h"
 #include "../Equipment/FieldAccess.h"
@@ -484,6 +485,23 @@ void UWindwardWorkshop::Leave()
 uint64 UWindwardWorkshop::WireBinding(const APlayerController& PC) const
 {
     return Rig && Rig->Driver.Get()==&PC ? Rig->LeadStart.Binding : 0;
+}
+const char* UWindwardWorkshop::ChargeStaff(APlayerController& PC,AIsland& Land,Aether::WorkshopTap& Tap,Aether::Session& Trip)
+{
+    if (!Rig || Rig->Island.Get()!=&Land || Rig->LeadStart.Binding || !Rig->InReach(PC))
+    {
+        Tap.reset();
+        return "Stand at your closed workshop and put the wire down.";
+    }
+    const auto Now=Rig->AimControl(PC);
+    const auto* Reply=Tap.hold(Rig->Model,Rig->OutsideGrant(),Now,Trip,GetWorld()->GetTimeSeconds());
+    if (Rig->Model.C.Revision!=Now.Seen.Revision && Now.Item)
+    {
+        Rig->Ticket=0;
+        Rig->Offered={};
+        Rig->Model.Refresh(Rig->Access);
+    }
+    return Reply;
 }
 bool UWindwardWorkshop::CancelWire(APlayerController& PC,uint64 Binding)
 {
