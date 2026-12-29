@@ -1,6 +1,8 @@
 #include "Riverbank.h"
 #include "BerthSurvey.h"
 #include "Reach.h"
+#include "MillLedge.h"
+#include "../Homestead/FieldSupport.h"
 #include "Ribbons.h"
 #include "FirstSteps.h"
 #include "RibbonGesture.h"
@@ -575,7 +577,7 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","ripple","equip","light pool","equip","fold pool","equip","clear pool","equip","copy pool",
     "equip","send swallow","equip","send twins","equip","perform","end score","equip","expose",
     "equip","check arch","equip","weave arch","equip","step through","fold arch",
-    "read falls","sight lip","sight tail","prove wheel"};
+    "read falls","sight lip","sight tail","prove wheel","scout left","scout right"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -970,6 +972,92 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
         if(Key==R.Act||Key==R.Next||Key==R.Back)return false;
     }
     return true;
+}
+// A single aimed patch, never a search across the island on Tick. The
+// heightfield alone cannot prove overhead rock or authorize construction.
+static FString ScoutLedge(AIsland& Land,ACharacter& Walker,const Aether::Reach& Trip,
+    const Aether::FallLine::Site& Site,FVector Eye,FRotator View,bool Left){
+    using Bed=Aether::MillLedge;
+    if(!Current(Land)||!Walker.HasAuthority()||Eye.ContainsNaN()||View.ContainsNaN()||
+       !Bed::authorized(Trip,Aether::Custody::Maker,Site))return TEXT("Stow and sight the original lip first.");
+    const auto Brass=Position(Land,Trip.shore.crystal);
+    FCollisionQueryParams Filter(SCENE_QUERY_STAT(MillLedgeSurvey),false,&Walker);
+    FHitResult Hit;
+    auto* Scene=Land.GetWorld();
+    if(!Scene||!Scene->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*650.,ECC_Visibility,Filter)||
+       Hit.GetActor()!=&Land||!Hit.GetComponent()||!Hit.GetComponent()->IsA<UGenesisTerrain>()||
+       Hit.ImpactPoint.ContainsNaN()||FVector::Dist(Brass,Hit.ImpactPoint)>900.)
+        return TEXT("Aim down at exposed ground beside the inlet.");
+    const auto Here=Hit.ImpactPoint-Brass;
+    const auto Lip=Site.lip;
+    const FVector2D Across(Here.X-Lip.x,Here.Y-Lip.y);
+    const FVector2D Flow(Site.tail.x-Lip.x,Site.tail.y-Lip.y);
+    // UE +Y is right when facing +X.
+    const double Side=(Flow.X*Across.Y-Flow.Y*Across.X)/Flow.Size();
+    if((Left?-Side:Side)<100.||Across.Size()>350.)
+        return TEXT("Face downstream. Aim on the chosen bank, 1 to 3.5 m from the lip.");
+    auto Ground=[&](int X,int Y)->Aether::SurveyPoint{
+        const auto Sample=Land.SampleEnvironment(Brass+FVector(X,Y,0));
+        const auto Water=Confluence::FromEnvironment(Land.WorldId,Sample);
+        if(Water.Body==Confluence::EBody::Outside||FMath::Abs(Sample.FloorZ-Brass.Z)>900.)return {};
+        return {true,Water.Body!=Confluence::EBody::Dry,FMath::RoundToInt(Sample.FloorZ-Brass.Z)};
+    };
+    const auto Feet=Walker.GetActorLocation()-FVector(0,0,Walker.GetCapsuleComponent()->GetScaledCapsuleHalfHeight())-Brass;
+    if(Feet.ContainsNaN()||Feet.Size()>2400.)return TEXT("Stand on the service side.");
+    const Bed::Point Stand{FMath::RoundToInt(Feet.X),FMath::RoundToInt(Feet.Y),FMath::RoundToInt(Feet.Z)};
+    auto Patch=Bed::inspect(Lip,{FMath::RoundToInt(Here.X),FMath::RoundToInt(Here.Y),0},Ground);
+    Patch.left=Left;Patch.checked=1;
+    Patch.wet=Patch.stop==Bed::Stop::Wet;Patch.uneven=Patch.stop==Bed::Stop::Uneven;
+    if(!Patch.near(Stand)){
+        const auto Note=Patch.page(Stand);
+        return UTF8_TO_TCHAR(Note.c_str());
+    }
+    const auto Dry=Ground(Stand.x,Stand.y);
+    if(!Dry.valid||Dry.wet||FMath::Abs(Stand.z-Dry.height)>8)return TEXT("Stand on dry ground.");
+    if(Patch.occupied(Trip.model))return TEXT("This footprint overlaps the practice mill.");
+    HomeField::FRequest Request;
+    Request.Aim=Hit.ImpactPoint;
+    Request.Half=FVector2D(Bed::halfX,Bed::halfY);
+    Request.Height=Bed::height;
+    Request.Access=FVector(Stand.x<Patch.centre.x?-32.:32.,0.,60.);
+    const auto Fit=HomeField::Query(Land,Walker,Request);
+    if(!Fit.Valid())return Fit.Why();
+    if(Fit.Bed!=HomeField::EBed::Ground||Fit.World!=Land.WorldId||Fit.Digest!=Land.Digest)
+        return TEXT("Use one original ground surface.");
+    const FVector Intake=Brass+FVector(Lip.x,Lip.y,Lip.z);
+    const auto Feed=Fit.Sole+FVector(0,0,30);
+    if(FVector::Dist(Feed,Intake)>350.||Scene->SweepTestByChannel(Feed,Intake+FVector(0,0,10),
+        FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(4.f),Filter))
+        return TEXT("The intake run is long or blocked.");
+    // Re-read the channel from this support, never infer connectivity
+    // from the practice mount. No turn or withdrawal during a survey.
+    FVector Source,Outlet;
+    uint64 When=0;
+    Confluence::Stroke Span;
+    if(!Land.ReadRunner(Land.WorldId,Land.Digest,Intake,Feed,true,Span,Source,Outlet,When)||
+       Source.ContainsNaN()||Outlet.ContainsNaN()||FVector::Dist(Source,Intake)>1.||
+       FVector::Dist(Outlet,Brass+FVector(Site.tail.x,Site.tail.y,Site.tail.z))>1.)
+        return TEXT("No matching downstream return from this bed.");
+    auto Candidate=Site;
+    Candidate.span=Span;
+    if(!Candidate.matches(Site)||!Trip.model.race.second)
+        return TEXT("Sight the same downstream tail before checking for shelter.");
+    // Reject generic scenery and player-built roofs. A collision witness
+    // is only a clue, even when the roof and back are the same rock.
+    FHitResult Roof,Back;
+    const auto Head=Walker.GetActorLocation()-FVector(0,0,Walker.GetCapsuleComponent()->GetScaledCapsuleHalfHeight())+FVector(0,0,185);
+    const auto Inward=(Head-Intake).GetSafeNormal2D();
+    if(!Scene->LineTraceSingleByChannel(Roof,Head,Head+FVector(0,0,215),ECC_Pawn,Filter)||
+       !Scene->LineTraceSingleByChannel(Back,Head,Head+Inward*180.,ECC_Pawn,Filter)||
+       Roof.GetActor()!=&Land||Roof.GetComponent()!=Back.GetComponent()||Roof.Item<0||Roof.Item!=Back.Item||
+       Roof.ImpactNormal.Z>-.35||FMath::Abs(Back.ImpactNormal.Z)>.65)
+        return TEXT("Footing checks passed. No continuous overhanging rock and back wall here.");
+    const auto* Rock=Cast<UInstancedStaticMeshComponent>(Roof.GetComponent());
+    if(!Rock||!Land.Boulder||Rock->GetStaticMesh()!=Land.Boulder.Get()||Roof.Item>=Rock->GetInstanceCount())
+        return TEXT("No registered natural overhang.");
+    if(!Fit.SamePlacement(HomeField::Query(Land,Walker,Request)))return TEXT("Ground changed. Check again.");
+    return FString::Printf(TEXT("Rock shelter candidate · %d mm to reach %d. Curtain and workshop rights unverified. Nothing placed."),
+        Span.dropMm,Span.tail);
 }
 // Read-only siting. Sample the same 4.8 m swept footprint as the long
 // hull. No object, entitlement or saved pad is created by this check.
@@ -1845,7 +1933,7 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Cmd=="read falls"||Cmd=="sight lip"||Cmd=="sight tail"||Cmd=="prove wheel"){
+            if(Cmd=="scout left"||Cmd=="scout right"||Cmd=="read falls"||Cmd=="sight lip"||Cmd=="sight tail"||Cmd=="prove wheel"){
                 R.Drive=-1;R.Wait=true;
                 const auto MountPoint=R.Mount->GetComponentLocation()+FVector(0,0,30);
                 auto Survey=[&]()->FString{
@@ -1866,6 +1954,8 @@ void Step(AIsland& Land,double Time){
                     if(!Measured.valid())return TEXT("Seek a longer cascade with at least one metre of fall.");
                     if(M.race.first&&!Measured.matches(M.race.site))
                         return TEXT("The reach changed. The earlier survey cannot drive this wheel.");
+                    if(Cmd=="scout left"||Cmd=="scout right")
+                        return ScoutLedge(Land,*C,T,Measured,Eye,View,Cmd=="scout left");
                     if(Cmd=="prove wheel"){
                         if(M.race.proof)return TEXT("Stroke recorded. Read mill and garden for the remaining charge.");
                         if(!M.works.installed)return TEXT("Fit the supplied practice wheel at the brass.");
@@ -2167,7 +2257,7 @@ bool FAetherMillSurvey::RunTest(const FString&)
     auto Site=MakeShared<FRiverbank>();
     const Aether::FallLine::Site Note{FirstLight::Identity(Mark->WorldId),36,FirstLight::Identity(Lamp),
         {1,8,1073,4041},{0,270,-45},{872,789,-449}};
-    for(auto Name:{"read falls","sight lip","sight tail","prove wheel"})
+    for(auto Name:{"read falls","sight lip","sight tail","prove wheel","scout left","scout right"})
         if(FirstLight::ActionIndex(Name)==INDEX_NONE)return false;
     if(!Site->Trip.open(1166,Note.world,36,Note.socket,{{0,0,0},{180,-60,0},{180,70,0},{300,0,0}}))return false;
     auto Reload=[&](){

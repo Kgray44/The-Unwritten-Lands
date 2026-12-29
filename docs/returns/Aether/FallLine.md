@@ -33,6 +33,44 @@ Run the second command above with a new journal and omit `resume`. Each movement
 3. Go `south` six times and `west` nine times. Enter `inspect`, `sketch`, `fit wheel`. The existing practice kit moves wheel #52 to installation #53. The route does not take a branch or recover crystal #41.
 4. Try `brake`, `prove wheel`, `release brake`. Try `disconnect probe`, `prove wheel`, `attach probe`. Disconnect any lamp lead with `unplug line`. Check `falls` before a successful proof. Neither refusal may supply energy or advance the journal.
 
+## Scout a workshop ledge
+
+Use the manual start above. Try these commands one line at a time.
+
+```text
+cascade
+north
+sight lip
+scout left
+south
+west
+west
+scout right
+save
+quit
+```
+
+Restart with the same journal. Enter `resume` and `scout right`. You are standing two metres west of the brass. Walk `east` eleven times and `north` six times to rejoin the original walk at `sight tail`. Return to the practice wheel as above. After fitting it, revisit the service side. Look for the overlap warning. After commissioning, the note distinguishes the practice wheel’s actual downstream receipt from the proposed site, which gets no water.
+
+### Why one bank looks promising
+
+Left and right face downstream from the measured lip toward the measured tail. The terminal scans a 25 cm grid along and across this bearing. It checks offsets of 1 to 3.5 m on each side within 3.5 m of the intake. On Coast v7 seed 1166 the same original channel yields the following results.
+
+| Bank | Beds scanned | Wet | Excess relief | Best relief |
+|---|---:|---:|---:|---:|
+| Left | 189 | 52 | 137 | 26 cm |
+| Right | 189 | 55 | 109 | 7 cm |
+
+Each proposed frame is 72 × 144 × 240 cm, enclosing the existing wheel, spar and mast. The ground screen tests a 12 cm grid including all nine Homestead contact positions. It rejects water, unknown ground, a height spread over 12 cm, an overlong or buried intake and the absence of a dry service strip. The right candidate is at −70,−4 cm relative to the brass. The proposed feed is 296 cm from the lip. You can reach its service side on foot. Installing the practice wheel blocks this footprint.
+
+**No generated workshop admission.** Coast supplies one bed height per sample. That cannot establish a roof or the curtain of a waterfall. The terminal has no construction permission, placement or extra generator at either site. Scouting recomputes the evidence from the saved lip and current terrain without a new journal field, item, charge, withdrawal or claim. A previous Fall Line executable read the new service stance, and the new scout read a prior live lamp at 9.9871 J. Both round trips preserved journal bytes.
+
+### Native qualification · NOT RUN
+
+In the Grimoire after sketching and sighting the lip, select Scout left or Scout right. Close the page, aim down at the intended ground while facing downstream and confirm. Native source checks one aimed bed per confirmation. It never sweeps hundreds of sites on a game tick. Walk to the service side, sight the downstream tail and confirm again. Test wet, obstructed, occupied and changed ground. Record the rejection reason even if no suitable site exists.
+
+The adapter calls Homestead `HomeField::Query` with the full frame, checks handle access and the intake sweep, and asks `AIsland::ReadRunner` to match the original span from the proposed support. It looks for a roof and back on the same island boulder instance and repeats the placement query. Even a matching shelter is only a candidate. Independent water curtain geometry, verified workshop ownership, support acquisition and material settlement remain held. No existing mill, scenery or ordinary save is moved.
+
 ## What the water paid
 
 Coast v7 seed 1166 supplies the terrain, catchment and channel. The portable cursor follows the existing foot checks. Reaches 1 through 8 are wet, with 14–23 cm sampled depth and 4,041 mm drop. The four tray corners are dry, 0–4 cm above the fitting's ground. The terminal supplies the workshop, wheel kit and lamp. It does not prove a generated cave, collapsed workshop, physical table, player collision or a Willowbend art placement. No standing cherry or ordinary stock rights are issued.

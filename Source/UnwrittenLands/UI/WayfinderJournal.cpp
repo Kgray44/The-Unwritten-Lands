@@ -567,6 +567,8 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Cascade · find the next reading"),TEXT("ready read falls"),0);
     Change(TEXT("Sight the lip · stow and face the inlet"),TEXT("ready sight lip"),0);
+    Change(TEXT("Scout left · aim at ground beside the lip"),TEXT("ready scout left"),0);
+    Change(TEXT("Scout right · aim at ground beside the lip"),TEXT("ready scout right"),0);
     Change(TEXT("Sight the tail · follow the bank downhill"),TEXT("ready sight tail"),0);
     Change(TEXT("Prove practice wheel · hold at brass by worktable"),TEXT("ready prove wheel"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
