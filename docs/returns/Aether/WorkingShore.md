@@ -1,6 +1,6 @@
 # First Light · Windward workshop and channel
 
-The hosted route is a terminal exercise. Use Python 3 and GCC 14 or an equivalent C++20 compiler in the checkout. No engine, external content, personal profile or service is required.
+See [Running water](RunningWater.md) for the newer generated supply, charged workshop restart and helm control. The hosted route is a terminal exercise. Use Python 3 and GCC 14 or an equivalent C++20 compiler in the checkout. No engine, external content, personal profile or service is required.
 
 ```sh
 python3 Tools/Aether.py --shore --play /tmp/first-wind.ae
@@ -53,7 +53,7 @@ The test bank supplies geometry, tagged branches, fittings and a lamp. I recover
 
 | Receiver | Hosted result | Native boundary |
 | --- | --- | --- |
-| Ingenuity | PASS. Real Workbench placement, three wires, closed charging switch, crank, isolation and WalkInstall post aim. Battery 76.8178 → 66.8178 J, 2 J heat, 8 J exported. Balance −5.68e−14 J within 1e−7 J. Cold core 593 J. | The session-local UWindwardWorkshop owns the pack. ChargeStaff rechecks walking reach, mode, owner, camera and eye clearance. Both posts must have wiring, the drive must be idle and the load grounded. No field stand, loose cable, saved workshop or new persistent board is implied. |
+| Ingenuity | PASS. Real Workbench placement, three wires, closed charging switch, crank, isolation and WalkInstall post aim. Battery 76.8178 → 66.8178 J, 2 J heat, 8 J exported. Balance −5.68e−14 J within 1e−7 J. Cold core 593 J. | The session-local UWindwardWorkshop owns the pack. ChargeStaff rechecks walking reach, mode, owner, camera and eye clearance. Both posts must have wiring, the drive must be idle and the load grounded. A charged board can now join the same Waymark. Generic board persistence remains open. |
 | Driftwood | PASS. Matched flat-water fixtures at 120 Hz with real hull columns and Driftwood::advance from Hydrostatics.h. Forward sail impulse in a one-second window around peak was 4.2888 N·s solo, 4.32465 with two crew masses, −4.28499 facing the wind the other way. Lowered sail, full shelter and distant controls gave zero within 1e−9 N·s. | AIsland::SampleContact → FirstLight::Wind → Confluence::HullV1::Sample → ADugout. The field is local and prepaid. Driftwood alone owns boarding, crew, trim, movement, clearance and exits. Crew masses do not establish peer play. |
 | Confluence | PASS. ProjectSection measured 0.675 m³/s with a two-section test course. Two sensor reads spent 2 J. At 0.50 m depth the brake set and the bell received 10 J. Cold return after 3 s preserved the brake, 7 J in the bell and 9.6 J in the cell. A rejected 34 J shaft allocation left the entire journal unchanged. | AtReach supplies live depth, signed velocity and fitted reach. Missing, dry or coastal readings cannot trip the alarm. The native closed race now requires FShaftPort::Advance and TakeJ before committing its own five litres and cell. Portable allocation refusal uses a callback. UE PortV1 execution is NOT RUN. |
 | Artisan and Quartermaster | PASS. Tree 9721 retained generation, original revision and cut order. Stump, trunk and chips account for 755 g dry matter and 22 g water. A failed publisher left the previous bytes intact. A separately built f96ee67 writer remained byte-identical on read without invented cut details. | FirstLight::SettleCherry requires a matching world, terrain and actual CherryDelivery. The caller must atomically retire the source and persist the encoded RiverLight field with its own delta. Main has no standing-cherry settlement publisher. Field inventory detach and seat use the exact staff, pack and core revisions and existing PackGraph. |
@@ -70,22 +70,24 @@ Use the [Windward route](Riverbank.md#proposed-control-card-for-core). F10 → S
 
 ## Owner decisions and verification
 
-The water contract in Hydrology/Section.h and Horizon.h expressly excludes withdrawal from ChannelSupply. A natural installation requires the Confluence owner to assign the real upstream and downstream store IDs, persistent volume and revision, fixed tick and single shared outlet. Ingenuity must bind WorkshopWater with its edit grant, fitted flywheel and ordered load, run the owner's half-second intervals and retire on permission loss. No such generated binding is live here. Keep the turbine allocation first. Never infer spendable shaft work from discharge or a copied receipt.
+The water contract in Hydrology/Section.h and Horizon.h expressly excludes withdrawal from ChannelSupply. The new in-channel runner intercepts and returns a bounded spring allocation. A separate consumptive installation requires the Confluence owner to assign the real upstream and downstream store IDs, persistent volume and revision, fixed tick and single shared outlet. Ingenuity must bind WorkshopWater with its edit grant, fitted flywheel and ordered load, run the owner's half-second intervals and retire on permission loss. No such generated binding is live here. Keep the turbine allocation first. Never infer spendable shaft work from discharge or a copied receipt.
 
 Verdant must provide the signed standing member survey, source generation, current clearances, support settlement and retirement writer. Call SettleCherry at settlement on the game thread with the exact owner transaction. Reject publication if either image cannot persist. Aether cannot assign a species to an arbitrary landscape instance or grant itself a harvest. The ordinary field inventory can operate on Aether items without duplicating them in the independent material-practice journal.
 
-Run the three [portable commands](ShoreWorks.md#reproduction). Workshop, Channel, Cherry and Incline have separate executable write and read invocations. Additional owner controls follow.
+Run the three [portable commands](ShoreWorks.md#reproduction). Run, Bow, Workshop, Channel, Cherry and Incline have separate executable write and read invocations. Additional owner controls follow.
 
 ```sh
 set -e
 src=Source/UnwrittenLands
 out=$(mktemp -d)
-for test in TestBank TestWalkInstall TestWindward; do
+for test in TestBank TestMachineRecord TestWalkInstall TestWindward; do
   g++ -std=c++20 -Wall -Wextra -Werror -I"$src/Engineering" -I"$src" "Tests/Ingenuity/$test.cpp" -o "$out/$test"
   "$out/$test"
 done
+g++ -std=c++20 -Wall -Wextra -Werror Tests/Confluence/ReachFields.cpp -o "$out/reach"
+"$out/reach"
 ```
 
-The three independent Ingenuity controls passed. The initial integration test attempted a crank before delayed switch contact completed. It now advances the real board first. The distant sail control uses ambient wind when the field returns no sample. A method named verify was renamed to avoid Unreal macro expansion. No fake engine headers were used.
+The four independent Ingenuity controls and 8,250 Confluence fitted rates passed. The initial integration test attempted a crank before delayed switch contact completed. It now advances the real board first. The distant sail control uses ambient wind when the field returns no sample. A method named verify was renamed to avoid Unreal macro expansion. No fake engine headers were used.
 
 The [phase matrix](FirstLight.md#evidence-by-phase-and-owner) and draft PR body separate engine gates from portable work. UHT, native compilation, automation, controllers, real saves, peers, image captures, GPU review and packaging remain NOT RUN. No vendor trial, authorization to dispatch, live request or merge.

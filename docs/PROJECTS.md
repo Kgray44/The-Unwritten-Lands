@@ -198,7 +198,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 
 ## Project Aether
 
-**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. [Installed workshop and channel evidence](returns/Aether/WorkingShore.md) separates host tests from native gates. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
+**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. [Generated supply and paired workshop evidence](returns/Aether/RunningWater.md) separates host tests from native gates. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
@@ -208,7 +208,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
 | [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify [leaf exchange](returns/Aether/ShoreWorks.md) in the native journal. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the ridge with the wind owner. |
-| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the [shore race and freight](returns/Aether/ShoreWorks.md), then connect workshop ports. |
+| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the [stream runner and paired board](returns/Aether/RunningWater.md) on Windward. |
 | [Enchantment](Aether/Enchantment.md) | Prototype | AE04, AE09 | 10% | [Practice](returns/Aether/FirstLight.md) · Transfer the pendant through ordinary inventory. |
 | [Alchemy](Aether/Alchemy.md) | Prototype | AE07 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish ink lots through the material owner. |
 | [Rituals](Aether/Rituals.md) | Prototype | AE08, AE10 | 10% | [Practice](returns/Aether/FirstLight.md) · Retest a single receipt with two peers. |
