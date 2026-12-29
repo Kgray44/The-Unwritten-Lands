@@ -1,6 +1,8 @@
 #include "WindwardWorkshop.h"
 #include "WalkInstall.h"
 #include "../Aether/WorkshopTap.h"
+#include "../Aether/RigImage.h"
+#include "../Aether/Riverbank.h"
 #include "../UI/WayfinderII/FieldDevice.h"
 #include "../Camera/GazeInteraction.h"
 #include "../Equipment/FieldAccess.h"
@@ -65,7 +67,7 @@ struct FWindwardRig
         if (!Editing() && (Model.Previewed.Key.Sequence || Model.Previewed.Ghost || Model.Previewed.Lead)) Model.ClearDraft();
     }
     uint64 Outside=0,Ticket=0,Painted=0;
-    bool AtHandle=false;
+    bool AtHandle=false,Charged=false;
     Ingenuity::Flex::Point Wind{};
     TWeakObjectPtr<AIsland> Island;
     TWeakObjectPtr<ACharacter> Walker;
@@ -341,6 +343,7 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
     Spawn.ObjectFlags|=RF_Transient;
     Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     const bool Installing=!Rig;
+    Aether::RigImage* Saved=nullptr;
     if (Installing)
     {
         TActorIterator<AIsland> It(World);
@@ -349,8 +352,16 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
         ++It;
         if (It) return No("Wait for world travel to finish");
         auto R=MakeShared<FWindwardRig>();
-        if (!R->Site.Find(*Island,*Pawn,PC.GetControlRotation().Yaw))
-            return No(R->Site.Why);
+        Saved=FirstLight::StoredRig(*Island);
+        if (Saved)
+        {
+            const FVector At=Island->GetActorLocation()+FVector(Saved->x,Saved->y,Saved->z)*.1;
+            if (FVector::DistSquared(At,Pawn->GetActorLocation())>550.*550.)
+                return No("Walk back to the saved workshop. Check the Grimoire for its location.");
+            if (!R->Site.Find(*Island,*Pawn,Saved->yaw*.001,&At))
+                return No("Saved workshop site blocked. Check footing and approach.");
+        }
+        else if (!R->Site.Find(*Island,*Pawn,PC.GetControlRotation().Yaw)) return No(R->Site.Why);
         auto* Finish=LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
         if (!Finish) return No("Workshop finish unavailable");
@@ -375,7 +386,7 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
         R->Driver=&PC;
         R->Island=Island;
         R->Walker=Pawn;
-        R->Access.Installation=Fresh();
+        R->Access.Installation=Saved?Saved->key.Installation:Fresh();
         R->Movement=Pawn->GetRootComponent();
         R->Moved=R->Movement->TransformUpdated.AddWeakLambda(this,
             [this](USceneComponent*,EUpdateTransformFlags,ETeleportType How)
@@ -413,6 +424,23 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
     Rig->Access.Binding=Fresh();
     Rig->Access.Mode=S::Access::Edit;
     Rig->Model.Refresh(Rig->Access);
+    if (Saved)
+    {
+        // A cold process may allocate the previous transient binding
+        // first. Rotate it once. Do not consume until the site, actor,
+        // view, grant and fully rebuilt installation have all passed.
+        if (!Saved->mount(Rig->Model,Rig->Access))
+        {
+            Rig->Access.Binding=Fresh();
+            Rig->Model.Refresh(Rig->Access);
+            if (!Saved->mount(Rig->Model,Rig->Access))
+            {
+                Retire();
+                return No("Could not restore this machine. Original record kept.");
+            }
+        }
+        Rig->Charged=true;
+    }
     Rig->HiddenHere=!PC.HiddenActors.Contains(Pawn);
     if (Rig->HiddenHere) PC.HiddenActors.Add(Pawn);
     Pawn->GetCharacterMovement()->StopMovementImmediately();
@@ -486,6 +514,30 @@ uint64 UWindwardWorkshop::WireBinding(const APlayerController& PC) const
 {
     return Rig && Rig->Driver.Get()==&PC ? Rig->LeadStart.Binding : 0;
 }
+void UWindwardWorkshop::RetireCharged()
+{
+    if (Rig && Rig->Charged) Retire();
+}
+
+bool UWindwardWorkshop::CaptureCharged(const AIsland& Land,uint64 WorldKey,uint64 HostKey,Aether::RigImage& Image)
+{
+    if (!Rig || !Rig->Charged) return true;
+    if (!Rig->Valid() || Rig->Island.Get()!=&Land || Rig->Editing() || !Rig->Outside ||
+        Rig->LeadStart.Binding || Rig->AtHandle || Image.pending()) return false;
+    const auto Position=Rig->Site.Pose.GetLocation()-Land.GetActorLocation();
+    if (Position.ContainsNaN() || Position.GetAbsMax()>2000000.) return false;
+    Image.x=FMath::RoundToInt(Position.X*10.);
+    Image.y=FMath::RoundToInt(Position.Y*10.);
+    Image.z=FMath::RoundToInt(Position.Z*10.);
+    Image.yaw=FMath::RoundToInt(Rig->Site.Pose.Rotator().Yaw*1000.);
+    const auto Right=Rig->OutsideGrant();
+    auto& Board=Rig->Model;
+    Board.Refresh(Right);
+    const bool Captured=Image.capture(Board,Right,{WorldKey,HostKey,Right.Installation,WindwardDrive::Fresh()});
+    Board.Refresh(Rig->Access);
+    return Captured;
+}
+
 const char* UWindwardWorkshop::ChargeStaff(APlayerController& PC,AIsland& Land,Aether::WorkshopTap& Tap,Aether::Session& Trip)
 {
     if (!Rig || Rig->Island.Get()!=&Land || Rig->LeadStart.Binding || !Rig->InReach(PC))
@@ -494,7 +546,9 @@ const char* UWindwardWorkshop::ChargeStaff(APlayerController& PC,AIsland& Land,A
         return "Stand at your closed workshop and put the wire down.";
     }
     const auto Now=Rig->AimControl(PC);
+    const double Before=Rig->Model.C.Power.ExportedJ;
     const auto* Reply=Tap.hold(Rig->Model,Rig->OutsideGrant(),Now,Trip,GetWorld()->GetTimeSeconds());
+    if (Rig->Model.C.Power.ExportedJ>Before) Rig->Charged=true;
     if (Rig->Model.C.Revision!=Now.Seen.Revision && Now.Item)
     {
         Rig->Ticket=0;

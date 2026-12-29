@@ -1,6 +1,7 @@
 #include "Riverbank.h"
 #include "Reach.h"
 #include "WorkshopTap.h"
+#include "RigImage.h"
 #include "../Engineering/WindwardWorkshop.h"
 #include "../Hydrology/ShaftPort.h"
 #include "../Hydrology/WaterQuery.h"
@@ -31,6 +32,8 @@
 struct FRiverbank {
     Aether::Reach Trip;
     Aether::WorkshopTap Tap;
+    Aether::RigImage PendingBoard;
+    bool Paired=false;
     TUniquePtr<Confluence::PortV1::FShaftPort> Outlet;
     uint64 Stroke=0;
     std::optional<Aether::Probes> Frozen;
@@ -81,6 +84,10 @@ static bool Current(const AIsland& Land){
     return T.model.stock.graph.World==Identity(Land.WorldId)&&T.terrain==Land.Digest&&
         T.model.origin==uint32(Land.Recipe.Seed);
 }
+Aether::RigImage* StoredRig(AIsland& Land){
+    if(!Current(Land)||!Land.RiverLight->PendingBoard.pending())return nullptr;
+    return &Land.RiverLight->PendingBoard;
+}
 bool Active(const AIsland& Land){return Current(Land)&&Land.RiverLight->Trip.model.awake;}
 void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
@@ -100,6 +107,7 @@ void Release(AIsland& Land){
     Land.RiverLight.Reset();
 }
 void Commit(AIsland& Land,TSharedPtr<FRiverbank> Pending){
+    if(auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>())Board->RetireCharged();
     Release(Land);
     if(Pending)Pending->Keys();
     Land.RiverLight=MoveTemp(Pending);
@@ -116,15 +124,24 @@ static bool Encode(TArray<uint8>& Bytes,FGuid Id,std::string Data){
     Out.Seek(0);Out<<Sum;
     return !Out.IsError();
 }
+static std::string PairMachine(const AIsland& Land,const std::string& Data){
+    const auto& R=*Land.RiverLight;
+    auto Image=R.PendingBoard;
+    if(auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>())
+        if(!Board->CaptureCharged(Land,Identity(Land.WorldId),Identity(R.Lamp),Image))return {};
+    if(R.Paired&&!Image.pending())return {};
+    return Image.pair(Data);
+}
 bool Capture(const AIsland& Land,UWaymark& Record){
     if(!Land.RiverLight)return true;
     if(!Current(Land)||Record.WorldId!=Land.WorldId||Record.TerrainDigest!=Land.Digest)return false;
     auto Data=Land.RiverLight->Trip.bytes();
     if(Data.empty())return false;
     auto Id=Land.RiverLight->Lamp;
-    if(!Encode(Record.RiverLight,Id,Data))return false;
+    const auto Together=PairMachine(Land,Data);
+    if(!Encode(Record.RiverLight,Id,Together))return false;
     TSharedPtr<FRiverbank> Verify;
-    return Decode(Record,Verify)&&Verify&&Verify->Trip.bytes()==Data;
+    return Decode(Record,Verify)&&Verify&&Verify->Trip.bytes()==Data&&Verify->PendingBoard.pair(Data)==Together;
 }
 bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
     const auto& Bytes=Record.RiverLight;
@@ -135,7 +152,9 @@ bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
     uint32 Sum=0;
     In<<Sum<<Candidate->Lamp;
     if(In.IsError()||!Candidate->Lamp.IsValid()||Sum!=FCrc::MemCrc32(Bytes.GetData()+4,Bytes.Num()-4))return false;
-    const std::string Data(reinterpret_cast<const char*>(Bytes.GetData()+In.Tell()),Bytes.Num()-In.Tell());
+    std::string Data(reinterpret_cast<const char*>(Bytes.GetData()+In.Tell()),Bytes.Num()-In.Tell());
+    if(!Candidate->PendingBoard.split(Data,Identity(Record.WorldId),Identity(Candidate->Lamp)))return false;
+    Candidate->Paired=Candidate->PendingBoard.pending();
     if(!Candidate->Trip.read(Data,uint32(Record.Recipe.Seed),Identity(Record.WorldId),
         Record.TerrainDigest,Identity(Candidate->Lamp)))return false;
     Pending=MoveTemp(Candidate);return true;
@@ -277,7 +296,7 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
     auto& R=*Land.RiverLight;
     return R.Trip.settleTree(Terrain,Delivery,[&](const auto& Cut,const std::string& Data){
         TArray<uint8> Field;
-        return Encode(Field,R.Lamp,Data)&&Source.retire(Terrain,Lease,Delivery.tree,Cut,
+        return Encode(Field,R.Lamp,PairMachine(Land,Data))&&Source.retire(Terrain,Lease,Delivery.tree,Cut,
             Delivery.preview,Delivery.settled,[&](const auto& Retired){return Publish(Retired,Field);});
     });
 }
@@ -345,6 +364,13 @@ FString Page(const AIsland& Land){
     const auto& M=R.Trip.model;
     FString Hint=FString::Printf(TEXT("%s next    %s confirm    %s cancel\n"),*R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString());
     auto Trace=Scope(Land);
+    if(R.PendingBoard.pending()&&R.Reader.IsValid()){
+        const auto& B=R.PendingBoard;
+        const auto Delta=Land.GetActorLocation()+FVector(B.x,B.y,B.z)*.1-R.Reader->GetActorLocation();
+        const auto Turn=FRotator::NormalizeAxis(Delta.Rotation().Yaw-R.Reader->GetControlRotation().Yaw);
+        Hint+=FString::Printf(TEXT("Workshop · %.1f m · turn %.0f° %s. Open the workshop at its original front.\n"),
+            Delta.Size2D()*.01,FMath::Abs(Turn),Turn<0?TEXT("left"):TEXT("right"));
+    }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
     auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
@@ -762,7 +788,9 @@ void Step(AIsland& Land,double Time){
         auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if(!Board){R.Tap.reset();return;}
         const bool Starting=!R.Tap.contact.Item;
+        const auto Revision=M.stock.core.revision;
         const auto* TipText=Board->ChargeStaff(*PC,Land,R.Tap,M);
+        if(Revision!=M.stock.core.revision)R.Paired=true;
         if(TipText&&(Starting||!R.Tap.contact.Item)){
             HUD->Notify(FString(UTF8_TO_TCHAR(TipText)));
             if(!R.Tap.contact.Item)R.Wait=true;

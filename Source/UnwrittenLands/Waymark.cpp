@@ -493,7 +493,7 @@ void AHorizonController::SaveWaymark()
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
     if (!FirstLight::Capture(*Island,*Mark))
-    { JourneyResult(TEXT("Stow the staff and let the wind settle before saving. Earlier saves kept.")); return; }
+    { JourneyResult(TEXT("Stow the staff, wait for calm and stop the charged workshop. Earlier saves kept.")); return; }
     const bool Saved=Store(Mark,LastSlot);
     if (Saved) Homes->MarkSaved();
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);

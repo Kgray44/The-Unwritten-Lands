@@ -5,7 +5,7 @@
 #include "Probes.h"
 #include "WindwardWorkshop.generated.h"
 
-namespace Aether {struct WorkshopTap;struct Session;}
+namespace Aether {struct WorkshopTap;struct Session;struct RigImage;}
 class AIsland;
 class APlayerController;
 struct FWindwardRig;
@@ -39,6 +39,8 @@ public:
     void Leave();
     void RecheckSite();
     uint64 WireBinding(const APlayerController& PC) const;
+    bool CaptureCharged(const AIsland& Land,uint64 WorldKey,uint64 HostKey,Aether::RigImage& Image);
+    void RetireCharged();
     const char* ChargeStaff(APlayerController& PC,AIsland& Land,Aether::WorkshopTap& Tap,Aether::Session& Trip);
     bool CancelWire(APlayerController& PC,uint64 Binding);
     bool OfferControl(APlayerController& PC,WayfinderII::FDeviceView& Offer);

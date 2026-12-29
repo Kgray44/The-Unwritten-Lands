@@ -5,9 +5,10 @@ class ACharacter;
 class UWaymark;
 struct FIslandSample;
 struct FRiverbank;
-namespace Aether {struct CherryDelivery;}
+namespace Aether {struct CherryDelivery;struct RigImage;}
 namespace Verdant::Arbor {struct StandingCut;}
 namespace FirstLight {
+Aether::RigImage* StoredRig(AIsland& Land);
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
 FString Pack(const AIsland& Land);
