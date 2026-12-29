@@ -28,7 +28,7 @@ static double pass(double offset){
             <<" m/s airspeed "<<step.Forces.SpeedMs<<" m/s bank "<<state.Wing.Bank<<" rad z "<<p.z
             <<" m, reserve "<<s.air.left*s.air.power()<<" J\n";
     }
-    assert(s.core==400&&state.Wing.Bank!=0);
+    assert(s.stock.core.joules==400&&state.Wing.Bank!=0);
     return p.z;
 }
 int main(){

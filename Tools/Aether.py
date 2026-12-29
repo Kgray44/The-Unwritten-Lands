@@ -20,9 +20,15 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    for name in (["Walk"] if args.play else ["Checks", "Field", "Outing", "Wing", "Walk"]):
+    names = ["Checks", "Custody", "Field", "Outing", "Wing"]
+    if (src / "Compass/WorldRules.h").exists() and (src / "Artisan/BankGather.h").exists() and (root / "Tests/Aether/Compass.cpp").exists():
+        flags.append("-DAETHER_WITH_BANK_GATHER=1")
+        names.append("Compass")
+    model = folder / "FirstLight.o"
+    subprocess.run([compiler, *flags, "-c", src / "Aether/FirstLight.cpp", "-o", model], check=True)
+    for name in (["Walk"] if args.play else [*names, "Walk"]):
         exe = folder / name
-        subprocess.run([compiler, *flags, src / "Aether/FirstLight.cpp",
+        subprocess.run([compiler, *flags, model,
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
         if name != "Walk":
             subprocess.run([exe], check=True)
@@ -32,6 +38,8 @@ with tempfile.TemporaryDirectory() as tmp:
         ("awakening prepared equip light aim cast steer bind advance_20 save quit", "binding 8 200 J"),
         ("resume advance_39", "binding 8 5 J"),
         ("resume advance_40", "binding 8 0 J"),
+        ("resume stow gift_staff advance_5 save quit", "Sera holds staff"),
+        ("resume sera_return_staff unbind disassemble", "core #41 475 J at #9"),
     ]:
         result = subprocess.run([exe, journal], text=True, check=True, capture_output=True,
                                 input=steps.replace(" ", "\n").replace("_", " ")+"\n")

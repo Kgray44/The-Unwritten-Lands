@@ -5,7 +5,7 @@
 namespace Aether {
 Bench::Bench(){
     using namespace Quartermaster;
-    for(Id i=0;i<3;++i){
+    for(Id i=0;i<1;++i){
         wood.Members[i]={{100+i,1000+i},i==0};
         history[i]={1,1000+i,100+i,70,1,3000,4000+i,9,HistoryKind::Gathered};
         history[i].Facts={KnownMass|KnownLength,720,1400,0,0};
@@ -15,7 +15,7 @@ bool Bench::fit(Id item,bool remove){
     using namespace Quartermaster;
     if(item<100||item>102)return false;
     auto& prior=history[item-100];
-    InstallationOrder order{1,900,staff.Revision,wood.Revision,2,2000+staff.Revision,staff.Revision+1,5000,9};
+    InstallationOrder order{wood.World,900,staff.Revision,wood.Revision,2,2000+staff.Revision,staff.Revision+1,5000,9};
     order.Observed=prior.Facts;
     InstallationAccess access{true,true,true,true};
     auto plan=remove?RemoveMember(wood,staff,prior,order,access):
@@ -23,6 +23,28 @@ bool Bench::fit(Id item,bool remove){
     if(plan.Status!=PackResult::Ready)return false;
     prior=plan.Event; wood=plan.Stack; staff=plan.Assembly;
     return true;
+}
+bool Session::collect(Id item){
+    auto pending=stock;
+    if(!pending.gather(item,pending.graph.Revision,log.size()+1,true,true))return false;
+    if(item!=stock.core.item){
+        const auto& event=pending.sources[item-100].event;
+        auto stack=bench.wood;
+        if(stack.Count>=stack.Members.size())return false;
+        stack.Members[stack.Count++]={{item,event.History}};
+        ++stack.Revision;
+        std::sort(stack.Members.begin(),stack.Members.begin()+stack.Count,[](const auto& a,const auto& b){return a.Ref.Item<b.Ref.Item;});
+        if(!Quartermaster::ValidMemberStack(stack))return false;
+        bench.wood=stack;
+        bench.history[item-100]=event;
+    }
+    stock=pending;
+    return true;
+}
+bool Session::fit(Id item,bool remove){
+    auto next=bench;
+    if(!next.fit(item,remove)||!stock.assemble(item,remove))return false;
+    bench=next;return true;
 }
 static Result no(const char* why){return {false,why};}
 static Result yes(const char* why){return {true,why};}
@@ -33,14 +55,21 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         const auto& r=log[serial-1];
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
+    if(!focus.allowed)return no("Permission denied.");
+    if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
+    if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
     if(focus.expectedStaff&&focus.expectedStaff!=bench.staff.Revision)return no("Stale staff revision.");
     if(log.size()>=8192||cmd.size()>96||cmd.find_first_of("\r\n")!=std::string::npos)
         return no("Practice journal limit.");
+    const auto prior=stock.core.joules;
     auto result=apply(cmd,focus);
+    if(result.ok&&prior!=stock.core.joules)++stock.core.revision;
     if(result.ok)log.push_back({cmd,result.reason});
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    auto& core=stock.core.joules;
+    const bool crystal=stock.sources[0].event.History!=0;
     if(c=="natural"&&(lift.raised||site.crossing))return no("Lower the beam or clear the ice first.");
     if(c=="natural"||c=="stow"||c=="cancel"){
         aiming=false; mote=0;
@@ -66,8 +95,10 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
     if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
     if(c=="prepared"&&!crystal&&!inspected&&!picked){
-        if(!bench.fit(101))return no("Bench refused.");
-        crystal=bank=true;shaft=101;core=600;
+        if(!f.near||!f.clear)return no("Bench out of reach.");
+        auto oldStock=stock;auto oldBench=bench;
+        if(!collect(41)||!collect(101)||!fit(101)){stock=oldStock;bench=oldBench;return no("Bench refused.");}
+        bank=true;shaft=101;
         return yes("Practice supply: fitted cherry staff, core #41.");
     }
     if(!bank)return no("Visit bank first.");
@@ -86,13 +117,20 @@ Result Session::apply(const std::string& c,Focus f){
     if(!f.clear)return no("Blocked from staff tip.");
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
-    if(c=="recover"&&sketch&&!crystal){crystal=true;core=600;return yes("Core #41 recovered once.");}
+    if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
+    if(c=="gift staff"&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
+    if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
+    if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(c=="detach core"&&!equipped&&shaft&&stock.move(41,900,9)){++stock.core.revision;return yes("Crystal detached.");}
+    if(c=="seat core"&&!equipped&&shaft&&stock.move(41,9,900)){++stock.core.revision;return yes("Crystal seated.");}
+    if(c=="remove focus"&&!equipped&&shaft&&stock.move(42,900,32))return yes("Lens returned to tray.");
+    if(c=="fit focus"&&!equipped&&shaft&&stock.move(42,32,900))return yes("Lens seated.");
     if(c=="unplug"||c=="connect"||c=="jam"||c=="repair"){
         if(c=="jam"||c=="repair")mill.jammed=c=="jam";
         else mill.connected=c=="connect";
         return yes("Circuit changed.");
     }
-    if((c=="mill"||c=="overlap")&&crystal&&!mote&&!air.left&&!aiming){
+    if((c=="mill"||c=="overlap")&&crystal&&stock.held(41)&&!mote&&!air.left&&!aiming){
         int input=mill.run(core,elapsed);
         if(!input)return no("Jammed or collector depleted.");
         if(c=="overlap")mill.run(core,elapsed);
@@ -114,13 +152,13 @@ Result Session::apply(const std::string& c,Focus f){
         if(r.ec!=std::errc{}||r.ptr!=end||w<1||w>peak)return no("Outside world peak.");
         lightW=w;return yes("Light revision saved.");
     }
-    if(c=="recharge"&&crystal&&!mote&&!air.left&&!aiming){
+    if(c=="recharge"&&crystal&&stock.held(41)&&!mote&&!air.left&&!aiming){
         int amount=std::min(600-core,reserve);
         if(!amount)return no("Core full or supply empty.");
         reserve-=amount;core+=amount;return yes("Practice cradle transferred reserve.");
     }
     if(c=="disassemble"&&shaft&&!equipped){
-        if(!bench.fit(shaft,true))return no("Stock conflict.");
+        if(!fit(shaft,true))return no("Stock conflict.");
         shaft=0;return yes("Branch returned. Core detached.");
     }
     if(c=="shape"&&picked&&!shaft&&!winding.stage){winding.stage=1;return yes("Curvature traced. Fit a brass mount.");}
@@ -128,9 +166,12 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="wind"&&winding.stage==2){winding.stage=3;return yes("Copper placed. Grip and insulate.");}
     if(c=="grip"&&winding.stage==3){winding.stage=4;return yes("Leather ready. Assemble to accept.");}
     if(c=="gather 100")return no("Protected keepsake.");
-    if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&!shaft){picked=c.back()=='1'?101:102;return yes("Branch selected for assembly.");}
+    if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&!shaft){
+        const Id item=c.back()=='1'?101:102;
+        if(!stock.held(item)&&!collect(item))return no("Unavailable specimen.");
+        picked=item;return yes("Branch selected for assembly.");}
     if(c=="assemble"&&winding.stage&&winding.stage!=4)return no("Finish manual fit or cancel.");
-    if(c=="assemble"&&!shaft&&crystal&&bench.fit(picked)){
+    if(c=="assemble"&&!shaft&&crystal&&fit(picked)){
         winding.stage=0;
         shaft=picked;picked=0;return yes("Chosen cherry, supplied copper, brass and leather. Select Light.");
     }
@@ -140,8 +181,10 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if((c=="aim"||c=="cast"||c=="updraft"||c=="autumn")&&winding.fault())return no(winding.fault());
     if(c=="equip"&&shaft){equipped=true;return yes("Walking staff ready.");}
+    if(equipped&&!stock.complete(shaft))return no("Walking only. Stow, seat core and fit focus.");
     if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(lightW)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
+        if(!stock.held(41))return no("Recover the crystal locally first.");
         if(core+lamp>600)return no("No room for residual charge.");
         core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
     }
@@ -202,7 +245,8 @@ std::string Session::status()const{
     std::ostringstream out;
     out<<profile<<" "<<peak<<" W peak";
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
-    if(crystal)out<<" | core #41 "<<core<<" J";
+    if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
+    if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<" | lamp #7 binding "<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<" | lamp #7 free";
     if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";
@@ -211,7 +255,7 @@ std::string Session::status()const{
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{
-    std::string out="AE1\n";
+    std::string out="AE2 "+std::to_string(origin)+" "+std::to_string(stock.graph.World)+"\n";
     for(auto& r:log)out+=r.command+"\n";
     // Detect accidental edits and torn records. This is not authentication.
     std::uint32_t sum=2166136261u;
@@ -220,13 +264,24 @@ std::string Session::save()const{
 }
 bool Session::restore(const std::string& data){
     if(data.size()>900000)return false;
-    Session next;
     std::istringstream in(data);
     std::string line;
-    if(!std::getline(in,line)||line!="AE1")return false;
+    if(!std::getline(in,line))return false;
+    Id seed=31,world=1;
+    const bool legacy=line=="AE1";
+    if(!legacy){
+        std::istringstream header(line);std::string version;
+        if(!(header>>version>>seed>>world)||version!="AE2"||!world)return false;
+    }
+    Session next(seed,world);
     while(std::getline(in,line)){
         if(line.starts_with("END ")){
-            if(next.save()!=data)return false;
+            if(legacy){
+                std::uint32_t sum=2166136261u;
+                const auto end=data.rfind("END ");
+                for(unsigned char byte:data.substr(0,end))sum=(sum^byte)*16777619u;
+                if(data.substr(end)!="END "+std::to_string(next.log.size())+" "+std::to_string(sum)+"\n")return false;
+            }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
         }
         if(!next.submit(next.log.size()+1,line,{},practiceActor(line)).ok)return false;

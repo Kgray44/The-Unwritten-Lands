@@ -31,7 +31,7 @@ int main(){
     Kestrel::AirFacts facts{1,1,10,{2,0,0},1,0,0,0,1};
     assert(s.air.sample(facts,{6,0,0},true).Wind.y>0);
     assert(act("cancel")&&!act("tempest")&&act("updraft")&&act("stow")&&act("advance 10"));
-    assert(s.core==380&&s.air.left==10&&!s.air.sample(facts,{},false).Valid);
+    assert(s.stock.core.joules==380&&s.air.left==10&&!s.air.sample(facts,{},false).Valid);
     auto inside=s.air.sample(facts,{0,0,20},true),outside=s.air.sample(facts,{40,0,20},true);
     assert(inside.Valid&&inside.Wind.z>3.9&&outside.Wind.z==0);
     std::cout<<"PASS front 6 m, column "<<inside.Wind.z<<" vs "<<outside.Wind.z<<" m/s\n";

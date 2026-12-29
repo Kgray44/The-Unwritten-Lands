@@ -25,11 +25,12 @@ int main(int argc,char** argv){
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
                 "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
+            std::cout<<"Stow before detach core, seat core, remove focus, fit focus, gift staff or sera return staff. Use provenance to trace custody.\n";
             std::cout<<"After gather: shape > mount > wind > grip > assemble or just assemble. cancel abandons staging.\n"
                 "wet, dry shaft, crack, replace, loosen, tighten. scope, freeze scope, live scope, zoom.\n";
         }else if(s.awake&&s.shaft&&(c=="scope"||c=="freeze scope"||c=="live scope"||c=="zoom")){
             if(c=="live scope")frozen=false;
-            if(!frozen)trace=s.winding.sample(s.core?s.lightW:0);
+            if(!frozen)trace=s.winding.sample(s.stock.core.joules?s.lightW:0);
             if(c=="freeze scope")frozen=true;
             if(c=="zoom")stride=stride==1?4:1;
             std::cout<<"Bench preview W. phase "<<trace.phase<<" degrees. Falling trigger "<<trace.falling<<" / 32.\n";
@@ -37,6 +38,12 @@ int main(int argc,char** argv){
                 int at=(std::max(0,trace.falling)+i*stride)%32;
                 std::cout<<at<<"  "<<trace.input[at]<<" -> "<<trace.output[at]<<" W\n";
             }
+        }else if(c=="provenance"&&s.awake){
+            for(const auto& source:s.stock.sources)
+                std::cout<<"#"<<source.item<<" origin "<<source.natural<<" gather event "<<source.event.History
+                    <<" support #"<<s.stock.parent(source.item)<<"\n";
+            std::cout<<"Staff #900 held by #"<<s.stock.parent(900)<<" | stock v"<<s.stock.graph.Revision
+                <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){

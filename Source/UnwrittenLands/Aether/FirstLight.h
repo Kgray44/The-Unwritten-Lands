@@ -1,5 +1,5 @@
 #pragma once
-#include "../Quartermaster/InstalledMembers.h"
+#include "Custody.h"
 #include "Field.h"
 #include "Winding.h"
 #include "Outing.h"
@@ -7,23 +7,29 @@
 #include <vector>
 
 namespace Aether {
-using Id = std::uint64_t;
+
 // One isolated practice lot. The mounted specimen is absent from the stack.
 struct Bench {
-    Quartermaster::MemberStack wood{1,20,1,70,3};
+    Quartermaster::MemberStack wood{1,20,1,70,1};
     Quartermaster::InstalledSet staff{1,900,1};
     Quartermaster::ItemHistory history[3]{};
     Bench();
     bool fit(Id item, bool remove=false);
 };
 struct Result { bool ok; std::string reason; };
-struct Focus { bool clear=true, near=true, aimed=true; Id expectedStaff=0; };
+struct Focus { bool clear=true, near=true, aimed=true; Id expectedStaff=0,expectedCore=0,expectedStock=0; bool allowed=true; };
 // The terminal can play both roles. A native connection supplies its own identity.
 inline Id practiceActor(const std::string& c){
     return c.starts_with("sera ")||c=="join"||c=="accept"||c=="decline"||c=="revoke"?10:9;
 }
 struct Receipt { std::string command, message; };
 struct Session {
+    explicit Session(Id seed=31,Id world=1):origin(seed),stock(Custody::practice(world,seed)){
+        bench.wood.World=bench.staff.World=world;
+        for(auto& h:bench.history)h.World=world;
+    }
+    Id origin;
+    Custody stock;
     Bench bench;
     Winding winding;
     Mill mill;
@@ -33,17 +39,19 @@ struct Session {
     int lightW=5,lampW=5;
     std::string profile="natural";
     int peak=0;
-    bool awake=false, bank=false, inspected=false, sketch=false, crystal=false;
+    bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
     int mote=0; // free, guided, invited, orbit
     Id picked=0, shaft=0, elapsed=0, binding=0;
-    int core=0, lamp=0, reserve=1200;
+    int lamp=0, reserve=1200;
     std::vector<Receipt> log;
     Result submit(Id serial, const std::string& command, Focus focus={}, Id actor=9);
     std::string status() const;
     std::string save() const;
     bool restore(const std::string&);
 private:
+    bool collect(Id item);
+    bool fit(Id item,bool remove=false);
     Result apply(const std::string&, Focus);
 };
 }

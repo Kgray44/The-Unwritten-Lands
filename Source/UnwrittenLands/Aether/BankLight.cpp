@@ -29,6 +29,8 @@ struct FBankLight
     uint32 Recipe=0;
     FGuid WorldKey;
     UStaticMeshComponent* Accent=nullptr;
+    UStaticMeshComponent* Crystal=nullptr;
+    UStaticMeshComponent* Twig=nullptr;
     TStrongObjectPtr<UMaterialInterface> DefaultFinish;
     TMap<FName,TWeakObjectPtr<UMaterialInterface>> Palette;
     FName LastCue;
@@ -133,6 +135,9 @@ bool AQuartermasterPracticeBank::SaveLight() const
 AQuartermasterPracticeBank* AQuartermasterPracticeBank::CreateLight(ACharacter& Player,AIsland& Island,bool Resume)
 {
     if(!Island.Ready||!Island.WorldId.IsValid()||Island.GetNetMode()!=NM_Standalone)return nullptr;
+    const auto Name=BankJournal(Island);
+    if(!Resume&&(UGameplayStatics::DoesSaveGameExist(LightSlot(Name,0),0)||
+        UGameplayStatics::DoesSaveGameExist(LightSlot(Name,1),0)))return nullptr;
     FLightRecord Record;
     if(Resume&&(LatestLight(BankJournal(Island),Record)<0||Record.Model.mote||Record.Model.aiming))return nullptr;
     auto* Bank=Place(Player,Island,false,FString(),Resume?&Record.Pose:nullptr);
@@ -148,6 +153,8 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Site=&Land;T->Recipe=Land.Digest;T->WorldKey=Land.WorldId;
     T->Journal=BankJournal(Land);
     if(!Resume){
+        const FGuid Id=Land.WorldId;
+        T->Model=Aether::Session(uint32(Land.Recipe.Seed),Aether::channel((uint64(Id.A)<<32)|Id.B,(uint64(Id.C)<<32)|Id.D,7));
         T->Model.submit(1,"awakening");T->Model.submit(2,"bank");
     }
     T->Keys();
@@ -159,6 +166,9 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     for(int Z:{0,28})Piece(GetRootComponent(),Base+FVector(0,0,Z),{20,20,3},Brass,false,true);
     for(int X:{-6,6})for(int Y:{-6,6})
         Piece(GetRootComponent(),Base+FVector(X,Y,14),{1,1,26},Brass,false);
+    T->Crystal=Piece(GetRootComponent(),{-12,-28,111},{6,6,11},{124,193,192},false,true);
+    T->Twig=Piece(GetRootComponent(),{-36,30,7},{4,4,136},{102,43,24},false,true);
+    T->Twig->SetRelativeRotation(FRotator(0,0,90));
     T->Shaft=Anchor(GetRootComponent(),FVector::ZeroVector);
     Piece(T->Shaft,{0,0,-18},{3,3,115},Cherry,false,true);
     Piece(T->Shaft,{2,0,48},{3,3,19},Cherry,false,true)->SetRelativeRotation(FRotator(12,0,0));
@@ -190,7 +200,7 @@ FString AQuartermasterPracticeBank::LightPage() const
     if(!TrialLight||!TrialLight->Model.sketch)return TEXT("An empty leaf. Inspect and sketch the broken fitting.");
     const auto& M=TrialLight->Model;
     return FString::Printf(TEXT("Light   %d W   ·   %g s in hand\nAutumn   %d m over %d s   ·   %s\n%s"),
-        M.lightW,double(M.core)/M.lightW,M.air.draft.radius,M.air.draft.duration,
+        M.lightW,double(M.stock.core.joules)/M.lightW,M.air.draft.radius,M.air.draft.duration,
         M.air.draft.spin==1?TEXT("clockwise"):TEXT("counterclockwise"),UTF8_TO_TCHAR(M.status().c_str()));
 }
 bool AQuartermasterPracticeBank::PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const
@@ -234,7 +244,7 @@ void AQuartermasterPracticeBank::TickLight()
     const auto Clear=[&](FVector From,FVector To){return !GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Query);};
     const bool Facing=FVector::DotProduct(View.Vector(),(T.Socket-Eye).GetSafeNormal())>.985;
     const Aether::Focus Sight{Clear(Grip,Tip)&&Clear(Tip,T.Socket),FVector::Dist(Tip,T.Socket)<480.,Facing};
-    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom"};
+    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom","detach core","seat core","remove focus","fit focus","disassemble","gather 102"};
     if(Available){
         const bool Next=PC->WasInputKeyJustPressed(T.Next),Confirm=PC->WasInputKeyJustPressed(T.Confirm);
         const bool Cancel=PC->WasInputKeyJustPressed(T.Cancel);
@@ -246,7 +256,15 @@ void AQuartermasterPracticeBank::TickLight()
             FString Message;
             if(Next)T.Choice=(T.Choice+1)%UE_ARRAY_COUNT(Steps);
             else{
-                auto R=M.submit(M.log.size()+1,Cancel?"cancel":Steps[T.Choice],Sight);
+                const std::string Action=Cancel?"cancel":Steps[T.Choice];
+                auto Target=Sight;
+                if(Action=="recover"||Action=="inspect"||Action=="sketch"||Action=="gather 101"){
+                    const FVector Object=Action=="gather 101"?T.Twig->GetComponentLocation():T.Crystal->GetComponentLocation();
+                    Target.near=FVector::Dist(C->GetActorLocation(),Object)<=340.;
+                    Target.clear=Clear(C->GetPawnViewLocation(),Object)&&
+                        FVector::DotProduct(View.Vector(),(Object-Eye).GetSafeNormal())>.96;
+                }
+                auto R=M.submit(M.log.size()+1,Action,Target);
                 Message=UTF8_TO_TCHAR(R.reason.c_str());
                 if(!Cancel&&R.ok)T.Choice=(T.Choice+1)%UE_ARRAY_COUNT(Steps);
             }
@@ -254,6 +272,8 @@ void AQuartermasterPracticeBank::TickLight()
             HUD->Notify(FString::Printf(TEXT("%s   > %s\n%s"),*Message,UTF8_TO_TCHAR(Steps[T.Choice]),UTF8_TO_TCHAR(State.c_str())));
         }
     }
+    T.Crystal->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop);
+    T.Twig->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
     T.Shaft->SetVisibility(Available&&M.equipped,true);
     T.Glow->SetVisibility(Available&&M.mote!=0,true);
     T.Hearth->SetVisibility(M.bound&&M.lamp>0,true);
@@ -274,7 +294,7 @@ void AQuartermasterPracticeBank::TickLight()
         Petal->SetVisibility(Valid);
         if(Valid)Petal->SetWorldLocationAndRotation(P+Breeze*8.,FRotator(15.,FMath::RadiansToDegrees(Angle),Age*85.));
     }
-    T.Cue(FName(M.air.left?TEXT("WindImpulse"):!M.equipped?TEXT("Shutdown"):!M.core?TEXT("Depleted"):M.mote==2?TEXT("GuidedMote"):
+    T.Cue(FName(M.air.left?TEXT("WindImpulse"):!M.equipped?TEXT("Shutdown"):!M.stock.core.joules?TEXT("Depleted"):M.mote==2?TEXT("GuidedMote"):
         M.mote?TEXT("Release"):M.aiming?TEXT("TipReady"):M.bound?TEXT("SocketSettle"):
         M.selected?TEXT("WindingPulse"):TEXT("ChargeStart")));
     if(M.mote){
@@ -298,7 +318,7 @@ bool FAetherPracticeModel::RunTest(const FString&)
     Aether::Session Reader;
     TestTrue(TEXT("Journal"),Reader.restore(Trial.save()));
     TestEqual(TEXT("Lamp J"),Reader.lamp,200);
-    TestEqual(TEXT("Core J"),Reader.core,300);
+    TestEqual(TEXT("Core J"),Reader.stock.core.joules,300);
     return true;
 }
 #endif
