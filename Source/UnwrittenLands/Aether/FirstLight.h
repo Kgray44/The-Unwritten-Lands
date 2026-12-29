@@ -104,6 +104,8 @@ struct Session : RuleSet {
     Confluence::Stroke lastRun;
     Air air;
     Manuscript book;
+    std::array<std::string,3> ties{};
+    int ribbon=0;
     SpellScore score;
     Sunprint atlas;
     std::string atlasPage()const{return atlas.leaf(pool,score,binding,shaft,elapsed);}

@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "Aether/Ribbons.h"
 #include "SurveyBoots.h"
 #include "Lookout.h"
 #include "ScoreVisit.h"
@@ -251,12 +252,38 @@ int main(int argc,char** argv){
         return s.submit(s.log.size()+1,c);
     };
     std::string path=argv[1], c;
+    RibbonHand hand;
     int depth=1;
     Winding::Trace trace;bool frozen=false;int stride=1;
     bool writable=!std::filesystem::exists(path);
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
+        if(c=="help"&&shore&&s.awake)std::cout<<"Sketch, find wind, ribbon 1 whisper, ribbons, draw 1 or next ribbon, confirm to equip, confirm again. Use cancel or ribbon 1 clear.\n";
+        if(c!="confirm"&&c!="ribbons"&&!c.starts_with("find "))hand.reset();
+        if(shore&&s.awake&&s.sketch){
+            if(c=="ribbons"||c.starts_with("find ")){
+                std::cout<<Ribbons::page(s,c=="ribbons"?"":c.substr(5))<<"\n";continue;
+            }
+            if(c=="next ribbon"||c.starts_with("draw ")){
+                int slot=c=="next ribbon"?Ribbons::next(s):c.size()==6?c[5]-'0':0;
+                auto result=hand.pick(s,slot);
+                std::cout<<(result.ok?"":"Refused: ")<<result.reason<<"\n";continue;
+            }
+            if(c=="confirm"){
+                auto op=hand.intent(s);
+                if(op.empty()){hand.reset();std::cout<<"Draw a ribbon again.\n";continue;}
+                auto result=act(op);
+                if(!result.ok||op!="equip")hand.reset();
+                std::cout<<(result.ok?"":"Refused: ")<<result.reason<<"\n";
+                if(!hand.op.empty())std::cout<<hand.label<<" · confirm again\n";
+                std::cout<<s.status()<<"\n";continue;
+            }
+            if(Ribbons::edit(c)){
+                auto result=s.submit(s.log.size()+1,c);
+                std::cout<<(result.ok?"":"Refused: ")<<result.reason<<"\n";continue;
+            }
+        }
 #ifdef __linux__
         if(shore&&c.starts_with("visit score ")){
             if(visitScore(c.substr(12),field))std::cout<<"Copied. Use select score "<<s.score.library.size()<<" after review.\n";
