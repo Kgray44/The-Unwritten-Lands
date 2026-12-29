@@ -31,6 +31,7 @@ struct FBankLight
     UStaticMeshComponent* Accent=nullptr;
     UStaticMeshComponent* Crystal=nullptr;
     UStaticMeshComponent* Twig=nullptr;
+    UStaticMeshComponent* Smooth=nullptr;
     TStrongObjectPtr<UMaterialInterface> DefaultFinish;
     TMap<FName,TWeakObjectPtr<UMaterialInterface>> Palette;
     FName LastCue;
@@ -80,6 +81,10 @@ struct FBankLight
 
 // Separate practice slot. Keep the last verified generation until the next one reads back.
 namespace {
+uint64 BankWorld(const FGuid& Id)
+{
+    return Aether::channel((uint64(Id.A)<<32)|Id.B,(uint64(Id.C)<<32)|Id.D,7);
+}
 FString BankJournal(const AIsland& Land)
 {
     return FString::Printf(TEXT("AetherSolo_v2_%s_%u_Bank7_"),*Land.WorldId.ToString(EGuidFormats::Digits),Land.Digest);
@@ -112,7 +117,7 @@ int32 LatestLight(const FString& Name,FLightRecord& Out)
 }
 bool AQuartermasterPracticeBank::SaveLight() const
 {
-    if(!TrialLight||TrialLight->Model.mote||TrialLight->Model.aiming||TrialLight->Model.air.left)return false;
+    if(!TrialLight||!TrialLight->Model.canBookmark()||!TrialLight->Site.IsValid()||TrialLight->Site->WorldId!=TrialLight->WorldKey||TrialLight->Site->Digest!=TrialLight->Recipe)return false;
     const auto& Name=TrialLight->Journal;
     FLightRecord Prior;
     const int32 Latest=LatestLight(Name,Prior);
@@ -139,7 +144,8 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::CreateLight(ACharacter& 
     if(!Resume&&(UGameplayStatics::DoesSaveGameExist(LightSlot(Name,0),0)||
         UGameplayStatics::DoesSaveGameExist(LightSlot(Name,1),0)))return nullptr;
     FLightRecord Record;
-    if(Resume&&(LatestLight(BankJournal(Island),Record)<0||Record.Model.mote||Record.Model.aiming))return nullptr;
+    if(Resume&&(LatestLight(BankJournal(Island),Record)<0||!Record.Model.canBookmark()||
+        Record.Model.origin!=uint32(Island.Recipe.Seed)||Record.Model.stock.graph.World!=BankWorld(Island.WorldId)))return nullptr;
     auto* Bank=Place(Player,Island,false,FString(),Resume?&Record.Pose:nullptr);
     if(!Bank)return nullptr;
     if(!Bank->StartLight(Island,Resume)){Bank->Destroy();return nullptr;}
@@ -153,8 +159,7 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Site=&Land;T->Recipe=Land.Digest;T->WorldKey=Land.WorldId;
     T->Journal=BankJournal(Land);
     if(!Resume){
-        const FGuid Id=Land.WorldId;
-        T->Model=Aether::Session(uint32(Land.Recipe.Seed),Aether::channel((uint64(Id.A)<<32)|Id.B,(uint64(Id.C)<<32)|Id.D,7));
+        T->Model=Aether::Session(uint32(Land.Recipe.Seed),BankWorld(Land.WorldId));
         T->Model.submit(1,"awakening");T->Model.submit(2,"bank");
     }
     T->Keys();
@@ -169,6 +174,8 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Crystal=Piece(GetRootComponent(),{-12,-28,111},{6,6,11},{124,193,192},false,true);
     T->Twig=Piece(GetRootComponent(),{-36,30,7},{4,4,136},{102,43,24},false,true);
     T->Twig->SetRelativeRotation(FRotator(0,0,90));
+    T->Smooth=Piece(GetRootComponent(),{-44,30,7},{4,4,136},{134,76,41},false,true);
+    T->Smooth->SetRelativeRotation(FRotator(0,0,90));
     T->Shaft=Anchor(GetRootComponent(),FVector::ZeroVector);
     Piece(T->Shaft,{0,0,-18},{3,3,115},Cherry,false,true);
     Piece(T->Shaft,{2,0,48},{3,3,19},Cherry,false,true)->SetRelativeRotation(FRotator(12,0,0));
@@ -206,7 +213,7 @@ FString AQuartermasterPracticeBank::LightSetting(int32 Field)const
 {
     if(!TrialLight)return {};
     const auto& M=TrialLight->Model;
-    if(!M.sketch)return TEXT("Sketch first");
+    if(Field!=5&&!M.sketch)return TEXT("Sketch first");
     if(Field==0)return FString::Printf(TEXT("%d W"),M.book.light.watts);
     if(Field==1)return FString::Printf(TEXT("%d s"),M.book.light.seconds);
     if(Field==2)return FString::Printf(TEXT("%d m"),M.air.draft.radius);
@@ -261,7 +268,7 @@ void AQuartermasterPracticeBank::TickLight()
     }
     if(!M.awake){
         T.Last=Now;T.Wait=true;T.Glow->SetVisibility(false,true);T.Hearth->SetVisibility(false,true);
-        T.Shaft->SetVisibility(false,true);T.Twig->SetVisibility(false);T.Crystal->SetVisibility(false);
+        T.Shaft->SetVisibility(false,true);T.Twig->SetVisibility(false);T.Smooth->SetVisibility(false);T.Crystal->SetVisibility(false);
         for(auto* Petal:T.Petals)Petal->SetVisibility(false);
         return;
     }
@@ -283,7 +290,9 @@ void AQuartermasterPracticeBank::TickLight()
     const auto Clear=[&](FVector From,FVector To){return !GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Query);};
     const bool Facing=FVector::DotProduct(View.Vector(),(T.Socket-Eye).GetSafeNormal())>.985;
     const Aether::Focus Sight{Clear(Grip,Tip)&&Clear(Tip,T.Socket),FVector::Dist(Tip,T.Socket)<480.,Facing};
-    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom","detach core","seat core","remove focus","fit focus","disassemble","gather 102","favorite"};
+    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom","detach core","seat core","remove focus","fit focus","disassemble","gather 102","favorite",
+        "shape","mount","wind","grip","loosen","tighten","wet","dry shaft","crack","replace",
+        "mill","unplug","connect","jam","repair","coil","bench lamp","move cell","reroute","return cell","grow"};
     if(Available){
         const bool Next=PC->WasInputKeyJustPressed(T.Next),Confirm=PC->WasInputKeyJustPressed(T.Confirm);
         const bool Cancel=PC->WasInputKeyJustPressed(T.Cancel);
@@ -297,8 +306,9 @@ void AQuartermasterPracticeBank::TickLight()
             else{
                 const std::string Action=Cancel?"cancel":Steps[T.Choice];
                 auto Target=Sight;
-                if(Action=="recover"||Action=="inspect"||Action=="sketch"||Action=="gather 101"){
-                    const FVector Object=Action=="gather 101"?T.Twig->GetComponentLocation():T.Crystal->GetComponentLocation();
+                if(Action=="recover"||Action=="inspect"||Action=="sketch"||Action=="gather 101"||Action=="gather 102"){
+                    const auto* Item=Action=="gather 101"?T.Twig:Action=="gather 102"?T.Smooth:T.Crystal;
+                    const FVector Object=Item->GetComponentLocation();
                     Target.near=FVector::Dist(C->GetActorLocation(),Object)<=340.;
                     Target.clear=Clear(C->GetPawnViewLocation(),Object)&&
                         FVector::DotProduct(View.Vector(),(Object-Eye).GetSafeNormal())>.96;
@@ -312,6 +322,7 @@ void AQuartermasterPracticeBank::TickLight()
         }
     }
     T.Crystal->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop);
+    T.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
     T.Twig->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
     T.Shaft->SetVisibility(Available&&M.equipped,true);
     T.Glow->SetVisibility(Available&&M.mote!=0,true);
@@ -358,6 +369,16 @@ bool FAetherPracticeModel::RunTest(const FString&)
     TestTrue(TEXT("Journal"),Reader.restore(Trial.save()));
     TestEqual(TEXT("Lamp J"),Reader.lamp,200);
     TestEqual(TEXT("Core J"),Reader.stock.core.joules,300);
+    TestFalse(TEXT("Foreign world"),Reader.readExtension(Trial.save(),31,2));
+    TestTrue(TEXT("Old Waymark"),Reader.readExtension({},31,2));
+    TestFalse(TEXT("No extension is Natural"),Reader.awake);
+    for(auto Cmd:{"awakening","bank","inspect","sketch","recover","gather 101","assemble","equip","light","aim"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Reader.submit(Reader.log.size()+1,Cmd).ok))return false;
+    const auto Next=Reader.log.size()+1;
+    TestFalse(TEXT("Occlusion"),Reader.submit(Next,"cast",{false}).ok);
+    TestTrue(TEXT("Release"),Reader.submit(Next,"cast").ok);
+    TestTrue(TEXT("Retry"),Reader.submit(Next,"cast").ok);
+    TestFalse(TEXT("Conflicting retry"),Reader.submit(Next,"cancel").ok);
     return true;
 }
 #endif

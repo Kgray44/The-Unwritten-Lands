@@ -14,6 +14,9 @@ int main(){
     assert(act("invite")&&!s.submit(id+2,"accept",{},9).ok&&act("decline")&&act("steer")&&act("bind"));
     assert(s.stock.core.joules==300&&s.lamp==300&&!act("bind"));
     auto data=s.save();
+    Session land;assert(land.readExtension(data,31,1)&&land.lamp==300);
+    assert(!land.readExtension(data,31,2)&&!land.readExtension(data,32,1)&&land.save()==data);
+    assert(land.readExtension({},31,2)&&!land.awake&&land.log.empty()&&land.stock.graph.World==2);
     auto corrupt=data;corrupt.replace(corrupt.find("101"),3,"102");
     assert(!s.restore(corrupt)&&s.save()==data);
     assert(s.restore(data)&&s.restore(data)&&!s.restore("AE2")&&!s.restore(data.substr(0,data.size()-1)));

@@ -54,6 +54,8 @@ struct Session : RuleSet {
     std::string status() const;
     std::string save() const;
     bool restore(const std::string&);
+    bool readExtension(const std::string& data,Id seed,Id world);
+    bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
     bool collect(Id item);
     bool fit(Id item,bool remove=false);

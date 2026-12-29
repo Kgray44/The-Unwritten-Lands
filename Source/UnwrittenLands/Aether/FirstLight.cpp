@@ -310,6 +310,15 @@ std::string Session::save()const{
     for(unsigned char byte:out)sum=(sum^byte)*16777619u;
     return out+"END "+std::to_string(log.size())+" "+std::to_string(sum)+"\n";
 }
+// A Waymark without an Aether extension stays Natural. A mismatched or
+// incomplete extension may never replace the currently playable world.
+bool Session::readExtension(const std::string& data,Id seed,Id world){
+    if(!world)return false;
+    Session candidate(seed,world);
+    if(!data.empty()&&(!data.starts_with("AE2 ")||!candidate.restore(data)||
+        candidate.origin!=seed||candidate.stock.graph.World!=world||!candidate.canBookmark()))return false;
+    *this=std::move(candidate);return true;
+}
 bool Session::restore(const std::string& data){
     if(data.size()>900000)return false;
     std::istringstream in(data);
@@ -332,6 +341,9 @@ bool Session::restore(const std::string& data){
             }else if(next.save()!=data)return false;
             *this=std::move(next);return true;
         }
+        // These AE1 receiver operations changed energy or stock semantics.
+        // Preserve their source rather than silently replaying different work.
+        if(legacy&&(line=="coil"||line=="lift"||line=="grow"))return false;
         if(!next.submit(next.log.size()+1,line,{},practiceActor(line)).ok)return false;
     }
     return false;
