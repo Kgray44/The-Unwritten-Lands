@@ -10,6 +10,7 @@ src = root / "Source/UnwrittenLands"
 parser = argparse.ArgumentParser()
 parser.add_argument("--play", type=pathlib.Path, metavar="JOURNAL")
 parser.add_argument("--sanitize", action="store_true")
+parser.add_argument("--candidate", action="store_true", help="Enable the pinned draft adapters in Candidate.py")
 args = parser.parse_args()
 compiler = shutil.which("g++") or shutil.which("clang++")
 if not compiler:
@@ -21,11 +22,9 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
     names = ["Checks", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Field", "Outing", "Wing"]
-    if (src / "Compass/WorldRules.h").exists() and (src / "Artisan/BankGather.h").exists() and (root / "Tests/Aether/Compass.cpp").exists():
-        flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1"])
+    if args.candidate:
+        flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
-    if (src / "Architect/Beam.h").exists():
-        flags.append("-DAETHER_WITH_BEAM=1")
     model = folder / "FirstLight.o"
     subprocess.run([compiler, *flags, "-c", src / "Aether/FirstLight.cpp", "-o", model], check=True)
     for name in (["Walk"] if args.play else [*names, "Walk"]):

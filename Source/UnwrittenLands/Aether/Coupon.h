@@ -3,6 +3,7 @@
 #include <sstream>
 #include <string>
 #include <algorithm>
+#include <cmath>
 namespace Aether {
 // Fictional bench coupons. No coupon is an inventory grant. Response
 // factors are game calibration, never inferred from real species data.

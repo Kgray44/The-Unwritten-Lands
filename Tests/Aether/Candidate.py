@@ -25,4 +25,4 @@ with tempfile.TemporaryDirectory() as temp:
             (out / src / path).parent.mkdir(parents=True, exist_ok=True)
             (out / src / path).write_bytes(subprocess.check_output(
                 ["git", "show", f"{pin}:{src}/{path}"], cwd=root))
-    subprocess.run(["python3", "Tools/Aether.py"], cwd=out, check=True)
+    subprocess.run(["python3", "Tools/Aether.py", "--candidate"], cwd=out, check=True)
