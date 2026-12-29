@@ -4,6 +4,7 @@
 #include "Receiver.h"
 #include "Mooring.h"
 #include "Keepsake.h"
+#include "InkPress.h"
 #include "Observatory.h"
 #include "WeatherLot.h"
 #if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
@@ -81,6 +82,7 @@ struct Lift {
 // Isolated receiving fixtures. Each accepted operation is applied to a
 // candidate copy before the caller commits the cost and the changed lot.
 struct Outing : WeatherLot, Mooring, Passage, Observatory, Keepsake {
+    InkPress press;
     int soilG=2000,bermG=0,plantWaterG=0,nutrients=2;
     Circuit dc;
     Artisan::Plot plot{1,303,1,1,0,10};
@@ -91,6 +93,7 @@ struct Outing : WeatherLot, Mooring, Passage, Observatory, Keepsake {
         auto tick=[&](int& value){value-=int(std::min<std::uint64_t>(seconds,value));};
         tick(projection);tick(aurora);tick(petals);tick(vibrationJ);
         if(written&&!inkG)tick(inkJ);
+        press.advance(seconds);
         thaw(seconds);
     }
     int propose(const std::string& c,bool wearer,Custody& stock){

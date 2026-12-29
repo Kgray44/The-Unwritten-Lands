@@ -1,0 +1,34 @@
+awakening
+bank
+inspect
+sketch
+recover
+gather 101
+assemble
+equip
+note The crescent over the wheel
+reserve ink
+grind fast
+advance 1
+grind fast
+advance 1
+blend ink
+charge ink
+advance 1
+print ink
+note A second moon below
+ink1 long
+guide ink
+guide ink
+advance 1
+guide ink
+advance 1
+guide ink
+guide ink
+advance 1
+guide ink
+advance 1
+guide ink
+open folio
+advance 8
+folio

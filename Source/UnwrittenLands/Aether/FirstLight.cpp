@@ -499,6 +499,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    if(!host&&site.press.active()&&(c=="mix"||c=="expose"||c=="write"))return no("Finish the reserved ink lot first.");
     if(watch.engaged()&&(c=="lamp bearing"||c=="open path"||c=="perform"||c=="expose"||c.starts_with("wire ")))
         return no("Stop watch at the lantern before sharing the socket.");
     if(cuff.active&&!Cuff::action(c)&&!c.starts_with("advance ")&&!c.starts_with("dormant ")&&c!="cancel"&&c!="stow")
@@ -716,6 +717,14 @@ Result Session::apply(const std::string& c,Focus f){
         return no("The swallow still needs that path and socket.");
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(!host&&InkPress::action(c)){
+        if(!sketch||!f.aimed||!safeRules()||!alteration)return no("Sketch, face the practice mill and check world rules.");
+        const bool recover=c=="release ink"||c=="open folio"||c=="close folio";
+        if(!recover&&(!equipped||!stock.complete(shaft)||winding.fault()))return no("Equip the complete working staff.");
+        auto pending=stock;auto lot=site;
+        if(auto why=lot.press.step(c,pending,lot,lot.heatJ,elapsed,log.size()+1,host,bench.staff.World,peak,book.note))return no(why);
+        stock=pending;site=lot;return {true,site.press.page(site)};
+    }
     if(host&&Nightwatch::action(c)){
         if(!f.aimed)return no("Face the lantern.");
         auto next=watch;

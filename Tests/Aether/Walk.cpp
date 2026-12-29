@@ -431,6 +431,7 @@ int main(int argc,char** argv){
             std::cout<<"Use rig ridge instead of rig deck for Coast 1166. With sail use nose down/up, bank left/right, trim level. Altitude: climb, level, descend, approach then advance 10. With sail use free yaw, turn port or turn starboard, lock yaw. Free sail: rig deck, equip, fairwind 0, stow, board deck 80, launch ship, spread sail, turn port, advance 10, straight, turn starboard, snub rope within 2 m or reef sail, land ship. Practice ambient wind: breeze 400 0 in cm/s while sailing.\n";
             std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig then advance 10, isolate rig, lost footing.\n";
             std::cout<<"Cradle: load, unload, trim, hoist, set sail, port helm, fairwind 0, advance 10, starboard helm, advance 10, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
+            std::cout<<"Scribe mill: equip, folio, ink1 short or ink1 long. Repeat guide ink, advance 1 after each grind or charge. Or reserve ink, release ink, grind slow or grind fast, blend ink, charge ink, print ink, open folio, close folio.\n";
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > turn beam, shift beam, align beam > install (or lower, sera leave), load, unload, mix > expose > write\n"
@@ -481,6 +482,8 @@ int main(int argc,char** argv){
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
             std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
+        }else if(!shore&&s.awake&&s.sketch&&c=="folio"){
+            std::cout<<s.site.press.page(s.site)<<"\n";
         }else if(shore&&s.sketch&&c=="leaves"){
             std::cout<<fieldNotes(s);
         }else if(shore&&c=="wick"&&(s.watch.history||(s.awake&&s.sketch))){
@@ -499,6 +502,7 @@ int main(int argc,char** argv){
             if(shore&&(s.watch.history||s.bound))std::cout<<s.watch.page(s)<<"\n";
             if(shore&&s.cuff.active)std::cout<<s.cuff.page(s)<<"\n";
             if(shore&&field.terrain>=35)std::cout<<field.skyPage();
+            if(!shore&&(s.site.press.active()||s.site.press.pages))std::cout<<s.site.press.page(s.site)<<"\n";
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
