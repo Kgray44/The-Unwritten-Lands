@@ -395,9 +395,15 @@ FTrace Scope(const AIsland& Land){
             if(M.score.running())Out.ScoreCursor=M.score.age;
             for(int I=0;I<Sheet.duration;++I){
                 int Light=0,Wind=0;
+                using Mark=FTrace::EMark;
+                auto WaterMark=Mark::Rest;
                 for(const auto& Cue:Sheet.cues)if(Cue.on(I)){
-                    if(Cue.optical())Light=Cue.watts();else Wind=Cue.watts();
+                    if(Cue.optical())Light=Cue.watts();
+                    else if(!Cue.water())Wind=Cue.watts();
+                    else WaterMark=Cue.flow()==100?Mark::Spire:Cue.flow()==200?Mark::Fan:
+                        Cue.kind=="dew"?Mark::Leaf:Mark::Bell;
                 }
+                Out.ScoreWater.Add(WaterMark);
                 Out.ScoreLanes.Emplace(float(Light),float(Wind));
             }
         }
@@ -412,7 +418,7 @@ FTrace Scope(const AIsland& Land){
         Out.FanCm=float(100.*Aether::Kingfisher::height(M.works,200));
         Out.SpireCm=float(100.*Aether::Kingfisher::height(M.works,100));
         Out.SpringJ=float(M.spray.springJ);
-        Out.FlowMl=M.spray.flow;
+        Out.FlowMl=M.nozzle();
         Out.GuidingPetal=M.guiding()?M.path.lit():-1;
         for(int I=0;I<M.path.count;++I){
             const auto P=M.path.points[I];
@@ -459,7 +465,7 @@ FString Page(const AIsland& Land){
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
     if(M.score.selected||!M.score.draft.name.empty()||!M.score.library.empty()){
-        const auto Scores=M.score.page(M,R.ScoreDepth,M.stock.core.joules);
+        const auto Scores=M.score.page(M,R.ScoreDepth,M.stock.core.joules)+M.waterPage();
         Hint+=FString(UTF8_TO_TCHAR(Scores.c_str()))+TEXT("\n");
     }
     const auto StarPage=R.Trip.skyPage();
@@ -525,13 +531,13 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     }
     const std::string ScoreEdit=TCHAR_TO_UTF8(*Action);
     if(ScoreEdit.starts_with("rehearse ")){
-        const auto Preview=M.score.rehearse(ScoreEdit,M);
+        const auto Preview=M.rehearsal(ScoreEdit);
         return FString(UTF8_TO_TCHAR(Preview.c_str()));
     }
     if(Aether::SpellScore::editCommand(ScoreEdit)){
         R.TraceOpen=false;
         if(!T.command(ScoreEdit))return TEXT("Check draft, cue order, units and limits. Previous page kept.");
-        if(ScoreEdit.starts_with("learn score1 "))return FString::Printf(
+        if(ScoreEdit.starts_with("learn score1 ")||ScoreEdit.starts_with("learn score2 "))return FString::Printf(
             TEXT("Copied to %d. Review before /select score %d."),int32(M.score.library.size()),int32(M.score.library.size()));
         return TEXT("Page updated. Only sealed scores can be performed.");
     }
@@ -1031,8 +1037,15 @@ void Step(AIsland& Land,double Time){
     const bool Connected=M.bird.flying()?FlightClear():((M.leadCm||M.path.held())?PathClear():Open);
     // A restored score is fixed to the original lantern, never to the
     // viewer. Suppress the field while the host cannot validate contact.
-    R.ScoreConnected=Open&&H->CollisionReady()&&Lamp->Piece.At.Equals(
+    const bool SocketPresent=Open&&H->CollisionReady()&&Lamp->Piece.At.Equals(
         FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.);
+    // Stored water needs its own runner, even when no new flow is taken.
+    const auto OriginalInlet=[&](){
+        const auto Q=ChannelAt(Land,R);
+        return Q.current&&Q.world==M.stock.graph.World&&Q.terrain==T.terrain&&
+            Q.socket==M.host&&Q.segment==M.works.inlet;
+    };
+    R.ScoreConnected=SocketPresent&&(!M.watering()||OriginalInlet());
     if(M.score.running())R.Column=Position(Land,T.shore.lamp);
     // The bench is a work surface, never a timber grant. Require an
     // unobstructed long edge on a real, host-built piece for assembly.
@@ -1142,7 +1155,9 @@ void Step(AIsland& Land,double Time){
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
     const bool InTransit=M.bird.flying();
+    const auto EarlierDoses=M.fall.doses;
     if(Elapsed&&!T.tick(Elapsed,M.score.running()?R.ScoreConnected:Connected)){R.Clear();return;}
+    if(M.fall.doses>EarlierDoses)R.DewStart=Time;
     R.Last+=Elapsed;
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
@@ -1203,15 +1218,15 @@ void Step(AIsland& Land,double Time){
         R.Cup->SetVisibility(M.fall.learned);
         R.CupNeedle->SetVisibility(M.fall.learned);
         R.CupNeedle->SetRelativeRotation(FRotator(0.,0.,-60.+20.*M.spray.springJ));
-        const bool Spraying=Connected&&M.spray.left&&M.works.sensor&&!M.works.jam;
-        const double Apex=Spraying?100.*Aether::Kingfisher::height(M.works,M.spray.flow):0.;
+        const bool Spraying=(M.watering()?R.ScoreConnected:Connected)&&M.nozzle()>0&&M.works.sensor&&!M.works.jam;
+        const double Apex=Spraying?100.*Aether::Kingfisher::height(M.works,M.nozzle()):0.;
         for(int I=0;I<12;++I){
             auto& Bead=R.SprayBeads[I];
             Bead->SetVisibility(Spraying);
             if(!Spraying)continue;
             const double Flight=FMath::Sqrt(8.*Apex/980.665);
             const double U=FMath::Fmod((I+.5)/12.+(Still?0.:Time/Flight),1.);
-            const double Spread=M.spray.flow==200?3.*(I%3-1):0.;
+            const double Spread=M.nozzle()==200?3.*(I%3-1):0.;
             Bead->SetRelativeLocation({-23.+Spread*4.*U*(1.-U),-8.+16.*U,4.+4.*U*(1.-U)*Apex});
         }
         const double Phase=(Time-R.Fired)/.16;
@@ -1585,7 +1600,9 @@ void Step(AIsland& Land,double Time){
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
                 Message=TEXT("Destination blocked. Parcel stays on its original pad.");
-            else if((Cmd=="perform"||Cmd=="end score")&&!R.ScoreConnected)
+            else if(Cmd=="perform"&&M.score.selected&&M.score.live().hydraulic()&&!OriginalInlet())
+                Message=TEXT("Wait for the original channel and the fitted wheel.");
+            else if((Cmd=="perform"||Cmd=="end score")&&!SocketPresent)
                 Message=TEXT("Restore the original lantern and clear its socket.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
@@ -1810,6 +1827,33 @@ bool FAetherPoolglass::RunTest(const FString&)
     TestTrue(TEXT("One recovery"),Reader->command("equip")&&Place(*Reader,"fold pool")&&
         !Place(*Reader,"fold pool")&&M.stock.core.joules==572&&!M.pool.charge);
     return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRainwright,"Unwritten.Aether.Rainwright",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherRainwright::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,13501,321});
+    },true);
+    if(!TestTrue(TEXT("Fixture stroke"),Fill.ok))return false;
+    for(auto Cmd:{"advance 1","equip","pulse slow","advance 1","pulse even","advance 1",
+                  "pulse quick","sketch even","advance 1"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    for(auto Cmd:{"inscribe Wick 1 1","light","aim","cast","steer","bind","advance 1",
+                  "score Rainwright","cue 0 spire 8","cue 0 lamp 3 8","cue 8 chime 1","cue 9 dew 1",
+                  "cue 10 lamp 5 3","seal score","perform","stow","advance 4"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    auto Reader=MakeUnique<Aether::Reach>();
+    if(!Reader->read(Bank->bytes(),31,32,33,34))return false;
+    const auto& M=Reader->model;
+    TestTrue(TEXT("Missing inlet holds"),Reader->tick(8000,false)&&M.works.basinMl==400);
+    TestTrue(TEXT("Gravity pays the cup"),Reader->tick(5000)&&M.site.vibrationJ==1&&M.spray.struckJ==1);
+    TestTrue(TEXT("One living shoot"),Reader->tick(4000)&&M.works.rootMl==100&&M.site.plot.VolumeCm3==12);
+    return TestTrue(TEXT("Whole score paid once"),M.stock.core.joules==548&&M.works.balanced()&&!M.watering());
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherKingfisher,"Unwritten.Aether.Kingfisher",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0)+(Trace.ScoreSpan?94:0));}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0)+(Trace.ScoreSpan?128:0));}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -243,11 +243,18 @@ public:
             const float Step=384.f/Trace.ScoreSpan;
             Stroke({{14,Y+37},{398,Y+37}},.6f);
             Stroke({{14,Y+78},{398,Y+78}},.6f);
+            Stroke({{14,Y+114},{398,Y+114}},.6f);
             for(int32 I=0;I<Trace.ScoreLanes.Num();++I){
                 const auto Cue=Trace.ScoreLanes[I];
                 const float X=14.f+Step*(I+.5f);
                 if(Cue.X>0)Stroke({{X,Y+37},{X,Y+33-Cue.X}},2.8f);
                 if(Cue.Y>0)Stroke({{X-2,Y+78},{X+2,Y+74-3*Cue.Y}},1.8f);
+                using Mark=FirstLight::FTrace::EMark;
+                const auto Sign=Trace.ScoreWater[I];
+                if(Sign==Mark::Spire)Stroke({{X,Y+114},{X,Y+90},{X+2,Y+95}},1.6f);
+                if(Sign==Mark::Fan)Stroke({{X-3,Y+98},{X,Y+114},{X+3,Y+98}},1.6f);
+                if(Sign==Mark::Bell)Stroke({{X,Y+93},{X-3,Y+107},{X+3,Y+107},{X,Y+93}},1.6f);
+                if(Sign==Mark::Leaf)Stroke({{X,Y+114},{X-3,Y+100},{X+3,Y+91},{X,Y+114}},1.6f);
                 if(I==Trace.ScoreCursor)Stroke({{X-3,Y+1},{X,Y+4},{X+3,Y+1}},2.f);
             }
         }
@@ -525,7 +532,7 @@ void SWayfinderMenu::Grimoire()
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SBox)
                 .Visibility(Study.ScoreSpan?EVisibility::Visible:EVisibility::Collapsed)
-                [ Words(TEXT("Score · light above, air below. Each stroke spans one second. Draft first."),13) ] ]
+                [ Words(TEXT("Score · light, air, then water. Each stroke spans one second. Draft first."),13) ] ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,Study)
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
@@ -536,6 +543,7 @@ void SWayfinderMenu::Grimoire()
                 .Visibility(Study.ScoreCode.IsEmpty()?EVisibility::Collapsed:EVisibility::Visible)
                 .Text(FText::FromString(Study.ScoreCode)) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("/score Dawn · /cue 0 lamp 5 4 · /cue 0 ring 12 4 1 · /rehearse 2 · /revise score 1 · /replace cue 2 0 ring 12 4 -1 · /select score 1 · /discard score"),13) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("At the wheel · learn Dew Stitch, then /score Rainwright · /cue 0 spire 8 or /cue 0 fan 8 · /cue 8 chime 1 · /cue 9 dew 1 · /rehearse 9"),13) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /wing 125, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
                 .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))

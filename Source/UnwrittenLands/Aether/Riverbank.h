@@ -44,6 +44,8 @@ struct FTrace {
     int32 FlowMl=0;
     TArray<FVector2f> Petals;
     TArray<FVector2f> ScoreLanes;
+    enum class EMark : uint8 { Rest, Spire, Fan, Bell, Leaf };
+    TArray<EMark> ScoreWater;
     FString ScoreCode;
     int32 ScoreSpan=0,ScoreCursor=-1;
     int32 GuidingPetal=-1;
