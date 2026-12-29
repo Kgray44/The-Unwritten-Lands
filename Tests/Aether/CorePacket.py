@@ -1,0 +1,84 @@
+"""Exercise only the ordinary patch against the pinned base in a private temporary index."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root/"Tools"))
+import AetherPacket as packet
+
+
+def refused(function, *args):
+    try:
+        function(*args)
+    except ValueError:
+        return
+    raise AssertionError("unexpected admission")
+
+
+def smoke(files, temp):
+    cc = shutil.which("g++") or shutil.which("clang++")
+    if not cc:
+        raise SystemExit("A C++20 compiler is required.")
+    flags = [cc, "-std=c++20", "-DTUL_PORTABLE_HYDROLOGY=1", "-Wall", "-Wextra", "-Werror"]
+    src = Path("Source/UnwrittenLands")
+    control = ["ReturnGuard", "Nightwatch", "Reach"]
+    unit = src/"Aether/FirstLight.cpp"
+    tests = [Path("Tests/Aether")/(name+".cpp") for name in control]
+    # Ask the real compiler for the dependency closure. Materialize source
+    # from the patched index only. The three external drivers come from HEAD.
+    deps = subprocess.check_output([*flags, "-I", src, "-MM", unit, *tests], cwd=root, text=True)
+    paths = {(root/name).resolve().relative_to(root) for name in deps.split()
+             if not name.endswith(":") and name!=chr(92)}
+    with packet.isolated_index(packet.BASE) as env:
+        packet.git("apply", "--cached", "-", data=files["01-ordinary.patch"], env=env)
+        for path in sorted(paths):
+            target = temp/path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if path in tests:
+                target.write_bytes(packet.git("show", "HEAD:"+str(path)))
+            else:
+                assert path.is_relative_to(src) and path.suffix in (".h",".inl",".cpp")
+                target.write_bytes(packet.git("show", ":"+str(path), env=env))
+    flags += ["-I", temp/src]
+    model = temp/"model.o"
+    subprocess.run([*flags, "-c", temp/unit, "-o", model], check=True)
+    for name, path in zip(control, tests):
+        exe = temp/name
+        subprocess.run([*flags, temp/path, model, "-o", exe], check=True)
+        for phase in (["write", temp/"slot"], ["read", temp/"slot"], []):
+            subprocess.run([exe, *phase], check=True)
+    print("PASS isolated ordinary portable dependencies", len(paths)-len(tests), "three cold pairs")
+
+
+def main():
+    head = packet.oid("HEAD")
+    files = packet.packet(head)
+    manifest = json.loads(files["manifest.json"])
+    assert manifest["head"]==head and not manifest["ready"]
+    assert not packet.preflight(packet.BASE, files)
+    refused(packet.preflight, packet.PRIOR, files)
+    refused(packet.classify, "Content/Vendor.uasset", {"01-ordinary/asset":["Content/Vendor.uasset"]})
+    refused(packet.classify, "Source/X.h", {})
+    refused(packet.classify, "Source/X.h", {"01-ordinary/a":["Source/X.h"], "03-portable/b":["Source/X.h"]})
+    with tempfile.TemporaryDirectory() as scratch:
+        temp = Path(scratch)
+        for name, body in files.items():
+            (temp/name).write_bytes(body)
+        packet.verify(temp, files)
+        for name, body in files.items():
+            (temp/name).write_bytes(body[:-1])
+            refused(packet.verify, temp, files)
+            (temp/name).write_bytes(body)
+        (temp/"extra").touch()
+        refused(packet.verify, temp, files)
+        smoke(files, temp)
+    print("PASS preimage conflicts, duplicate classification, unexpected content, truncation and reverse trees")
+
+
+if __name__ == "__main__":
+    main()

@@ -202,7 +202,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
-| [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Shore](returns/Aether/Riverbank.md) · Return to the same placed lamp in a fresh Unreal process. |
+| [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Core packet](returns/Aether/CorePacket.md) · Return to the same placed lamp in a fresh Unreal process. |
 | [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify measured regulator traces against a native crank and lamp. |
 | [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Rainproof](returns/Aether/Cuff.md) · [Homecoming](returns/Aether/FirstSteps.md) · [Practice](returns/Aether/FirstLight.md) · Register a real standing cherry and publish the cut from the [accepted canopy](returns/Aether/WaterMill.md). |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Nightwatch](returns/Aether/Nightwatch.md) · [Homecoming](returns/Aether/FirstSteps.md) · [Field ribbons](returns/Aether/Ribbons.md) · [Sunprint](returns/Aether/Sunprint.md) · Verify ink, lens return, focus and dismissal in the manuscript. |
