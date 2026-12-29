@@ -27,12 +27,13 @@ bool Bench::fit(Id item,bool remove){
 static Result no(const char* why){return {false,why};}
 static Result yes(const char* why){return {true,why};}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
-    if(actor!=9)return no("This staff belongs to another explorer.");
+    if(actor!=practiceActor(cmd))return no("This staff belongs to another explorer.");
     if(!serial||serial>log.size()+1)return no("Out of order.");
     if(serial<=log.size()){
         const auto& r=log[serial-1];
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
+    if(focus.expectedStaff&&focus.expectedStaff!=bench.staff.Revision)return no("Stale staff revision.");
     if(log.size()>=8192||cmd.size()>96||cmd.find_first_of("\r\n")!=std::string::npos)
         return no("Practice journal limit.");
     auto result=apply(cmd,focus);
@@ -45,7 +46,7 @@ Result Session::apply(const std::string& c,Focus f){
         aiming=false; mote=0;
         if(!air.anchored)air.left=0;
         if(c!="cancel")equipped=selected=false;
-        if(c=="natural"){awake=false;profile=c;peak=0;}
+        if(c=="natural"){air.left=0;awake=false;profile=c;peak=0;}
         return yes("Channel closed.");
     }
     if(c=="awakening"||c=="whispers"||c=="arcane"||c=="mythic"||c=="custom"){
@@ -61,6 +62,7 @@ Result Session::apply(const std::string& c,Focus f){
         peak=value;return yes("Peak changed for new casts.");
     }
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
+    if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
     if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
     if(c=="prepared"&&!crystal&&!inspected){
         if(!bench.fit(101))return no("Bench refused.");
@@ -187,7 +189,10 @@ std::string Session::status()const{
 std::string Session::save()const{
     std::string out="AE1\n";
     for(auto& r:log)out+=r.command+"\n";
-    return out+"END "+std::to_string(log.size())+"\n";
+    // Detect accidental edits and torn records. This is not authentication.
+    std::uint32_t sum=2166136261u;
+    for(unsigned char byte:out)sum=(sum^byte)*16777619u;
+    return out+"END "+std::to_string(log.size())+" "+std::to_string(sum)+"\n";
 }
 bool Session::restore(const std::string& data){
     if(data.size()>900000)return false;
@@ -200,7 +205,7 @@ bool Session::restore(const std::string& data){
             if(next.save()!=data)return false;
             *this=std::move(next);return true;
         }
-        if(!next.submit(next.log.size()+1,line).ok)return false;
+        if(!next.submit(next.log.size()+1,line,{},practiceActor(line)).ok)return false;
     }
     return false;
 }

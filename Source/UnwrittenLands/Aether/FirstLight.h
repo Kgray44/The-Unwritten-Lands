@@ -16,7 +16,11 @@ struct Bench {
     bool fit(Id item, bool remove=false);
 };
 struct Result { bool ok; std::string reason; };
-struct Focus { bool clear=true, near=true, aimed=true; };
+struct Focus { bool clear=true, near=true, aimed=true; Id expectedStaff=0; };
+// The terminal can play both roles. A native connection supplies its own identity.
+inline Id practiceActor(const std::string& c){
+    return c.starts_with("sera ")||c=="join"||c=="accept"||c=="decline"||c=="revoke"?10:9;
+}
 struct Receipt { std::string command, message; };
 struct Session {
     Bench bench;

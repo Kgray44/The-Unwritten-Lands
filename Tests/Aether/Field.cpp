@@ -22,7 +22,7 @@ int main(){
     m={};core=600;m.buffer=600;assert(m.run(core)==150&&core==600);
     std::cout<<"PASS mill 600 = 150 + 280 + 70 + 100 J\n";
     Session s;
-    auto act=[&](const char* c){return s.submit(s.log.size()+1,c).ok;};
+    auto act=[&](const char* c){return s.submit(s.log.size()+1,c,{},practiceActor(c)).ok;};
     assert(act("awakening")&&act("prepared")&&act("equip")&&act("inspect")&&act("sketch"));
     assert(act("teach")&&!act("edit test 999999999999 1 1")&&!act("edit loop 12 0 -1"));
     assert(act("edit Return 12 4 -1")&&act("autumn")&&!act("autumn")&&act("advance 2"));

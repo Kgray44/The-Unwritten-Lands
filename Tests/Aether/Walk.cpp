@@ -8,8 +8,9 @@ using namespace Aether;
 int main(int argc,char** argv){
     if(argc!=2)return 2;
     Session s;
-    auto act=[&](std::string c){return s.submit(s.log.size()+1,c);};
+    auto act=[&](std::string c){return s.submit(s.log.size()+1,c,{},practiceActor(c));};
     std::string path=argv[1], c;
+    bool writable=!std::filesystem::exists(path);
     std::cout<<"First Light | isolated practice | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
@@ -36,7 +37,9 @@ int main(int argc,char** argv){
                 else std::cout<<point.x<<","<<point.z<<" m -> "<<a.Wind.x<<" "<<a.Wind.y<<" "<<a.Wind.z<<" m/s\n";
             }
         }else if(c=="save"){
+            if(!writable){std::cout<<"Resume existing journal first, or choose a fresh path.\n";continue;}
             auto tmp=path+".part";
+            if(std::filesystem::exists(tmp)){std::cerr<<"Partial file exists. Choose a fresh path.\n";return 1;}
             std::ofstream out(tmp,std::ios::binary);
             out<<s.save();out.close();
             if(!out||std::rename(tmp.c_str(),path.c_str())){std::cerr<<"Save failed\n";return 1;}
@@ -46,6 +49,7 @@ int main(int argc,char** argv){
             if(!in||std::filesystem::file_size(path)>900000||!s.restore({std::istreambuf_iterator<char>(in),{}})){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
+            writable=true;
         }else{
             auto r=act(c);
             std::cout<<(r.ok?"":"Refused: ")<<r.reason<<"\n";

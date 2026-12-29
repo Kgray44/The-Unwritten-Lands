@@ -10,7 +10,7 @@ int main(){
     assert(rig.raise()&&!rig.install(1));
     rig.release();assert(!rig.install(9)&&rig.heat==1962&&rig.source==538);
     Session s;
-    auto act=[&](const char* c){return s.submit(s.log.size()+1,c).ok;};
+    auto act=[&](const char* c){return s.submit(s.log.size()+1,c,{},practiceActor(c)).ok;};
     assert(act("awakening")&&act("prepared")&&act("equip"));
     assert(act("invite beam")&&act("join")&&!act("lift")&&act("sling")&&act("lift"));
     assert(!act("natural")&&act("install")&&!act("install"));
