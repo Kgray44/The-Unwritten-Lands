@@ -39,19 +39,19 @@ static void Trial(bool Throttled)
     const auto& T=Machine.Network();
     const auto& M=Machine.State();
     CHECK_FLOW(T.Ratios[L.Index(Gen)]==-2. && M.CellId==Pack && !M.StoredJ);
-    const FGuid World(1,2,3,4);
-    constexpr int64 Unit=1000000000;
-    FStore A{World,FGuid(1,0,0,0),0,Unit,2*Unit,0.,1.};
-    FStore B{World,FGuid(2,0,0,0),0,0,2*Unit,0.,1.};
+    const StoreKey World{1,2,3,4};
+    constexpr std::int64_t Unit=1000000000;
+    FStore A{World,StoreKey{1,0,0,0},0,Unit,2*Unit,0.,1.};
+    FStore B{World,StoreKey{2,0,0,0},0,0,2*Unit,0.,1.};
     FShaftPort Supply(A,B);
     FRequest R{World,A.Id,B.Id,0,0,.5,0.,4.,0.,.8};
     double Taken=0.,Peak=0.,BankOnly=0.;
-    for (uint64 Tick=1;Tick<=110;++Tick)
+    for (std::uint64_t Tick=1;Tick<=110;++Tick)
     {
         const bool Open=Tick<=(Throttled ? 30u : 1u);
         R.SignedM3s=Open ? (Throttled ? .015 : 4.) : 0.;
         R.RevisionA=A.Revision; R.RevisionB=B.Revision;
-        const int64 Old=A.VolumeUL;
+        const std::int64_t Old=A.VolumeUL;
         const auto Out=Machine.Advance(Supply,Tick,A,B,R);
         CHECK_FLOW(Out.Accepted && Out.Published && !M.Trip && A.VolumeUL+B.VolumeUL==Unit);
         CHECK_FLOW(std::abs(Out.TakenJ-Out.DeltaKineticJ-Out.DeltaStoredJ-Out.LightJ-Out.HeatJ)<1.e-7);
