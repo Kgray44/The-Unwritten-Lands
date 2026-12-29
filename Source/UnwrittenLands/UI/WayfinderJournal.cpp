@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0));}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0));}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -237,6 +237,27 @@ public:
             Stroke({{10,85},{410,85}},.5f);
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
+        }
+        if(Trace.HasPool){
+            const float Top=(Trace.Petals.IsEmpty()?94.f:274.f)+(Trace.KnowsPath?122.f:0.f);
+            // Three rows of soundings. Line length marks relative depth.
+            // A compass diamond follows the cursor even without colour.
+            int32 Deep=1;
+            for(int D:Trace.PoolDepth)Deep=FMath::Max(Deep,D);
+            Stroke({{18,Top+4},{400,Top+4}},.65f);
+            for(int I=0;I<9;++I){
+                const float X=77.f+128.f*(I%3),Y=Top+26.f+46.f*(I/3);
+                const float Span=42.f*Trace.PoolDepth[I]/Deep;
+                if(Span>0.f)Stroke({{X-Span,Y+14},{X,Y+16},{X+Span,Y+14}},1.f);
+                else Stroke({{X-4,Y-4},{X+4,Y+4},{X,Y},{X-4,Y+4},{X+4,Y-4}});
+                if(Trace.StarCursor==I+1)
+                    Stroke({{X-18,Y},{X,Y-14},{X+18,Y},{X,Y+14},{X-18,Y}},1.f);
+                if(Trace.StarMask&(1<<I)){
+                    const float R=Trace.StarPulse==I?12.f:8.f;
+                    Stroke({{X,Y-R},{X+2,Y-2},{X+R,Y},{X+2,Y+2},{X,Y+R},
+                            {X-2,Y+2},{X-R,Y},{X-2,Y-2},{X,Y-R}},1.8f);
+                }
+            }
         }
         if(Trace.KnowsPath){
             // Compare both jets at the same scale. The dashed lip is 20 cm up.
@@ -369,6 +390,17 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     const auto Study=FirstLight::Scope(*Land);
+    if(!Study.HasPool)Change(TEXT("Poolglass · measure the stream, 3 J"),TEXT("ready sound pool"),0);
+    else{
+        Change(TEXT("Previous sounding"),TEXT("pool cursor"),-1);
+        Change(FString::Printf(TEXT("Toggle star %d · %d cm"),Study.StarCursor,Study.PoolDepth[Study.StarCursor-1]),
+            FString::Printf(TEXT("ready star %d"),Study.StarCursor),0);
+        Change(TEXT("Next sounding"),TEXT("pool cursor"),1);
+        Change(TEXT("Ripple · shallow to deep"),TEXT("ready ripple"),0);
+        Change(TEXT("Light the pool for 20 s"),TEXT("ready light pool"),0);
+        Change(TEXT("Fold light into the core"),TEXT("ready fold pool"),0);
+        Change(TEXT("Clear the sounding"),TEXT("ready clear pool"),0);
+    }
     if(Study.KnowsPath){
         Change(TEXT("Kingfisher · fan, 200 mL/s"),TEXT("ready fan spray"),0);
         Change(TEXT("Kingfisher · spire, 100 mL/s"),TEXT("ready spire spray"),0);
@@ -475,14 +507,14 @@ void SWayfinderMenu::Grimoire()
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Copy a pattern · no private notes"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsReadOnly(true)
                 .Text(FText::FromString(FirstLight::Share(*Land))) ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Enter a note, /learn leaf1 … or /ready feed"),13) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
                 .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))
                 .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
-                        const FString Edit=(Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
+                        const FString Edit=(Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
                             Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;

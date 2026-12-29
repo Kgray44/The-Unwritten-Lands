@@ -36,6 +36,9 @@ struct FTrace {
     bool WaterStudy=false;
     int32 EchoMJ[3]{};
     int32 RootDoses=0;
+    int32 StarCursor=1,StarMask=0,StarPulse=-1;
+    int32 PoolDepth[9]{};
+    bool HasPool=false;
     bool KnowsPath=false;
     float FanCm=0,SpireCm=0,SpringJ=0;
     int32 FlowMl=0;

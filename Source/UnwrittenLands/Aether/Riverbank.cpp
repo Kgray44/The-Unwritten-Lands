@@ -66,7 +66,10 @@ struct FRiverbank {
     double Fired=-1,NextWeather=0,EchoStart=-1,DewStart=-1;
     int32 StrengthMJ=0;
     TWeakObjectPtr<USceneComponent> DropBead,Cup,CupNeedle;
-    TWeakObjectPtr<USceneComponent> SprayBeads[12];
+    TWeakObjectPtr<USceneComponent> SprayBeads[12],Stars[9];
+    TWeakObjectPtr<UPointLightComponent> SkyLight;
+    int32 StarCursor=1;
+    std::string StarEdition;
     bool Escort=false;
     FGuid NextLantern;
     double SearchAt=-1,GuidedAt=-1;
@@ -75,7 +78,12 @@ struct FRiverbank {
     int32 Index=0;
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
+    void HideStars(){
+        for(auto& Star:Stars)if(Star.IsValid())Star->SetVisibility(false);
+        if(SkyLight.IsValid())SkyLight->SetVisibility(false,true);
+    }
     void Clear(){
+        StarEdition.clear();StarCursor=1;
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
         Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Cell={};Reader.Reset();Wait=true;Drive=Fired=-1;
     }
@@ -122,6 +130,7 @@ void Interrupt(AIsland& Land){
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.EchoStart=R.DewStart=-1;
     for(auto& Arc:R.Ripples)if(Arc.IsValid())Arc->SetVisibility(false);
+    R.HideStars();
     for(auto& Bead:R.SprayBeads)if(Bead.IsValid())Bead->SetVisibility(false);
     if(R.DropBead.IsValid())R.DropBead->SetVisibility(false);
     R.Wait=true;
@@ -373,6 +382,11 @@ FTrace Scope(const AIsland& Land){
     const auto& R=*Land.RiverLight;
     if(!R.TraceOpen){
         const auto& M=R.Trip.model;
+        Out.HasPool=M.pool.owner!=0;
+        Out.StarCursor=R.StarCursor;
+        Out.StarMask=M.pool.stars;
+        Out.StarPulse=M.pool.bright();
+        for(int I=0;I<9;++I)Out.PoolDepth[I]=M.pool.site.cm[I];
         Out.WaterStudy=M.works.divertedMl>0;
         Out.RootDoses=M.fall.doses;
         Out.KnowsPath=M.fall.learned;
@@ -425,6 +439,8 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    const auto StarPage=M.pool.leaf();
+    Hint+=FString(UTF8_TO_TCHAR(StarPage.c_str()))+TEXT("\n");
     if(M.fall.learned){
         const auto SprayPage=M.spray.leaf(M.works,M.site,M.peak,false);
         Hint+=FString(UTF8_TO_TCHAR(SprayPage.c_str()))+TEXT("\n");
@@ -455,7 +471,10 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","pulse slow","equip","pulse even","equip","pulse quick",
     "sketch slow","sketch even","sketch quick","equip","dew stitch",
     "equip","mark path","equip","open path","equip","pour path","close path","erase path",
-    "equip","fan spray","equip","spire spray","stop spray","ring cup","equip","return spray"};
+    "equip","fan spray","equip","spire spray","stop spray","ring cup","equip","return spray",
+    "equip","sound pool","equip","star 1","equip","star 2","equip","star 3","equip","star 4",
+    "equip","star 5","equip","star 6","equip","star 7","equip","star 8","equip","star 9",
+    "equip","ripple","equip","light pool","equip","fold pool","equip","clear pool","equip","copy pool"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -475,6 +494,18 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
+    if(Action.StartsWith(TEXT("stars1 "))){
+        const std::string Code=TCHAR_TO_UTF8(*Action);
+        if(!Aether::Poolglass::edition(Code)||!M.pool.owner||M.pool.charge)
+            return TEXT("Sound a pool, fold its light and enter three to six different cells in order.");
+        R.StarEdition=Code;
+        return Edit(Land,TEXT("ready copy pool"),0);
+    }
+    if(Action==TEXT("pool cursor")){
+        R.StarCursor=1+(R.StarCursor+8+(D<0?-1:1))%9;
+        return FString::Printf(TEXT("Star %d · %d cm. Select Toggle to ready the staff."),
+            R.StarCursor,M.pool.site.cm[R.StarCursor-1]);
+    }
     if(Action==TEXT("escort")){
         R.Untrack();R.Escort=!R.Escort;R.Wait=true;
         for(int32 I=1;I<WorkStart;++I){
@@ -494,6 +525,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
                 Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
+                Which.EndsWith(TEXT(" pool"))||Which.StartsWith(TEXT("star "))||Which==TEXT("ripple")||
                 Which==TEXT("fan spray")||Which==TEXT("spire spray")||Which==TEXT("return spray")||
                 Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
@@ -699,6 +731,14 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
         Part->SetVisibility(false,true);return Part;
     };
     R.Spark=Glow();R.Pool=Glow();
+    R.SkyLight=Glow();
+    R.SkyLight->SetAttenuationRadius(135.f);
+    R.SkyLight->SetLightColor(FLinearColor(.42f,.82f,1.f));
+    for(auto& Star:R.Stars){
+        auto* Dot=Shape(Root,FVector::ZeroVector,{4,4,2},{223,238,249});
+        Dot->SetCastShadow(false);Dot->SetMaterial(0,Homes.LanternGlass());
+        Dot->SetVisibility(false);Star=Dot;
+    }
     return true;
 }
 static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
@@ -1039,6 +1079,7 @@ void Step(AIsland& Land,double Time){
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
     if(R.Reader.Get()!=C||R.Reader.IsStale()){
+        R.HideStars();
         if(R.Reader.IsValid()||R.Reader.IsStale()){
             if(M.trail.armed||M.trail.seconds)T.command("clear trail");
             if(M.wingMounted)T.command("release wing");
@@ -1052,6 +1093,9 @@ void Step(AIsland& Land,double Time){
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
     const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
     for(auto& Wire:R.Leads)Wire->SetVisibility(M.leadCm&&Connected);
+    if(!Connected||!M.pool.charge||!M.links||!M.alteration||M.peak<M.pool.watts()){
+        if(R.SkyLight.IsValid()&&R.SkyLight->IsVisible())R.HideStars();
+    }
     R.Pool->SetVisibility(Connected&&((M.bound&&M.lamp>0)||M.lineLive()),true);
     if(!M.mote&&!R.Bow.craft&&(!M.guiding()||!Connected))R.Spark->SetVisibility(false,true);
     R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
@@ -1187,7 +1231,7 @@ void Step(AIsland& Land,double Time){
            M.works.rail.direction||M.works.feeding){Interrupt(Land);return;}
         FVector Bow;
         if(!Boat->SoloBow(*C,Bow)){Interrupt(Land);return;}
-        R.Tap.reset();R.Wait=true;R.Drive=-1;
+        R.HideStars();R.Tap.reset();R.Wait=true;R.Drive=-1;
         const Aether::Helm Seat{Identity(Boat->WorldIdentity()),Identity(Boat->CraftIdentity()),true,true,true,true};
         const bool Held=PC->IsInputKeyDown(R.Act);
         if(JetSelected){
@@ -1247,6 +1291,34 @@ void Step(AIsland& Land,double Time){
            Ground-FVector(0,0,35),ECC_Visibility,Query)||Hit.ImpactNormal.Z<.82||
            FMath::Abs(Hit.ImpactPoint.Z-Site.FloorZ)>8.)return Aether::SurveyPoint{};
         return Aether::SurveyPoint{true,false,FMath::RoundToInt(Site.FloorZ-Brass.Z)};
+    };
+    auto WaterStar=[&](int X,int Y,FVector& At){
+        At=Brass+FVector(X,Y,0);
+        const auto Site=Land.SampleEnvironment(At);
+        if(!Site.bValid||!Site.Water.Valid||!FMath::IsFinite(Site.Water.SurfaceZ)||
+           !FMath::IsFinite(Site.FloorZ))return 0;
+        const double Depth=Site.Water.SurfaceZ-Site.FloorZ;
+        if(Depth<3.||Depth>500.)return 0;
+        At.Z=Site.Water.SurfaceZ+7.;
+        return int(FMath::RoundToInt(Depth));
+    };
+    auto DrawPool=[&](const std::string& Op)->Aether::Result{
+        if(!Present||!H->CollisionReady()||H->State().World!=Land.WorldId)
+            return {false,"Restore the shore and stand beside the stream."};
+        const FVector Feet=C->GetActorLocation()-FVector(0,0,C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        const FVector Offset=Feet-Brass;
+        if(Offset.ContainsNaN()||Offset.Size2D()>2400.)return {false,"Stay within 24 m of the fitting."};
+        const int X=FMath::RoundToInt(Offset.X),Y=FMath::RoundToInt(Offset.Y);
+        const auto Dry=SurveyFloor(X,Y);
+        if(!Dry.valid||FMath::Abs(Dry.height-Offset.Z)>8.)return {false,"Find dry footing."};
+        auto Read=[&](int DX,int DY){
+            FVector At;
+            const int Depth=WaterStar(DX,DY,At);
+            return Depth&&FVector::Dist(Tip,At)<360.&&Visible(Tip,At,nullptr)&&
+                FVector::DotProduct(View.Vector(),(At-Eye).GetSafeNormal())>.60?Depth:0;
+        };
+        const Aether::Focus Sight{Visible(Hand,Tip,nullptr),true,true};
+        return T.weave(Aether::Custody::Maker,M.log.size()+1,Sight,{X,Y,Dry.height},Op,Read);
     };
     auto ClearLeg=[&](FPetal From,FPetal To){
         FCollisionQueryParams Query(SCENE_QUERY_STAT(AfterrainWay),false,C);
@@ -1382,7 +1454,17 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Cmd=="mark path"){
+            if(Aether::Poolglass::action(Cmd)||Cmd=="copy pool"){
+                const auto Drawn=Cmd=="copy pool"&&R.StarEdition.empty()?
+                    Aether::Result{false,"Enter a stars1 shape in the Grimoire first."}:
+                    DrawPool(Cmd=="copy pool"?R.StarEdition:Cmd);
+                if(Drawn.ok&&(Cmd=="copy pool"||Cmd=="clear pool"))R.StarEdition.clear();
+                if(!Drawn.ok)Message=UTF8_TO_TCHAR(Drawn.reason.c_str());
+                else if(!M.pool.owner)Message=TEXT("Pool cleared.");
+                else Message=FString::Printf(TEXT("Poolglass · %d stars · %d W · %d J held. Read depths in the Grimoire."),
+                    M.pool.size(),M.pool.watts(),M.pool.charge);
+            }
+            else if(Cmd=="mark path"){
                 const auto Drawn=DrawPetal();
                 Message=UTF8_TO_TCHAR(Drawn.reason.c_str());
             }
@@ -1501,6 +1583,25 @@ void Step(AIsland& Land,double Time){
         const auto Status=M.status();
         HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(ActionAt(R.Index)),UTF8_TO_TCHAR(Status.c_str())));
     }
+    // One light follows the shallow-to-deep accent. All other points
+    // share the installation's glass and have no collision or custody.
+    const bool Project=Connected&&M.pool.charge&&M.links&&M.alteration&&M.peak>=M.pool.watts();
+    const int Accent=Still?-1:M.pool.bright();
+    bool AnyStar=false;
+    for(int I=0;I<9;++I){
+        FVector At;
+        const bool Show=Project&&M.pool.selected(I)&&
+            WaterStar(M.pool.site.east(I),M.pool.site.north(I),At)&&Visible(Eye,At,nullptr);
+        R.Stars[I]->SetVisibility(Show);
+        if(!Show)continue;
+        R.Stars[I]->SetWorldLocation(At);
+        const double Radius=I==Accent?.072:.041;
+        R.Stars[I]->SetRelativeScale3D({Radius,Radius,.025});
+        if(!AnyStar||I==Accent)R.SkyLight->SetWorldLocation(At);
+        AnyStar=true;
+    }
+    R.SkyLight->SetIntensity(42.f*M.pool.size());
+    R.SkyLight->SetVisibility(AnyStar,true);
     R.Shaft->SetVisibility(M.equipped,true);
     if(!M.mote){
         R.Untrack();
@@ -1530,6 +1631,30 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherPoolglass,"Unwritten.Aether.Poolglass",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherPoolglass::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","equip"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    auto Place=[](Aether::Reach& Trip,const char* Op){
+        return Trip.weave(Aether::Custody::Maker,Trip.model.log.size()+1,{},{0,100,-8},
+            Op,[](int,int){return 15;}).ok;
+    };
+    for(auto Cmd:{"sound pool","star 2","star 4","star 6","star 8","ripple"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Place(*Bank,Cmd)))return false;
+    if(!Bank->tick(1000)||!Place(*Bank,"light pool")||!Bank->command("stow")||!Bank->tick(5000))return false;
+    auto Reader=MakeUnique<Aether::Reach>();
+    if(!TestTrue(TEXT("Restore sky"),Reader->read(Bank->bytes(),31,32,33,34)))return false;
+    const auto& M=Reader->model;
+    TestTrue(TEXT("Original core and owner"),M.pool.source==M.stock.core.item&&
+        M.pool.owner==Aether::Custody::Maker&&M.pool.charge==75&&M.pool.spent==25);
+    TestTrue(TEXT("One recovery"),Reader->command("equip")&&Place(*Reader,"fold pool")&&
+        !Place(*Reader,"fold pool")&&M.stock.core.joules==572&&!M.pool.charge);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherKingfisher,"Unwritten.Aether.Kingfisher",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherKingfisher::RunTest(const FString&)
