@@ -86,7 +86,7 @@ bool Session::impound(Confluence::Stroke s){
 }
 bool Session::millReceipt(Id installation,Id microJ,int irrigation){
     if(!host||!installation||(waterBoard&&waterBoard!=installation)||!awake||!alteration||!safeRules()||
-       !works.installed||works.jam||works.signal||works.headerMl<5000||works.basinMl>25000||
+       !works.installed||works.jam||works.signal||works.headerMl<5000+(path.held()?100:0)||works.basinMl>25000||
        !microJ||microJ>500000000||irrigation<0||irrigation>200||irrigation%100||
        log.size()>=6800||save().size()>18000)return false;
     auto w=works;
@@ -285,6 +285,29 @@ Result Session::changeSpar(const std::string& c){
     if(c=="lower core"||c=="dock core")return yes(spar.far?"Crystal seated at regulator. Charge from the cell or crank.":"Core returned. Seat it in your staff.");
     return {true,"Station accepted. "+std::to_string(cost)+" J drawn."};
 }
+void Session::burn(Id seconds){
+    if(!bound||!lamp)return;
+    const int rate=burnW();
+    const int spent=int(std::min<Id>(lamp,seconds*rate));
+    // The lamp has priority in the last partial interval.
+    if(guiding())path.guideJ+=spent/rate;
+    lamp-=spent;
+}
+Result Session::recordPetal(Afterrain::Mark p){
+    if(!host||!awake||!alteration||!links||!fall.learned||!equipped||!safeRules()||
+       !stock.complete(shaft)||winding.fault()||wingMounted||works.signal||works.spar.remaining||
+       peak<3||stock.core.joules<3||log.size()>=6700||save().size()>17500)
+        return {false,"Learn Dew Stitch, equip a sound staff and allow 3 J and one clear second."};
+    if(!path.fits(p))return {false,"Close the lens. Leave 1.5 to 4 m between marks. Avoid old petals and steep banks."};
+    path.points[path.count++]=p;
+    stock.core.joules-=3;++stock.core.revision;
+    works.wasteJ+=3;works.signal=1;works.turning=false;
+    std::ostringstream line;
+    line<<"petal1 "<<p.x<<" "<<p.y<<" "<<p.z;
+    const auto note="Petal "+std::to_string(path.count)+" drawn. 3 J spent. Ink study · "+path.form(path.count-1);
+    log.push_back({line.str(),note});
+    return {true,note};
+}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(host){
         // The solo world never accepts developer provisioning, role play
@@ -292,7 +315,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -318,7 +341,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -381,6 +404,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(!works.rail.docked())return no("Lower the cabin before changing world rules.");
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
         if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
+        if(path.held()&&(!proposed.links||!proposed.alteration||proposed.peak<lampW+1))path.socketBinding=0;
         ++proposed.revision;
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
@@ -420,7 +444,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
-        if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
+        if(!dormant)burn(seconds);
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
             works.settle(site,core,peak,seconds);
@@ -466,7 +490,31 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(deck.built&&(c=="hoist"||c=="invite beam"||c=="invite link"||c=="set sail"))
         return no("Strike the deck at home before using the rig.");
+    if(host&&(c=="open path"||c=="close path"||c=="erase path"||c=="pour path")){
+        if(!f.aimed||!safeRules())return no("Face the lantern after ending active channels.");
+        if(c=="close path"&&path.held()){
+            path.socketBinding=0;return yes("Lens released. Water remains in the header.");
+        }
+        if(c=="erase path"&&!path.held()&&path.count&&alteration){
+            path={};return yes("Petals erased. The ground is untouched.");
+        }
+        if(!links||!alteration||!fall.learned||!works.installed||works.signal||!works.sensor||works.jam||
+           works.headerMl<100||!works.balanced()||!equipped||!stock.complete(shaft)||winding.fault())
+            return no("Equip the staff, check the probe and leave 100 mL in the header. Wait one second.");
+        if(c=="open path"&&!path.held()&&bound&&lamp>=lampW+1&&path.count>=3&&peak>=lampW+1){
+            path.socketBinding=binding;path.guideJ=0;
+            return yes("Homeward light. The lamp pays 1 W extra. The lens reserves 100 mL.");
+        }
+        if(c=="pour path"&&path.held()){
+            if(core<4||peak<4||!fall.irrigate(works,site,stock,elapsed))
+                return no("Need 4 J, growth room and a nutrient. Close path to release without watering.");
+            path.socketBinding=0;core-=4;works.signal=1;works.turning=false;
+            return yes("The last petal unfolds. Roots +100 mL, shoot +2 cm3. Ordinary lamp draw restored.");
+        }
+        return no("Draw three petals and bind a lit lamp first. Close the lens before erasing.");
+    }
     if(host&&FallStudy::action(c)){
+        if(c=="dew stitch"&&path.held())return no("Use pour path or release the water with close path.");
         const int ms=FallStudy::interval(origin,host,works);
         if(!ms||!works.installed||!works.divertedMl||!sketch||!f.aimed||!safeRules()||!alteration)
             return no("Sketch the fitting. Fit a wheel, fill header and face the brass with a clear channel.");
@@ -648,7 +696,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(!input)return no("Jammed or collector depleted.");
         if(c=="overlap")mill.run(core,elapsed);
         elapsed+=10;site.advance(10);lift.advance(10);
-        if(bound)lamp-=std::min(lamp,10*lampW);
+        burn(10);
         return {true,std::string(c=="overlap"?"Shared aperture reserved. Second draw refused. ":"")+"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
             std::to_string(mill.lighting)+" J, loss "+std::to_string(mill.heat)+" J, buffer "+std::to_string(mill.buffer)+" J."};
     }
@@ -726,14 +774,14 @@ Result Session::apply(const std::string& c,Focus f){
         if(core<load.watts)return no("Low charge.");
         core-=load.watts;couponOutput+=load.useful;couponHeat+=load.loss;
         ++elapsed;site.advance(1);
-        if(bound)lamp-=std::min(lamp,lampW);
+        burn(1);
         return {true,load.report()};
     }
     if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(book.light.watts)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
         if(!stock.held(41))return no("Recover the crystal locally first.");
         if(core+lamp>600)return no("No room for residual charge.");
-        core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
+        path.socketBinding=0;core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
     }
     if(equipped&&!aiming&&!mote&&(c.starts_with("fairwind ")||c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
@@ -791,7 +839,7 @@ Result Session::apply(const std::string& c,Focus f){
             site=next;stock=pending;core-=cost;
             if(c=="coil"||c=="bench lamp"||c=="grow"){
                 ++elapsed;site.advance(1);lift.advance(1);
-                if(bound)lamp-=std::min(lamp,lampW);
+                burn(1);
             }
             if(site.dc.cell.Tripped&&c=="coil")return yes("Overcurrent. Breaker tripped before any work.");
             return {true,"Practice receiver, "+std::to_string(cost)+" J from staff. "+site.readout()};
@@ -846,13 +894,14 @@ std::string Session::status()const{
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";
-    if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
+    if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/burnW()<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
     if(!host&&(site.canvas||site.suspendedJ||site.helm))
         out<<" | helm "<<site.helm<<" rad, cradle "<<site.surge<<" m, yaw "<<site.yaw
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
+    if(path.held())out<<" | lens 100 mL, guide "<<path.guideJ<<" J";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl
         <<" mL, garden "<<works.gardenMl<<" mL, shaft "<<millMicroJ*1.e-6<<" J";
@@ -960,6 +1009,12 @@ bool Session::restore(const std::string& data){
             std::istringstream row(line.substr(tank?6:8));
             Confluence::Stroke stroke;
             if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke)))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("petal1 ")){
+            std::istringstream row(line.substr(7));
+            Afterrain::Mark mark;
+            if(!(row>>mark.x>>mark.y>>mark.z)||!next.recordPetal(mark).ok)return false;
             continue;
         }
         if(anchor&&line.starts_with("cut1 ")){

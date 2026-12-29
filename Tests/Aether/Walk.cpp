@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "LanternWalk.h"
 #include "Aether/MillLeaf.h"
 #include "Aether/BerthSurvey.h"
 #include "Glide.h"
@@ -16,6 +17,7 @@ int main(int argc,char** argv){
     const bool shore=argc==3&&std::string(argv[2])=="--shore";
     if(argc!=2&&!shore)return 2;
     Reach field;
+    Afterrain::Mark feet{};
     std::optional<Course> course;
     std::optional<Confluence::RunOfRiver> ledger;
     Session& s=field.model;
@@ -42,6 +44,14 @@ int main(int argc,char** argv){
                 "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
+        }
+        if(field.terrain>=35&&course&&s.awake){
+            LanternWalk walk{*course,field,feet};
+            if(c=="map"||c=="mark path"||c=="north"||c=="south"||c=="west"||c=="east")
+                return walk.move(c);
+            if((feet.x||feet.y)&&c!="equip"&&c!="stow"&&c!="cancel"&&!c.starts_with("advance "))
+                return {false,"Walk back to the brass at L before working at the station."};
+            if(c=="open path"&&!walk.intact())return {false,"Survey changed. Erase the marks at the lamp."};
         }
         if(field.terrain==35&&FallStudy::action(c)&&s.works.divertedMl){
             if(!course)return {false,"No inlet survey."};
@@ -230,6 +240,7 @@ int main(int argc,char** argv){
         if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"After Dew Stitch: map, north/east/south/west, mark path every 2 m, walk home, bind Light, open path, map, pour path or close path, erase path. Walking costs one second per metre. Resume at the brass.\n";
             std::cout<<"Try millbank or cascade, inspect, sketch, recover, gather 101, assemble, fit wheel, fill header, book. Pulse slow, even and quick with one second between. Sketch the strongest and try dew stitch.\n";
             std::cout<<"Use millbank for a generated work site. After powering the courier, detach core, sling core, cross span, advance 3, dock core, run stream, advance 1, charge dock. Sling and cross again, dock and seat core. Book has the return notes.\n";
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect, sketch, survey berth -252 -228. Or assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
@@ -322,6 +333,7 @@ int main(int argc,char** argv){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
+            else if(s.fall.learned)std::cout<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
@@ -369,6 +381,7 @@ int main(int argc,char** argv){
                 }
                 if(!course->matches(field)){std::cerr<<"Mill site changed. Original preserved.\n";return 1;}
             }
+            feet={};
             board.reset();
             if(shore&&s.waterBoard){
                 if(s.waterBoard!=image.key.Installation)return 1;

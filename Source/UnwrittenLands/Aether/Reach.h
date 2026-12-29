@@ -116,6 +116,32 @@ struct Reach {
         if(cm<1||cm>3000||!model.submit(model.log.size()+1,"lamp bearing").ok)return {};
         return std::atan2(dy,dx)*180./Kestrel::Pi;
     }
+    // Only a trusted site owner supplies the local ground and swept clearance.
+    // The terminal survey and Island use the same placement and cost checks.
+    template<class Sample,class Clear>
+    Result petal(Id actor,Id serial,Focus f,int x,int y,Sample sample,Clear clear){
+        const auto& route=model.path;
+        if(actor==Custody::Maker&&serial&&serial<=model.log.size()){
+            const auto& prior=model.log[serial-1];
+            if(prior.command.starts_with("petal1 "+std::to_string(x)+" "+std::to_string(y)+" "))
+                return {true,prior.message};
+            return {false,"Conflicting petal receipt."};
+        }
+        if(actor!=Custody::Maker||serial!=model.log.size()+1||!f.allowed||!f.clear||!f.near||!f.aimed||
+           (f.expectedCore&&f.expectedCore!=model.stock.core.revision)||
+           (f.expectedStock&&f.expectedStock!=model.stock.graph.Revision)||
+           (f.expectedStaff&&f.expectedStaff!=model.bench.staff.Revision)||
+           (f.expectedRules&&f.expectedRules!=model.revision)||!viable()||
+           !Afterrain::Mark{x,y,0}.valid())return {false,"Check the staff, site, permission and reach."};
+        const auto ground=sample(x,y);
+        const Afterrain::Mark target{x,y,ground.height};
+        const auto from=route.count?route.points[route.count-1]:Afterrain::Mark{};
+        if(!ground.valid||ground.wet||!route.fits(target))
+            return {false,"Choose dry ground 1.5 to 4 m from the last mark. Leave space around earlier petals."};
+        if(!Afterrain::traverse(from,target,sample)||!clear(from,target))
+            return {false,"A ledge, water or obstruction breaks the path. No charge spent."};
+        return model.recordPetal(target);
+    }
     bool command(const std::string& action,Focus sight={}){
         if(action=="lamp bearing")return false;
         if(action.starts_with("wire "))return false;

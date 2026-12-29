@@ -12,6 +12,7 @@
 #include "Manuscript.h"
 #include "Works.h"
 #include "FallStudy.h"
+#include "Afterrain.h"
 #include "../Hydrology/RunOfRiver.h"
 #include <string>
 #include <vector>
@@ -78,6 +79,7 @@ struct Session : RuleSet {
     Outing site;
     Works works;
     FallStudy fall;
+    Afterrain path;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
     Trail trail;
@@ -104,6 +106,8 @@ struct Session : RuleSet {
     Id compassReady=0;
     Id picked=0, shaft=0, elapsed=0, binding=0;
     int lamp=0, reserve=1200;
+    bool guiding()const{return awake&&bound&&lamp>0&&path.held()&&path.socketBinding==binding;}
+    int burnW()const{return lampW+(guiding()?1:0);}
     // Fixed shore loom uses the regulator's one existing storage cell.
     int leadCm=0;
     bool lineLive()const{return awake&&leadCm&&site.dc.cell.StoredJ>0&&!site.dc.cell.Tripped;}
@@ -127,6 +131,9 @@ struct Session : RuleSet {
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
     Result buildHull(const std::string& c);
+    friend struct Reach;
+    Result recordPetal(Afterrain::Mark p);
+    void burn(Id seconds);
     Result changeSpar(const std::string& c);
     friend struct Turbine;
     friend struct WaterWorkshop;
