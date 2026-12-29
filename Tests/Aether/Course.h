@@ -25,6 +25,15 @@ struct Course {
         r.FocusRapids();
         q.Build(f,r,land,true,&route,&basin);
     }
+    Confluence::Stroke steepest(const Confluence::RunOfRiver& book)const{
+        Confluence::Stroke best;
+        for(int i=0;i<q.End;++i)
+            for(int j=i+1;j<q.End&&r.Path[j].Along-r.Path[i].Along<=12.;++j){
+                auto s=book.propose(i,j,r.Path[i].Z-r.Path[j].Z);
+                if(s.valid()&&s.dropMm>best.dropMm)best=s;
+            }
+        return best;
+    }
     Confluence::Stroke first(const Confluence::RunOfRiver& book)const{
         Confluence::Stroke s;
         for(int i=0;i<q.End&&!s.valid();++i)

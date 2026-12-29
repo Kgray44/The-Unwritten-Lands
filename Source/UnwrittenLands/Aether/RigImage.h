@@ -13,7 +13,7 @@ struct RigImage {
     int x=0,y=0,z=0,yaw=0;
     bool pending()const{return bytes.Size!=0;}
     bool capture(MR::Workbench& w,MR::Grant g,MR::Key id){
-        if(pending()||!id.Ticket||!w.C.Power.ExportedJ||w.C.Power.HeightM)return false;
+        if(pending()||!id.Ticket||!(w.C.Power.InputJ>0.)||w.C.Power.HeightM)return false;
         if(!MR::Capture(w,g,id,bytes))return false;
         key=id;return true;
     }
@@ -57,7 +57,7 @@ struct RigImage {
             MR::Grant g{k.Installation,binding,Ingenuity::Forge::Spatial::Access::Edit};
             dry->Refresh(g);
             if(!trial.mount(*dry,g))continue;
-            if(!(dry->C.Power.ExportedJ>0.)||dry->C.Power.HeightM)return false;
+            if(!(dry->C.Power.InputJ>0.)||dry->C.Power.HeightM)return false;
             *this=next;data=trip;return true;
         }
         return false;

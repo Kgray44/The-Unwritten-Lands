@@ -57,6 +57,39 @@ bool Session::recordCut(const Artisan::HarvestProposal& p){
        <<p.ChipsDry<<" "<<p.StumpWater<<" "<<p.TrunkWater<<" "<<p.ChipsWater;
     cut=p;log.back().command=out.str();return true;
 }
+bool Session::impound(Confluence::Stroke s){
+    if(!host||!awake||!alteration||!sketch||!works.installed||!safeRules()||!s.valid()||
+       works.jam||works.signal||s.dropMm<100||log.size()>=6800||save().size()>18000)return false;
+    auto w=works;
+    if(w.divertedMl&&(w.inlet!=s.inlet||w.tail!=s.tail||s.dropMm<w.fallMm))return false;
+    if(!w.divertedMl){w.inlet=s.inlet;w.tail=s.tail;w.fallMm=s.dropMm;}
+    w.headerMl+=s.millilitres;w.divertedMl+=s.millilitres;++w.waterRevision;
+    if(!w.balanced())return false;
+    w.signal=1;w.turning=false;works=w;
+    log.push_back({"tank1 "+std::to_string(s.inlet)+" "+std::to_string(s.tail)+" "+
+        std::to_string(s.millilitres)+" "+std::to_string(s.dropMm),"Stored at inlet."});
+    return true;
+}
+bool Session::millReceipt(Id installation,Id microJ,int irrigation){
+    if(!host||!installation||(waterBoard&&waterBoard!=installation)||!awake||!alteration||!safeRules()||
+       !works.installed||works.jam||works.signal||works.headerMl<5000||works.basinMl>25000||
+       !microJ||microJ>500000000||irrigation<0||irrigation>200||irrigation%100||
+       log.size()>=6800||save().size()>18000)return false;
+    auto w=works;
+    // Mean head over five litres. Floor is below the surveyed inlet by
+    // the full 30 mm tank depth. No benefit from subsequent higher water.
+    const double head=(w.fallMm-30)*.001+(w.headerMl-w.basinMl-5000)*1.e-6;
+    const double gross=5*9.80665*head;
+    if(microJ*1.e-6+irrigation*.003>gross*.8+1.e-6)return false;
+    w.headerMl-=5000;w.basinMl+=5000-irrigation;w.gardenMl+=irrigation;
+    ++w.waterRevision;w.signal=1;w.turning=true;
+    w.wasteJ+=gross-microJ*1.e-6-irrigation*.001*9.80665*.2;
+    if(!w.balanced())return false;
+    works=w;waterBoard=installation;millMicroJ+=microJ;
+    log.push_back({"wheel2 "+std::to_string(installation)+" "+std::to_string(microJ)+" "+
+        std::to_string(irrigation),"Workshop first, garden second."});
+    return true;
+}
 bool Session::runWheel(Confluence::Stroke stroke){
     if(!host||!awake||!sketch||!alteration||!works.installed||works.signal||!safeRules()||
        !stroke.valid()||!Works::meshed(works.jam)||log.size()>=6800||save().size()>18000)return false;
@@ -258,7 +291,7 @@ Result Session::apply(const std::string& c,Focus f){
             return no("Check direction and clearance. Trim to keep both supports below 8 N.");
         if(cost<0)return no("Check support, water, contact, destination and available materials.");
         if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");
-        if(lot.rainG+lot.runoffG+lot.snowG+lot.wetG+lot.vapourG+staged.packet.divertedG!=5||staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
+        if(lot.rainG+lot.runoffG+lot.snowG+lot.wetG+lot.vapourG+staged.packet.divertedG!=5||!staged.balanced()||staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
         staged.buffer-=cost;
         works=staged;site=lot;stock=graph;
         return {true,works.report(site)};
@@ -520,6 +553,8 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
+    if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl
+        <<" mL, garden "<<works.gardenMl<<" mL, shaft "<<millMicroJ*1.e-6<<" J";
     if(host&&(leadCm||site.dc.cell.StoredJ>0))
         out<<" | lead "<<leadCm<<" cm / 500 cm, cell "<<site.dc.cell.StoredJ<<" J, lamp work "
            <<site.dc.light<<" J, heat "<<site.dc.heat<<" J";
@@ -589,10 +624,17 @@ bool Session::restore(const std::string& data){
             if(!next.orbitEvent(line.substr(6)))return false;
             continue;
         }
-        if(anchor&&line.starts_with("runner1 ")){
-            std::istringstream row(line.substr(8));
+        if(anchor&&line.starts_with("wheel2 ")){
+            std::istringstream row(line.substr(7));
+            Id board,paid;int ml;
+            if(!(row>>board>>paid>>ml)||!next.millReceipt(board,paid,ml))return false;
+            continue;
+        }
+        if(anchor&&(line.starts_with("runner1 ")||line.starts_with("tank1 "))){
+            const bool tank=line.starts_with("tank1 ");
+            std::istringstream row(line.substr(tank?6:8));
             Confluence::Stroke stroke;
-            if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!next.runWheel(stroke))return false;
+            if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke)))return false;
             continue;
         }
         if(anchor&&line.starts_with("cut1 ")){

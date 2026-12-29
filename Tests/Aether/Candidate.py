@@ -14,7 +14,7 @@ overlays = {
 with tempfile.TemporaryDirectory() as temp:
     out = Path(temp)
     for path in ["Tools/Aether.py", "Tests/Aether", src / "Aether", src / "Kestrel",
-                 src / "Verdant/Arbor/Stand.h", src / "Verdant/Arbor/StandingCut.h", src / "Hydrology/Section.h", src / "Hydrology/RunOfRiver.h",
+                 src / "Verdant/Arbor/Stand.h", src / "Verdant/Arbor/StandingCut.h", src / "Hydrology/Section.h", src / "Hydrology/RunOfRiver.h", src / "Hydrology/PortV1.h", src / "Hydrology/ShaftPort.h",
                  src / "Performance/Reach/Terms.h", *(p.relative_to(root) for p in (root/src).glob("Coast*.h")), src / "Driftwood", src / "Engineering", src / "Artisan", src / "Quartermaster", src / "Homestead"]:
         if (root / path).is_dir():
             shutil.copytree(root / path, out / path)

@@ -369,7 +369,7 @@ public:
     // A single world-owned split and downstream return. Only the
     // receiver callback can publish work, never a read of FittedSupply.
     bool DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
-        TFunctionRef<bool(const Confluence::Stroke&)> Take);
+        TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store);
     // Only enrich a winning Channel sample from the current island.
     TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction=nullptr,int32* Segment=nullptr) const;
 

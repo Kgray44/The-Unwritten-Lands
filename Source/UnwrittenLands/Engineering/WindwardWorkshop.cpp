@@ -1,6 +1,7 @@
 #include "WindwardWorkshop.h"
 #include "WalkInstall.h"
 #include "../Aether/WorkshopTap.h"
+#include "../Aether/WaterWorkshop.h"
 #include "../Aether/RigImage.h"
 #include "../Aether/Riverbank.h"
 #include "../UI/WayfinderII/FieldDevice.h"
@@ -541,6 +542,34 @@ bool UWindwardWorkshop::CaptureCharged(const AIsland& Land,uint64 WorldKey,uint6
     const bool Captured=Image.capture(Board,Right,{WorldKey,HostKey,Right.Installation,WindwardDrive::Fresh()});
     Board.Refresh(Rig->Access);
     return Captured;
+}
+
+Ingenuity::Forge::Spatial::Stamp UWindwardWorkshop::MillPost(APlayerController& PC,AIsland& Land,FVector Intake) const
+{
+    using namespace Ingenuity::Forge::Spatial;
+    if (!Rig || Rig->Island.Get()!=&Land || Rig->LeadStart.Binding || !Rig->InReach(PC) ||
+        Land.GetNetMode()!=NM_Standalone || Intake.ContainsNaN()) return {};
+    const auto Base=Rig->Site.Pose.GetLocation();
+    if (FVector::DistSquared(Base,Intake)>400.*400. || FMath::Abs(Base.Z-Intake.Z)>40. ||
+        !Rig->Path(Intake+FVector(0,0,35),Base+FVector(0,0,35))) return {};
+    const auto Post=Rig->AimControl(PC);
+    if (Post.Mode!=WalkInstall::Tool::Start || Post.Source || Post.Pin!=0 ||
+        Post.Gate.Status!=Ingenuity::Forge::Spatial::Result::Available ||
+        !Post.Item || Post.Item!=Rig->Model.C.Power.CellId) return {};
+    return Post.Seen;
+}
+
+bool UWindwardWorkshop::DriveMill(APlayerController& PC,AIsland& Land,FVector Intake,FSeen Seen,
+    uint64 Revision,Aether::Session& Trip)
+{
+    if (!Seen.Binding || MillPost(PC,Land,Intake)!=Seen) return false;
+    auto& Board=Rig->Model;
+    const auto Grant=Rig->OutsideGrant();
+    Board.Refresh(Grant);
+    const bool Applied=Aether::WaterWorkshop::turn(Board,Grant,Seen,Revision,Trip);
+    Board.Refresh(Rig->Access);
+    if (Applied) Rig->Charged=true;
+    return Applied;
 }
 
 const char* UWindwardWorkshop::ChargeStaff(APlayerController& PC,AIsland& Land,Aether::WorkshopTap& Tap,Aether::Session& Trip)

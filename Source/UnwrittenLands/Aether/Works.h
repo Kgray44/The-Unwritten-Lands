@@ -13,6 +13,14 @@ struct Works {
     static constexpr int capacity=200;
     int buffer=0,upperG=0,cycles=0,heatRoom=0,foodHeat=100;
     int weightJ=0,signal=0;
+    // Separate vented stores, 1 m² each. The teaching bath stays closed.
+    int inlet=-1,tail=-1,fallMm=0,headerMl=0,basinMl=0,gardenMl=0,rootMl=0;
+    Id divertedMl=0,waterRevision=0;
+    bool balanced()const{
+        return headerMl>=0&&headerMl<=30000&&basinMl>=0&&basinMl<=30000&&
+            gardenMl>=0&&gardenMl<=2000&&rootMl>=0&&
+            divertedMl==Id(headerMl)+basinMl+gardenMl+rootMl;
+    }
     bool turning=false,installed=false,feeding=false,jam=false,sensor=true,automatic=false;
     double wasteJ=0;
     Carrier packet;
@@ -24,7 +32,7 @@ struct Works {
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad",
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
-        "open breaker","close breaker","obstruct","clear track"};
+        "open breaker","close breaker","obstruct","clear track","water garden"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
@@ -95,6 +103,14 @@ struct Works {
             s.plot=grown.State;s.pondG-=100;s.plantWaterG+=100;--s.nutrients;
             s.waterHeatJ-=20;wasteJ+=30;return 10;
         }
+        if(c=="water garden"&&gardenMl>=100&&s.nutrients>0&&s.habitat){
+            const Artisan::GrowthInterval step{s.plot.World,s.plot.Member,s.plot.Generation,s.plot.Revision,
+                s.plot.Epoch,s.plot.Epoch+1,2,2,14-s.plot.VolumeCm3};
+            auto grown=Artisan::Grow(s.plot,step,{true,true,true,true,s.habitat});
+            if(grown.Status!=Artisan::GrowthStatus::Applied||grown.State.LastAddedCm3!=2)return -1;
+            s.plot=grown.State;gardenMl-=100;rootMl+=100;--s.nutrients;++waterRevision;
+            return 0;
+        }
         if(c=="ember"&&!s.fireJ&&s.fuelJ){
             s.fireJ=80+s.fuelJ;s.fuelJ=0;wasteJ+=20;return 100;
         }
@@ -141,6 +157,7 @@ struct Works {
     double reaction=0;
     std::string report(const Outing& s)const{
         std::ostringstream out;
+        if(divertedMl)out<<"header "<<headerMl<<" mL, basin "<<basinMl<<" mL, garden "<<gardenMl<<" mL, roots "<<rootMl<<" mL | ";
         out<<"buffer "<<buffer<<" J"<<(feeding?" charging":"")<<" | race "<<upperG<<"/"<<s.pondG
            <<" g, "<<cycles<<" turns"<<(jam?" braked":"")<<" | ballast "<<s.bermG<<" g | cell "<<s.dc.cell.StoredJ
            <<" J | bath "<<s.waterHeatJ<<" J"<<(sensor?(automatic?" auto":" manual"):" sensor unknown")

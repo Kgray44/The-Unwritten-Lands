@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "WaterBench.h"
 #include "Aether/Reach.h"
 #include "Aether/Orbit.h"
 #include <cassert>
@@ -14,6 +15,8 @@ int main(int argc,char** argv){
     std::optional<Course> course;
     std::optional<Confluence::RunOfRiver> ledger;
     Session& s=field.model;
+    std::unique_ptr<MR::Workbench> board;
+    MR::Grant g{57,203,Ingenuity::Forge::Spatial::Access::Edit};
     Orbit consent(1);
     std::optional<Exposure> weather=Exposure{0,0};
     std::optional<Probes> hold;
@@ -29,19 +32,62 @@ int main(int argc,char** argv){
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
         }
-        if(c=="stream survey"||c=="run stream"){
+        if(c=="drive mill"||c=="isolate mill"||c=="link mill"){
+            using namespace Ingenuity::Forge::Spatial;
+            using Ingenuity::Forge::Wire;
+            if(!s.awake||!s.works.installed||s.origin!=1166||s.equipped)
+                return {false,"Fit the wheel and stow first."};
+            if(c=="link mill"){
+                if(board){
+                    if(board->C.Built.Wires)return {false,"Already wired."};
+                    auto trial=std::make_unique<MR::Workbench>();
+                    trial->C=board->C;trial->Refresh(g);
+                    const auto gen=trial->C.Built.Parts[7].Id,pack=trial->C.Power.CellId;
+                    for(auto wire:{Wire{0,gen,pack,1,0},Wire{0,pack,gen,1,0}}){
+                        auto offer=trial->Preview(g,trial->View.Seen,wire);
+                        if(offer.State.Status!=Ingenuity::Forge::Spatial::Result::Preview||
+                           trial->Submit(g,offer.Key).Status!=Ingenuity::Forge::Spatial::Result::Committed)
+                            return {false,"Lead clearance refused."};
+                    }
+                    board=std::move(trial);
+                }else{
+                    auto trial=std::make_unique<MR::Workbench>();
+                    if(!fitMill(*trial,g))return {false,"Workshop placement failed."};
+                    board=std::move(trial);
+                }
+                return {true,"Test installation wired. Flywheel, 40:20 gears, generator and battery."};
+            }
+            if(!board)return {false,"Use link mill first."};
+            if(c=="isolate mill"){
+                while(board->C.Built.Wires){
+                    auto id=board->C.Built.Cables[0].Id;
+                    if(board->Act(g,board->View.Seen,Operation::Remove,id).Status!=Ingenuity::Forge::Spatial::Result::Committed)
+                        return {false,"Check generator leads."};
+                }
+                return {true,"Generator unplugged. Ready to save."};
+            }
+            auto next=s;
+            if(!next.submit(next.log.size()+1,"advance 1").ok||
+               !WaterWorkshop::turn(*board,g,board->View.Seen,s.works.waterRevision,next))
+                return {false,"Check 5000 mL header, receiving room, brake and workshop wiring."};
+            s=std::move(next);
+            return {true,"Installed pack "+std::to_string(board->C.Power.StoredJ)+" J"};
+        }
+        if(c=="stream survey"||c=="run stream"||c=="fill header"||c=="fill high"){
             if(!s.awake||s.origin!=1166)return {false,"Start a river journal first."};
             if(!course)course.emplace();
             if(!ledger)ledger.emplace(course->q);
-            auto flow=course->first(*ledger);
+            const bool store=c.starts_with("fill ");
+            auto flow=c=="fill high"?course->steepest(*ledger):course->first(*ledger);
             if(!flow.valid())return {false,"Insufficient fall or spring flow."};
             if(c=="stream survey")return {true,std::to_string(ledger->base())+" mL/s spring, "+
                 std::to_string(flow.dropMm)+" mm fall, "+std::to_string(s.routedMl)+" mL returned so far."};
             auto next=field;
             if(!next.command("advance 1"))return {false,"Could not settle one second."};
             auto result=Turbine::run(next,{},[&](auto take){
-                return ledger->turn(next.model.elapsed*1000,flow,take);
-            });
+                using Route=Confluence::RunOfRiver::Route;
+                return ledger->turn(next.model.elapsed*1000,flow,take,store?Route::Store:Route::Return);
+            },store);
             if(result.ok)field=std::move(next);
             return result;
         }
@@ -86,6 +132,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
+            std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
@@ -179,6 +226,12 @@ int main(int argc,char** argv){
             if(!writable){std::cout<<"Resume existing journal first, or choose a fresh path.\n";continue;}
             auto data=shore?field.bytes():s.save();
             if(data.empty()){std::cout<<"Stow, end the channel and wait for wind before saving.\n";continue;}
+            if(shore&&s.waterBoard){
+                RigImage image;
+                if(!board||!image.capture(*board,g,{32,34,s.waterBoard,1})||(data=image.pair(data)).empty()){
+                    std::cout<<"Use isolate mill before saving. Original kept.\n";continue;
+                }
+            }
             auto tmp=path+".part";
             if(std::filesystem::exists(tmp)){std::cerr<<"Partial file exists. Choose a fresh path.\n";return 1;}
             std::ofstream out(tmp,std::ios::binary);
@@ -189,9 +242,22 @@ int main(int argc,char** argv){
             std::ifstream in(path,std::ios::binary);
             if(!in||std::filesystem::file_size(path)>900000)return 1;
             std::string data{std::istreambuf_iterator<char>(in),{}};
+            RigImage image;
+            if(shore&&!image.split(data,32,34))return 1;
             if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
+            board.reset();
+            if(shore&&s.waterBoard){
+                if(s.waterBoard!=image.key.Installation)return 1;
+                board=std::make_unique<MR::Workbench>();
+                ++g.Binding;board->Refresh(g);
+                if(!image.mount(*board,g)){
+                    ++g.Binding;board->Refresh(g);
+                    if(!image.mount(*board,g))return 1;
+                }
+                std::cout<<"Restored installation "<<s.waterBoard<<" pack "<<board->C.Power.StoredJ<<" J\n";
+            }else if(image.pending())return 1;
             ledger.reset();hold.reset();ticket.reset();writable=true;
         }else{
             auto r=act(c);

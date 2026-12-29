@@ -18,13 +18,13 @@ if args.shore and not args.play:
 compiler = shutil.which("g++") or shutil.which("clang++")
 if not compiler:
     raise SystemExit("Install a C++20 compiler (g++ or clang++).")
-flags = ["-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", src]
+flags = ["-std=c++20", "-DTUL_PORTABLE_HYDROLOGY=1", "-Wall", "-Wextra", "-Werror", "-I", src]
 if args.sanitize:
     flags += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-no-pie"]
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["Checks", "Bow", "Run", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
+    names = ["Checks", "Bow", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         exe = folder / name
         subprocess.run([compiler, *flags, model,
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
-        if name in ("Bow", "Run", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
+        if name in ("Bow", "Run", "Water", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
             for phase in ("write", "read"):
                 subprocess.run([exe, phase, folder / "world"], check=True)
         if name != "Walk":
@@ -62,6 +62,16 @@ with tempfile.TemporaryDirectory() as tmp:
         if expected not in result.stdout or "Refused" in result.stdout:
             raise SystemExit(result.stdout)
         print("PASS stream", expected)
+    for steps, expected in [
+        ("river inspect sketch recover gather_101 assemble fit_wheel fill_header link_mill drive_mill water_garden works isolate_mill save quit", "roots 100 mL"),
+        ("resume link_mill drive_mill isolate_mill save quit", "header 3501 mL"),
+        ("resume works quit", "basin 9600 mL"),
+    ]:
+        result = subprocess.run([exe, folder / "mill", "--shore"], text=True, check=True, capture_output=True,
+                                input=steps.replace(" ", "\n").replace("_", " ")+"\n")
+        if expected not in result.stdout or "Refused" in result.stdout or "Original kept" in result.stdout:
+            raise SystemExit(result.stdout)
+        print("PASS installation", expected)
     for steps, expected in [
         ("awakening prepared equip light aim cast steer bind advance_20 save quit", "binding 8 200 J"),
         ("resume advance_39", "binding 8 5 J"),

@@ -34,6 +34,8 @@
 struct FRiverbank {
     Aether::Reach Trip;
     Aether::WorkshopTap Tap;
+    Ingenuity::Forge::Spatial::Stamp MillSeen{};
+    uint64 TankRevision=0;
     Aether::BowLight Bow;
     Aether::RigImage PendingBoard;
     bool Paired=false;
@@ -160,6 +162,8 @@ bool Decode(const UWaymark& Record,TSharedPtr<FRiverbank>& Pending){
     Candidate->Paired=Candidate->PendingBoard.pending();
     if(!Candidate->Trip.read(Data,uint32(Record.Recipe.Seed),Identity(Record.WorldId),
         Record.TerrainDigest,Identity(Candidate->Lamp)))return false;
+    if(Candidate->Trip.model.waterBoard&&
+       Candidate->Trip.model.waterBoard!=Candidate->PendingBoard.key.Installation)return false;
     Pending=MoveTemp(Candidate);return true;
 }
 // Requested only when opting in. Search the existing fitted channel,
@@ -382,7 +386,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -801,7 +805,33 @@ void Step(AIsland& Land,double Time){
         return;
     }
     const bool Cycle=PC->WasInputKeyJustPressed(R.Next);
-    const bool Runner=std::string_view(ActionAt(R.Index))=="run stream";
+    const auto CurrentAction=std::string_view(ActionAt(R.Index));
+    const bool Store=CurrentAction=="fill header";
+    const bool Runner=Store||CurrentAction=="run stream";
+    if(CurrentAction=="drive mill"){
+        auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        if(!Cycle&&Board&&FreeKeys(*PC,R)&&!PC->IsInputKeyDown(R.Back)&&PC->IsInputKeyDown(R.Act)){
+            const auto At=R.Mount->GetComponentLocation();
+            const auto Seen=Board->MillPost(*PC,Land,At);
+            if(!Seen.Binding||M.equipped){
+                R.Drive=-1;R.Wait=true;
+                HUD->Notify(TEXT("Stow and aim at battery post 0 within four metres of the brass."));
+                return;
+            }
+            if(R.Drive<0||R.MillSeen!=Seen||R.TankRevision!=M.works.waterRevision){
+                R.Drive=Time;R.MillSeen=Seen;R.TankRevision=M.works.waterRevision;
+            }
+            if(Time-R.Drive>=1.){
+                const bool Applied=Board->DriveMill(*PC,Land,At,Seen,R.TankRevision,M);
+                if(Applied)R.Paired=true;
+                R.Drive=-1;R.Wait=true;
+                HUD->Notify(Applied?TEXT("Five litres delivered. Unplug both generator leads before saving."):
+                    TEXT("Check 5 L header, tail room, flywheel, gear mesh, wiring and brake."));
+            }
+            return;
+        }
+        R.Drive=-1;
+    }
     const bool Crank=Runner||std::string_view(ActionAt(R.Index))=="crank";
     bool Confirm=PC->WasInputKeyJustPressed(R.Act);
     if(Crank&&PC->IsInputKeyDown(R.Act)&&!Cycle&&!PC->IsInputKeyDown(R.Back)&&FreeKeys(*PC,R)&&Visible(C->GetPawnViewLocation(),R.Mount->GetComponentLocation(),nullptr)&&
@@ -871,8 +901,8 @@ void Step(AIsland& Land,double Time){
                 }
                 const Aether::Focus Sight{Clear,Near,Focus};
                 auto Result=Runner?Aether::Turbine::run(T,Sight,[&](auto Take){
-                    return Land.DriveRunner(Land.WorldId,Land.Digest,Water,R.Mount->GetComponentLocation()+FVector(0,0,30),Take);
-                }):Cmd=="gate"?Aether::openRace(T,Sight,[&](double J){return TakeStroke(Land.WorldId,R,J);}):
+                    return Land.DriveRunner(Land.WorldId,Land.Digest,Water,R.Mount->GetComponentLocation()+FVector(0,0,30),Take,Store);
+                },Store):Cmd=="gate"?Aether::openRace(T,Sight,[&](double J){return TakeStroke(Land.WorldId,R,J);}):
                     Cmd=="test float"?ChannelAt(Land,R).test(T,Sight):M.submit(M.log.size()+1,Intent,Sight);
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){

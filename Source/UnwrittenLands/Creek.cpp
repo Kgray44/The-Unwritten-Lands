@@ -1023,7 +1023,7 @@ TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness,FV
 }
 
 bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
-    TFunctionRef<bool(const Confluence::Stroke&)> Take)
+    TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store)
 {
     using namespace Confluence;
     if (!IsInGameThread() || !HasAuthority() || GetNetMode()!=NM_Standalone || !Ready ||
@@ -1057,7 +1057,7 @@ bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Moun
             !Out.Reach.IsSet() || *Out.Reach!=J || !Out.SurfaceM.IsSet() || Out.DepthM<.08 ||
             !Out.AlongMps.IsSet() || *Out.AlongMps<=0.)return false;
         const auto Plan=Ledger->propose(I,J,*In.SurfaceM-*Out.SurfaceM);
-        if (Plan.valid())return Ledger->turn(uint64(In.ServerSeconds*1000.),Plan,Take);
+        if (Plan.valid())return Ledger->turn(uint64(In.ServerSeconds*1000.),Plan,Take,Store?RunOfRiver::Route::Store:RunOfRiver::Route::Return);
     }
     return false;
 }

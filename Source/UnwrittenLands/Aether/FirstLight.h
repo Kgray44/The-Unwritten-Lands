@@ -72,6 +72,9 @@ struct Session : RuleSet {
     Outing site;
     Works works;
     Id routedMl=0;
+    bool impound(Confluence::Stroke stroke);
+    bool millReceipt(Id installation,Id microJ,int irrigation);
+    Id waterBoard=0,millMicroJ=0;
     Confluence::Stroke lastRun;
     Air air;
     Manuscript book;
