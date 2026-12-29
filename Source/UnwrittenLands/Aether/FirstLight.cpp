@@ -46,6 +46,7 @@ Result Session::apply(const std::string& c,Focus f){
         aiming=false; mote=0;
         if(!air.anchored)air.left=0;
         if(c!="cancel")equipped=selected=false;
+        winding.stage=0;
         if(c=="natural"){air.left=0;awake=false;profile=c;peak=0;}
         return yes("Channel closed.");
     }
@@ -64,7 +65,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
     if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
     if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
-    if(c=="prepared"&&!crystal&&!inspected){
+    if(c=="prepared"&&!crystal&&!inspected&&!picked){
         if(!bench.fit(101))return no("Bench refused.");
         crystal=bank=true;shaft=101;core=600;
         return yes("Practice supply: fitted cherry staff, core #41.");
@@ -119,11 +120,22 @@ Result Session::apply(const std::string& c,Focus f){
         if(!bench.fit(shaft,true))return no("Stock conflict.");
         shaft=0;return yes("Branch returned. Core detached.");
     }
+    if(c=="shape"&&picked&&!shaft&&!winding.stage){winding.stage=1;return yes("Curvature traced. Fit a brass mount.");}
+    if(c=="mount"&&winding.stage==1){winding.stage=2;return yes("Seat aligned. Wind copper.");}
+    if(c=="wind"&&winding.stage==2){winding.stage=3;return yes("Copper placed. Grip and insulate.");}
+    if(c=="grip"&&winding.stage==3){winding.stage=4;return yes("Leather ready. Assemble to accept.");}
     if(c=="gather 100")return no("Protected keepsake.");
-    if((c=="gather 101"||c=="gather 102")&&!shaft){picked=c.back()=='1'?101:102;return yes("Branch selected for assembly.");}
+    if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&!shaft){picked=c.back()=='1'?101:102;return yes("Branch selected for assembly.");}
+    if(c=="assemble"&&winding.stage&&winding.stage!=4)return no("Finish manual fit or cancel.");
     if(c=="assemble"&&!shaft&&crystal&&bench.fit(picked)){
+        winding.stage=0;
         shaft=picked;picked=0;return yes("Chosen cherry, supplied copper, brass and leather. Select Light.");
     }
+    if(shaft&&!mote&&!air.left&&winding.change(c)){
+        aiming=false;
+        return yes(winding.fault()?winding.fault():"Winding ready.");
+    }
+    if((c=="aim"||c=="cast"||c=="updraft"||c=="autumn")&&winding.fault())return no(winding.fault());
     if(c=="equip"&&shaft){equipped=true;return yes("Walking staff ready.");}
     if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(lightW)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){

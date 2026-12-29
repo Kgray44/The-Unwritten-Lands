@@ -20,5 +20,11 @@ int main(){
     assert(s.save()==data&&act("advance 59")&&s.lamp==5&&act("advance 1")&&!s.lamp);
     assert(act("advance 1000000000")&&s.core==300&&act("unbind")&&act("stow")&&act("disassemble"));
     assert(s.bench.wood.Count==3&&act("recharge")&&s.core==600&&s.reserve==900);
+    assert(act("gather 102")&&act("shape")&&!act("assemble")&&act("cancel")&&s.bench.wood.Count==3);
+    assert(act("shape")&&act("mount")&&act("wind")&&act("grip")&&act("assemble"));
+    assert(s.shaft==102&&act("equip")&&act("light"));
+    assert(act("wet")&&!act("aim")&&act("dry shaft")&&act("crack")&&!act("aim")&&act("replace"));
+    assert(act("loosen")&&!act("aim")&&s.winding.sample(5).phase==45&&act("tighten")&&act("aim"));
+    assert(s.restore(s.save())&&s.aiming&&s.core==600);
     std::cout<<"PASS custody, authority, receipt, depletion, recovery\n";
 }

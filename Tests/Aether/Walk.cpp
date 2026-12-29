@@ -10,6 +10,7 @@ int main(int argc,char** argv){
     Session s;
     auto act=[&](std::string c){return s.submit(s.log.size()+1,c,{},practiceActor(c));};
     std::string path=argv[1], c;
+    Winding::Trace trace;bool frozen=false;int stride=1;
     bool writable=!std::filesystem::exists(path);
     std::cout<<"First Light | isolated practice | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
@@ -24,6 +25,18 @@ int main(int argc,char** argv){
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
                 "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
+            std::cout<<"After gather: shape > mount > wind > grip > assemble or just assemble. cancel abandons staging.\n"
+                "wet, dry shaft, crack, replace, loosen, tighten. scope, freeze scope, live scope, zoom.\n";
+        }else if(s.awake&&s.shaft&&(c=="scope"||c=="freeze scope"||c=="live scope"||c=="zoom")){
+            if(c=="live scope")frozen=false;
+            if(!frozen)trace=s.winding.sample(s.core?s.lightW:0);
+            if(c=="freeze scope")frozen=true;
+            if(c=="zoom")stride=stride==1?4:1;
+            std::cout<<"Bench preview W. phase "<<trace.phase<<" degrees. Falling trigger "<<trace.falling<<" / 32.\n";
+            for(int i=0;i<8;i++){
+                int at=(std::max(0,trace.falling)+i*stride)%32;
+                std::cout<<at<<"  "<<trace.input[at]<<" -> "<<trace.output[at]<<" W\n";
+            }
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){

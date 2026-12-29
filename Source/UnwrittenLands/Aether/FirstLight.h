@@ -1,6 +1,7 @@
 #pragma once
 #include "../Quartermaster/InstalledMembers.h"
 #include "Field.h"
+#include "Winding.h"
 #include "Outing.h"
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ inline Id practiceActor(const std::string& c){
 struct Receipt { std::string command, message; };
 struct Session {
     Bench bench;
+    Winding winding;
     Mill mill;
     Lift lift;
     Outing site;
