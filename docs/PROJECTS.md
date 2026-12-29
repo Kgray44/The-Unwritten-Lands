@@ -202,9 +202,9 @@ These are end-to-end tests of the projects above. The percentages credit only th
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
-| [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Practice](returns/Aether/FirstLight.md) · Return to the same placed lamp in a fresh Unreal process. |
+| [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Shore](returns/Aether/Riverbank.md) · Return to the same placed lamp in a fresh Unreal process. |
 | [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Compare the two-probe preview with measured circuit samples. |
-| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish the tested PackGraph fittings and detachable crystal through ordinary custody. |
+| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Reconcile the shore PackGraph with general inventory and harvested cherry. |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
 | [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Exchange the tested named editions and bookmarks between real players. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the ridge with the wind owner. |
