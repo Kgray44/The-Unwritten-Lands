@@ -2,6 +2,9 @@
 #include "../Quartermaster/InstallationReceipt.h"
 #include "../Homestead/HomeSpan.h"
 #include "Receiver.h"
+#if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
+#include "../Architect/Beam.h"
+#endif
 #include <cmath>
 #include <string>
 
@@ -18,7 +21,24 @@ struct Lift {
     bool invited=false,partner=false,sling=false,raised=false;
     int source=2500,heat=0;
     Quartermaster::InstallationReceipt receipt{};
+    Quartermaster::MemberStack rack{1,501,1,70,1};
+    Quartermaster::InstalledSet bay{1,600,1};
+    Quartermaster::ItemHistory prior{1,510,505,70,1,3000,4000,9,Quartermaster::HistoryKind::Gathered};
+    HomeSpan::Pose pose{{3240,80,80}};
+    bool blocked=false;
+    explicit Lift(std::uint64_t world=1){
+        rack.World=bay.World=prior.World=world;
+        rack.Members[0]={{505,510}};
+        prior.Facts={Quartermaster::KnownLength|Quartermaster::KnownMass,100000,3240,0,0};
+    }
+    void advance(std::uint64_t seconds){
+        if(!raised)return;
+        const int draw=int(std::min<std::uint64_t>(source,std::min<std::uint64_t>(seconds,250)*10));
+        source-=draw;heat+=draw;
+        if(!source)release();
+    }
     bool raise(){
+        if(blocked||rack.Count!=1||rack.Members[0].Ref.Item!=prior.Item||bay.Count)return false;
         const auto force=reactions(100,1.5,sling?3:4,2);
         if(!partner||raised||receipt.Transaction||source<force.work||force.left>500||force.right>500)return false;
         source-=int(std::round(force.work));raised=true;return true;
@@ -29,21 +49,28 @@ struct Lift {
     }
     bool install(unsigned posts){
         using namespace Quartermaster;
-        // Homestead uses shorter stock than the 4 m force regression.
-        const HomeSpan::Seat seat{1620,1800,0,180,2550};
-        if(!raised||!partner||receipt.Transaction||
-           !HomeSpan::Bearing({seat,seat,80,80,180,200},{{3420,120,150}},posts,0).Ready())return false;
-        MemberStack rack{1,501,1,70,1};rack.Members[0]={{505,510}};
-        InstalledSet bay{1,600,1};
-        const std::uint64_t timber=505;
-        ItemHistory prior{1,510,timber,70,1,3000,4000,9,HistoryKind::Gathered};
-        prior.Facts={KnownLength|KnownMass,100000,3420,0,0};
-        InstallationOrder order{1,600,1,1,2,511,2,5000,9};
+        if(!raised||!partner||receipt.Transaction||rack.Count!=1||bay.Count)return false;
+        // Outriggers span 4 m. The actual transverse timber clears 3.24 m.
+        const HomeSpan::Seat seat{1500,1620,0,100,2600};
+        const HomeSpan::Opening seats{seat,seat,80,60,100,100};
+#if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
+        const Architect::Survey survey{rack.World,1,500,6,bay.Assembly,2,3,14,15,rack.Id,9,9,
+            rack.Material,1,rack.Revision,bay.Revision,1,1,rack.Members[0].Ref,
+            {3240,80,80},seats,{{0,0,500},0},0,1,{40},{41},{42}};
+        const auto check=Architect::Inspect({survey,pose},survey,posts,[&](HomeSpan::Pose){
+            return blocked?HomeSpan::Block::Collision:HomeSpan::Block::Clear;
+        });
+        if(!check.Fit.Ready())return false;
+#else
+        if(blocked||!HomeSpan::Bearing(seats,pose,posts,0).Ready())return false;
+#endif
+        const auto timber=prior.Item;
+        InstallationOrder order{rack.World,bay.Assembly,bay.Revision,rack.Revision,2,511,2,5000,9};
         order.Observed=prior.Facts;
         auto plan=InstallMember(rack,bay,PickMembers(rack,{&timber,1},true),prior,order,{true,true,true,true});
         auto next=MakeInstallationReceipt(plan,order,77,true);
         if(!ValidInstallationReceipt(next))return false;
-        receipt=next;raised=false;release();return true;
+        receipt=next;rack=next.Stack;bay=next.Assembly;prior=next.Event;raised=false;release();return true;
     }
 };
 

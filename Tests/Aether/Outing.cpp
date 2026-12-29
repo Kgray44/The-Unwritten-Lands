@@ -13,6 +13,12 @@ int main(){
     auto act=[&](const char* c){return s.submit(s.log.size()+1,c,{},practiceActor(c)).ok;};
     assert(act("awakening")&&act("prepared")&&act("equip"));
     assert(act("invite beam")&&act("join")&&!act("lift")&&act("sling")&&act("lift"));
+    assert(act("turn beam")&&!act("install")&&act("shift beam")&&!act("install"));
+    assert(act("block span")&&!act("align beam")&&act("clear span")&&act("align beam"));
+    assert(act("advance 53")&&s.lift.source==8&&s.lift.rack.Count==1);
+    Session other;assert(other.restore(s.save()));
+    assert(other.submit(other.log.size()+1,"advance 1").ok&&!other.lift.raised&&other.lift.heat==2500);
+    assert(other.restore(s.save())&&other.submit(other.log.size()+1,"sera leave",{},10).ok&&!other.lift.raised);
     assert(!act("natural")&&act("install")&&!act("install"));
     assert(s.restore(s.save())&&Quartermaster::ValidInstallationReceipt(s.lift.receipt));
     assert(s.lift.receipt.Stack.Count==0&&s.lift.receipt.Assembly.Count==1);

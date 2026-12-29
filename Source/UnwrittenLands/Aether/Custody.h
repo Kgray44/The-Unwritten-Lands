@@ -52,9 +52,9 @@ struct Custody {
     // All validation is performed before publishing either image.
     bool gather(Id item,Id revision,Id operation,bool inReach,bool allowed){
         using namespace Quartermaster;
-        if(!operation||!allowed||!inReach||revision!=graph.Revision)return false;
+        if(!item||!operation||!allowed||!inReach||revision!=graph.Revision)return false;
         for(auto& source:sources){
-            if(source.item!=item||source.event.History||parent(item)!=source.ground)continue;
+            if(!source.ground||source.item!=item||source.event.History||parent(item)!=source.ground)continue;
             const auto& form=graph.Nodes[FindPack(graph,item)].Shell;
             ItemHistory event{graph.World,1000+item,item,source.material,1,source.ground,source.natural,Maker,HistoryKind::Gathered};
             event.Facts={KnownMass|KnownLength,Id(form.MassGrams),Id(form.EnvelopeMm[0]),0,0};

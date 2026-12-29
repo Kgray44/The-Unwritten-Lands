@@ -24,7 +24,7 @@ int main(int argc,char** argv){
                 "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
             std::cout<<"Bench circuit: coil, bench lamp, move cell, reroute, disconnect, contact, sensor off/on, detune, overdrive, reset breaker, tune. Plant: shade, restore habitat, grow.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
-                "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
+                "invite beam > join > lift > sling > lift > turn beam, shift beam, align beam > install (or lower, sera leave), load, unload, mix > expose > write\n"
                 "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
             std::cout<<"Stow before detach core, seat core, remove focus, fit focus, gift staff or sera return staff. Use provenance to trace custody.\n";
             std::cout<<"After sketch: duplicate, inscribe Dusk 4 30, note Near the mill, pin, recall 1, favorite, book, teach.\n"

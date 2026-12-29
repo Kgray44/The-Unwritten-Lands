@@ -72,6 +72,9 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
 Result Session::apply(const std::string& c,Focus f){
     auto& core=stock.core.joules;
     const bool crystal=stock.sources[0].event.History!=0;
+    if((c=="sera leave"||c=="drop"||c=="lower")&&lift.invited){
+        lift.release();return yes("Load grounded by passive brake. Grips released.");
+    }
     if(c=="stow"||c=="cancel"){
         aiming=false;mote=0;
         if(!air.anchored)air.left=0;
@@ -94,6 +97,7 @@ Result Session::apply(const std::string& c,Focus f){
         proposed.tick=elapsed;++proposed.revision;
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
+        if(!assistance||!awake)lift.release();
         if(!awake){equipped=selected=false;winding.stage=0;}
         return yes(awake?"Rules applied. Follow the bank at dusk.":"Ordinary play. Anchors dormant.");
     }
@@ -119,7 +123,7 @@ Result Session::apply(const std::string& c,Focus f){
         elapsed+=seconds;
         if(bound)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
-        air.settle(seconds,core);site.advance(seconds);
+        air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");
     }
     if(!f.near)return no("Move closer.");
@@ -127,7 +131,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
-    if(c=="gift staff"&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
+    if(c=="gift staff"&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
     if(c=="detach core"&&!equipped&&shaft&&stock.move(41,900,9)){++stock.core.revision;return yes("Crystal detached.");}
@@ -143,7 +147,7 @@ Result Session::apply(const std::string& c,Focus f){
         int input=mill.run(core,elapsed);
         if(!input)return no("Jammed or collector depleted.");
         if(c=="overlap")mill.run(core,elapsed);
-        elapsed+=10;site.advance(10);
+        elapsed+=10;site.advance(10);lift.advance(10);
         if(bound)lamp-=std::min(lamp,10*lampW);
         return {true,std::string(c=="overlap"?"Shared aperture reserved. Second draw refused. ":"")+"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
             std::to_string(mill.lighting)+" J, loss "+std::to_string(mill.heat)+" J, buffer "+std::to_string(mill.buffer)+" J."};
@@ -208,13 +212,22 @@ Result Session::apply(const std::string& c,Focus f){
         return yes("Air started. Advance time and sample.");
     }
     if(c=="join"&&lift.invited&&!lift.partner){lift.partner=true;return yes("Practice second grip accepted.");}
-    if(c=="drop"&&lift.partner){lift.release();return yes("Passive brake engaged.");}
+    if(c=="block span"||c=="clear span"){
+        lift.blocked=c=="block span";return yes("Span surveyed.");
+    }
+    if(lift.raised&&(c=="turn beam"||c=="align beam"||c=="shift beam")){
+        if(lift.blocked)return no("Clear the sweep first.");
+        lift.pose.Turn=c=="turn beam"?1:0;
+        lift.pose.X=c=="shift beam"?100:0;
+        return yes(c=="align beam"?"Centered. Check both seats.":"Off axis. Check bearings.");
+    }
     if(c=="invite beam"&&!lift.invited&&!lift.receipt.Transaction){lift.invited=true;return yes("Invite issued. Simulate join.");}
     if(c=="sling"&&lift.partner&&!lift.raised){lift.sling=true;return yes("Right grip at 3 m.");}
     if(c=="lift"){
         if(!lift.raise())return no("Check consent and grip. Left 613.125 N exceeds 500 N. Try sling.");
         return yes("Raised 2 m. 1962 J from rig.");
     }
+    if(c=="install"&&lift.raised&&lift.blocked)return no("Clear the occupied span.");
     if(c=="install"&&lift.install(9))return yes("Bay #600 seated. Timber #505 installed once.");
     if(!mote&&!aiming&&!air.left){
         auto next=site;
@@ -231,7 +244,7 @@ Result Session::apply(const std::string& c,Focus f){
             if(cost&&(!equipped||cost>core))return no("Equip and check core charge.");
             site=next;core-=cost;
             if(c=="coil"||c=="bench lamp"||c=="grow"){
-                ++elapsed;site.advance(1);
+                ++elapsed;site.advance(1);lift.advance(1);
                 if(bound)lamp-=std::min(lamp,lampW);
             }
             if(site.dc.cell.Tripped&&c=="coil")return yes("Overcurrent. Breaker tripped before any work.");
@@ -282,6 +295,8 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<" | lamp #7 binding "<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<" | lamp #7 free";
+    if(lift.invited)out<<" | rig "<<lift.source<<" J "<<(lift.raised?"holding at 10 W":"grounded");
+    if(lift.bay.Count)out<<" | #505 seated in #600";
     if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";
     out<<" | "<<elapsed<<" s";
     return out.str();
