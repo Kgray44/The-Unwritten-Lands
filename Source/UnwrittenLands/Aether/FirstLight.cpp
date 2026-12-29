@@ -40,6 +40,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    if(c=="natural"&&(lift.raised||site.crossing))return no("Lower the beam or clear the ice first.");
     if(c=="natural"||c=="stow"||c=="cancel"){
         aiming=false; mote=0;
         if(!air.anchored)air.left=0;
@@ -75,7 +76,7 @@ Result Session::apply(const std::string& c,Focus f){
         elapsed+=seconds;
         if(bound)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*lightW));if(!core)mote=0;}
-        air.settle(seconds,core);
+        air.settle(seconds,core);site.advance(seconds);
         return yes("World interval settled.");
     }
     if(!f.near)return no("Move closer.");
@@ -133,6 +134,25 @@ Result Session::apply(const std::string& c,Focus f){
         if(!air.start(c,core))return no("Insufficient charge or active air.");
         return yes("Air started. Advance time and sample.");
     }
+    if(c=="join"&&lift.invited&&!lift.partner){lift.partner=true;return yes("Practice second grip accepted.");}
+    if(c=="drop"&&lift.partner){lift.release();return yes("Passive brake engaged.");}
+    if(c=="invite beam"&&!lift.invited&&!lift.receipt.Transaction){lift.invited=true;return yes("Invite issued. Simulate join.");}
+    if(c=="sling"&&lift.partner&&!lift.raised){lift.sling=true;return yes("Right grip at 3 m.");}
+    if(c=="lift"){
+        if(!lift.raise())return no("Check consent and grip. Left 613.125 N exceeds 500 N. Try sling.");
+        return yes("Raised 2 m. 1962 J from rig.");
+    }
+    if(c=="install"&&lift.install(9))return yes("Bay #600 seated. Timber #505 installed once.");
+    if(!mote&&!aiming&&!air.left){
+        auto next=site;
+        const bool wearer=c.starts_with("sera ");
+        int cost=next.propose(wearer?c.substr(5):c,wearer);
+        if(cost>=0){
+            if(cost&&(!equipped||cost>core))return no("Equip and check core charge.");
+            site=next;core-=cost;
+            return {true,"Practice receiver, "+std::to_string(cost)+" J from staff. "+site.readout()};
+        }
+    }
     if(!equipped||!selected)return no("Need equipment and Light, or missing workshop step.");
     if(c=="invite"&&mote==1){mote=3;return yes("Awaiting simulated companion.");}
     if(c=="accept"&&mote==3){mote=4;return yes("Orbit.");}
@@ -148,6 +168,15 @@ Result Session::apply(const std::string& c,Focus f){
         return yes("Bank lantern #7 now draws only its own reserve.");
     }
     return no(core?"Unavailable step. Try help.":"Core empty.");
+}
+std::string Outing::readout()const{
+    std::ostringstream s;
+    s<<"pond/sphere/ice "<<pondG<<"/"<<sphereG<<"/"<<iceG<<" g | fire "<<fireJ<<" J | soil "<<soilG<<" g | roots "
+        <<plantWaterG<<" g water | cell "<<batteryJ<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
+        <<reactionNs<<" Ns | image "<<projection<<" s | "<<(away?"far":"home")<<" | ink "<<inkG<<" g "<<inkJ<<" J "
+        <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
+        <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N";
+    return s.str();
 }
 std::string Session::status()const{
     if(!awake)return "Natural";

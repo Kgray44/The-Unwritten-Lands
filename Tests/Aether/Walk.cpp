@@ -20,6 +20,11 @@ int main(int argc,char** argv){
             std::cout<<"whispers, arcane, mythic, custom > peak 10, watts 5, unplug, connect, jam, repair, mill\n"
                 "sketch > teach > edit Return 12 4 -1 > book > equip > autumn > advance 2 > sample\n"
                 "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
+            std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
+                "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
+                "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
+        }else if(c=="survey"&&s.awake){
+            std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             show(s.air.draft);if(s.air.shared)show(s.air.copy);

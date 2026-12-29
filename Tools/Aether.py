@@ -20,7 +20,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    for name in (["Walk"] if args.play else ["Checks", "Field", "Walk"]):
+    for name in (["Walk"] if args.play else ["Checks", "Field", "Outing", "Walk"]):
         exe = folder / name
         subprocess.run([compiler, *flags, src / "Aether/FirstLight.cpp",
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)

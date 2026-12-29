@@ -1,6 +1,7 @@
 #pragma once
 #include "../Quartermaster/InstalledMembers.h"
 #include "Field.h"
+#include "Outing.h"
 #include <string>
 #include <vector>
 
@@ -20,6 +21,8 @@ struct Receipt { std::string command, message; };
 struct Session {
     Bench bench;
     Mill mill;
+    Lift lift;
+    Outing site;
     Air air;
     int lightW=5,lampW=5;
     std::string profile="natural";
