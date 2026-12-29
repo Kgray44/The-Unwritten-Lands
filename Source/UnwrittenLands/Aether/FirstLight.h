@@ -8,6 +8,7 @@
 #include "Rules.h"
 #include "Manuscript.h"
 #include "Works.h"
+#include "../Hydrology/RunOfRiver.h"
 #include <string>
 #include <vector>
 
@@ -70,6 +71,8 @@ struct Session : RuleSet {
     Lift lift;
     Outing site;
     Works works;
+    Id routedMl=0;
+    Confluence::Stroke lastRun;
     Air air;
     Manuscript book;
     LightPlan sharedLight;
@@ -103,6 +106,8 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    friend struct Turbine;
+    bool runWheel(Confluence::Stroke stroke);
     friend struct Channel;
     bool relay(bool high){
         if(!host||!awake||!sketch||!alteration||!works.installed||!works.sensor||works.feeding||

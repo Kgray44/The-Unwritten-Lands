@@ -22,6 +22,22 @@ struct Channel {
     }
 };
 
+struct Turbine {
+    template<class Owner>
+    static Result run(Reach& r,Focus sight,Owner owner){
+        if(!sight.clear||!sight.near||!sight.allowed||!sight.aimed||!r.viable())
+            return {false,"Stand at the unobstructed runner."};
+        auto next=r.model;
+        bool staged=false;
+        if(!owner([&](Confluence::Stroke s){
+            if(staged)return false;
+            staged=next.runWheel(s);return staged;
+        })||!staged)return {false,"Check fitted creek, intake, fall, brake and cell room."};
+        r.model=std::move(next);
+        return {true,std::to_string(r.model.lastRun.millilitres)+" mL returned. 34 J to generator."};
+    }
+};
+
 // Candidate publication is last. The native owner takes the required
 // shaft work once, only after all receiving conditions have passed.
 template<class Take>

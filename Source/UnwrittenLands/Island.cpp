@@ -611,6 +611,7 @@ void AIsland::ClearGenerated()
     Outflow={};
     ChannelPath.Reset();
     ChannelSupply.Reset();
+    ChannelRunner.Reset();
     CreekPitch=0.;
     BaseWaterSpecular=LastGlint=-1.f;
     Soil=nullptr;

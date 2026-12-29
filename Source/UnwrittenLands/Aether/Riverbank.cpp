@@ -349,7 +349,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -391,6 +391,8 @@ FString Edit(AIsland& Land,const FString& Action,int D){
         if(Q.Body==Confluence::EBody::Channel&&Q.Reach.IsSet()&&Q.DischargeM3s.IsSet()&&Q.AlongMps.IsSet())
             Gauge=FString::Printf(TEXT("Creek %d · %.3f m³/s · %.2f m/s · %.2f m deep. Float trips in reverse, at 1.5 m/s or 0.5 m depth. Closed race."),
                 *Q.Reach,*Q.DischargeM3s,*Q.AlongMps,Q.DepthM);
+        if(M.routedMl)Gauge+=FString::Printf(TEXT("\nRunner %d → %d · %d mm · %llu mL returned total"),
+            M.lastRun.inlet,M.lastRun.tail,M.lastRun.dropMm,uint64(M.routedMl));
         return Gauge+TEXT("\n")+UTF8_TO_TCHAR(Reading.c_str());
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
@@ -739,9 +741,10 @@ void Step(AIsland& Land,double Time){
         return;
     }
     const bool Cycle=PC->WasInputKeyJustPressed(R.Next);
-    const bool Crank=std::string_view(ActionAt(R.Index))=="crank";
+    const bool Runner=std::string_view(ActionAt(R.Index))=="run stream";
+    const bool Crank=Runner||std::string_view(ActionAt(R.Index))=="crank";
     bool Confirm=PC->WasInputKeyJustPressed(R.Act);
-    if(Crank&&PC->IsInputKeyDown(R.Act)&&!Cycle&&Visible(C->GetPawnViewLocation(),R.Mount->GetComponentLocation(),nullptr)&&
+    if(Crank&&PC->IsInputKeyDown(R.Act)&&!Cycle&&!PC->IsInputKeyDown(R.Back)&&FreeKeys(*PC,R)&&Visible(C->GetPawnViewLocation(),R.Mount->GetComponentLocation(),nullptr)&&
        FVector::Dist(C->GetActorLocation(),R.Mount->GetComponentLocation())<350.&&
        FVector::DotProduct(View.Vector(),(R.Mount->GetComponentLocation()-Eye).GetSafeNormal())>.965){
         if(R.Drive<0)R.Drive=Time;
@@ -775,7 +778,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -804,7 +807,9 @@ void Step(AIsland& Land,double Time){
                     }
                 }
                 const Aether::Focus Sight{Clear,Near,Focus};
-                auto Result=Cmd=="gate"?Aether::openRace(T,Sight,[&](double J){return TakeStroke(Land.WorldId,R,J);}):
+                auto Result=Runner?Aether::Turbine::run(T,Sight,[&](auto Take){
+                    return Land.DriveRunner(Land.WorldId,Land.Digest,Water,R.Mount->GetComponentLocation()+FVector(0,0,30),Take);
+                }):Cmd=="gate"?Aether::openRace(T,Sight,[&](double J){return TakeStroke(Land.WorldId,R,J);}):
                     Cmd=="test float"?ChannelAt(Land,R).test(T,Sight):M.submit(M.log.size()+1,Intent,Sight);
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){
@@ -819,7 +824,7 @@ void Step(AIsland& Land,double Time){
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
                     if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
-                    else if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%ActionCount;
+                    else if(!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
                 }
             }
         }

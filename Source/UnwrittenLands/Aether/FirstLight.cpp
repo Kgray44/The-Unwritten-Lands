@@ -57,6 +57,19 @@ bool Session::recordCut(const Artisan::HarvestProposal& p){
        <<p.ChipsDry<<" "<<p.StumpWater<<" "<<p.TrunkWater<<" "<<p.ChipsWater;
     cut=p;log.back().command=out.str();return true;
 }
+bool Session::runWheel(Confluence::Stroke stroke){
+    if(!host||!awake||!sketch||!alteration||!works.installed||works.signal||!safeRules()||
+       !stroke.valid()||!Works::meshed(works.jam)||log.size()>=6800||save().size()>18000)return false;
+    auto next=site.dc;
+    if(next.transfer(true)!=34||next.cell.Tripped||next.cell.StoredJ>300)return false;
+    site.dc=next;
+    works.wasteJ+=stroke.grossJ()-34.;
+    works.turning=true;works.signal=1;
+    routedMl+=stroke.millilitres;lastRun=stroke;
+    log.push_back({"runner1 "+std::to_string(stroke.inlet)+" "+std::to_string(stroke.tail)+" "+
+        std::to_string(stroke.millilitres)+" "+std::to_string(stroke.dropMm),"Water returned downstream."});
+    return true;
+}
 bool Session::admit(Id member,int water){
     if(!host||!awake||!bank||!safeRules()||member<=900||water<0||water>480||stock.parent(103))return false;
     for(const auto& source:stock.sources)if(source.natural==member)return false;
@@ -570,6 +583,12 @@ bool Session::restore(const std::string& data){
         }
         if(anchor&&line.starts_with("orbit ")){
             if(!next.orbitEvent(line.substr(6)))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("runner1 ")){
+            std::istringstream row(line.substr(8));
+            Confluence::Stroke stroke;
+            if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!next.runWheel(stroke))return false;
             continue;
         }
         if(anchor&&line.starts_with("cut1 ")){

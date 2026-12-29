@@ -7,6 +7,9 @@
 #include "CoastRill.h"
 #include "CoastDischarge.h"
 #include "Hydrology/Section.h"
+#include "Hydrology/RunOfRiver.h"
+#include "Hydrology/WaterQuery.h"
+#include "Engine/World.h"
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Verdant/StoneFilter.h"
@@ -68,6 +71,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     if (Rapids) Course.FocusRapids();
     Coast::Discharge Budget;
     Coast::Catchment Basin;
+    bool OpenChannelFallback=false;
     if (Rapids) Basin.Gather(Drainage,Z);
     TArray<Coast::ChannelRock> Obstacles;
     if (Recipe.Version>=5)
@@ -121,6 +125,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (!Budget.End && !Obstacles.IsEmpty())
         {
             Course.Rocks={};
+            OpenChannelFallback=true;
             Budget.Build(Field,Course,Ground,Rapids,&Drainage,&Basin);
             Course.Rocks={Obstacles.GetData(),size_t(Obstacles.Num())};
             UE_LOG(LogTemp,Display,TEXT("GENESIS_ROCK_FLOW blocked section, using open-channel supply"));
@@ -233,6 +238,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // tidal shading. Legacy and unfitted channels have no section rates.
     if (Budget.Rate>0. && Budget.End>0 && Budget.Supply.size()==size_t(Budget.End*Coast::Discharge::Subdivisions))
         ChannelSupply.Append(Budget.Supply.data(),int32(Budget.Supply.size()));
+    if (!OpenChannelFallback && Rapids && Budget.AreaM2>0. && Budget.Spring>0. && !ChannelSupply.IsEmpty())
+        ChannelRunner=MakeShared<Confluence::RunOfRiver>(Budget);
     if (Tidal && Budget.Rate>0.)
     {
         const auto& Tip=Course.Path[Mouth];
@@ -1013,4 +1020,44 @@ TOptional<double> AIsland::FittedSupply(const FVector& WorldCm,double Wetness,FV
     }
     if (Segment) *Segment=Station.Segment;
     return Station.RateM3s;
+}
+
+bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
+    TFunctionRef<bool(const Confluence::Stroke&)> Take)
+{
+    using namespace Confluence;
+    if (!IsInGameThread() || !HasAuthority() || GetNetMode()!=NM_Standalone || !Ready ||
+        !WorldId.IsValid() || World!=WorldId || Terrain!=Digest || !ChannelRunner ||
+        !GetWorld() || Intake.ContainsNaN() || Mount.ContainsNaN() ||
+        FVector::DistSquared(Mount,Intake)>350.*350.) return false;
+    const auto Ledger=ChannelRunner;
+    const auto In=AtReach(*this,Intake);
+    if (In.World!=World || In.Body!=EBody::Channel || !In.Reach.IsSet() || !In.SurfaceM.IsSet() ||
+        !In.AlongMps.IsSet() || *In.AlongMps<=0. || In.DepthM<.08 ||
+        !In.DischargeM3s.IsSet() || *In.DischargeM3s*1.e6<Ledger->base() ||
+        !(In.ServerSeconds>=1. && In.ServerSeconds<1.e9)) return false;
+    const int32 I=*In.Reach;
+    const int32 End=Ledger->sections();
+    if (I<0 || I+1>=End || End>=ChannelPath.Num()) return false;
+    Intake.Z=*In.SurfaceM*100.;
+    FCollisionQueryParams Trace(SCENE_QUERY_STAT(StreamDrive),false);
+    if (GetWorld()->LineTraceTestByChannel(Mount,Intake+FVector(0,0,10),ECC_Visibility,Trace))return false;
+    // Select the first downstream wet centre inside the 12 m return run.
+    // Exclude the submerged extension and any coastal overlap.
+    double Run=0.;
+    FVector Last=Intake;
+    for (int32 J=I+1;J<End;++J)
+    {
+        const auto Point=GetActorTransform().TransformPosition((ChannelPath[J]+ChannelPath[J+1])*.5);
+        Run+=FVector::Dist(Last,Point);
+        if (Run>1200.) return false;
+        Last=Point;
+        const auto Out=AtReach(*this,Point);
+        if (Out.World!=World || Out.ServerSeconds!=In.ServerSeconds || Out.Body!=EBody::Channel ||
+            !Out.Reach.IsSet() || *Out.Reach!=J || !Out.SurfaceM.IsSet() || Out.DepthM<.08 ||
+            !Out.AlongMps.IsSet() || *Out.AlongMps<=0.)return false;
+        const auto Plan=Ledger->propose(I,J,*In.SurfaceM-*Out.SurfaceM);
+        if (Plan.valid())return Ledger->turn(uint64(In.ServerSeconds*1000.),Plan,Take);
+    }
+    return false;
 }

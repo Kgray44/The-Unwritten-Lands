@@ -21,6 +21,7 @@
 #include "Radiance/GoldenCoast.h"
 #include "Horizon.generated.h"
 
+namespace Confluence { class RunOfRiver; struct Stroke; }
 namespace ReelHost { struct FAccess; struct FSession; }
 
 class UProceduralMeshComponent;
@@ -365,6 +366,10 @@ public:
     // Experimental drainage query only. An empty path means no viable outlet.
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
+    // A single world-owned split and downstream return. Only the
+    // receiver callback can publish work, never a read of FittedSupply.
+    bool DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
+        TFunctionRef<bool(const Confluence::Stroke&)> Take);
     // Only enrich a winning Channel sample from the current island.
     TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction=nullptr,int32* Segment=nullptr) const;
 
@@ -590,6 +595,7 @@ private:
     bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact,
                       FVector2D* CoastalDriftMps=nullptr,FVector* FloorNormal=nullptr) const;
     double CreekPitch=0.;
+    TSharedPtr<Confluence::RunOfRiver> ChannelRunner;
     TArray<FVector> ChannelPath;
     TArray<double> ChannelSupply; // dry fitted section targets, never a reservoir
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,
