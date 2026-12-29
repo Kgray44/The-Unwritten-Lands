@@ -156,6 +156,52 @@ def test(exe):
         print("PASS pilot-only ridge controls, cold regrant and level catch", parked)
 
         mode.append("--shore")
+        journal = root / "cargo.ae"
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                for action in ("inspect","sketch","recover","gather 101","assemble","fit wheel",
+                               "equip","feed","advance 14","stow","gather 102","mount courier 102",
+                               "sling parcel","cross span","advance 3"):
+                    pilot(action)
+                with connect() as guest:
+                    pilot("offer parcel")
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 unlash", "refused")
+                    reply("1 cross span", "refused")
+                    reply("1 save", "refused")
+                assert host.stdout.readline().startswith("disconnect")
+                with connect() as guest:
+                    reply("1 receive parcel", "refused")
+                    pilot("offer parcel")
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("2 receive parcel", "refused")
+                    reply("1 receive parcel")
+                    reply("1 receive parcel", "refused")
+                    pilot("receive parcel", "refused")
+                    state = pilot("save")[3:]
+                    assert "far empty" in state
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        with start() as host:
+            try:
+                assert host.stdout.readline().strip()=="ready "+state
+                with connect() as guest:
+                    reply("1 receive parcel", "refused")
+                    pilot("sling parcel")
+                    pilot("offer parcel")
+                    grant = guest.recv(512).decode().split()[1]
+                    pilot("cross span")
+                    reply("1 receive parcel", "refused")
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        print("PASS one guest unload, reconnect, stale ticket and cold far pad", state)
         journal = root / "bend.ae"
         with start() as host:
             try:

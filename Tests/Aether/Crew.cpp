@@ -5,6 +5,7 @@
 // generation. Only the host can drive the rig, clock or journal.
 #include "Aether/DeckCrew.h"
 #include "Aether/Reach.h"
+#include "Aether/Unloading.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -26,7 +27,8 @@ int main(int argc,char** argv){
     Orbit orbit(generation);
     auto handle=[&](Id serial){return serial+generation;};
     std::optional<Orbit::Ticket> offer;
-    Id expected=1;
+    Unloading pad;
+    Id unloadId=0,expected=1;
     auto status=[&]{return shore?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
@@ -45,6 +47,7 @@ int main(int argc,char** argv){
     auto& fd=fds[2].fd;
     auto release=[&]{
         if(!shore)return crew.leave(s,guest);
+        pad.cancel();
         offer.reset();
         return orbit.disconnect(s,guest);
     };
@@ -70,6 +73,12 @@ int main(int argc,char** argv){
                 std::istringstream in(std::string(bytes,std::min<size_t>(n,sizeof(bytes))));
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
                 if(shore){
+                    if(parsed&&action=="receive parcel"){
+                        const bool ok=serial==1&&pad.accept(s,guest,grant,{});
+                        const std::string result=ok?"ok parcel at far pad":"refused check pad grant";
+                        send(fd,result.data(),result.size(),MSG_NOSIGNAL);
+                        continue;
+                    }
                     const bool read=action=="look";
                     bool ok=parsed&&offer&&grant==handle(offer->serial)&&serial==expected;
                     if(ok){
@@ -100,7 +109,14 @@ int main(int argc,char** argv){
         auto c=std::exchange(line,{});
         if(c=="quit")break;
         bool ok=false;
-        if(shore&&c=="invite"){
+        if(shore&&c=="offer parcel"){
+            const Id ticket=handle((Id(1)<<62)+ ++unloadId);
+            if(fd>=0&&pad.offer(s,{9,1},guest,ticket,{})){
+                const auto text="invite "+std::to_string(ticket);
+                ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                if(!ok)pad.cancel();
+            }
+        }else if(shore&&c=="invite"){
             if(fd>=0){
                 const Seat maker{9,1};
                 if(auto fresh=orbit.invite(s,maker,maker,guest,{})){
