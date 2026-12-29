@@ -398,6 +398,8 @@ void SWayfinderMenu::Grimoire()
         Change(TEXT("Next sounding"),TEXT("pool cursor"),1);
         Change(TEXT("Ripple · shallow to deep"),TEXT("ready ripple"),0);
         Change(TEXT("Light the pool for 20 s"),TEXT("ready light pool"),0);
+        Change(TEXT("Swallow · return at 1 W"),TEXT("ready send swallow"),0);
+        Change(TEXT("Twins · /wing 125 · return at 3 W"),TEXT("ready send twins"),0);
         Change(TEXT("Fold light into the core"),TEXT("ready fold pool"),0);
         Change(TEXT("Clear the sounding"),TEXT("ready clear pool"),0);
     }
@@ -507,14 +509,14 @@ void SWayfinderMenu::Grimoire()
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Copy a pattern · no private notes"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsReadOnly(true)
                 .Text(FText::FromString(FirstLight::Share(*Land))) ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /learn leaf1 … or /ready feed"),13) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /wing 125, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
                 .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))
                 .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
-                        const FString Edit=(Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
+                        const FString Edit=(Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
                             Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;
