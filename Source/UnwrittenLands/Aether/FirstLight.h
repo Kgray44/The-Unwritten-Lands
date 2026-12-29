@@ -1,5 +1,6 @@
 #pragma once
 #include "../Quartermaster/InstalledMembers.h"
+#include "Field.h"
 #include <string>
 #include <vector>
 
@@ -18,6 +19,11 @@ struct Focus { bool clear=true, near=true, aimed=true; };
 struct Receipt { std::string command, message; };
 struct Session {
     Bench bench;
+    Mill mill;
+    Air air;
+    int lightW=5,lampW=5;
+    std::string profile="natural";
+    int peak=0;
     bool awake=false, bank=false, inspected=false, sketch=false, crystal=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
     int mote=0; // free, guided, invited, orbit

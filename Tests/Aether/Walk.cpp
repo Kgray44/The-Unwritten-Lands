@@ -17,6 +17,19 @@ int main(int argc,char** argv){
             std::cout<<"awakening > prepared OR bank > inspect > sketch > recover > gather 101 or gather 102 > assemble\n"
                 "equip > light > aim > cast > steer > bind > advance 20 > save > quit > resume\n"
                 "invite, accept, decline, revoke (simulated), cancel, stow, unbind, recharge, disassemble, natural\n";
+            std::cout<<"whispers, arcane, mythic, custom > peak 10, watts 5, unplug, connect, jam, repair, mill\n"
+                "sketch > teach > edit Return 12 4 -1 > book > equip > autumn > advance 2 > sample\n"
+                "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
+        }else if(c=="book"&&s.awake&&s.sketch){
+            auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
+            show(s.air.draft);if(s.air.shared)show(s.air.copy);
+        }else if(c=="sample"&&s.awake){
+            Kestrel::AirFacts facts{1,1,double(s.elapsed),{2,0,0},1,0,0,0,1};
+            for(auto point:{Kestrel::Vec{6,0,1},{6,0,3},{0,0,20},{40,0,20}}){
+                auto a=s.air.sample(facts,point,true);
+                if(!a.Valid)std::cout<<"Unavailable\n";
+                else std::cout<<point.x<<","<<point.z<<" m -> "<<a.Wind.x<<" "<<a.Wind.y<<" "<<a.Wind.z<<" m/s\n";
+            }
         }else if(c=="save"){
             auto tmp=path+".part";
             std::ofstream out(tmp,std::ios::binary);

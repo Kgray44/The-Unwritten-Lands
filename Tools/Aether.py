@@ -20,11 +20,11 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    for name in (["Walk"] if args.play else ["Checks", "Walk"]):
+    for name in (["Walk"] if args.play else ["Checks", "Field", "Walk"]):
         exe = folder / name
         subprocess.run([compiler, *flags, src / "Aether/FirstLight.cpp",
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
-        if name == "Checks":
+        if name != "Walk":
             subprocess.run([exe], check=True)
     if args.play:
         raise SystemExit(subprocess.call([exe, args.play]))

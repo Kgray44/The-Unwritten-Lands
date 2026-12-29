@@ -42,11 +42,23 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
 Result Session::apply(const std::string& c,Focus f){
     if(c=="natural"||c=="stow"||c=="cancel"){
         aiming=false; mote=0;
+        if(!air.anchored)air.left=0;
         if(c!="cancel")equipped=selected=false;
-        if(c=="natural")awake=false;
+        if(c=="natural"){awake=false;profile=c;peak=0;}
         return yes("Channel closed.");
     }
-    if(c=="awakening"){awake=true;return yes("Follow the bank at dusk.");}
+    if(c=="awakening"||c=="whispers"||c=="arcane"||c=="mythic"||c=="custom"){
+        if(air.left||mote||aiming)return no("Finish the active pattern first.");
+        awake=true;profile=c;
+        peak=c=="whispers"?5:c=="awakening"?15:c=="arcane"?30:c=="mythic"?60:10;
+        return yes("Follow the bank at dusk.");
+    }
+    if(awake&&profile=="custom"&&c.starts_with("peak ")&&!air.left&&!mote&&!aiming){
+        int value=0;
+        auto end=c.data()+c.size();auto r=std::from_chars(c.data()+5,end,value);
+        if(r.ec!=std::errc{}||r.ptr!=end||value<1||value>60)return no("Choose 1 to 60 W.");
+        peak=value;return yes("Peak changed for new casts.");
+    }
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
     if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
     if(c=="prepared"&&!crystal&&!inspected){
@@ -61,15 +73,40 @@ Result Session::apply(const std::string& c,Focus f){
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
         elapsed+=seconds;
-        if(bound)lamp-=int(std::min<Id>(lamp,seconds*5));
-        if(mote){core-=int(std::min<Id>(core,seconds*5));if(!core)mote=0;}
-        return yes("Settled at 5 W per light.");
+        if(bound)lamp-=int(std::min<Id>(lamp,seconds*lampW));
+        if(mote){core-=int(std::min<Id>(core,seconds*lightW));if(!core)mote=0;}
+        air.settle(seconds,core);
+        return yes("World interval settled.");
     }
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal){crystal=true;core=600;return yes("Core #41 recovered once.");}
+    if(c=="unplug"||c=="connect"||c=="jam"||c=="repair"){
+        if(c=="jam"||c=="repair")mill.jammed=c=="jam";
+        else mill.connected=c=="connect";
+        return yes("Circuit changed.");
+    }
+    if(c=="mill"&&crystal&&!mote&&!air.left){
+        int input=mill.run(core);
+        if(!input)return no("Jammed or collector depleted.");
+        return {true,"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
+            std::to_string(mill.lighting)+" J, loss "+std::to_string(mill.heat)+" J, buffer "+std::to_string(mill.buffer)+" J."};
+    }
+    if(c=="teach"&&sketch){air.copy=air.draft;air.shared=true;return yes("Edition copied to practice companion.");}
+    if(c.starts_with("edit ")&&sketch&&!mote&&!aiming){
+        std::istringstream in(c.substr(5));std::string extra;
+        Pattern p;
+        if(!(in>>p.name>>p.radius>>p.duration>>p.spin)||in>>extra||!p.valid())return no("Use name, radius m, seconds, spin +1/-1. Area-time limit applies.");
+        p.revision=air.draft.revision+1;air.draft=p;
+        return yes("Autumn revision saved.");
+    }
+    if(c.starts_with("watts ")&&!mote&&!aiming){
+        int w=0;auto end=c.data()+c.size();auto r=std::from_chars(c.data()+6,end,w);
+        if(r.ec!=std::errc{}||r.ptr!=end||w<1||w>peak)return no("Outside world peak.");
+        lightW=w;return yes("Light revision saved.");
+    }
     if(c=="recharge"&&crystal&&!mote){
         int amount=std::min(600-core,reserve);
         if(!amount)return no("Core full or supply empty.");
@@ -85,31 +122,37 @@ Result Session::apply(const std::string& c,Focus f){
         shaft=picked;picked=0;return yes("Chosen cherry, supplied copper, brass and leather. Select Light.");
     }
     if(c=="equip"&&shaft){equipped=true;return yes("Walking staff ready.");}
-    if(c=="light"&&equipped){selected=true;return yes("Light: 5 W. Aim at lantern.");}
+    if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(lightW)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
         if(core+lamp>600)return no("No room for residual charge.");
         core+=lamp;lamp=0;bound=false;return yes("Charge recovered.");
+    }
+    if(equipped&&!aiming&&!mote&&(c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
+        c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
+        if((c=="tempest"?30:c=="whisper"?1:10)>peak)return no("Above world power limit.");
+        if(!air.start(c,core))return no("Insufficient charge or active air.");
+        return yes("Air started. Advance time and sample.");
     }
     if(!equipped||!selected)return no("Need equipment and Light, or missing workshop step.");
     if(c=="invite"&&mote==1){mote=3;return yes("Awaiting simulated companion.");}
     if(c=="accept"&&mote==3){mote=4;return yes("Orbit.");}
     if((c=="decline"&&mote==3)||(c=="revoke"&&mote==4)){mote=1;return yes("Free above water.");}
     if(!f.aimed)return no("Face the socket.");
-    if(c=="aim"&&!mote){aiming=true;return yes("Clear. Release with cast.");}
-    if(c=="cast"&&aiming&&core>=5){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
+    if(c=="aim"&&!mote&&(!air.left||air.anchored)&&lightW<=peak){aiming=true;return yes("Clear. Release with cast.");}
+    if(c=="cast"&&aiming&&core>=lightW){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
     if(c=="steer"&&mote==1){mote=2;return yes("Mote beside brass socket.");}
     if(c=="bind"){
         if(bound)return no("Socket occupied.");
         if(mote!=2)return no("Steer a free light here.");
-        lamp=std::min(core,300);core-=lamp;bound=true;binding=log.size()+1;mote=0;
+        lampW=lightW;lamp=std::min(core,300);core-=lamp;bound=true;binding=log.size()+1;mote=0;
         return yes("Bank lantern #7 now draws only its own reserve.");
     }
     return no(core?"Unavailable step. Try help.":"Core empty.");
 }
 std::string Session::status()const{
     if(!awake)return "Natural";
-    return "Cherry #"+std::to_string(shaft)+" core #41 "+std::to_string(core)+" J | lamp #7 binding "+
-        std::to_string(binding)+" "+std::to_string(lamp)+" J ("+std::to_string(lamp/5)+" s) | "+std::to_string(elapsed)+" s";
+    return profile+" "+std::to_string(peak)+" W peak | Cherry #"+std::to_string(shaft)+" core #41 "+std::to_string(core)+" J | lamp #7 binding "+
+        std::to_string(binding)+" "+std::to_string(lamp)+" J ("+std::to_string(lamp/lampW)+" s) | "+std::to_string(elapsed)+" s";
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{
