@@ -20,6 +20,8 @@ with tempfile.TemporaryDirectory() as temp:
         else:
             (out / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / path, out / path)
+    (out / src / "Verdant").mkdir()
+    shutil.copy2(root / src / "Verdant/CanopyWind.h", out / src / "Verdant")
     for pin, paths in overlays.items():
         for path in paths:
             (out / src / path).parent.mkdir(parents=True, exist_ok=True)

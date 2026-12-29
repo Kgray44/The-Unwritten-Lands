@@ -1,5 +1,6 @@
 #pragma once
 #include "FirstLight.h"
+#include "../Verdant/CanopyWind.h"
 namespace Aether {
 // Centimetres in island space. Stable identity comes from owner IDs,
 // never from this survey, actor pointers or the order of loaded objects.
@@ -20,6 +21,16 @@ struct Shore {
                std::hypot(water.x-lamp.x,water.y-lamp.y)>=200;
     }
 };
+// Local bending response in degrees. Keep the island-wide material
+// vector untouched. This uses the same gain as the crown owner.
+inline Kestrel::Vec reedLean(double east,double north,double flex){
+    if(!std::isfinite(east)||!std::isfinite(north)||!std::isfinite(flex)||flex<0||flex>1)return {};
+    const double speed=std::hypot(east,north);
+    if(!std::isfinite(speed)||speed<.001)return {};
+    const auto gain=Verdant::Wildwood::CrownGain(speed,flex);
+    const auto angle=std::min(42.,speed*gain*flex*2.);
+    return {east/speed*angle,north/speed*angle,0};
+}
 struct SurveyPoint {bool valid=false,wet=false;int height=0;};
 template<class Sample>
 bool survey(BankPoint lamp,Id key,Sample sample,Shore& result){

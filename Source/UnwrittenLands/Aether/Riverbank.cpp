@@ -28,7 +28,7 @@ struct FRiverbank {
     TWeakObjectPtr<ACharacter> Reader;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount,CrankArm;
-    TArray<TWeakObjectPtr<USceneComponent>> Ripples;
+    TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
     FVector Column=FVector::ZeroVector;
@@ -38,7 +38,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Parts.Reset();Ripples.Reset();Reader.Reset();Wait=true;Drive=-1;
+        Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -330,6 +330,14 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
         Twig->SetRelativeRotation(FRotator(0,0,90));return Twig;
     };
     R.Scar=Branch(-6,Cherry);R.Smooth=Branch(6,{154,97,62});
+    for(int I=0;I<6;++I){
+        auto* Stem=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+        Place(Stem,Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(14.+I*1.8,I%2?3.:-3.,0));
+        const double Tall=22.+(I*7)%15;
+        Shape(Stem,{0,0,Tall*.5},{.8,.8,Tall},{91,104,47});
+        Shape(Stem,{0,0,Tall},{1.7,1.7,6},{136,97,49});
+        R.Reeds.Add(Stem);
+    }
     R.Pebble=Shape(Root,FVector::ZeroVector,{9,7,6},{89,83,74});
     for(int I=0;I<10;++I){
         auto* Arc=Shape(Root,FVector::ZeroVector,{1,6,.3},{169,203,197},false);
@@ -403,6 +411,15 @@ void Step(AIsland& Land,double Time){
     const auto Access=FFieldAccess::Read(*PC);
     auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const bool Still=Pref&&Pref->Options.ReducedMotion;
+    const auto ReedSite=Position(Land,T.shore.twig);
+    if(FVector::DistSquared(C->GetActorLocation(),ReedSite)<3000.*3000.){
+        const auto Local=Land.SampleEnvironment(ReedSite);
+        for(int I=0;I<R.Reeds.Num();++I){
+            const auto Bend=Still||!Local.bValid?Kestrel::Vec{}:
+                Aether::reedLean(Local.Wind.X,Local.Wind.Y,.58+.06*I);
+            R.Reeds[I]->SetRelativeRotation(FRotator(-Bend.x-3.+I,0,Bend.y));
+        }
+    }
     const auto Water=Position(Land,T.shore.water);
     if(!M.inspected&&R.Drop<0&&FVector::DistSquared(C->GetActorLocation(),Water)<500.*500.)R.Drop=Time;
     const double Age=R.Drop<0?0.:FMath::Max(0.,Time-R.Drop-1.4);

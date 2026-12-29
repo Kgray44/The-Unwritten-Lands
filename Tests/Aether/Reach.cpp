@@ -62,6 +62,10 @@ int main(int argc,char** argv){
     };
     const auto open=next.wind({0,0,0},{2,0,0},1,0,3),shelter=next.wind({0,0,0},{2,0,0},0,0,3);
     assert(open&&shelter&&open->x==7&&shelter->x==2&&sail(open->x)>sail(shelter->x));
+    const auto exposedLean=reedLean(open->x,open->y,.8),coveredLean=reedLean(shelter->x,shelter->y,.8);
+    assert(exposedLean.x>coveredLean.x&&coveredLean.x>0&&reedLean(0,0,.8).x==0);
+    assert(reedLean(-1,0,.8).x<0&&reedLean(0,70,1).y==42&&reedLean(NAN,0,.8).x==0);
+    std::cout<<"PASS Verdant local reed lean "<<exposedLean.x<<" vs "<<coveredLean.x<<" deg\n";
     assert(!next.wind({31,0,0},{},1,0,3)&&!next.wind({},{},1.01,0,3));
     assert(next.command("stow")&&!next.wind({},{},1,0,3)&&next.command("equip"));
     assert(next.command("updraft")&&next.command("stow")&&next.tick(10000));
