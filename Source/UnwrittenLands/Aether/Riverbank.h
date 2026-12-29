@@ -36,6 +36,9 @@ struct FTrace {
     bool WaterStudy=false;
     int32 EchoMJ[3]{};
     int32 RootDoses=0;
+    bool KnowsPath=false;
+    TArray<FVector2f> Petals;
+    int32 GuidingPetal=-1;
 };
 FTrace Scope(const AIsland& Land);
 struct FTwig {

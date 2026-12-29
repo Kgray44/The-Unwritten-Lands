@@ -373,6 +373,12 @@ FTrace Scope(const AIsland& Land){
         const auto& M=R.Trip.model;
         Out.WaterStudy=M.works.divertedMl>0;
         Out.RootDoses=M.fall.doses;
+        Out.KnowsPath=M.fall.learned;
+        Out.GuidingPetal=M.guiding()?M.path.lit():-1;
+        for(int I=0;I<M.path.count;++I){
+            const auto P=M.path.points[I];
+            Out.Petals.Emplace(float(P.x),float(-P.y));
+        }
         for(int32 I=0;I<3;++I)Out.EchoMJ[I]=M.fall.echo[I];
         return Out;
     }
@@ -413,6 +419,10 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    if(M.fall.learned){
+        const auto TrailPage=M.path.leaf(M.guiding());
+        Hint+=FString(UTF8_TO_TCHAR(TrailPage.c_str()))+TEXT("\n");
+    }
     if(M.works.divertedMl){
         const auto Leaf=M.fall.leaf(M.works,M.site);
         Hint+=FString(UTF8_TO_TCHAR(Leaf.c_str()))+TEXT("\n");
@@ -435,7 +445,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
     "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing","survey berth",
     "equip","pulse slow","equip","pulse even","equip","pulse quick",
-    "sketch slow","sketch even","sketch quick","equip","dew stitch"};
+    "sketch slow","sketch even","sketch quick","equip","dew stitch",
+    "equip","mark path","equip","open path","equip","pour path","close path","erase path"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -473,7 +484,8 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             // equip step too, but never cast on the dismissal input.
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
-                Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
+                Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
+                Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
             return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
         }
@@ -897,7 +909,7 @@ void Step(AIsland& Land,double Time){
             Position(Land,T.shore.crystal)+FVector(0,0,15),
             Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
     };
-    const bool Connected=M.leadCm?PathClear():Open;
+    const bool Connected=(M.leadCm||M.path.held())?PathClear():Open;
     // The bench is a work surface, never a timber grant. Require an
     // unobstructed long edge on a real, host-built piece for assembly.
     auto BenchReady=[&](const ACharacter& Worker){
@@ -1024,6 +1036,7 @@ void Step(AIsland& Land,double Time){
     const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
     for(auto& Wire:R.Leads)Wire->SetVisibility(M.leadCm&&Connected);
     R.Pool->SetVisibility(Connected&&((M.bound&&M.lamp>0)||M.lineLive()),true);
+    if(!M.mote&&!R.Bow.craft&&(!M.guiding()||!Connected))R.Spark->SetVisibility(false,true);
     R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
     R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
     R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
@@ -1187,6 +1200,53 @@ void Step(AIsland& Land,double Time){
         return !Land.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)||
             (Target&&Hit.GetActor()==Target);
     };
+    const auto Brass=Position(Land,T.shore.crystal);
+    using FPetal=Aether::Afterrain::Mark;
+    auto PathPoint=[&](FPetal Mark){return Brass+FVector(Mark.x,Mark.y,Mark.z);};
+    auto SurveyFloor=[&](int X,int Y){
+        const auto At=Brass+FVector(X,Y,0);
+        const auto Site=Land.SampleEnvironment(At);
+        if(!Site.bValid||!FMath::IsFinite(Site.FloorZ)||FMath::Abs(Site.FloorZ-Brass.Z)>900.||
+           (Site.Water.Valid&&(!FMath::IsFinite(Site.Water.SurfaceZ)||Site.Water.SurfaceZ>Site.FloorZ)))
+            return Aether::SurveyPoint{};
+        const FVector Ground(At.X,At.Y,Site.FloorZ);
+        FHitResult Hit;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(AfterrainFloor),false,C);
+        if(!Land.GetWorld()->LineTraceSingleByChannel(Hit,Ground+FVector(0,0,110),
+           Ground-FVector(0,0,35),ECC_Visibility,Query)||Hit.ImpactNormal.Z<.82||
+           FMath::Abs(Hit.ImpactPoint.Z-Site.FloorZ)>8.)return Aether::SurveyPoint{};
+        return Aether::SurveyPoint{true,false,FMath::RoundToInt(Site.FloorZ-Brass.Z)};
+    };
+    auto ClearLeg=[&](FPetal From,FPetal To){
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(AfterrainWay),false,C);
+        const FVector Raise(0,0,100);
+        return !Land.GetWorld()->SweepTestByChannel(PathPoint(From)+Raise,PathPoint(To)+Raise,
+            FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(20.f,75.f),Query);
+    };
+    auto RouteReady=[&](){
+        if(!H->CollisionReady()||!PathClear())return false;
+        FPetal From{};
+        for(int I=0;I<M.path.count;++I){
+            const auto To=M.path.points[I];
+            if(!Aether::Afterrain::traverse(From,To,SurveyFloor)||!ClearLeg(From,To))return false;
+            From=To;
+        }
+        return true;
+    };
+    auto DrawPetal=[&]()->Aether::Result{
+        if(!H->CollisionReady()||!Present||H->State().World!=Land.WorldId)
+            return {false,"Restore the lamp and wait for solid ground."};
+        const auto Feet=C->GetActorLocation()-FVector(0,0,C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        const auto Delta=Feet-Brass;
+        if(Delta.ContainsNaN()||Delta.Size2D()>2400.)return {false,"Stay within 24 m of the brass."};
+        const int X=FMath::RoundToInt(Delta.X),Y=FMath::RoundToInt(Delta.Y);
+        const auto Hit=SurveyFloor(X,Y);
+        if(!Hit.valid||FMath::Abs(Hit.height-Delta.Z)>8.)return {false,"Stand on dry, level ground."};
+        const auto Goal=Feet+FVector(0,0,18);
+        const Aether::Focus Sight{Visible(Hand,Tip,nullptr)&&Visible(Tip,Goal,nullptr),
+            FVector::Dist(Tip,Goal)<250.,true};
+        return T.petal(Aether::Custody::Maker,M.log.size()+1,Sight,X,Y,SurveyFloor,ClearLeg);
+    };
     auto ReadableFall=[&](){
         const auto Channel=ChannelAt(Land,R);
         if(!Channel.current||Channel.world!=M.stock.graph.World||Channel.terrain!=T.terrain||
@@ -1275,13 +1335,13 @@ void Step(AIsland& Land,double Time){
         else if(Cycle)R.Index=(R.Index+1)%ActionCount;
         else{
             const std::string Cmd=ActionAt(R.Index);
-            const bool SocketAction=Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
+            const bool SocketAction=Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Cmd=="pour path"||Cmd=="close path"||Cmd=="erase path"||Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -1291,7 +1351,13 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Cmd=="survey berth"){
+            if(Cmd=="mark path"){
+                const auto Drawn=DrawPetal();
+                Message=UTF8_TO_TCHAR(Drawn.reason.c_str());
+            }
+            else if(Cmd=="open path"&&!RouteReady())
+                Message=TEXT("Check lamp, water and clearance along each petal. Erase at the brass to redraw.");
+            else if(Cmd=="survey berth"){
                 if(!M.sketch||M.equipped)Message=TEXT("Sketch the fitting and stow your staff before surveying.");
                 else if(!Present||H->State().World!=Land.WorldId||!H->CollisionReady())
                     Message=TEXT("Restore the shore lantern and wait for ground contact.");
@@ -1365,7 +1431,7 @@ void Step(AIsland& Land,double Time){
                         R.EchoStart=Time;
                         R.StrengthMJ=M.fall.echo[Aether::FallStudy::index(Cmd)];
                     }
-                    if(Cmd=="dew stitch")R.DewStart=Time;
+                    if(Cmd=="dew stitch"||Cmd=="pour path")R.DewStart=Time;
                     if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
                     if(Air){
                         R.Column=C->GetActorLocation();
@@ -1395,7 +1461,7 @@ void Step(AIsland& Land,double Time){
                             if(std::string_view(ActionAt(I))==NextStep){R.Index=I;break;}
                     }
                     else if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
-                    else if(!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
+                    else if(!Cmd.ends_with(" path")&&!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
                 }
             }
         }
@@ -1403,7 +1469,22 @@ void Step(AIsland& Land,double Time){
         HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(ActionAt(R.Index)),UTF8_TO_TCHAR(Status.c_str())));
     }
     R.Shaft->SetVisibility(M.equipped,true);
-    if(!M.mote){R.Untrack();R.Spark->SetVisibility(false,true);}
+    if(!M.mote){
+        R.Untrack();
+        bool Shown=false;
+        if(Connected&&M.guiding()&&M.path.lit()>=0){
+            const auto Mark=M.path.points[M.path.lit()];
+            const auto At=PathPoint(Mark)+FVector(0,0,Still?30.:30.+3.*FMath::Sin(Time*2.));
+            const auto Site=Land.SampleEnvironment(At);
+            Shown=Site.bValid&&FMath::Abs(Site.FloorZ-PathPoint(Mark).Z)<=8.&&
+                (!Site.Water.Valid||Site.Water.SurfaceZ<=Site.FloorZ)&&Visible(Eye,At,nullptr);
+            if(Shown){
+                R.Spark->SetWorldLocation(At);
+                R.Spark->SetIntensity(95.f);
+            }
+        }
+        R.Spark->SetVisibility(Shown,true);
+    }
     if(M.mote){
         const auto Goal=M.mote==2?Socket:
             (R.Escort&&M.mote==1?EscortPoint(Land,*H,R,*C,Tip,Time,Still):Free);
@@ -1416,6 +1497,36 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherAfterrain,"Unwritten.Aether.Afterrain",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherAfterrain::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,13501,321});
+    },true);
+    if(!TestTrue(TEXT("Fixture stroke"),Fill.ok))return false;
+    for(auto Cmd:{"advance 1","equip","pulse slow","advance 1","pulse even","advance 1",
+                  "pulse quick","sketch even","advance 1"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    for(int X:{200,400,600}){
+        const auto Draw=Bank->petal(Aether::Custody::Maker,Bank->model.log.size()+1,{},X,0,
+            [](int,int){return Aether::SurveyPoint{true,false,0};},[](auto,auto){return true;});
+        if(!TestTrue(TEXT("Level fixture"),Draw.ok&&Bank->command("advance 1")))return false;
+    }
+    for(auto Cmd:{"light","aim","cast","steer","bind","open path","stow","advance 5"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    auto Restored=MakeUnique<Aether::Reach>();
+    if(!TestTrue(TEXT("Restore guiding lamp"),Restored->read(Bank->bytes(),31,32,33,34)))return false;
+    const auto& M=Restored->model;
+    TestTrue(TEXT("Guide reaches first mark"),M.guiding()&&M.path.lit()==0&&M.lamp==270);
+    TestTrue(TEXT("Pour once"),Restored->command("equip")&&Restored->command("pour path")&&
+        !Restored->command("pour path")&&M.works.rootMl==100&&M.stock.core.joules==281);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFallStudy,"Unwritten.Aether.FallStudy",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherFallStudy::RunTest(const FString&)

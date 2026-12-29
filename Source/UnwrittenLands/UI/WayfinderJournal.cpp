@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,94);}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,Trace.Petals.IsEmpty()?94:274);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -237,6 +237,43 @@ public:
             Stroke({{10,85},{410,85}},.5f);
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
+        }
+        if(!Trace.Petals.IsEmpty()){
+            // North-up sketch on the facing leaf. Fit only surveyed
+            // points, keeping their true aspect and the brass origin.
+            float Left=0,Right=0,Top=0,Bottom=0;
+            for(auto P:Trace.Petals){
+                Left=FMath::Min(Left,P.X);Right=FMath::Max(Right,P.X);
+                Top=FMath::Min(Top,P.Y);Bottom=FMath::Max(Bottom,P.Y);
+            }
+            const float Scale=FMath::Min(320.f/FMath::Max(1.f,Right-Left),
+                124.f/FMath::Max(1.f,Bottom-Top));
+            const FVector2f Origin(197.f-(Left+Right)*Scale*.5f,181.f-(Top+Bottom)*Scale*.5f);
+            auto Tip=Origin;
+            Stroke({{15,102},{406,102}},.6f);
+            Stroke({{388,145},{388,115},{381,132},{388,126},{395,132},{388,115}});
+            Stroke({Origin+FVector2f(-7,0),Origin+FVector2f(0,-8),Origin+FVector2f(7,0),
+                    Origin+FVector2f(0,8),Origin+FVector2f(-7,0)},2.f);
+            for(int32 I=0;I<Trace.Petals.Num();++I){
+                const FVector2f Next=Origin+Trace.Petals[I]*Scale;
+                const auto Mid=(Tip+Next)*.5f;
+                Stroke({Tip,Next},1.f);
+                const FVector2f D=(Next-Tip).GetSafeNormal();
+                const FVector2f Cross(-D.Y,D.X);
+                Stroke({Mid+D*4.f+Cross*3.f,Mid-D*2.f,Mid+D*4.f-Cross*3.f},1.f);
+                for(int J=0;J<5;++J){
+                    const float A=J*1.25663706f;
+                    const FVector2f V(FMath::Cos(A),FMath::Sin(A)),B(-V.Y,V.X);
+                    Stroke({Next,Next+V*5.f+B*2.f,Next+V*8.f,Next+V*5.f-B*2.f,Next},.9f);
+                }
+                if(I==Trace.GuidingPetal){
+                    TArray<FVector2f> Halo;
+                    for(int J=0;J<=32;++J)
+                        Halo.Add(Next+FVector2f(FMath::Cos(J*.19634954f),FMath::Sin(J*.19634954f))*12.f);
+                    Stroke(MoveTemp(Halo),2.f);
+                }
+                Tip=Next;
+            }
         }
         if(Trace.WaterStudy){
             // A droplet, three rings in notebook order, and one new
@@ -310,7 +347,15 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
-    if(FirstLight::Scope(*Land).WaterStudy){
+    const auto Study=FirstLight::Scope(*Land);
+    if(Study.KnowsPath){
+        Change(TEXT("Afterrain · mark at my feet, 3 J"),TEXT("ready mark path"),0);
+        Change(TEXT("Lantern · open path, +1 W"),TEXT("ready open path"),0);
+        Change(TEXT("Brass · pour lens to roots, 4 J"),TEXT("ready pour path"),0);
+        Change(TEXT("Brass · release lens"),TEXT("ready close path"),0);
+        Change(TEXT("Brass · erase marks"),TEXT("ready erase path"),0);
+    }
+    if(Study.WaterStudy){
         Change(TEXT("Fall · slow pulse, 640 ms"),TEXT("ready pulse slow"),0);
         Change(TEXT("Fall · even pulse, 256 ms"),TEXT("ready pulse even"),0);
         Change(TEXT("Fall · quick pulse, 128 ms"),TEXT("ready pulse quick"),0);
@@ -398,7 +443,7 @@ void SWayfinderMenu::Grimoire()
           + SScrollBox::Slot()[ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
-            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,FirstLight::Scope(*Land))
+            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,Study)
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Copy a pattern · no private notes"),13) ]
