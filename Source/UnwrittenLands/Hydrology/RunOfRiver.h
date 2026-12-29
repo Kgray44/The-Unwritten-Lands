@@ -44,8 +44,9 @@ public:
         Stroke s{inlet,tail,ml,mm};
         return s.valid()&&ml<=baseMl/10?s:Stroke{};
     }
+    enum class Route { Return, Store };
     template<class Receiver>
-    bool turn(std::uint64_t nowMs,Stroke s,Receiver accept){
+    bool turn(std::uint64_t nowMs,Stroke s,Receiver accept,Route route=Route::Return){
         if(busy||nowMs<lastMs||nowMs-lastMs<1000||!s.valid()||s.tail>=end||
            s.millilitres>baseMl/10||
            withdrawn>UINT64_MAX-std::uint64_t(s.millilitres))return false;
@@ -53,7 +54,8 @@ public:
         const bool paid=accept(s);
         busy=false;
         if(!paid)return false;
-        lastMs=nowMs;withdrawn+=s.millilitres;returned+=s.millilitres;
+        lastMs=nowMs;withdrawn+=s.millilitres;
+        if(route==Route::Return)returned+=s.millilitres;
         return true;
     }
 };

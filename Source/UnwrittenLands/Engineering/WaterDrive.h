@@ -16,7 +16,7 @@ class WaterDrive
     Train Drive;
     Motion Power;
     double RadiusM=0.;
-    uint64 Load=0;
+    std::uint64_t Load=0;
 public:
     WaterDrive()=default;
     WaterDrive(const WaterDrive&)=delete;
@@ -30,12 +30,12 @@ public:
     const Layout& Parts() const {return Installed;}
     const Train& Network() const {return Drive;}
     const Motion& State() const {return Power;}
-    bool Mount(const Layout& L,std::uint32_t Wheel,uint64 LoadId)
+    bool Mount(const Layout& L,std::uint32_t Wheel,std::uint64_t LoadId)
     {
         return Seat(L,Wheel,LoadId,false);
     }
 private:
-    bool Seat(const Layout& L,std::uint32_t Wheel,uint64 LoadId,bool Parked)
+    bool Seat(const Layout& L,std::uint32_t Wheel,std::uint64_t LoadId,bool Parked)
     {
         if (Load || !LoadId || !Wheel || L.Count<1 || L.Count>MaxParts) return false;
         const int I=L.Index(Wheel);
@@ -65,19 +65,19 @@ private:
         return true;
     }
 public:
-    Interval Advance(Port& Supply,uint64 Tick,Store& A,Store& B,const Request& R)
+    Interval Advance(Port& Supply,std::uint64_t Tick,Store& A,Store& B,const Request& R)
     {
         return IntervalFor(Supply,Tick,A,B,R,Load,RadiusM,Drive,Installed,Power);
     }
 private:
     friend class WorkshopWater;
-    static Interval IntervalFor(Port& Supply,uint64 Tick,Store& A,Store& B,const Request& R,
-        uint64 Consumer,double PitchM,const Train& Graph,Layout& Assembly,Motion& Ledger)
+    static Interval IntervalFor(Port& Supply,std::uint64_t Tick,Store& A,Store& B,const Request& R,
+        std::uint64_t Consumer,double PitchM,const Train& Graph,Layout& Assembly,Motion& Ledger)
     {
         Interval Out;
         if (!Consumer || R.Seconds!=.5) return Out;
         const auto Water=Supply.Advance(Tick,A,B,R);
-        if (!Water.IsSet()) return Out;
+        if (!Confluence::PortV1::HasFlow(Water)) return Out;
         Out.Accepted=true;
         Out.FlowM3s=Water->SignedM3s;
         Out.HeadM=Water->NetHeadM;
