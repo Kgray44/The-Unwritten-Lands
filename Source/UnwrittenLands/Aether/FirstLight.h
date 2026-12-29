@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "Trail.h"
 #include "Cherry.h"
 #include "../Quartermaster/HistoryCatalog.h"
 #include "Coupon.h"
@@ -73,6 +74,13 @@ struct Session : RuleSet {
     Works works;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
+    Trail trail;
+    template<class Accept>
+    bool arrest(double kg,double down,double gap,Accept accept){
+        const auto hit=trail.preview(kg,down,gap);
+        if(!hit.impulse||!canBrake()||!accept(hit))return false;
+        spendPad();return true;
+    }
     bool jetEnabled=false,wingMounted=false,wingReady=false;
     Id wingShots=0;
     Id jetPulses=0,lastHull=0;
@@ -128,6 +136,14 @@ private:
         }
         log.push_back({high?"relay trip":"relay sample","Float sampled."});
         return true;
+    }
+    bool canBrake()const{
+        return host&&awake&&trail.armed&&alteration&&stock.complete(shaft)&&!winding.fault()&&
+            !equipped&&!wingMounted&&log.size()<6800&&save().size()<=18000;
+    }
+    void spendPad(){
+        trail.armed=false;
+        log.push_back({"pad15","Landing pad spent."});
     }
     friend struct WingCell;
     bool canFly()const{

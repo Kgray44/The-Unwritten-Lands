@@ -4,6 +4,8 @@
 #include "RigImage.h"
 #include "BowLight.h"
 #include "WingCell.h"
+#include "../Character/ExplorerWardrobe.h"
+#include "Components/CapsuleComponent.h"
 #include "SternDrive.h"
 #include "../Driftwood/Dugout.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -397,7 +399,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -734,6 +736,29 @@ static Aether::Pilot PilotOf(ADugout& Boat,AController& Driver){
     return {Identity(Boat.WorldIdentity()),Identity(Boat.CraftIdentity()),Driver.GetUniqueID(),
         Boat.CrewGeneration(),Boat.Crew(),true,true};
 }
+float MantleRain(const AIsland& Land,const AActor* Wearer,float Rain){
+    if(!Wearer||!Active(Land)||Land.RiverLight->Reader.Get()!=Wearer)return Rain;
+    const auto& M=Land.RiverLight->Trip.model;
+    return Rain-float(M.trail.runoff(Rain));
+}
+static void ApproachGround(AIsland& Land,ACharacter& Walker,Aether::Session& M){
+    auto* Move=Walker.GetCharacterMovement();
+    const auto* Clothes=Walker.FindComponentByClass<UExplorerAttire>();
+    if(!Clothes||!(Clothes->Worn&2)||!Walker.HasAuthority()||!Move||!Move->IsFalling()||
+       Move->Velocity.Z> -200.||Walker.IsPlayingRootMotion()||Walker.GetAttachParentActor())return;
+    const auto Feet=Walker.GetActorLocation()-FVector(0,0,Walker.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+    FHitResult Hit;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherSoles),false,&Walker);
+    if(!Land.GetWorld()->LineTraceSingleByChannel(Hit,Feet,Feet-FVector(0,0,50),ECC_Pawn,Query)||
+       Hit.bStartPenetrating||!Move->IsWalkable(Hit)||!Hit.GetComponent()||
+       Hit.GetComponent()->Mobility!=EComponentMobility::Static)return;
+    const auto Contact=Land.SampleEnvironment(Hit.ImpactPoint);
+    if(!Contact.bValid||(Contact.Water.Valid&&Contact.Water.SurfaceZ>=Hit.ImpactPoint.Z))return;
+    M.arrest(Move->Mass,-Move->Velocity.Z*.01,Hit.Distance*.01,[&](Aether::Trail::Arrest Pad){
+        Move->AddImpulse(FVector(0,0,100.*Pad.impulse),false);
+        return true;
+    });
+}
 double HarnessKg(AIsland& Land,ACharacter& Player){
     if(!Active(Land)||Land.RiverLight->Reader.Get()!=&Player)return 0;
     return Aether::WingCell::payload(Land.RiverLight->Trip.model);
@@ -947,6 +972,10 @@ void Step(AIsland& Land,double Time){
         C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
         (!Wing||!Wing->Armed())&&!Access.BlocksNewInteraction()&&PC->GetViewTarget()==C&&C->InputEnabled()&&!PC->IsMoveInputIgnored()&&!AQuartermasterPracticeBank::Find(*C)&&
         !H->Uses.ContainsByPredicate([&](const FHomeUse& Use){return Use.Player==C->GetPlayerState();});
+    if(M.trail.armed&&HUD&&(!Wing||!Wing->Armed())&&!Access.BlocksNewInteraction()&&
+       !PC->IsPaused()&&!PC->GrappleInHand()&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&
+       !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!HUD->IsGestureWheelOpen()&&
+       PC->GetViewTarget()==C&&C->InputEnabled())ApproachGround(Land,*C,M);
     if(!Available){Interrupt(Land);return;}
     FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);
     const auto* Body=C->GetMesh();
@@ -1038,7 +1067,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -1047,7 +1076,10 @@ void Step(AIsland& Land,double Time){
             const bool Clear=(!Look&&!Casting)||(Visible(Start,Goal,SocketAction?Lamp:nullptr)&&
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
-            if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
+            const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
+            if(Cmd=="prime soles"&&(!Clothes||!(Clothes->Worn&2)))Message=TEXT("Wear your boots first.");
+            else if(Cmd=="shed rain"&&(!Clothes||!(Clothes->Worn&4)))Message=TEXT("Wear your cloak first.");
+            else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if(Cmd=="rig cabin"&&!CabinClear(0,4))

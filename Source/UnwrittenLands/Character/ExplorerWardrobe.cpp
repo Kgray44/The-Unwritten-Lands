@@ -1,4 +1,5 @@
 #include "ExplorerWardrobe.h"
+#include "../Aether/Riverbank.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
 #endif
@@ -1544,7 +1545,7 @@ void UExplorerWardrobe::Sample(const AIsland& Coast, const FIslandSample& Air, d
     const auto Water=M.bReset ? Air.Water : Coast.WaterAt(Low,Air.ServerSeconds);
     M.Current=Water.ParticleVelocity;
     M.SeaZ=Water.Valid ? Water.SurfaceZ : -1.e6;
-    M.Input.Rain=Air.Rain;
+    M.Input.Rain=FirstLight::MantleRain(Coast,GetOwner(),Air.Rain);
     M.Input.Dry=DryRate;
     M.Input.Sea=float(M.SeaZ-Body->GetSocketLocation(TEXT("neck_01")).Z);
     M.Sheet.Expose(M.Input,Seconds);

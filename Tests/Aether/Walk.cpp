@@ -34,6 +34,13 @@ int main(int argc,char** argv){
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
         }
+        if(c=="drop test"||c=="short drop"){
+            const bool taken=s.arrest(100,6,c=="short drop"?.04:.4,[](auto hit){
+                std::cout<<"Boot bench 100 kg. Impulse "<<hit.impulse<<" N s, removed "<<hit.heat<<" J.\n";
+                return true;
+            });
+            return {taken,taken?"Pad spent.":"No pad or insufficient clearance."};
+        }
         if(c=="glide"||c=="glide rain"){
             if(!s.wingMounted)return {false,"Charge wing first."};
             auto r=Glide::pass(s,60,c=="glide"?0.:1.);
@@ -165,6 +172,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
+            std::cout<<"After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
             std::cout<<"Mill freight: fit wheel, equip, feed, advance 14, bank soil, fit track, stow, open breaker, rig cabin, load cart, trim cart, close breaker, raise cabin, advance 4. Lower cabin and advance 4 to unload.\n";
             std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";

@@ -175,7 +175,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -245,6 +245,7 @@ Result Session::apply(const std::string& c,Focus f){
         awake=profile!="natural";
         if(!assistance||!awake)lift.release();
         site.cancelTrip();
+        if(!awake||!alteration)trail={};
         if(!awake){wingReady=wingMounted=false;equipped=selected=false;winding.stage=0;}
         return yes(awake?"Rules applied. Follow the bank at dusk.":"Ordinary play. Anchors dormant.");
     }
@@ -269,6 +270,7 @@ Result Session::apply(const std::string& c,Focus f){
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
         if(!dormant&&!supply(seconds))return no("Check the regulator and lead contacts.");
+        trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
@@ -323,6 +325,19 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&c=="clear trail"){
+        trail={};return yes("Released. The field dissipated.");
+    }
+    if(host&&(c=="shed rain"||c=="prime soles")){
+        if(!sketch||!safeRules()||!alteration||!f.aimed||equipped||wingMounted||
+           trail.armed||trail.seconds||!stock.complete(shaft)||winding.fault()||core<15||peak<15)
+            return no("Clear the field, release wing and stow a sound staff with 15 J.");
+        core-=15;
+        if(c=="shed rain"){trail.seconds=15;return yes("Mantle sheds 80% of rain for 15 s. Immersion still soaks.");}
+        trail.armed=true;return yes("One landing assist on dry walkable ground. No fall immunity.");
+    }
+    if((trail.seconds||trail.armed)&&(c=="couple"||c=="charge wing"||c=="equip"||c=="detach core"||c=="remove focus"||c=="disassemble"))
+        return no("Clear trail first.");
     if(host&&c=="release wing"&&wingMounted){
         wingReady=wingMounted=false;
         return yes("Harness free. Any unused winding dissipated.");
@@ -595,6 +610,7 @@ std::string Session::status()const{
     if(!host&&(site.canvas||site.suspendedJ||site.helm))
         out<<" | helm "<<site.helm<<" rad, cradle "<<site.surge<<" m, yaw "<<site.yaw
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
+    if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl
@@ -667,6 +683,10 @@ bool Session::restore(const std::string& data){
             std::istringstream row(line.substr(5));
             if(!(row>>craft)||!next.jetPulse(craft))return false;
             continue;
+        }
+        if(anchor&&line=="pad15"){
+            if(!next.canBrake())return false;
+            next.spendPad();continue;
         }
         if(anchor&&line=="wing15"){
             if(!next.fireWing())return false;
