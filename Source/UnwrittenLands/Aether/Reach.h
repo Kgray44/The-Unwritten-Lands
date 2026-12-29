@@ -116,6 +116,32 @@ struct Reach {
         if(cm<1||cm>3000||!model.submit(model.log.size()+1,"lamp bearing").ok)return {};
         return std::atan2(dy,dx)*180./Kestrel::Pi;
     }
+    // Caller owns the explorer position, dry footing, clearance and water readings.
+    template<class Read>
+    Result weave(Id actor,Id serial,Focus f,Poolglass::Point feet,const std::string& op,Read read){
+        if(actor!=Custody::Maker||!Poolglass::action(op)||!serial||!viable())
+            return {false,"Only the maker can change the pool."};
+        if(serial<=model.log.size()){
+            const auto& r=model.log[serial-1];
+            if(r.command=="sky1 "+op||(op=="sound pool"&&r.command.starts_with("sky1 sound pool ")))
+                return {true,r.message};
+            return {false,"Conflicting study receipt."};
+        }
+        if(serial!=model.log.size()+1||!feet.valid()||!f.allowed||!f.near||!f.aimed||!f.clear||
+           (f.expectedCore&&f.expectedCore!=model.stock.core.revision)||
+           (f.expectedStaff&&f.expectedStaff!=model.bench.staff.Revision)||
+           (f.expectedStock&&f.expectedStock!=model.stock.graph.Revision)||
+           (f.expectedRules&&f.expectedRules!=model.revision))return {false,"Check sight, staff, permission and reach."};
+        if(op=="sound pool")return model.drawPool(op,Poolglass::find(feet,read));
+        const auto& p=model.pool;
+        if(!p.owner||feet.distance(p.site.bank)>55||std::abs(feet.z-p.site.bank.z)>20)
+            return {false,"Return to your sounding place. Read the book for its bearing."};
+        if(op=="light pool")for(int i=0;i<9;++i)if(p.selected(i)){
+            const int cm=read(p.site.east(i),p.site.north(i));
+            if(cm<3||cm>500)return {false,"Water missing or blocked. Redraw the affected stars."};
+        }
+        return model.drawPool(op,{});
+    }
     // Only a trusted site owner supplies the local ground and swept clearance.
     // The terminal survey and Island use the same placement and cost checks.
     template<class Sample,class Clear>
@@ -165,7 +191,7 @@ struct Reach {
     }
     bool tick(Id ms,bool connected=true){
         if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
-        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
+        if(!model.awake||(!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

@@ -39,6 +39,8 @@ struct LanternWalk {
                 if(!x&&!y)ch='L';
                 for(int k=0;k<route.count;++k)if(x==route.points[k].x&&y==route.points[k].y)
                     ch=r.model.guiding()&&route.lit()==k?'*':char('1'+k);
+                const auto& pool=r.model.pool;
+                if(pool.owner&&x==pool.site.bank.x&&y==pool.site.bank.y)ch='P';
                 if(!i&&!j)ch='@';
                 out<<' '<<ch;
             }
@@ -52,10 +54,22 @@ struct LanternWalk {
             const auto p=ground(x,y);
             out<<name<<" "<<(step(feet,{x,y,p.height})?std::to_string(p.height-feet.z)+" cm":"blocked")<<"   ";
         }
+        if(r.model.pool.owner)out<<"\nP sounding bank\n"<<r.model.pool.leaf();
         return out.str();
     }
     Aether::Result move(const std::string& c){
         if(c=="map")return {true,chart()};
+        if(Aether::Poolglass::action(c)){
+            auto& m=r.model;
+            auto dry=ground(feet.x,feet.y);
+            if(!dry.valid||dry.wet||dry.height!=feet.z)return {false,"Stand on dry ground."};
+            return r.weave(Aether::Custody::Maker,m.log.size()+1,{},feet,c,[&](int x,int y){
+                int depth=0;
+                const auto& origin=r.shore.crystal;
+                auto hit=coast.ground({origin.x+x,origin.y+y,0},&depth);
+                return hit.valid&&hit.wet&&std::abs(hit.height+depth-origin.z-feet.z)<150?depth:0;
+            });
+        }
         if(c=="mark path"){
             auto& m=r.model;
             return r.petal(9,m.log.size()+1,{},feet.x,feet.y,

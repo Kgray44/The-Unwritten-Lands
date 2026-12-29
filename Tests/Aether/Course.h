@@ -25,7 +25,7 @@ struct Course {
         r.FocusRapids();
         q.Build(f,r,land,true,&route,&basin);
     }
-    Aether::SurveyPoint ground(Aether::BankPoint p)const{
+    Aether::SurveyPoint ground(Aether::BankPoint p,int* depth=nullptr)const{
         const Coast::Field field{1166,512.,84.};
         if(std::abs(double(p.x))>51000||std::abs(double(p.y))>51000)return {};
         const double x=p.x*.01,y=p.y*.01;
@@ -34,6 +34,7 @@ struct Course {
         const auto h=f.At(z(f.X,f.Y),z(f.X+f.Step,f.Y),z(f.X,f.Y+f.Step));
         const auto v=r.Vertex(field,x,y,h);
         if(!std::isfinite(v.Depth)||!(v.Bed>=-500&&v.Bed<=500))return {};
+        if(depth)*depth=int(std::lround(std::clamp(v.Depth,0.,6.)*100));
         return {true,v.Bed<=0||v.Depth>0,int(std::lround(v.Bed*100))};
     }
     // Find a dry work surface beside the actual generating reach.

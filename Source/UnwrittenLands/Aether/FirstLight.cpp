@@ -286,6 +286,52 @@ Result Session::changeSpar(const std::string& c){
     if(c=="lower core"||c=="dock core")return yes(spar.far?"Crystal seated at regulator. Charge from the cell or crank.":"Core returned. Seat it in your staff.");
     return {true,"Station accepted. "+std::to_string(cost)+" J drawn."};
 }
+Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view){
+    auto reject=[](const char* s){return Result{false,s};};
+    if(!host||!awake||!sketch||!safeRules()||!equipped||!stock.complete(shaft)||wingMounted||
+       !Poolglass::action(op)||log.size()>=6800||save().size()>18000)
+        return reject("Equip the assembled staff and end active channels.");
+    auto& core=stock.core;
+    const bool placing=op=="sound pool";
+    const bool recover=op=="fold pool"||op=="clear pool";
+    if(!recover&&(!alteration||!links||winding.fault()))return reject("Check winding, links and world rules.");
+    if(!placing&&(!pool.owner||pool.owner!=Custody::Maker||pool.source!=core.item))
+        return reject("Return with the original core.");
+    std::ostringstream entry;
+    entry<<"sky1 "<<op;
+    if(placing){
+        if(pool.owner||!view.valid()||core.joules<3||peak<3||works.signal)
+            return reject("Find three wet squares within reach. Allow one second and 3 J. Clear earlier studies first.");
+        pool.site=view;pool.owner=Custody::Maker;pool.source=core.item;pool.identity=log.size()+1;
+        entry<<" "<<view.bank.x<<" "<<view.bank.y<<" "<<view.bank.z<<" "<<view.x<<" "<<view.y;
+        for(int cm:view.cm)entry<<" "<<cm;
+        core.joules-=3;++core.revision;works.wasteJ+=3;pool.ready=elapsed+1;
+    }else if(op=="fold pool"){
+        if(!pool.charge||core.joules>600-pool.charge)return reject("No light to recover or insufficient core room.");
+        core.joules+=pool.charge;++core.revision;pool.charge=0;
+    }else if(pool.charge)return reject("Fold the light before editing.");
+    else if(op=="clear pool")pool={};
+    else if(const int mask=Poolglass::edition(op)){
+        for(int i=0;i<9;++i)if((mask&(1<<i))&&!pool.site.cm[i])
+            return reject("This shape extends beyond the water. Your study is unchanged.");
+        pool.stars=mask;pool.ripple=op[7]=='r';
+    }
+    else if(op=="ripple")pool.ripple=!pool.ripple;
+    else if(op=="light pool"){
+        const int watts=pool.watts();
+        if(pool.size()<3||watts>peak||core.joules<20*watts||elapsed<pool.ready||works.signal)
+            return reject("Choose three or more stars. Check peak and reserve. Wait one second.");
+        pool.charge=20*watts;pool.spent=0;
+        core.joules-=pool.charge;++core.revision;
+    }else{
+        const int i=op.back()-'1';
+        if(!pool.site.cm[i]||(!pool.selected(i)&&pool.size()>=6))return reject("Choose a measured square, six stars at most.");
+        pool.stars^=1<<i;
+    }
+    const std::string note=op=="clear pool"?"Pool cleared.":pool.leaf();
+    log.push_back({entry.str(),note});
+    return {true,note};
+}
 void Session::burn(Id seconds){
     if(!bound||!lamp)return;
     const int rate=burnW();
@@ -449,6 +495,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
+        if(!dormant&&links&&alteration&&peak>=pool.watts())pool.settle(seconds);
         if(!dormant){burn(seconds);spray.run(works,seconds,path.held()?100:0);}
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
@@ -929,6 +976,7 @@ std::string Session::status()const{
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
+    if(pool.owner)out<<" | pool #"<<pool.identity<<" "<<pool.charge<<" J, "<<pool.spent<<" J emitted";
     if(spray.left||spray.passedMl)out<<" | spray "<<spray.flow<<" mL/s "<<spray.left<<" s | spring "<<spray.springJ<<" J | bell "<<site.vibrationJ<<" s";
     if(path.held())out<<" | lens 100 mL, guide "<<path.guideJ<<" J";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
@@ -1038,6 +1086,18 @@ bool Session::restore(const std::string& data){
             std::istringstream row(line.substr(tank?6:8));
             Confluence::Stroke stroke;
             if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke)))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("sky1 ")){
+            Poolglass::Sounding view;
+            auto op=line.substr(5);
+            if(op.starts_with("sound pool ")){
+                std::istringstream row(op.substr(11));
+                if(!(row>>view.bank.x>>view.bank.y>>view.bank.z>>view.x>>view.y))return false;
+                for(auto& cm:view.cm)if(!(row>>cm))return false;
+                op="sound pool";
+            }
+            if(!next.drawPool(op,view).ok)return false;
             continue;
         }
         if(anchor&&line.starts_with("petal1 ")){

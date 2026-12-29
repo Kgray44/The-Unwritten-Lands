@@ -14,6 +14,7 @@
 #include "FallStudy.h"
 #include "Afterrain.h"
 #include "Kingfisher.h"
+#include "Poolglass.h"
 #include "../Hydrology/RunOfRiver.h"
 #include <string>
 #include <vector>
@@ -82,6 +83,7 @@ struct Session : RuleSet {
     FallStudy fall;
     Afterrain path;
     Kingfisher spray;
+    Poolglass pool;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
     Trail trail;
@@ -134,6 +136,7 @@ struct Session : RuleSet {
 private:
     Result buildHull(const std::string& c);
     friend struct Reach;
+    Result drawPool(const std::string& op,const Poolglass::Sounding& view);
     Result recordPetal(Afterrain::Mark p);
     void burn(Id seconds);
     Result changeSpar(const std::string& c);

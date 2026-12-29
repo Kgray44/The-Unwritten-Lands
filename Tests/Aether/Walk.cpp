@@ -47,7 +47,7 @@ int main(int argc,char** argv){
         }
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
-            if(c=="map"||c=="mark path"||c=="north"||c=="south"||c=="west"||c=="east")
+            if(Poolglass::action(c)||c=="map"||c=="mark path"||c=="north"||c=="south"||c=="west"||c=="east")
                 return walk.move(c);
             if((feet.x||feet.y)&&c!="equip"&&c!="stow"&&c!="cancel"&&!c.starts_with("advance "))
                 return {false,"Walk back to the brass at L before working at the station."};
@@ -237,10 +237,14 @@ int main(int argc,char** argv){
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
-        if(c=="share"&&s.awake&&s.sketch){
+        if(c=="share pool"&&shore&&s.awake&&s.pool.owner){
+            const auto code=s.pool.copy();
+            std::cout<<(code.empty()?"Pick at least three stars.":code)<<"\n";
+            continue;
+        }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
-            std::cout<<"Kingfisher after Dew Stitch: book, spire spray or fan spray, advance 10, ring cup, stop spray, return spray.\nAfter Dew Stitch: map, north/east/south/west, mark path every 2 m, walk home, bind Light, open path, map, pour path or close path, erase path. Walking costs one second per metre. Resume at the brass.\n";
+            std::cout<<"Poolglass: equip, walk to the water, sound pool, star 1 to star 9, ripple, advance 1, light pool, map, fold pool, clear pool. Use share pool or enter a shape like stars1 r2468 on a surveyed bank.\nKingfisher after Dew Stitch: book, spire spray or fan spray, advance 10, ring cup, stop spray, return spray.\nAfter Dew Stitch: map, north/east/south/west, mark path every 2 m, walk home, bind Light, open path, map, pour path or close path, erase path. Walking costs one second per metre. Resume at the brass.\n";
             std::cout<<"Try millbank or cascade, inspect, sketch, recover, gather 101, assemble, fit wheel, fill header, book. Pulse slow, even and quick with one second between. Sketch the strongest and try dew stitch.\n";
             std::cout<<"Use millbank for a generated work site. After powering the courier, detach core, sling core, cross span, advance 3, dock core, run stream, advance 1, charge dock. Sling and cross again, dock and seat core. Book has the return notes.\n";
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect, sketch, survey berth -252 -228. Or assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
@@ -332,6 +336,7 @@ int main(int argc,char** argv){
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
+            if(shore&&field.terrain>=35)std::cout<<s.pool.leaf()<<"\n";
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
