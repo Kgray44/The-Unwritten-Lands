@@ -293,7 +293,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -466,6 +466,39 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(deck.built&&(c=="hoist"||c=="invite beam"||c=="invite link"||c=="set sail"))
         return no("Strike the deck at home before using the rig.");
+    if(host&&FallStudy::action(c)){
+        const int ms=FallStudy::interval(origin,host,works);
+        if(!ms||!works.installed||!works.divertedMl||!sketch||!f.aimed||!safeRules()||!alteration)
+            return no("Sketch the fitting. Fit a wheel, fill header and face the brass with a clear channel.");
+        const int band=FallStudy::index(c);
+        if(c.starts_with("sketch ")){
+            if(!fall.complete()||fall.learned||(fall.missed&(1u<<band)))return no("Compare three readings and sketch a new hypothesis.");
+            if(band==fall.strongest()){
+                fall.learned=true;
+                return yes("Dew Stitch learned. Equip and use dew stitch to send 100 mL to the roots.");
+            }
+            fall.missed|=1u<<band;
+            return yes("Crossed out. A stronger echo appears on the page. No charge spent.");
+        }
+        if(!works.sensor||works.jam||works.signal||works.rail.direction||!equipped||!stock.complete(shaft)||
+           winding.fault()||wingMounted||trail.armed||trail.seconds)
+            return no("Equip a sound staff. Check probe and brake. Wait a second after each pulse.");
+        const int cost=band<0?4:2;
+        if(peak<cost||core<cost)return no("Check peak watts and core joules.");
+        std::string note;
+        if(band>=0){
+            if(fall.echo[band])return no("Already recorded. Read the book without spending.");
+            const auto returned=fall.sample(band,ms);
+            note="First ring downstream, second upstream. "+std::to_string(returned)+" mJ returned and damped. Open the book.";
+        }else{
+            if(!fall.learned)return no("Compare three pulses and sketch the strongest echo.");
+            if(!fall.irrigate(works,site,stock,elapsed))
+                return no("Check 100 mL in the header, empty garden feed, nutrients, habitat and growth room.");
+            note="A thread of water caught the leaf. Roots +100 mL, shoot +2 cm3, one nutrient used.";
+        }
+        core-=cost;works.signal=1;works.turning=false;
+        return {true,note};
+    }
     if(host&&(Works::recognizes(c)||c.starts_with("exposure "))){
         if(c.starts_with("cinder "))return no("No current weather sample.");
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");

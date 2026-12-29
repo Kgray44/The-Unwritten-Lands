@@ -11,6 +11,7 @@
 #include "Rules.h"
 #include "Manuscript.h"
 #include "Works.h"
+#include "FallStudy.h"
 #include "../Hydrology/RunOfRiver.h"
 #include <string>
 #include <vector>
@@ -76,6 +77,7 @@ struct Session : RuleSet {
     Slipway yard;
     Outing site;
     Works works;
+    FallStudy fall;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
     Trail trail;
