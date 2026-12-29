@@ -1,5 +1,6 @@
 #include "Riverbank.h"
 #include "Reach.h"
+#include "../Hydrology/PortV1.h"
 #include <string_view>
 #include "../Horizon.h"
 #include "../Homestead/HomeRules.h"
@@ -34,6 +35,7 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
+    TWeakObjectPtr<USceneComponent> Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
     FVector Column=FVector::ZeroVector;
     double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
@@ -352,6 +354,37 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     Shape(Shaft,{4,0,61},{5,5,6},{133,202,194});
     Shaft->SetVisibility(false,true);
     const auto& Site=R.Trip.shore;
+    // A bench-scale closed race. Reserve one reusable scene root per
+    // mechanical group and keep every visual out of collision and stock.
+    auto* Mill=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Mill,Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(-32,0,0));
+    R.Mill=Mill;
+    Shape(Mill,{0,0,60},{5,5,120},Cherry,false);
+    Shape(Mill,{0,0,110},{32,32,3},Cherry,false);
+    R.Upper=Shape(Mill,{0,0,114},{31,31,5},{51,128,141},false);
+    R.Lower=Shape(Mill,{0,0,3},{31,31,5},{51,128,141},false);
+    R.Ice=Shape(Mill,{0,0,6},{31,31,1},{184,218,232},false);
+    R.Globe=Shape(Mill,{0,0,103},{12,12,10},{73,152,193});
+    R.Ballast=Shape(Mill,{0,-18,4},{35,9,8},{93,76,52},false);
+    R.Weight=Shape(Mill,{8,-10,9},{10,10,12},Copper);
+    R.Bell=Shape(Mill,{7,9,79},{9,9,10},Copper);
+    R.Fire=Shape(Mill,{-12,15,10},{6,6,9},{237,107,17});
+    R.Crop=Shape(Mill,{-12,-10,13},{5,6,18},{87,130,49});
+    R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
+    auto* Wheel=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Wheel,Mill,{12,0,48});R.Runner=Wheel;
+    for(int I=0;I<8;++I){
+        const double A=I*UE_PI/4.;
+        Shape(Wheel,{0,19.*FMath::Cos(A),19.*FMath::Sin(A)},{12,5,7},Copper,false)
+            ->SetRelativeRotation(FRotator(0,0,-I*45.));
+        if(I<4)Shape(Wheel,{},{3,38,2},Cherry,false)->SetRelativeRotation(FRotator(0,0,-I*45.));
+    }
+    auto* Ghost=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Ghost,Mill,{-30,0,0});R.Image=Ghost;
+    Shape(Ghost,{0,0,32},{18,18,64},{98,139,169});
+    Shape(Ghost,{0,0,66},{24,24,6},{144,190,193});
+    for(int I=0;I<4;++I)Shape(Ghost,{I<2?8.:-8.,I%2?8.:-8.,72},{5,5,9},{144,190,193},false);
+    Mill->SetVisibility(false,true);
     R.Mount=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,5),{24,19,10},Copper,false);
     const auto From=Position(Land,Site.crystal)+FVector(0,0,15);
     const auto To=Position(Land,Site.lamp)+FVector(0,0,20);
@@ -408,6 +441,23 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
     "stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
+static constexpr int32 ActionCount=UE_ARRAY_COUNT(Actions)+UE_ARRAY_COUNT(Aether::Works::actions);
+static const char* ActionAt(int32 Index){
+    constexpr int32 N=UE_ARRAY_COUNT(Actions);
+    return Index<N?Actions[Index]:Aether::Works::actions[Index-N];
+}
+static bool RaceAccepts(const AIsland& Land,const FRiverbank& R){
+    using namespace Confluence::PortV1;
+    const auto& M=R.Trip.model;
+    if(M.works.upperG!=5000||M.site.pondG!=0)return false;
+    FGuid Tail=R.Lamp;Tail.D^=0x5a291a73;
+    const uint64 Rev=uint64(M.works.cycles);
+    FStore Upper{Land.WorldId,R.Lamp,Rev,5000000,5000000,Aether::Works::head,.1};
+    FStore Lower{Land.WorldId,Tail,Rev,0,5000000,0.,.1};
+    const auto Flow=Confluence::PortV1::Commit(Upper,Lower,{Land.WorldId,Upper.Id,Lower.Id,Rev,Rev,1.,.005,.005,0.,.8});
+    return Flow.IsSet()&&Flow->SignedUL==5000000&&Upper.VolumeUL==0&&Lower.VolumeUL==5000000&&
+        FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7;
+}
 void Step(AIsland& Land,double Time){
     if(!Current(Land)){Release(Land);return;}
     auto& R=*Land.RiverLight;
@@ -453,6 +503,18 @@ void Step(AIsland& Land,double Time){
     const auto Access=FFieldAccess::Read(*PC);
     auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const bool Still=Pref&&Pref->Options.ReducedMotion;
+    if(R.Mill->IsVisible()!=M.works.installed)R.Mill->SetVisibility(M.works.installed,true);
+    if(M.works.installed){
+        R.Upper->SetVisibility(M.works.upperG>0);R.Lower->SetVisibility(M.site.pondG>0);
+        R.Ballast->SetVisibility(M.site.bermG>0);R.Ice->SetVisibility(M.site.iceG>0);
+        R.Globe->SetVisibility(M.site.sphereG>0);R.Image->SetVisibility(M.site.projection>0,true);
+        R.Fire->SetVisibility(M.site.fireJ>0);
+        R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.signal?0.:360.*T.millis*.001));
+        R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
+        R.Parcel->SetRelativeLocation({10,0,M.site.away?121.:10.});
+        R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
+        R.Crop->SetRelativeScale3D({.05,.06,.018*M.site.plot.VolumeCm3});
+    }
     const auto ReedSite=Position(Land,T.shore.twig);
     if(FVector::DistSquared(C->GetActorLocation(),ReedSite)<3000.*3000.){
         const auto Local=Land.SampleEnvironment(ReedSite);
@@ -498,6 +560,8 @@ void Step(AIsland& Land,double Time){
         return !Land.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)||
             (Target&&Hit.GetActor()==Target);
     };
+    if(M.works.feeding&&(!Visible(Tip,R.Mount->GetComponentLocation(),nullptr)||
+        FVector::Dist(Tip,R.Mount->GetComponentLocation())>=350.))T.command("isolate");
     if(R.Wait){
         if(PC->IsInputKeyDown(R.Next)||PC->IsInputKeyDown(R.Act)||PC->IsInputKeyDown(R.Back))return;
         if(!FreeKeys(*PC,R)){
@@ -505,11 +569,11 @@ void Step(AIsland& Land,double Time){
         }
         R.Wait=false;
         HUD->Notify(FString::Printf(TEXT("%s next   %s confirm   %s cancel    ·    %s"),
-            *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(Actions[R.Index])));
+            *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index))));
         return;
     }
     const bool Cycle=PC->WasInputKeyJustPressed(R.Next);
-    const bool Crank=std::string_view(Actions[R.Index])=="crank";
+    const bool Crank=std::string_view(ActionAt(R.Index))=="crank";
     bool Confirm=PC->WasInputKeyJustPressed(R.Act);
     if(Crank&&PC->IsInputKeyDown(R.Act)&&!Cycle&&Visible(C->GetPawnViewLocation(),R.Mount->GetComponentLocation(),nullptr)&&
        FVector::Dist(C->GetActorLocation(),R.Mount->GetComponentLocation())<350.&&
@@ -522,17 +586,17 @@ void Step(AIsland& Land,double Time){
     const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
-        if(Cancel){if(M.mote||M.aiming||M.winding.stage||M.air.left)T.command("cancel");Message=TEXT("Released.");}
-        else if(Cycle)R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+        if(Cancel){if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");Message=TEXT("Released.");}
+        else if(Cycle)R.Index=(R.Index+1)%ActionCount;
         else{
-            const std::string Cmd=Actions[R.Index];
+            const std::string Cmd=ActionAt(R.Index);
             const bool SocketAction=Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
             const bool Air=Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -542,6 +606,7 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(Cmd=="gate"&&!RaceAccepts(Land,R))Message=TEXT("Confluence refused the transfer. Check both tanks.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
@@ -553,12 +618,12 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+                    if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%ActionCount;
                 }
             }
         }
         const auto Status=M.status();
-        HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(Actions[R.Index]),UTF8_TO_TCHAR(Status.c_str())));
+        HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(ActionAt(R.Index)),UTF8_TO_TCHAR(Status.c_str())));
     }
     R.Shaft->SetVisibility(M.equipped,true);
     if(!M.mote)R.Spark->SetVisibility(false,true);

@@ -1,8 +1,23 @@
 #include "FirstLight.h"
+#include "../Engineering/ForgeDrive.h"
 #include <charconv>
 #include <sstream>
 
 namespace Aether {
+bool Works::meshed(bool brake){
+    using namespace Ingenuity::Forge;
+    Layout layout;
+    auto put=[&](Kind k,double x,double y,int teeth=20,double angle=0.){
+        auto part=Make(k,teeth);
+        part.Pos={x,y,142.};part.Spin=angle;
+        return layout.Put(part);
+    };
+    if(!put(Kind::Bearing,35,-80)||!put(Kind::Shaft,0,-80)||!put(Kind::Flywheel,-17,-80)||
+       !put(Kind::Gear,0,-80,40)||!put(Kind::Bearing,35,-20)||!put(Kind::Shaft,0,-20)||
+       !put(Kind::Gear,0,-20,20,Tau/40.)||!put(Kind::Generator,-27,-20))return false;
+    Train train;
+    return !brake&&train.Build(layout,-1,1)&&train.Valid&&train.Ratios[7]==-2.;
+}
 Bench::Bench(){
     using namespace Quartermaster;
     for(Id i=0;i<1;++i){
@@ -86,7 +101,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -126,7 +141,7 @@ Result Session::apply(const std::string& c,Focus f){
         lift.release();return yes("Load grounded by passive brake. Grips released.");
     }
     if(c=="stow"||c=="cancel"){
-        aiming=false;mote=0;
+        works.feeding=false;aiming=false;mote=0;
         if(!air.anchored)air.left=0;
         if(c=="stow")equipped=selected=false;
         winding.stage=0;
@@ -177,11 +192,38 @@ Result Session::apply(const std::string& c,Focus f){
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
+        if(works.installed){
+            works.settle(site,core,peak,seconds);
+            works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
+        }
         air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");
     }
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(host&&Works::recognizes(c)){
+        if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
+        if(c=="isolate"){works.feeding=false;return yes("Charger isolated.");}
+        if(c=="feed"){
+            if(!works.installed||!equipped||!stock.complete(shaft)||!safeRules()||
+               winding.fault()||!core||works.buffer>=Works::capacity)return no("Fit the wheel, equip and clear the staff.");
+            works.feeding=true;return yes("Feeding at the world limit. Isolate or stow to stop.");
+        }
+        if(c=="thermostat"&&leadCm)return no("Unplug the lamp before switching the heater.");
+        if(works.feeding||mote||aiming||air.left)return no("Isolate the input and end active channels first.");
+        if(!alteration&&c!="exit sled"&&c!="lower weight")return no("Material work disabled.");
+        auto staged=works;
+        auto lot=site;
+        auto graph=stock;
+        const int cost=staged.propose(c,lot,graph,links);
+        if(cost<0)return no("Check support, water, contact, destination and available materials.");
+        if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");
+        if(staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
+        staged.buffer-=cost;
+        works=staged;site=lot;stock=graph;
+        return {true,works.report(site)};
+    }
+    if(works.feeding)return no("Isolate the bench input first.");
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
@@ -192,7 +234,7 @@ Result Session::apply(const std::string& c,Focus f){
         int length=0;
         auto end=c.data()+c.size();
         auto read=std::from_chars(c.data()+5,end,length);
-        if(!sketch||equipped||bound||leadCm||stock.parent(41)==48||!f.aimed)
+        if(!sketch||equipped||bound||leadCm||works.automatic||stock.parent(41)==48||!f.aimed)
             return no("Sketch, stow, uncouple and clear the socket.");
         if(read.ec!=std::errc{}||read.ptr!=end||length<10||length>500)
             return no("Two 5 m leads cannot reach this placement.");
@@ -422,6 +464,7 @@ std::string Session::status()const{
     if(!awake)return "Natural";
     std::ostringstream out;
     out<<profile<<" "<<peak<<" W peak";
+    if(works.installed)out<<" | bench "<<works.buffer<<" J"<<(works.feeding?" feeding":"");
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";

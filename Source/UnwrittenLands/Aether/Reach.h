@@ -86,8 +86,8 @@ struct Reach {
         return model.submit(model.log.size()+1,cmd,sight).ok;
     }
     bool tick(Id ms,bool connected=true){
-        if(!connected&&!model.mote&&!model.air.left)return true;
-        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.lineLive())){millis=0;return true;}
+        if(!connected&&!model.mote&&!model.air.left&&!model.works.active(model.site))return true;
+        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.lineLive()&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

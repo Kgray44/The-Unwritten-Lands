@@ -55,6 +55,9 @@ int main(int argc,char** argv){
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
         if(shore&&c=="help"){
+            std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
+            for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
+            std::cout<<"\n";
             std::cout<<"DC probes: trace, trace hold, trace live, trace trigger, trace recent, trace zoom (8 or 32 active seconds).\n";
             std::cout<<"awakening > inspect > sketch > recover > gather 101 > pack > keep 101 > release 101 > choose 101 > assemble\n"
                 "equip > light > aim > cast > invite > accept > revoke > steer > bind > stow > advance 20 > save > quit > resume\n"
@@ -123,6 +126,8 @@ int main(int argc,char** argv){
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
             std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
+        }else if(shore&&s.awake&&c=="works"){
+            std::cout<<s.works.report(s.site)<<"\n";
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
