@@ -50,7 +50,7 @@ struct FTrace {
     TArray<EMark> ScoreWater;
     FString ScoreCode;
     int32 ScoreSpan=0,ScoreCursor=-1;
-    int32 GuidingPetal=-1;
+    int32 GuidingPetal=-1,Departure=-1;
 };
 FTrace Scope(const AIsland& Land);
 struct FTwig {

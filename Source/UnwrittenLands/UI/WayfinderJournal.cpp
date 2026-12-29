@@ -346,6 +346,11 @@ public:
                     const FVector2f V(FMath::Cos(A),FMath::Sin(A)),B(-V.Y,V.X);
                     Stroke({Next,Next+V*5.f+B*2.f,Next+V*8.f,Next+V*5.f-B*2.f,Next},.9f);
                 }
+                if(Trace.Departure>=0&&(I==0||I==Trace.Petals.Num()-1)){
+                    const float W=I==Trace.Departure?2.5f:1.f;
+                    Stroke({{Next.X-12,Next.Y+9},{Next.X-12,Next.Y-7},{Next.X,Next.Y-16},
+                        {Next.X+12,Next.Y-7},{Next.X+12,Next.Y+9}},W);
+                }
                 if(I==Trace.GuidingPetal){
                     TArray<FVector2f> Halo;
                     for(int J=0;J<=32;++J)
@@ -437,6 +442,12 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     const auto Study=FirstLight::Scope(*Land);
+    if(Study.Petals.Num()>=3){
+        Change(TEXT("Wayfold · check round trip at an end petal"),TEXT("ready check arch"),0);
+        Change(TEXT("Weave arch · reserve both passages"),TEXT("ready weave arch"),0);
+        Change(TEXT("Step through · confirm at the tall petals"),TEXT("ready step through"),0);
+        Change(TEXT("Fold arch · return unused charge"),TEXT("ready fold arch"),0);
+    }
     if(!Study.HasPool)Change(TEXT("Poolglass · measure the stream, 3 J"),TEXT("ready sound pool"),0);
     else{
         Change(TEXT("Previous sounding"),TEXT("pool cursor"),-1);

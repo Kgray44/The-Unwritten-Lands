@@ -66,7 +66,7 @@ struct FRiverbank {
     double Fired=-1,NextWeather=0,EchoStart=-1,DewStart=-1;
     int32 StrengthMJ=0;
     TWeakObjectPtr<USceneComponent> DropBead,Cup,CupNeedle;
-    TWeakObjectPtr<USceneComponent> SprayBeads[12],Stars[9],Shutters[3];
+    TWeakObjectPtr<USceneComponent> SprayBeads[12],Stars[9],Shutters[3],Threshold[6];
     TWeakObjectPtr<UPointLightComponent> SkyLight;
     int32 StarCursor=1;
     int32 ScoreDepth=1;
@@ -133,6 +133,7 @@ void Interrupt(AIsland& Land){
     R.EchoStart=R.DewStart=-1;
     for(auto& Arc:R.Ripples)if(Arc.IsValid())Arc->SetVisibility(false);
     R.HideStars();
+    for(auto& Part:R.Threshold)if(Part.IsValid())Part->SetVisibility(false);
     for(auto& Slit:R.Shutters)if(Slit.IsValid())Slit->SetVisibility(false);
     for(auto& Bead:R.SprayBeads)if(Bead.IsValid())Bead->SetVisibility(false);
     if(R.DropBead.IsValid())R.DropBead->SetVisibility(false);
@@ -428,6 +429,7 @@ FTrace Scope(const AIsland& Land){
         Out.SpireCm=float(100.*Aether::Kingfisher::height(M.works,100));
         Out.SpringJ=float(M.spray.springJ);
         Out.FlowMl=M.nozzle();
+        if(M.arch.active)Out.Departure=M.arch.from==M.path.points[0]?0:M.path.count-1;
         Out.GuidingPetal=M.guiding()?M.path.lit():-1;
         for(int I=0;I<M.path.count;++I){
             const auto P=M.path.points[I];
@@ -477,6 +479,10 @@ FString Page(const AIsland& Land){
         const auto Scores=M.score.page(M,R.ScoreDepth,M.stock.core.joules)+M.waterPage()+M.atlasPage();
         Hint+=FString(UTF8_TO_TCHAR(Scores.c_str()))+TEXT("\n");
     }
+    if(M.arch.core){
+        const auto Passage=M.arch.page();
+        Hint+=FString(UTF8_TO_TCHAR(Passage.c_str()));
+    }
     const auto StarPage=R.Trip.skyPage();
     Hint+=FString(UTF8_TO_TCHAR(StarPage.c_str()))+TEXT("\n");
     if(M.fall.learned){
@@ -513,7 +519,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","sound pool","equip","star 1","equip","star 2","equip","star 3","equip","star 4",
     "equip","star 5","equip","star 6","equip","star 7","equip","star 8","equip","star 9",
     "equip","ripple","equip","light pool","equip","fold pool","equip","clear pool","equip","copy pool",
-    "equip","send swallow","equip","send twins","equip","perform","end score","equip","expose"};
+    "equip","send swallow","equip","send twins","equip","perform","end score","equip","expose",
+    "equip","check arch","equip","weave arch","equip","step through","fold arch"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -581,6 +588,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
                 Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
+                Which.EndsWith(TEXT(" arch"))||Which==TEXT("step through")||
                 Which==TEXT("perform")||Which==TEXT("expose")||Which.StartsWith(TEXT("send "))||Which.EndsWith(TEXT(" pool"))||Which.StartsWith(TEXT("star "))||Which==TEXT("ripple")||
                 Which==TEXT("fan spray")||Which==TEXT("spire spray")||Which==TEXT("return spray")||
                 Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
@@ -791,6 +799,11 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.SkyLight=Glow();
     R.SkyLight->SetAttenuationRadius(135.f);
     R.SkyLight->SetLightColor(FLinearColor(.42f,.82f,1.f));
+    for(auto& Seed:R.Threshold){
+        auto* Bud=Shape(Root,FVector::ZeroVector,{3,3,5},{255,188,92});
+        Bud->SetCastShadow(false);Bud->SetMaterial(0,Homes.LanternGlass());
+        Bud->SetVisibility(false);Seed=Bud;
+    }
     for(auto& Slit:R.Shutters){
         auto* Strip=Shape(Root,FVector::ZeroVector,{7,1,1},{253,201,112});
         Strip->SetCastShadow(false);
@@ -1460,6 +1473,57 @@ void Step(AIsland& Land,double Time){
             FVector::Dist(Tip,Goal)<250.,true};
         return T.petal(Aether::Custody::Maker,M.log.size()+1,Sight,X,Y,SurveyFloor,ClearLeg);
     };
+    // The petal sketch is a route, never a movement grant. Check the
+    // current pawn, complete capsule corridor and landing on each request.
+    auto Passage=[&](const std::string& Op)->Aether::Result{
+        auto* Movement=C->GetCharacterMovement();
+        const auto* Capsule=C->GetCapsuleComponent();
+        if(!SocketPresent||!H->CollisionReady()||H->State().World!=Land.WorldId||M.path.count<3||
+           !C->HasAuthority()||C->GetController()!=PC||C->bIsCrouched||!Movement->IsMovingOnGround()||
+           !Movement->Velocity.IsNearlyZero(1.)||!FMath::IsFinite(Movement->Mass)||
+           Movement->Mass<30.f||Movement->Mass>200.f||!Capsule->IsQueryCollisionEnabled())
+            return {false,"Stand still on a dry end mark. Check the lantern, footing and traveller."};
+        const float Half=Capsule->GetScaledCapsuleHalfHeight(),Radius=Capsule->GetScaledCapsuleRadius();
+        if(!(Radius>0&&Radius<=65&&Half>=Radius&&Half<=135))return {false,"Check capsule clearance."};
+        const auto Feet=C->GetActorLocation()-FVector(0,0,Half);
+        const FPetal Start=FVector::Dist2D(Feet,PathPoint(M.path.points[0]))<25.?
+            M.path.points[0]:M.path.points[M.path.count-1];
+        const auto Ground=PathPoint(Start);
+        if(FVector::Dist2D(Feet,Ground)>25.||FMath::Abs(Feet.Z-Ground.Z)>6.)
+            return {false,"Centre yourself over the first or last petal."};
+        const Aether::Focus Sight{Visible(Hand,Tip,nullptr)&&Visible(Tip,Ground+FVector(0,0,20),nullptr),
+            FVector::Dist(Tip,Ground)<250.,true};
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(Wayfold),false,C);
+        const auto Shape=FCollisionShape::MakeCapsule(Radius,Half);
+        auto Landing=[&](FPetal P){return PathPoint(P)+FVector(0,0,Half+2.2);};
+        auto Room=[&](FPetal P){
+            return !Land.GetWorld()->OverlapBlockingTestByChannel(Landing(P),FQuat::Identity,ECC_Pawn,Shape,Query);
+        };
+        auto Clear=[&](FPetal A,FPetal B){
+            return Room(A)&&Room(B)&&ClearLeg(A,B)&&!Land.GetWorld()->SweepTestByChannel(
+                Landing(A),Landing(B),FQuat::Identity,ECC_Pawn,Shape,Query);
+        };
+        return T.passage(Aether::Custody::Maker,M.log.size()+1,Sight,Start,
+            FMath::RoundToInt(Movement->Mass*1000.f),Op,SurveyFloor,Clear,[&](FPetal Target){
+                if(!Room(Target)||!C->TeleportTo(Landing(Target),C->GetActorRotation()))return false;
+                Movement->StopMovementImmediately();
+                return true;
+            });
+    };
+    for(int I=0;I<6;++I){
+        auto& Seed=R.Threshold[I];
+        const bool Surveying=Current(Land)&&M.path.count>=3&&
+            (M.arch.active||Aether::Wayfold::action(ActionAt(R.Index)));
+        Seed->SetVisibility(false);
+        if(!Surveying)continue;
+        const auto Mark=M.path.points[I<3?0:M.path.count-1];
+        const double Angle=(I%3)*2.*UE_PI/3.;
+        const FVector At=PathPoint(Mark)+FVector(43.*FMath::Cos(Angle),43.*FMath::Sin(Angle),12.);
+        Seed->SetVisibility(Visible(Eye,At,nullptr));
+        Seed->SetWorldLocation(At);
+        const double Height=M.arch.active&&M.arch.from==Mark?(M.arch.wait?.045:.11):.028;
+        Seed->SetRelativeScale3D({.03,.03,Height});
+    }
     auto ReadableFall=[&](){
         const auto Channel=ChannelAt(Land,R);
         if(!Channel.current||Channel.world!=M.stock.graph.World||Channel.terrain!=T.terrain||
@@ -1577,6 +1641,15 @@ void Step(AIsland& Land,double Time){
                 }else if(!M.pool.owner)Message=TEXT("Pool cleared.");
                 else Message=FString::Printf(TEXT("Poolglass · %d stars · %d W · %d J held. Read depths in the Grimoire."),
                     M.pool.size(),M.pool.watts(),M.pool.charge);
+            }
+            else if(Aether::Wayfold::action(Cmd)){
+                const auto Travel=Passage(Cmd);
+                Message=UTF8_TO_TCHAR(Travel.reason.c_str());
+                if(Travel.ok&&Cmd=="weave arch"){
+                    for(int32 I=0;I<WorkStart;++I)
+                        if(std::string_view(ActionAt(I))=="step through"){R.Index=I;break;}
+                }
+                R.Wait=true;
             }
             else if(Cmd=="mark path"){
                 const auto Drawn=DrawPetal();
@@ -1933,6 +2006,45 @@ bool FAetherKingfisher::RunTest(const FString&)
         M.works.balanced()&&!M.works.basinMl&&M.works.headerMl==13501&&
         M.stock.core.joules==587&&M.spray.paidJ==5&&M.site.vibrationJ==0);
     return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherWayfold,"Unwritten.Aether.Wayfold",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherWayfold::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,13501,321});
+    },true);
+    if(!TestTrue(TEXT("Fixture stroke"),Fill.ok))return false;
+    for(auto Cmd:{"advance 1","equip","pulse slow","advance 1","pulse even","advance 1",
+                  "pulse quick","sketch even","advance 1"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    for(int X:{200,400,600}){
+        const auto Draw=Bank->petal(Aether::Custody::Maker,Bank->model.log.size()+1,{},X,0,
+            [](int,int){return Aether::SurveyPoint{true,false,0};},[](auto,auto){return true;});
+        if(!TestTrue(TEXT("Level fixture"),Draw.ok&&Bank->command("advance 1")))return false;
+    }
+    using FMark=Aether::Afterrain::Mark;
+    auto Ground=[](int,int){return Aether::SurveyPoint{true,false,0};};
+    auto Clear=[](FMark,FMark){return true;};
+    const auto& M=Bank->model;
+    auto Refuse=[](FMark){return false;};
+    if(!Bank->passage(9,M.log.size()+1,{},FMark{200,0,0},80000,"weave arch",Ground,Clear,Refuse).ok||
+       !Bank->tick(4000)||!Bank->command("stow"))return false;
+    auto Restored=MakeUnique<Aether::Reach>();
+    if(!Restored->read(Bank->bytes(),31,32,33,34)||!Restored->command("equip"))return false;
+    const auto& CurrentModel=Restored->model;
+    const auto Serial=CurrentModel.log.size()+1;
+    if(Restored->passage(9,Serial,{},FMark{200,0,0},80000,"step through",Ground,Clear,Refuse).ok)return false;
+    int Moves=0;
+    auto Accept=[&](FMark Goal){++Moves;return Goal.x==600;};
+    for(int I=0;I<2;++I)
+        if(!Restored->passage(9,Serial,{},FMark{200,0,0},80000,"step through",Ground,Clear,Accept).ok)return false;
+    return TestTrue(TEXT("One move, paid opening and unused return"),Moves==1&&Restored->command("fold arch")&&
+        CurrentModel.stock.core.joules==555);
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherAfterrain,"Unwritten.Aether.Afterrain",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
