@@ -349,7 +349,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","fairwind","stow","test float"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -372,7 +372,12 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     if(Action.StartsWith(TEXT("ready "))){
         const FString Which=Action.Mid(6);
         for(int32 I=0;I<ActionCount;++I)if(Which==UTF8_TO_TCHAR(ActionAt(I))){
-            R.Index=Which==TEXT("feed")&&!M.equipped?WorkStart+1:I;
+            R.Index=I;
+            // Opening the journal stows the staff. Ready the preceding
+            // equip step too, but never cast on the dismissal input.
+            if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
+               (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
+                Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
             return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
         }
