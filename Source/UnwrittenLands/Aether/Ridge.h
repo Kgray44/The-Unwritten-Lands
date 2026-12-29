@@ -3,10 +3,11 @@
 #include <array>
 
 namespace Aether {
-inline int ridgeGround(double eastM,double northM){
+inline int ridgeGround(double eastM,double northM,double extent=1.7){
+    if(!(extent>=1.7&&extent<=2.5))return -1;
     if(!(std::abs(eastM)<=28&&std::abs(northM)<=28))return -1;
     // Same 4 m lattice and triangle split as the Coast v7 owner.
-    // Immutable geometry only. 28 m travel plus 1.7 m footprint and
+    // Immutable geometry only. 28 m travel plus up to 2.5 m footprint and
     // enclosing lattice vertices fit within eight grid steps per side.
     static const auto patch=[]{
         const Coast::Field field{1166,512.,84.};
@@ -17,7 +18,7 @@ inline int ridgeGround(double eastM,double northM){
     }();
     const auto vertex=[](int i,int j){return patch[(j+68)*17+i+70];};
     int high=0,low=100000;
-    for(double u:{-1.7,0.,1.7})for(double v:{-1.7,0.,1.7}){
+    for(double u:{-extent,0.,extent})for(double v:{-extent,0.,extent}){
         const auto f=Coast::RillFace((-248.+eastM+u)*.25,(-240.+northM+v)*.25);
         const double h=f.At(vertex(f.X,f.Y),vertex(f.X+f.Step,f.Y),vertex(f.X,f.Y+f.Step));
         if(!(h>=2.&&h<=100.))return -1;

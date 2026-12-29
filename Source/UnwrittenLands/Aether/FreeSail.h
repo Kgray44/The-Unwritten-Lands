@@ -15,7 +15,8 @@ struct FreeSail {
     void flatten(){pitch=roll=0;}
     bool unlocked=false;
     // 3 m by 1.5 m distributed hull and load, uniform plate approximation.
-    static double inertia(double mass){return mass*(9.+2.25)/12.;}
+    double hullCorrection=0;
+    double inertia(double mass)const{return mass*(9.+2.25)/12.+hullCorrection;}
     void lock(double mass){
         dissipated+=.5*inertia(mass)*omega*omega;
         omega=0;unlocked=false;

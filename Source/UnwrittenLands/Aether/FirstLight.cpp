@@ -1,6 +1,7 @@
 #include "FirstLight.h"
 #include "../Engineering/ForgeDrive.h"
 #include <charconv>
+#include "Slipway.inl"
 #include <sstream>
 
 namespace Aether {
@@ -169,6 +170,67 @@ bool Session::orbitEvent(const std::string& choice){
     if(mote==1)invitation=0;
     return true;
 }
+Result Session::buildHull(const std::string& c){
+    if(host||deck.busy()||deck.charging||site.suspendedJ||lift.invited||!safeRules()||
+       !alteration||equipped||winding.stage)return no("Stow, clear the rig and check construction rights.");
+    if(!yard.intact(stock))return no("Inspect timber history and support before working.");
+    if(lift.blocked&&c!="return log")return no("Clear the marked span first.");
+    for(Id box=301;box<=304;++box)if(stock.parent(box)==300)return no("Unload the old cradle first.");
+    auto y=yard;
+    auto material=stock;
+    auto d=deck;
+    auto berth=static_cast<const Mooring&>(site);
+    if(c=="rig hull"||c=="ridge hull"){
+        if(y.step!=Slipway::Ready||d.built||!y.intact(stock)||!shaft||!stock.complete(shaft)||
+           winding.fault()||peak<10)return no("Need carved hull, rudder and a working staff.");
+        for(Id part:{Yard::Hull,Yard::Blade,Yard::Kit})
+            if(!material.move(part,Yard::Rack,Yard::Frame))return no("Missing parts or blocked fitting station.");
+        y.step=Slipway::Mounted;
+        berth.mass=y.kilograms(material);
+        const double stern=Yard::wet(material,Yard::Blade)*.001;
+        berth.liftRight=9.81*(berth.mass*.5-stern*.4);
+        berth.liftLeft=berth.mass*9.81-berth.liftRight;
+        berth.inertia=y.yawInertia+stern*1.6*1.6+12.*(9.+2.25)/12.;
+        d.hullCorrection=berth.inertia-berth.mass*(9.+2.25)/12.;
+        d.extent=2.4;
+        if(!d.command(c=="rig hull"?"rig deck":"rig ridge",berth,lift.source))
+            return no("No supported launch patch.");
+    }else if(c=="pack hull"){
+        if(y.step!=Slipway::Mounted||d.x||d.y||d.light||d.shade||y.check||
+           !d.command("strike deck",berth,lift.source))return no("Return empty to the slipway. Check catches and lights.");
+        for(Id part:{Yard::Hull,Yard::Blade,Yard::Kit})
+            if(!material.move(part,Yard::Frame,Yard::Rack))return no("Rack blocked.");
+        berth.mass=100;berth.inertia=150;berth.liftLeft=berth.liftRight=490.5;
+        d.extent=1.7;d.hullCorrection=0;d.ridge=false;d.groundCm=0;
+        y.step=Slipway::Ready;
+    }else if(c=="reset catches"){
+        if(!y.check||y.step!=Slipway::Mounted||lift.source<5)return no("No tripped catches or need 5 J for proof pulse.");
+        lift.source-=5;deck.heat+=5;yard.check=false;
+        return yes("Both catches reset. 5 J proof pulse dissipated.");
+    }else if(c=="haul home"){
+        const double r=std::hypot(d.x,d.y);
+        if(y.step!=Slipway::Mounted||r<=0)return no("Ground the hull away from home first.");
+        const double length=std::min(1.,r);
+        const double x=d.x*(1.-length/r),z=d.y*(1.-length/r);
+        int ground=d.groundCm;
+        // Ground recovery uses human work on rollers, never rig regeneration.
+        for(int i=1;i<=10;++i){
+            const int h=d.ridge?ridgeGround(d.x+(x-d.x)*i*.1,d.y+(z-d.y)*i*.1,d.extent):0;
+            if(h<0)return no("No landing support. Fly back by a different route.");
+            const double rise=(h-ground)*.01,run=length*.1;
+            const auto haul=Artisan::EstimateHaul({berth.mass,.22,0.,.75},
+                {std::atan2(rise,run),.4,.2,1200,1200,std::hypot(run,rise),true,true},Artisan::CarrierKind::Roller);
+            if(haul.Status!=Artisan::HaulStatus::Ready&&!(run<.01&&rise==0))
+                return no("Recovery line limit. Fly closer to the berth.");
+            y.handlingJ+=run<.01&&rise==0?.035*berth.mass*9.81*run:haul.WorkJ;
+            ground=h;
+        }
+        d.x=x;d.y=z;d.groundCm=ground;
+    }else if(d.built||!y.make(c,material,origin))return no("Check the yard sequence, measured stock and supports.");
+    if(!y.intact(material))return no("Timber history or mass mismatch.");
+    stock=material;yard=y;deck=d;static_cast<Mooring&>(site)=berth;
+    return {true,yard.report(stock)};
+}
 Result Session::changeSpar(const std::string& c){
     using namespace Quartermaster;
     auto spar=works.spar;
@@ -266,6 +328,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(!c.starts_with("advance "))return no("Isolate rig first.");
     }
     if(deck.busy()&&c=="lost footing"){
+        if(yard.step==Slipway::Mounted&&deck.aloft)yard.check=true;
         deck.exit();return yes("Passive landing. Occupancy released.");
     }
     const bool shared=c=="invite aboard"||c=="sera accept deck"||c=="sera release deck"||c.starts_with("sera walk ");
@@ -339,7 +402,9 @@ Result Session::apply(const std::string& c,Focus f){
             const int pulses=int(std::min<Id>(deck.charging,seconds));
             deck.charging-=pulses;core-=10*pulses;lift.source+=8*pulses;deck.heat+=2*pulses;
         }
+        const bool flying=deck.aloft;
         deck.tick(seconds,lift.source,air);
+        if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
@@ -354,6 +419,17 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(!host&&Slipway::action(c)){
+        if(!f.aimed)return no("Face the slipway.");
+        return buildHull(c);
+    }
+    if(yard.step!=Slipway::Empty&&(c=="rig deck"||c=="rig ridge"||c=="strike deck"))
+        return no("Yard in use. Use rig hull, ridge hull or pack hull.");
+    if(yard.step==Slipway::Mounted){
+        if(c=="load"||c=="trim"||c=="unload")return no("The built hull has no cargo rack.");
+        if((c.starts_with("board deck ")||c=="launch ship")&&
+           (yard.check||lift.blocked||!yard.intact(stock)))return no("Check span, parts and catches before boarding.");
+    }
     if(!host&&!deck.busy()&&(c=="launch ship"||c=="land ship"||c=="leave deck"||
        c.starts_with("fly ")||c.starts_with("walk ")))return no("Take the helm at the centre of the deck first.");
     if(!host&&c=="charge rig"&&peak>=10&&log.size()<8160&&deck.built&&!deck.busy()&&alteration&&f.aimed&&
@@ -371,6 +447,7 @@ Result Session::apply(const std::string& c,Focus f){
             if(c=="snub rope")return no("Need outward travel within 2 m, 35 J available and at most 300 N on the bollard.");
             return no("Check berth, supports, energy, deck edge and flight bounds.");
         }
+        if(yard.step==Slipway::Mounted&&c=="sera release deck"&&deck.aloft)yard.check=true;
         deck=staged;lift.source=available;
         return {true,deck.status(available)};
     }
@@ -726,6 +803,7 @@ std::string Session::status()const{
     if(host&&(leadCm||site.dc.cell.StoredJ>0))
         out<<" | lead "<<leadCm<<" cm / 500 cm, cell "<<site.dc.cell.StoredJ<<" J, lamp work "
            <<site.dc.light<<" J, heat "<<site.dc.heat<<" J";
+    if(yard.step!=Slipway::Empty)out<<" | "<<yard.report(stock);
     if(deck.built)out<<" | "<<deck.status(lift.source);
     if(lift.invited)out<<" | rig "<<lift.source<<" J "<<(lift.raised?"holding at 10 W":"grounded");
     if(lift.bay.Count)out<<" | #505 seated in #600";
@@ -735,7 +813,7 @@ std::string Session::status()const{
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{
-    if(deck.busy()||deck.charging)return {};
+    if(deck.busy()||deck.charging||!yard.intact(stock))return {};
     std::string out=(host?"AE3 ":"AE2 ")+std::to_string(origin)+" "+std::to_string(stock.graph.World);
     if(host)out+=" "+std::to_string(host);
     out+="\n";

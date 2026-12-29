@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "Slipway.h"
 #include "AirDeck.h"
 #include "Trail.h"
 #include "Cherry.h"
@@ -72,6 +73,7 @@ struct Session : RuleSet {
     Mill mill;
     Lift lift;
     AirDeck deck;
+    Slipway yard;
     Outing site;
     Works works;
     Id routedMl=0;
@@ -122,6 +124,7 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    Result buildHull(const std::string& c);
     Result changeSpar(const std::string& c);
     friend struct Turbine;
     friend struct WaterWorkshop;

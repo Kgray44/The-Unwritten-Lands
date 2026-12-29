@@ -221,6 +221,7 @@ int main(int argc,char** argv){
             std::cout<<"Bench coupons: assay cherry natural light fresh 0 5. Replace assay with drive for a paid 1 s test.\n"
                 "cherry/ash/willow/oak/maple/birch/yew, natural/lightning/mineral/gem/fossil/glass/shed/grown/composite, "
                 "light/air/water/hold/coil, fresh/ancient/struck, grain 0..90 degrees, request 1..60 W.\n";
+            std::cout<<"Slipway (measured detached log fixture): after staff assembly, stow > survey log > sling log > land log > saw billet > carve light or carve stout > shape rudder > ridge hull. Then board deck 80. Return log while slung, or after landing leave deck, haul home, reset catches if tripped, pack hull. Book shows the cut list. Use lowercase.\n";
             std::cout<<"Use rig ridge instead of rig deck for Coast 1166. With sail use nose down/up, bank left/right, trim level. Altitude: climb, level, descend, approach then advance 10. With sail use free yaw, turn port or turn starboard, lock yaw. Free sail: rig deck, equip, fairwind 0, stow, board deck 80, launch ship, spread sail, turn port, advance 10, straight, turn starboard, snub rope within 2 m or reef sail, land ship. Practice ambient wind: breeze 400 0 in cm/s while sailing.\n";
             std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig then advance 10, isolate rig, lost footing.\n";
             std::cout<<"Cradle: load, unload, trim, hoist, set sail, port helm, fairwind 0, advance 10, starboard helm, advance 10, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
@@ -264,6 +265,7 @@ int main(int argc,char** argv){
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
+            if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}

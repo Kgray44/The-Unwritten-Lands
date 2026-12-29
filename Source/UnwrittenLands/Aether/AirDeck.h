@@ -13,6 +13,7 @@ struct AirDeck : FreeSail {
     int heightCm=0,vertical=0;
     bool approaching=false,ridge=false;
     int groundCm=0;
+    double extent=1.7;
     double gradeJ=0;
     std::string stopReason;
     // Coast v7 dry-land study. A rejected step leaves the hull above
@@ -35,7 +36,7 @@ struct AirDeck : FreeSail {
             int ground=groundCm;
             // Follow the curved trajectory, including the inside of turns.
             for(const auto& point:path){
-                ground=terrain(point.x,point.y);
+                ground=ridgeGround(point.x,point.y,extent);
                 if(ground<0||groundCm+heightCm-ground<((pitch||roll)?30:10)){
                     stopReason="terrain or landing support";return false;
                 }
@@ -134,7 +135,7 @@ struct AirDeck : FreeSail {
     }
     bool command(const std::string& c,const Mooring& hull,int& source){
         if((c=="rig deck"||c=="rig ridge")&&!built&&!hull.suspendedJ){
-            ridge=c=="rig ridge";groundCm=ridge?terrain(0,0):0;
+            ridge=c=="rig ridge";groundCm=ridge?ridgeGround(0,0,extent):0;
             if(groundCm<0)return false;
             built=true;return true;
         }
