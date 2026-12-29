@@ -218,6 +218,50 @@ void SWayfinderMenu::Journal()
 
 namespace FieldJournal
 {
+// Three cloth ends in the page margin. The raised, double-stitched
+// ribbon is also named in text for readers using high contrast.
+class SFieldRibbons final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SFieldRibbons) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,FLinearColor ColourIn,const FirstLight::FTrace& Study){
+        Ink=ColourIn;Selected=Study.RibbonSlot;
+        for(int32 I=0;I<3;++I)Kinds[I]=Study.RibbonKinds[I];
+    }
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(300,60);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
+                  int32 Layer,const FWidgetStyle& Style,bool)const override
+    {
+        const float Span=float(G.GetLocalSize().X)/3.f;
+        for(int32 I=0;I<3;++I){
+            const float X=Span*(I+.5f),Y=Selected==I+1?23.f:29.f;
+            auto Draw=[&](TArray<FVector2f> P,float Width=1.5f){
+                for(auto& V:P){V.X+=X;V.Y+=Y;}
+                FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(P),
+                    ESlateDrawEffect::None,Ink*Style.GetColorAndOpacityTint(),true,Width);
+            };
+            Draw({{-20,-19},{-18,24},{0,15},{18,24},{20,-19},{-20,-19}},Kinds[I]?1.6f:.6f);
+            if(Selected==I+1)Draw({{-15,17},{0,10},{15,17}},2.f);
+            switch(Kinds[I]){
+                case 1: Draw({{0,-14},{3,-6},{11,-3},{3,0},{0,7},{-3,0},{-11,-3},{-3,-6},{0,-14}});break;
+                case 2: Draw({{0,-14},{-7,-4},{-8,2},{-4,6},{3,6},{8,1},{7,-4},{0,-14}});break;
+                case 3: Draw({{-9,6},{-9,-5},{-5,-11},{0,-13},{6,-10},{9,-5},{9,6}});break;
+                case 4: Draw({{-13,-4},{6,-4},{9,-8},{7,-12},{3,-12},{1,-10}});
+                    Draw({{-10,0},{8,0},{12,3},{9,7},{4,6}});break;
+                default: Draw({{-6,-3},{6,-3}},.8f);
+            }
+            for(int32 J=0;J<=I;++J){
+                const float Mark=5.f*J-2.5f*I;
+                Draw({{Mark,24},{Mark,28}});
+            }
+        }
+        return Layer;
+    }
+private:
+    FLinearColor Ink;
+    int32 Selected=0,Kinds[3]{};
+};
 class SCrystalPlate final : public SLeafWidget
 {
 public:
@@ -429,6 +473,17 @@ void SWayfinderMenu::Grimoire()
         });
         Rows.Last().Hint=Detail;
     };
+    const auto Study=FirstLight::Scope(*Land);
+    for(int32 I=0;I<3;++I)if(!Study.RibbonLabels[I].IsEmpty()){
+        Change(FString::Printf(TEXT("Draw %d · %s"),I+1,*Study.RibbonLabels[I].Left(24)),
+            FString::Printf(TEXT("draw %d"),I+1),0);
+        Rows.Last().Hint=Study.RibbonLabels[I];
+    }
+    Change(FString::Printf(TEXT("Choose ribbon · %d"),Study.Editing),TEXT("choose tie"),0);
+    Change(TEXT("Previous field spell"),TEXT("browse"),-1);
+    Change(TEXT("Next field spell"),TEXT("browse"),1);
+    Change(FString::Printf(TEXT("Tie here · %s"),*Study.Browsing.Left(22)),TEXT("tie here"),0);
+    Change(TEXT("Untie this ribbon"),TEXT("untie"),0);
     Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
     Change(TEXT("Set Light to Wick · 1 W for 1 s"),TEXT("wick"),0);
     Change(TEXT("Score · change reading depth"),TEXT("score depth"),0);
@@ -441,7 +496,6 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("End score and recover"),TEXT("ready end score"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
-    const auto Study=FirstLight::Scope(*Land);
     if(Study.Petals.Num()>=3){
         Change(TEXT("Wayfold · check round trip at an end petal"),TEXT("ready check arch"),0);
         Change(TEXT("Weave arch · reserve both passages"),TEXT("ready weave arch"),0);
@@ -561,6 +615,12 @@ void SWayfinderMenu::Grimoire()
           + SScrollBox::Slot()[ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SFieldRibbons,Ink,Study)
+                .Visibility(Learned?EVisibility::Visible:EVisibility::Collapsed) ]
+            + SVerticalBox::Slot().AutoHeight()[ Words(Study.RibbonPage,15) ]
+            + SVerticalBox::Slot().AutoHeight()[ Words(Learned?FString::Printf(
+                TEXT("Tie to %d · %s\nDraw here or hold Next outside and release. Confirm each step. /find lift · /ribbon 2 whisper · /draw 2"),
+                Study.Editing,*Study.Browsing):FString(),14) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SBox)
                 .Visibility(Study.ScoreSpan?EVisibility::Visible:EVisibility::Collapsed)
                 [ Words(TEXT("Score · light, air, then water. Each stroke spans one second. Draft first."),13) ] ]
@@ -587,7 +647,8 @@ void SWayfinderMenu::Grimoire()
                             Input.StartsWith(TEXT("/replace cue "))||Input.StartsWith(TEXT("/rehearse "))||
                             Input.StartsWith(TEXT("/arrange "))||Input.StartsWith(TEXT("/select score "))||
                             Input.StartsWith(TEXT("/revise score "))||Input==TEXT("/discard score");
-                        const FString Edit=(Score||Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
+                        const FString Edit=(Score||Input.StartsWith(TEXT("/find "))||Input.StartsWith(TEXT("/ribbon "))||
+                            Input.StartsWith(TEXT("/draw "))||Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
                             Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;

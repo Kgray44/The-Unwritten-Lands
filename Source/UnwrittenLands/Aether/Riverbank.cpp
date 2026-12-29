@@ -1,6 +1,8 @@
 #include "Riverbank.h"
 #include "BerthSurvey.h"
 #include "Reach.h"
+#include "Ribbons.h"
+#include "RibbonGesture.h"
 #include "MillLeaf.h"
 #include "WorkshopTap.h"
 #include "RigImage.h"
@@ -77,7 +79,15 @@ struct FRiverbank {
     double SearchAt=-1,GuidedAt=-1;
     void Untrack(){NextLantern.Invalidate();SearchAt=GuidedAt=-1;}
     double Last=-1,Drop=-1,Drive=-1;
-    int32 Index=0;
+    int32 Index=0,AfterEquip=INDEX_NONE,Editing=1,Browsing=0;
+    Aether::RibbonGesture Gesture;
+    Aether::RibbonHand Bookmark;
+    bool FromPage=false;
+    void Forget(){
+        Gesture.reset();FromPage=false;
+        if(!Bookmark.op.empty()||AfterEquip!=INDEX_NONE)Index=0;
+        Bookmark.reset();AfterEquip=INDEX_NONE;
+    }
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void HideStars(){
@@ -87,7 +97,7 @@ struct FRiverbank {
     void Clear(){
         StarEdition.clear();StarCursor=1;
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Cell={};Reader.Reset();Wait=true;Drive=Fired=-1;
+        Forget();Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Cell={};Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -124,6 +134,8 @@ bool Active(const AIsland& Land){return Current(Land)&&Land.RiverLight->Trip.mod
 void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
+    R.Gesture.reset();
+    if(!R.FromPage)R.Forget();
     if(R.Trip.model.equipped)R.Trip.command("stow");
     if(R.Trip.model.works.spar.remaining)R.Trip.command("catch spar");
     if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
@@ -387,6 +399,24 @@ FTrace Scope(const AIsland& Land){
     FTrace Out;
     if(!Active(Land))return Out;
     const auto& R=*Land.RiverLight;
+    if(R.Trip.model.sketch){
+        const auto& Model=R.Trip.model;
+        const auto Text=Aether::Ribbons::page(Model);
+        Out.RibbonPage=UTF8_TO_TCHAR(Text.c_str());
+        Out.RibbonSlot=Model.ribbon;
+        Out.Editing=R.Editing;
+        const auto Browsing=Aether::Ribbons::label(Model,Aether::Ribbons::leaves[R.Browsing].name);
+        Out.Browsing=UTF8_TO_TCHAR(Browsing.c_str());
+        for(int I=0;I<3;++I){
+            const auto& Tie=Model.ties[I];
+            if(Tie.empty())continue;
+            const auto Note=Aether::Ribbons::label(Model,Tie);
+            Out.RibbonLabels[I]=UTF8_TO_TCHAR(Note.c_str());
+            Out.RibbonKinds[I]=Tie=="light"||Tie=="perform"||Tie=="expose"?1:
+                Tie.find("pool")!=std::string::npos||Tie.starts_with("pulse ")||Tie=="dew stitch"?2:
+                Tie.ends_with(" arch")||Tie=="step through"||Tie=="mark path"?3:4;
+        }
+    }
     if(!R.TraceOpen){
         const auto& M=R.Trip.model;
         if(M.score.selected)Out.ScoreCode=UTF8_TO_TCHAR(M.score.live().code().c_str());
@@ -528,6 +558,29 @@ static const char* ActionAt(int32 Index){
     if(Index==WorkStart+1)return "equip";
     return Aether::Works::actions[Index-WorkStart-(Index>WorkStart?1:0)];
 }
+// Select a field action without executing it. The old linear cycle is
+// still available, including all non-spell actions and manual recovery.
+static int32 ActionIndex(std::string_view Name){
+    for(int32 I=0;I<ActionCount;++I)if(Name==ActionAt(I))return I;
+    return INDEX_NONE;
+}
+static void EquippedForLeaf(FRiverbank& R){
+    R.Index=R.Bookmark.op.empty()?R.AfterEquip:ActionIndex(R.Bookmark.op);
+    R.AfterEquip=INDEX_NONE;
+    R.Wait=true;
+    if(R.Index==INDEX_NONE){R.Forget();R.Index=0;}
+}
+static FString DrawRibbon(FRiverbank& R,int32 Slot,bool Page){
+    R.Forget();
+    auto& Model=R.Trip.model;
+    const auto Pick=R.Bookmark.pick(Model,Slot);
+    if(Pick.ok){
+        R.Index=ActionIndex(R.Bookmark.intent(Model));
+        if(R.Index==INDEX_NONE){R.Forget();return TEXT("No field control for this leaf.");}
+        R.FromPage=Page;R.Wait=true;
+    }
+    return UTF8_TO_TCHAR(Pick.reason.c_str());
+}
 FString Share(const AIsland& Land){
     if(!Sketched(Land))return {};
     const auto& M=Land.RiverLight->Trip.model;
@@ -540,6 +593,33 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
+    R.Forget();
+    if(Action==TEXT("choose tie")){
+        R.Editing=R.Editing%3+1;
+        return FString::Printf(TEXT("Editing ribbon %d. Turn to a field spell and tie it here."),R.Editing);
+    }
+    if(Action==TEXT("browse")){
+        constexpr int32 Count=UE_ARRAY_COUNT(Aether::Ribbons::leaves);
+        R.Browsing=(R.Browsing+Count+(D<0?-1:1))%Count;
+        const auto Leaf=Aether::Ribbons::label(M,Aether::Ribbons::leaves[R.Browsing].name);
+        return UTF8_TO_TCHAR(Leaf.c_str());
+    }
+    if(Action==TEXT("tie here")||Action==TEXT("untie")){
+        const auto* Name=Action==TEXT("untie")?"clear":Aether::Ribbons::leaves[R.Browsing].name;
+        return Edit(Land,FString::Printf(TEXT("ribbon %d %s"),R.Editing,UTF8_TO_TCHAR(Name)),0);
+    }
+    if(Action.StartsWith(TEXT("find "))){
+        const auto Match=Aether::Ribbons::page(M,TCHAR_TO_UTF8(*Action.Mid(5)));
+        return UTF8_TO_TCHAR(Match.c_str());
+    }
+    if(Action.StartsWith(TEXT("draw "))){
+        if(Action.Len()!=6)return TEXT("Choose a ribbon from 1 to 3.");
+        return DrawRibbon(R,Action[5]-'0',true);
+    }
+    if(Action.StartsWith(TEXT("ribbon "))){
+        auto Result=T.model.submit(M.log.size()+1,TCHAR_TO_UTF8(*Action));
+        return Result.ok?FString(TEXT("Ribbons updated. Draw one to take it outside.")):FString(UTF8_TO_TCHAR(Result.reason.c_str()));
+    }
     if(Action==TEXT("score depth")){
         R.ScoreDepth=(R.ScoreDepth+1)%3;
         R.TraceOpen=false;
@@ -583,15 +663,10 @@ FString Edit(AIsland& Land,const FString& Action,int D){
         const FString Which=Action.Mid(6);
         for(int32 I=0;I<ActionCount;++I)if(Which==UTF8_TO_TCHAR(ActionAt(I))){
             R.Index=I;
-            // Opening the journal stows the staff. Ready the preceding
-            // equip step too, but never cast on the dismissal input.
-            if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
-               (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
-                Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
-                Which.EndsWith(TEXT(" arch"))||Which==TEXT("step through")||
-                Which==TEXT("perform")||Which==TEXT("expose")||Which.StartsWith(TEXT("send "))||Which.EndsWith(TEXT(" pool"))||Which.StartsWith(TEXT("star "))||Which==TEXT("ripple")||
-                Which==TEXT("fan spray")||Which==TEXT("spire spray")||Which==TEXT("return spray")||
-                Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
+            const std::string Name=TCHAR_TO_UTF8(*Which);
+            if(!M.equipped&&(Aether::Ribbons::lookup(Name)||(I>0&&std::string_view(ActionAt(I-1))=="equip"))){
+                R.AfterEquip=I;R.Index=ActionIndex("equip");R.FromPage=true;
+            }
             R.Wait=true;
             return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
         }
@@ -1192,7 +1267,7 @@ void Step(AIsland& Land,double Time){
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
     if(R.Reader.Get()!=C||R.Reader.IsStale()){
-        R.HideStars();
+        R.Forget();R.HideStars();
         if(R.Reader.IsValid()||R.Reader.IsStale()){
             if(M.trail.armed||M.trail.seconds)T.command("clear trail");
             if(M.wingMounted)T.command("release wing");
@@ -1384,7 +1459,12 @@ void Step(AIsland& Land,double Time){
        !PC->IsPaused()&&!PC->GrappleInHand()&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&
        !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!HUD->IsGestureWheelOpen()&&
        PC->GetViewTarget()==C&&C->InputEnabled())ApproachGround(Land,*C,M);
-    if(!Available){Interrupt(Land);return;}
+    if(!Available){
+        // Only the explicit pick made inside the still-open field menu
+        // may cross dismissal. Another interaction drops it.
+        if(!HUD||!HUD->IsFieldMenuOpen())R.FromPage=false;
+        Interrupt(Land);return;
+    }
     FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);
     const auto* Body=C->GetMesh();
     const auto Hand=Body&&Body->DoesSocketExist(TEXT("hand_r"))?Body->GetSocketLocation(TEXT("hand_r")):
@@ -1538,16 +1618,36 @@ void Step(AIsland& Land,double Time){
     if(M.works.feeding&&(!Visible(Tip,R.Mount->GetComponentLocation(),nullptr)||
         FVector::Dist(Tip,R.Mount->GetComponentLocation())>=350.))T.command("isolate");
     if(R.Wait){
+        R.Gesture.reset();
         if(PC->IsInputKeyDown(R.Next)||PC->IsInputKeyDown(R.Act)||PC->IsInputKeyDown(R.Back))return;
         if(!FreeKeys(*PC,R)){
+            R.Forget();
             HUD->Notify(TEXT("Staff key conflict. Check AetherControls."));R.Wait=false;return;
         }
-        R.Wait=false;
+        R.Wait=false;R.FromPage=false;
+        if(!R.Bookmark.op.empty()){
+            HUD->Notify(FString::Printf(TEXT("%s · %s %s · hold %s for next ribbon"),
+                UTF8_TO_TCHAR(R.Bookmark.label.c_str()),*R.Act.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index)),*R.Next.ToString()));
+            return;
+        }
         HUD->Notify(FString::Printf(TEXT("%s next   %s confirm   %s cancel    ·    %s"),
             *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index))));
         return;
     }
-    const bool Cycle=PC->WasInputKeyJustPressed(R.Next);
+    const bool NextPressed=PC->WasInputKeyJustPressed(R.Next);
+    const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
+    const bool Both=PC->IsInputKeyDown(R.Act)||PC->IsInputKeyDown(R.Back)||PC->WasInputKeyJustPressed(R.Act)||Cancel;
+    using ESelect=Aether::RibbonGesture::Event;
+    const auto Selection=R.Gesture.sample(uint64(Now),(NextPressed||R.Gesture.held)&&M.sketch&&Aether::Ribbons::next(M)!=0,
+        NextPressed,PC->IsInputKeyDown(R.Next),Both||((NextPressed||R.Gesture.held)&&!FreeKeys(*PC,R)));
+    if(Selection!=ESelect::Idle){R.Drive=-1;R.Tap.reset();}
+    if(Selection==ESelect::Blocked&&!Cancel){R.Wait=true;return;}
+    if(Selection==ESelect::Choose){
+        HUD->Notify(DrawRibbon(R,Aether::Ribbons::next(M),false));
+        return;
+    }
+    // Waiting for release leaves the world and effect presentation running.
+    const bool Cycle=Selection==ESelect::Cycle;
     const auto CurrentAction=std::string_view(ActionAt(R.Index));
     const bool Store=CurrentAction=="fill header";
     const bool Runner=Store||CurrentAction=="run stream";
@@ -1585,7 +1685,6 @@ void Step(AIsland& Land,double Time){
         if(Confirm)R.Drive=Time;
     }else R.Drive=-1;
     if(Crank&&R.Drive<0)Confirm=false;
-    const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
     if(!Cycle&&!Cancel&&PC->IsInputKeyDown(R.Act)&&FreeKeys(*PC,R)&&
        std::string_view(ActionAt(R.Index))=="workshop charge"){
         auto* Board=Land.GetWorld()->GetSubsystem<UWindwardWorkshop>();
@@ -1604,15 +1703,26 @@ void Step(AIsland& Land,double Time){
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
         if(Cancel){
+            R.Forget();
             const bool Caught=M.works.spar.remaining&&T.command("catch spar");
             if(M.works.rail.direction)T.command("stop cart");
             if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");
             Message=M.score.running()?TEXT("Anchored score continues. Choose End score to recover."):
                 Caught?TEXT("Caught at the original pad. Paid energy dissipated."):TEXT("Released.");
         }
-        else if(Cycle)R.Index=(R.Index+1)%ActionCount;
+        else if(Cycle){
+            const int32 Following=(R.Index+1)%ActionCount;
+            R.Forget();R.Index=Following;
+        }
         else{
             const std::string Cmd=ActionAt(R.Index);
+            if(!R.Bookmark.op.empty()&&Cmd!=R.Bookmark.intent(M)){
+                R.Forget();R.Wait=true;
+                HUD->Notify(TEXT("Staff or leaf changed. Draw a ribbon again."));
+                return;
+            }
+            const bool FromRibbon=!R.Bookmark.op.empty();
+            if(Cmd!="equip")R.Bookmark.reset();
             const bool SocketAction=Cmd=="expose"||Cmd=="perform"||Cmd=="end score"||Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
@@ -1744,7 +1854,10 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(Aether::FallStudy::action(Cmd)){
+                    if(Cmd=="equip"&&(!R.Bookmark.op.empty()||R.AfterEquip!=INDEX_NONE)){
+                        EquippedForLeaf(R);
+                    }
+                    else if(Aether::FallStudy::action(Cmd)){
                         const char* NextStudy=M.fall.learned?"dew stitch":
                             !M.fall.echo[0]?"pulse slow":!M.fall.echo[1]?"pulse even":
                             !M.fall.echo[2]?"pulse quick":"sketch slow";
@@ -1770,6 +1883,9 @@ void Step(AIsland& Land,double Time){
                     else if(Cmd=="expose"){
                         for(int32 I=0;I<WorkStart;++I)
                             if(std::string_view(ActionAt(I))=="end score"){R.Index=I;break;}
+                    }
+                    else if(FromRibbon&&Air){
+                        R.Index=ActionIndex("stow");R.Wait=true;
                     }
                     else if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
                     else if(!Aether::Kingfisher::action(Cmd)&&!Cmd.ends_with(" path")&&!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
@@ -1854,6 +1970,41 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRibbons,"Unwritten.Aether.Grimoire.Ribbons",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherRibbons::RunTest(const FString&)
+{
+    for(const auto& Leaf:Aether::Ribbons::leaves)
+        if(!TestTrue(UTF8_TO_TCHAR(Leaf.name),FirstLight::ActionIndex(Leaf.name)!=INDEX_NONE))return false;
+    auto Bank=MakeUnique<FRiverbank>();
+    auto& Trip=Bank->Trip;
+    if(!Trip.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","ribbon 1 light","ribbon 2 whisper"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Trip.command(Cmd)))return false;
+    FirstLight::DrawRibbon(*Bank,2,true);
+    auto& Model=Trip.model;
+    if(!TestTrue(TEXT("Journal selects only"),!Model.equipped&&Bank->Wait&&Bank->Bookmark.intent(Model)=="equip"))return false;
+    Bank->Forget();
+    if(!Bank->Bookmark.intent(Model).empty())return false;
+    FirstLight::DrawRibbon(*Bank,2,false);
+    if(!Trip.command(FirstLight::ActionAt(Bank->Index)))return false;
+    FirstLight::EquippedForLeaf(*Bank);
+    if(!TestTrue(TEXT("A second input is required"),Bank->Wait&&!Model.air.left&&
+       Bank->Bookmark.intent(Model)==FirstLight::ActionAt(Bank->Index)))return false;
+    Aether::Focus Wall;Wall.clear=false;
+    if(Trip.command(Bank->Bookmark.intent(Model),Wall)||!Trip.command(Bank->Bookmark.intent(Model))||
+       !Trip.tick(2000)||!Trip.command("stow"))return false;
+    auto Cold=MakeUnique<FRiverbank>();
+    if(!Cold->Trip.read(Trip.bytes(),31,32,33,34))return false;
+    auto& M=Cold->Trip.model;
+    if(M.ribbon!=2||M.stock.core.joules!=598||!Cold->Bookmark.intent(M).empty())return false;
+    FirstLight::DrawRibbon(*Cold,Aether::Ribbons::next(M),false);
+    if(!Cold->Trip.command(FirstLight::ActionAt(Cold->Index)))return false;
+    FirstLight::EquippedForLeaf(*Cold);
+    if(Cold->Bookmark.intent(M)!="light"||!Cold->Trip.command(FirstLight::ActionAt(Cold->Index)))return false;
+    for(auto Cmd:{"aim","cast","steer","bind","stow"})if(!Cold->Trip.command(Cmd))return false;
+    return TestTrue(TEXT("One paid lantern"),M.bound&&M.lamp==300&&M.stock.core.joules==298);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherSunprint,"Unwritten.Aether.Sunprint",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherSunprint::RunTest(const FString&)
