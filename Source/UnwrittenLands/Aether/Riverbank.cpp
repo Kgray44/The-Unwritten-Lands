@@ -403,7 +403,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -1096,7 +1096,16 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Cmd=="prime soles"&&(!Clothes||!(Clothes->Worn&2)))Message=TEXT("Wear your boots first.");
+            if(Cmd=="lamp bearing"){
+                const FVector Offset=Socket-Eye;
+                const auto Angle=T.bearing(Identity(R.Lamp),M.binding,9,Offset.X,Offset.Y,Present);
+                if(Angle){
+                    const double Delta=FRotator::NormalizeAxis(*Angle-View.Yaw);
+                    Message=FString::Printf(TEXT("Your lantern · %s %.0f degrees · staff 2 J, lamp 1 J"),
+                        Delta<0?TEXT("left"):TEXT("right"),FMath::Abs(Delta));
+                }else Message=TEXT("No signal. Equip staff, check the link and lit socket within 30 m. Wait one second.");
+            }
+            else if(Cmd=="prime soles"&&(!Clothes||!(Clothes->Worn&2)))Message=TEXT("Wear your boots first.");
             else if(Cmd=="shed rain"&&(!Clothes||!(Clothes->Worn&4)))Message=TEXT("Wear your cloak first.");
             else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");

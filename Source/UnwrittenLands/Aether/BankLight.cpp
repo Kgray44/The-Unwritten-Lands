@@ -67,6 +67,8 @@ struct FBankLight
     USceneComponent* Deck=nullptr;
     UStaticMeshComponent* Floor=nullptr;
     UStaticMeshComponent* Blind=nullptr;
+    UStaticMeshComponent* DeckCloth=nullptr;
+    UStaticMeshComponent* Tiller=nullptr;
     UStaticMeshComponent* LoadNeedles[2]{};
     UStaticMeshComponent* ChargeNeedle=nullptr;
     UPointLightComponent* Beacon=nullptr;
@@ -208,6 +210,8 @@ static void FollowDeck(AQuartermasterPracticeBank& Bank,FBankLight& T,ACharacter
         T.LoadNeedles[I]->SetRelativeLocation({I?119.:-119.,64,25.+75.*Load/1350.});
     }
     T.ChargeNeedle->SetRelativeLocation({-85.+170.*M.lift.source/2500.,64.,29.});
+    T.DeckCloth->SetVisibility(D.sailing);
+    T.Tiller->SetRelativeRotation(FRotator(0.,D.rudder*36.,0.));
     T.Beacon->SetVisibility(D.light>0);
     const auto Sky=T.Site->SampleEnvironment(T.Deck->GetComponentLocation());
     const auto Sun=Sky.bValid?ExplorerDrape::Sun(Sky.Climate.Light,Sky.Climate.Elevation,Sky.Climate.CloudDensity,Sky.Rain):0.f;
@@ -308,6 +312,9 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->ChargeNeedle=Piece(T->Deck,{0,64,29},{4,4,10},Brass,false);
     Piece(T->Deck,{0,0,.4},{65,36,.6},Brass,false);
     T->Blind=Piece(T->Deck,{0,68,146},{275,2,120},{68,98,81},false);
+    // Inside the existing swept volume. Keep the forward sightline open.
+    T->DeckCloth=Piece(T->Deck,{-144,0,141},{2,124,108},{221,198,156},false);
+    T->Tiller=Piece(T->Deck,{-133,0,74},{32,5,6},Brass,false);
     T->Beacon=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
     AddInstanceComponent(T->Beacon);
     T->Beacon->SetMobility(EComponentMobility::Movable);T->Beacon->SetupAttachment(T->Deck);T->Beacon->SetRelativeLocation({0,0,182});
@@ -435,11 +442,34 @@ void AQuartermasterPracticeBank::TickLight()
            GetWorld()->LineTraceTestByChannel(C->GetPawnViewLocation(),Coil+FVector(0,0,80),ECC_Visibility,Q))
             M.submit(M.log.size()+1,"isolate rig");
     }
+    const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
+    const auto* Camera=C->FindComponentByClass<UFieldCamera>();
+    if(M.deck.sailing&&(!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||HUD->IsGestureWheelOpen()||
+       HUD->DeviceActive()||HUD->ConstructionActive()||PC->GetViewTarget()!=C||PC->IsPaused()||
+       PC->IsMoveInputIgnored()||PC->GrappleInHand()||!C->InputEnabled()||
+       (Camera&&Camera->OwnsOptics())||(Wing&&Wing->Armed())))
+        M.submit(M.log.size()+1,"lost footing");
     if(Seconds>0&&M.awake){
         const auto& D=M.deck;
         if(D.busy()&&(!DeckContact(T,*C)||(D.remaining&&
            !DeckRoom(*this,T,*C,D.x,D.y,D.x+D.dx,D.y+D.dy,true))))
             M.submit(M.log.size()+1,"lost footing");
+        if(D.sailing){
+            const auto Sky=T.Site->SampleEnvironment(T.Deck->GetComponentLocation());
+            const auto Flow=GetActorTransform().InverseTransformVectorNoScale(FVector(Sky.Wind.X,Sky.Wind.Y,0));
+            bool Safe=Seconds==1&&Sky.bValid&&FMath::Abs(Flow.X)<=12.&&FMath::Abs(Flow.Y)<=12.;
+            if(Safe){
+                const auto Observation="breeze "+std::to_string(FMath::RoundToInt(Flow.X*100.))+" "+
+                    std::to_string(FMath::RoundToInt(Flow.Y*100.));
+                Safe=M.submit(M.log.size()+1,Observation).ok;
+                auto Preview=D;
+                int Supply=M.lift.source;
+                Preview.tick(1,Supply,M.air);
+                Safe=Safe&&FMath::Square(Preview.x-D.x)+FMath::Square(Preview.y-D.y)<=1.&&
+                    DeckRoom(*this,T,*C,D.x,D.y,Preview.x,Preview.y,true);
+            }
+            if(!Safe)M.submit(M.log.size()+1,"lost footing");
+        }
         const bool Timed=D.aloft||D.light||D.shade||D.charging||M.mote||M.lamp||M.air.left||
             M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ);
         if(Timed&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){
@@ -456,8 +486,6 @@ void AQuartermasterPracticeBank::TickLight()
         for(auto* Ray:T.Curtain)Ray->SetVisibility(false);
         return;
     }
-    const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
-    const auto* Camera=C->FindComponentByClass<UFieldCamera>();
     const bool AtHelm=M.deck.busy()&&DeckContact(T,*C)&&!PC->IsPaused()&&!PC->IsMoveInputIgnored()&&
         PC->GetViewTarget()==C&&!PC->GrappleInHand()&&C->HasAuthority()&&C->InputEnabled();
     const bool Available=HUD&&(Ready()||AtHelm)&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&!HUD->DeviceActive()&&!HUD->ConstructionActive()&&
@@ -526,6 +554,13 @@ void AQuartermasterPracticeBank::TickLight()
                         const int DY=int(Action=="fly right")-int(Action=="fly left");
                         Target.clear=Aboard&&Settled&&DeckRoom(*this,T,*C,D.x,D.y,D.x+DX,D.y+DY,true);
                     }
+                    if(Action=="snub rope"){
+                        auto Preview=D;
+                        int Supply=M.lift.source;
+                        Target.clear=Aboard&&Preview.command(Action,M.site,Supply)&&
+                            DeckRoom(*this,T,*C,D.x,D.y,Preview.x,Preview.y,true);
+                    }
+                    if(Action=="spread sail")Target.clear=Aboard&&Settled;
                     if(Action=="leave deck")Target.clear=Settled;
                 }
                 auto R=M.submit(M.log.size()+1,Action,Target);
@@ -610,6 +645,14 @@ bool FAetherDeckModel::RunTest(const FString&)
     TestTrue(TEXT("Landing retained"),!Reader.deck.busy()&&Reader.deck.x==1&&Reader.deck.y==1);
     TestEqual(TEXT("Rig J"),Reader.lift.source,953);
     TestEqual(TEXT("Beacon seconds"),Reader.deck.light,26);
+    Aether::Session Sailing;
+    for(auto Cmd:{"awakening","prepared","rig deck","board deck 80","launch ship","spread sail",
+                  "turn port","breeze 400 0","advance 10","land ship","leave deck"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Sailing.submit(Sailing.log.size()+1,Cmd).ok))return false;
+    TestTrue(TEXT("Wind carries past the old pad"),Sailing.deck.x>5.&&Sailing.deck.y<0.);
+    TestTrue(TEXT("Brake absorbs remaining work"),FMath::Abs(Sailing.deck.windJ-Sailing.deck.dissipated)<1.e-7);
+    TestTrue(TEXT("Empty continuous landing"),Reader.restore(Sailing.save())&&!Reader.deck.busy()&&
+        Reader.deck.x==Sailing.deck.x&&Reader.deck.y==Sailing.deck.y);
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherPracticeModel,"Unwritten.Aether.PracticeModel",
