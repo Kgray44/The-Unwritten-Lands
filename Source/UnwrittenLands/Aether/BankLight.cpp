@@ -67,6 +67,8 @@ struct FBankLight
     USceneComponent* Deck=nullptr;
     UStaticMeshComponent* Floor=nullptr;
     UStaticMeshComponent* Blind=nullptr;
+    UStaticMeshComponent* LoadNeedles[2]{};
+    UStaticMeshComponent* ChargeNeedle=nullptr;
     UPointLightComponent* Beacon=nullptr;
     FVector Socket;
     TArray<UStaticMeshComponent*> Petals;
@@ -199,6 +201,13 @@ static void FollowDeck(AQuartermasterPracticeBank& Bank,FBankLight& T,ACharacter
         if(!Blocked)T.Deck->SetRelativeLocation(Next);
         else if(D.busy())Submit("lost footing");
     }
+    // The two slide indicators follow the accepted trim. They remain
+    // readable with the light and the motion effects switched off.
+    for(int I=0;I<2;++I){
+        const double Load=I?D.rightN:D.leftN;
+        T.LoadNeedles[I]->SetRelativeLocation({I?119.:-119.,64,25.+75.*Load/1350.});
+    }
+    T.ChargeNeedle->SetRelativeLocation({-85.+170.*M.lift.source/2500.,64.,29.});
     T.Beacon->SetVisibility(D.light>0);
     const auto Sky=T.Site->SampleEnvironment(T.Deck->GetComponentLocation());
     const auto Sun=Sky.bValid?ExplorerDrape::Sun(Sky.Climate.Light,Sky.Climate.Elevation,Sky.Climate.CloudDensity,Sky.Rain):0.f;
@@ -289,6 +298,15 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     }
     for(double Side:{-1.,1.})Piece(T->Deck,{140*Side,0,52},{4,138,6},Cherry,false);
     Piece(T->Deck,{0,0,208},{298,148,4},{134,91,56},false);
+    for(int I=0;I<2;++I){
+        const double X=I?119.:-119.;
+        Piece(T->Deck,{X,67,63},{2,2,80},Cherry,false);
+        Piece(T->Deck,{X,66,100},{10,2,2},{178,50,28},false);
+        T->LoadNeedles[I]=Piece(T->Deck,{X,64,25},{9,3,4},Brass,false);
+    }
+    Piece(T->Deck,{0,68,29},{174,3,4},Cherry,false);
+    T->ChargeNeedle=Piece(T->Deck,{0,64,29},{4,4,10},Brass,false);
+    Piece(T->Deck,{0,0,.4},{65,36,.6},Brass,false);
     T->Blind=Piece(T->Deck,{0,68,146},{275,2,120},{68,98,81},false);
     T->Beacon=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
     AddInstanceComponent(T->Beacon);
@@ -405,6 +423,10 @@ void AQuartermasterPracticeBank::TickLight()
     auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
+    const bool HadControl=M.deck.busy();
+    const bool WasFlying=M.deck.aloft;
+    const bool Charging=M.deck.charging!=0;
+    const auto PriorLoad=M.deck.leftN;
     if(M.deck.charging){
         const FVector Coil=T.Deck->GetComponentLocation();
         FCollisionQueryParams Q(SCENE_QUERY_STAT(DeckCharge),false,C);
@@ -440,6 +462,13 @@ void AQuartermasterPracticeBank::TickLight()
         PC->GetViewTarget()==C&&!PC->GrappleInHand()&&C->HasAuthority()&&C->InputEnabled();
     const bool Available=HUD&&(Ready()||AtHelm)&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&!HUD->DeviceActive()&&!HUD->ConstructionActive()&&
         (!Wing||!Wing->Armed())&&(!Camera||!Camera->OwnsOptics())&&C->GetCharacterMovement()->IsMovingOnGround();
+    if(Available&&!T.Wait){
+        if(HadControl&&!M.deck.busy())HUD->Notify(TEXT("Helm released. Check footing, balance and overhead clearance."));
+        else if(WasFlying&&!M.deck.aloft)HUD->Notify(TEXT("Automatic landing. Let the deck settle before stepping off."));
+        else if(Charging&&!M.deck.charging)HUD->Notify(FString::Printf(TEXT("Charger stopped · rig %d J · core %d J"),M.lift.source,M.stock.core.joules));
+        else if(M.deck.busy()&&PriorLoad!=M.deck.leftN)HUD->Notify(FString::Printf(
+            TEXT("Lift stations · %.0f N / %.0f N · limit 1350 N each"),M.deck.leftN,M.deck.rightN));
+    }
     if(!Available){
         T.Wait=true;
         if(M.equipped)M.submit(M.log.size()+1,"stow");
@@ -501,7 +530,7 @@ void AQuartermasterPracticeBank::TickLight()
                 }
                 auto R=M.submit(M.log.size()+1,Action,Target);
                 Message=UTF8_TO_TCHAR(R.reason.c_str());
-                if(Action=="rig deck")Message=R.ok?TEXT("Walk to the deck on the right. Stand at its centre before taking the helm."):
+                if(Action=="rig deck")Message=R.ok?TEXT("Walk to the deck on the right. Stand on the brass plate before taking the helm."):
                     TEXT("Stow the staff and check for flat, dry clearance on the right.");
                 if(Action.starts_with("board deck ")&&!R.ok)Message=TEXT("Stand on the central floor and check the load.");
                 if(Action=="leave deck"&&R.ok)Message=TEXT("Helm released. Walk onto dry ground before saving.");
