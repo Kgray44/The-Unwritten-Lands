@@ -198,7 +198,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 
 ## Project Aether
 
-**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
+**Hosted review · 29 December 2026.** One parent and eleven subprojects. The [practice return](returns/Aether/FirstLight.md) separates portable checks from [native qualification](Aether/Qualification.md), which remains NOT RUN. [Installed workshop and channel evidence](returns/Aether/WorkingShore.md) separates host tests from native gates. Estimates cover isolated work on draft #203. The ordinary First Homestead route stays independent.
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
