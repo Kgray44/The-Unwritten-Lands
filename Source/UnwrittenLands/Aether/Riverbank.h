@@ -37,6 +37,8 @@ struct FTrace {
     int32 EchoMJ[3]{};
     int32 RootDoses=0;
     bool KnowsPath=false;
+    float FanCm=0,SpireCm=0,SpringJ=0;
+    int32 FlowMl=0;
     TArray<FVector2f> Petals;
     int32 GuidingPetal=-1;
 };

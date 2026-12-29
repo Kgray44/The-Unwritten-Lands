@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,Trace.Petals.IsEmpty()?94:274);}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0));}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -237,6 +237,27 @@ public:
             Stroke({{10,85},{410,85}},.5f);
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
+        }
+        if(Trace.KnowsPath){
+            // Compare both jets at the same scale. The dashed lip is 20 cm up.
+            const float Baseline=Trace.Petals.IsEmpty()?200.f:380.f;
+            for(int Jet=0;Jet<2;++Jet){
+                const float X=Jet?230.f:18.f;
+                const float Apex=Jet?Trace.SpireCm:Trace.FanCm;
+                TArray<FVector2f> Line;
+                for(int K=0;K<=40;++K){
+                    const float U=K/40.f;
+                    Line.Add(FVector2f(X+148.f*U,Baseline-4.f*U*(1.f-U)*Apex));
+                }
+                Stroke(MoveTemp(Line),Trace.FlowMl==(Jet?100:200)?2.8f:1.f);
+                for(int K=0;K<10;++K)
+                    Stroke({{X+15*K,Baseline-20},{X+15*K+8,Baseline-20}},.65f);
+                Stroke({{X,Baseline},{X+15,Baseline+6},{X+135,Baseline+6},{X+148,Baseline}});
+            }
+            for(int J=0;J<6;++J){
+                const float Y=Baseline-14.f*J;
+                Stroke({{195,Y},{214,Y}},Trace.SpringJ>=J+1?4.f:.6f);
+            }
         }
         if(!Trace.Petals.IsEmpty()){
             // North-up sketch on the facing leaf. Fit only surveyed
@@ -349,6 +370,11 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     const auto Study=FirstLight::Scope(*Land);
     if(Study.KnowsPath){
+        Change(TEXT("Kingfisher · fan, 200 mL/s"),TEXT("ready fan spray"),0);
+        Change(TEXT("Kingfisher · spire, 100 mL/s"),TEXT("ready spire spray"),0);
+        Change(TEXT("Close the siphon"),TEXT("ready stop spray"),0);
+        Change(TEXT("Strike the bell from the cup"),TEXT("ready ring cup"),0);
+        Change(TEXT("Lift basin water to the header"),TEXT("ready return spray"),0);
         Change(TEXT("Afterrain · mark at my feet, 3 J"),TEXT("ready mark path"),0);
         Change(TEXT("Lantern · open path, +1 W"),TEXT("ready open path"),0);
         Change(TEXT("Brass · pour lens to roots, 4 J"),TEXT("ready pour path"),0);

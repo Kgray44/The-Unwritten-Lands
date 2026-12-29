@@ -65,7 +65,8 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
     double Fired=-1,NextWeather=0,EchoStart=-1,DewStart=-1;
     int32 StrengthMJ=0;
-    TWeakObjectPtr<USceneComponent> DropBead;
+    TWeakObjectPtr<USceneComponent> DropBead,Cup,CupNeedle;
+    TWeakObjectPtr<USceneComponent> SprayBeads[12];
     bool Escort=false;
     FGuid NextLantern;
     double SearchAt=-1,GuidedAt=-1;
@@ -121,6 +122,7 @@ void Interrupt(AIsland& Land){
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.EchoStart=R.DewStart=-1;
     for(auto& Arc:R.Ripples)if(Arc.IsValid())Arc->SetVisibility(false);
+    for(auto& Bead:R.SprayBeads)if(Bead.IsValid())Bead->SetVisibility(false);
     if(R.DropBead.IsValid())R.DropBead->SetVisibility(false);
     R.Wait=true;
 }
@@ -374,6 +376,10 @@ FTrace Scope(const AIsland& Land){
         Out.WaterStudy=M.works.divertedMl>0;
         Out.RootDoses=M.fall.doses;
         Out.KnowsPath=M.fall.learned;
+        Out.FanCm=float(100.*Aether::Kingfisher::height(M.works,200));
+        Out.SpireCm=float(100.*Aether::Kingfisher::height(M.works,100));
+        Out.SpringJ=float(M.spray.springJ);
+        Out.FlowMl=M.spray.flow;
         Out.GuidingPetal=M.guiding()?M.path.lit():-1;
         for(int I=0;I<M.path.count;++I){
             const auto P=M.path.points[I];
@@ -420,6 +426,8 @@ FString Page(const AIsland& Land){
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
     if(M.fall.learned){
+        const auto SprayPage=M.spray.leaf(M.works,M.site,M.peak,false);
+        Hint+=FString(UTF8_TO_TCHAR(SprayPage.c_str()))+TEXT("\n");
         const auto TrailPage=M.path.leaf(M.guiding());
         Hint+=FString(UTF8_TO_TCHAR(TrailPage.c_str()))+TEXT("\n");
     }
@@ -446,7 +454,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing","survey berth",
     "equip","pulse slow","equip","pulse even","equip","pulse quick",
     "sketch slow","sketch even","sketch quick","equip","dew stitch",
-    "equip","mark path","equip","open path","equip","pour path","close path","erase path"};
+    "equip","mark path","equip","open path","equip","pour path","close path","erase path",
+    "equip","fan spray","equip","spire spray","stop spray","ring cup","equip","return spray"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -485,6 +494,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
                 Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
+                Which==TEXT("fan spray")||Which==TEXT("spire spray")||Which==TEXT("return spray")||
                 Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
             return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
@@ -590,6 +600,13 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Globe=Shape(Mill,{0,0,103},{12,12,10},{73,152,193});
     R.Ballast=Shape(Mill,{0,-18,4},{35,9,8},{93,76,52},false);
     R.Weight=Shape(Mill,{8,-10,9},{10,10,12},Copper);
+    R.Cup=Shape(Mill,{-23,4,24},{7,9,1},Copper);
+    R.CupNeedle=Shape(Mill,{-28,4,24},{1,1,8},Copper,false);
+    for(int I=0;I<12;++I){
+        auto* Bead=Shape(Mill,{-23,0,4},{1.3,1.3,2},I%3?FColor(109,187,197):FColor(216,237,216));
+        Bead->SetCastShadow(false);Bead->SetVisibility(false);
+        R.SprayBeads[I]=Bead;
+    }
     R.Bell=Shape(Mill,{7,9,79},{9,9,10},Copper);
     Shape(Mill,{9,-8,55},{17,13,2},Copper,false);
     Shape(Mill,{10,-8,57},{11,10,2},{198,176,128});
@@ -1069,6 +1086,20 @@ void Step(AIsland& Land,double Time){
         R.Basin->SetVisibility(M.works.basinMl>0);
         R.Header->SetRelativeScale3D({.09,.20,.06*M.works.headerMl/30000.});
         R.Basin->SetRelativeScale3D({.09,.20,.06*M.works.basinMl/30000.});
+        R.Cup->SetVisibility(M.fall.learned);
+        R.CupNeedle->SetVisibility(M.fall.learned);
+        R.CupNeedle->SetRelativeRotation(FRotator(0.,0.,-60.+20.*M.spray.springJ));
+        const bool Spraying=Connected&&M.spray.left&&M.works.sensor&&!M.works.jam;
+        const double Apex=Spraying?100.*Aether::Kingfisher::height(M.works,M.spray.flow):0.;
+        for(int I=0;I<12;++I){
+            auto& Bead=R.SprayBeads[I];
+            Bead->SetVisibility(Spraying);
+            if(!Spraying)continue;
+            const double Flight=FMath::Sqrt(8.*Apex/980.665);
+            const double U=FMath::Fmod((I+.5)/12.+(Still?0.:Time/Flight),1.);
+            const double Spread=M.spray.flow==200?3.*(I%3-1):0.;
+            Bead->SetRelativeLocation({-23.+Spread*4.*U*(1.-U),-8.+16.*U,4.+4.*U*(1.-U)*Apex});
+        }
         const double Phase=(Time-R.Fired)/.16;
         const bool Flying=!Still&&R.Fired>=0&&Phase>=0&&Phase<=1.;
         R.Cinder->SetVisibility(Flying);
@@ -1341,7 +1372,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Cmd=="pour path"||Cmd=="close path"||Cmd=="erase path"||Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Aether::Kingfisher::action(Cmd)||Cmd=="pour path"||Cmd=="close path"||Cmd=="erase path"||Aether::FallStudy::action(Cmd)||Cmd=="prime soles"||Cmd=="shed rain"||Cmd=="charge wing"||Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -1390,6 +1421,8 @@ void Step(AIsland& Land,double Time){
                 Message=TEXT("Check cabin stops, wind, rain and people along the guide.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
                 Message=TEXT("Check direction, water and people along the track.");
+            else if((Cmd=="fan spray"||Cmd=="spire spray")&&(!Connected||!H->CollisionReady()))
+                Message=TEXT("Wait for the shore and restore the original lantern.");
             else if(Cmd.starts_with("pulse ")&&!ReadableFall())
                 Message=TEXT("The stream is unreadable. Wait for the channel to return.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
@@ -1461,7 +1494,7 @@ void Step(AIsland& Land,double Time){
                             if(std::string_view(ActionAt(I))==NextStep){R.Index=I;break;}
                     }
                     else if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
-                    else if(!Cmd.ends_with(" path")&&!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
+                    else if(!Aether::Kingfisher::action(Cmd)&&!Cmd.ends_with(" path")&&!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
                 }
             }
         }
@@ -1497,6 +1530,37 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherKingfisher,"Unwritten.Aether.Kingfisher",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherKingfisher::RunTest(const FString&)
+{
+    auto Bank=MakeUnique<Aether::Reach>();
+    if(!Bank->open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    const auto Fill=Aether::Turbine::run(*Bank,{},[](auto Take){
+        return Take(Confluence::Stroke{0,1,13501,321});
+    },true);
+    if(!TestTrue(TEXT("Fixture stroke"),Fill.ok))return false;
+    for(auto Cmd:{"advance 1","equip","pulse slow","advance 1","pulse even","advance 1",
+                  "pulse quick","sketch even","advance 1"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    for(auto Cmd:{"spire spray","stow","advance 4"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank->command(Cmd)))return false;
+    auto Restored=MakeUnique<Aether::Reach>();
+    if(!TestTrue(TEXT("Read mid-spray"),Restored->read(Bank->bytes(),31,32,33,34)))return false;
+    const auto& M=Restored->model;
+    TestTrue(TEXT("Cup still winding"),M.works.basinMl==400&&M.spray.left==6&&!Restored->command("ring cup"));
+    TestTrue(TEXT("One paid strike"),Restored->command("advance 6")&&Restored->command("ring cup")&&
+        M.site.vibrationJ==1&&!Restored->command("ring cup"));
+    if(!Restored->command("equip"))return false;
+    for(int Stroke=0;Stroke<5;++Stroke)
+        if(!Restored->command("return spray")||!Restored->command("advance 1"))return false;
+    TestTrue(TEXT("Same water, no extra draw"),!Restored->command("return spray")&&
+        M.works.balanced()&&!M.works.basinMl&&M.works.headerMl==13501&&
+        M.stock.core.joules==587&&M.spray.paidJ==5&&M.site.vibrationJ==0);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherAfterrain,"Unwritten.Aether.Afterrain",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherAfterrain::RunTest(const FString&)
