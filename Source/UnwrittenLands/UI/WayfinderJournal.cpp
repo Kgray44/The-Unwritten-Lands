@@ -625,7 +625,19 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Survey · berth 4.2 m ahead"),TEXT("ready survey berth"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
-    Change(TEXT("Isolate · recover the lamp pair"),TEXT("ready unplug line"),0);
+    if(Study.SharedCradle){
+        Change(TEXT("Trim coil · 5 W limit"),TEXT("ready trim coil"),0);
+        Change(TEXT("Raise coil · 10 W limit"),TEXT("ready raise coil"),0);
+        Change(TEXT("Turn coil · compare losses"),TEXT("ready turn coil"),0);
+        Change(TEXT("Align coil · restore coupling"),TEXT("ready align coil"),0);
+        Change(TEXT("Open lamp switch · charge alone"),TEXT("ready open lamp"),0);
+        Change(TEXT("Close lamp switch · share power"),TEXT("ready close lamp"),0);
+        Change(TEXT("Release pair · return core to staff"),TEXT("ready release pair"),0);
+        Change(TEXT("Wind generator · hold at brass"),TEXT("ready crank"),0);
+    }else{
+        Change(TEXT("Dock pair · share lamp and crystal"),TEXT("ready dock pair"),0);
+        Change(TEXT("Isolate · recover the lamp pair"),TEXT("ready unplug line"),0);
+    }
     Change(TEXT("Wheel · release brake"),TEXT("ready release brake"),0);
     Change(TEXT("Wheel · attach sensor"),TEXT("ready attach probe"),0);
     Change(TEXT("Strike the mill bell · 10 J from cell"),TEXT("ready bell"),0);

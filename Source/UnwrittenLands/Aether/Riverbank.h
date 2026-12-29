@@ -31,6 +31,7 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
     uint64 Lease,const Aether::CherryDelivery& Delivery,
     TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish);
 struct FTrace {
+    bool SharedCradle=false;
     TArray<FVector2f> Supply,Load;
     FString Reading,RibbonPage,RibbonLabels[3],Lesson;
     bool HasRoute=false,CanStudy=false,HasStaff=false,HasSketch=false,HasCore=false;
