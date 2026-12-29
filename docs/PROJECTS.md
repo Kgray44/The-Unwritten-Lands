@@ -203,12 +203,12 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Aether](Aether/README.md) | Prototype | 12 · AE01–12 | 10% | [Shore](returns/Aether/Riverbank.md) · Return to the same placed lamp in a fresh Unreal process. |
-| [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Compare the two-probe preview with measured circuit samples. |
-| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Reconcile the shore PackGraph with general inventory and harvested cherry. |
+| [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify measured regulator traces against a native crank and lamp. |
+| [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish the tested marked-stem handoff from a real Verdant settlement. |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
 | [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Exchange the tested named editions and bookmarks between real players. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the ridge with the wind owner. |
-| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Connect the tested Ingenuity charger and captive hoist to placed ports. |
+| [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify the wired shore lamp, then connect workshop ports. |
 | [Enchantment](Aether/Enchantment.md) | Prototype | AE04, AE09 | 10% | [Practice](returns/Aether/FirstLight.md) · Transfer the pendant through ordinary inventory. |
 | [Alchemy](Aether/Alchemy.md) | Prototype | AE07 | 10% | [Practice](returns/Aether/FirstLight.md) · Publish ink lots through the material owner. |
 | [Rituals](Aether/Rituals.md) | Prototype | AE08, AE10 | 10% | [Practice](returns/Aether/FirstLight.md) · Retest a single receipt with two peers. |

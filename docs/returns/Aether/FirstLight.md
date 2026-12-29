@@ -2,7 +2,7 @@
 
 **29 December 2026 · Hosted implementation in progress · [Draft #203](https://github.com/Kgray44/The-Unwritten-Lands/pull/203)**
 
-[Ordinary solo shore, owner integrations and native control card](Riverbank.md) · Native NOT RUN
+[Playable shore fixture, owner integrations and native control card](Riverbank.md) · Native NOT RUN
 
 Play the terminal outing from the root of `feature/aether-first-light-hosted` with Python 3 and GCC 14 or another C++20 compiler. Use a private, writable journal path outside the checkout. Compilation is temporary. Nothing contacts Foundry.
 
@@ -179,18 +179,18 @@ All rows are partial. PASS applies only to named portable checks. All native and
 
 | Phase | Owner | Current implementation and proof | First missing connection |
 | --- | --- | --- | --- |
-| AE01 | World Rules | Six profiles, custom limits and pinned Compass host tests | Compass recipe, all settings, real matched old-save controls |
-| AE02 | Aether Resonance | Conversion, finite lamp, mill and two-probe preview | Regional fields, instrument calibration and measured circuits |
-| AE03 | Wandwright, Arcana | Survey, PackGraph history, staged craft, detachable core, 63 coupon pairs | World gathering, real component lots, actual family acquisition and fitting |
+| AE01 | World Rules | Six profiles, custom limits and seven pinned Compass fields | Compass recipe, all settings, real matched old-save controls |
+| AE02 | Aether Resonance | Conversion, finite lamp, mill, winding preview and measured DC traces | Regional fields, instrument calibration and measured circuits |
+| AE03 | Wandwright, Arcana | Survey, field card, marked cut contract, staged craft, detachable core, 63 coupon pairs | World gathering, real component lots, actual family acquisition and fitting |
 | AE04 | Grimoire, Enchantment, Veil | Interactive portable journey, native shore, Grimoire and Waymark source, cold portable replay | Real waterfall and mill, manuscript art, smooth steering, UE restart |
 | AE05 | Spellcraft | Named Light and Autumn edits, notes, bookmarks and edition copies | General grammar, peer exchange and actual native editing trial |
-| AE06 | Elemental | Eight wind actions, Driftwood force and Kestrel proposals | Actual sail, foliage, wing and ridge walk |
+| AE06 | Elemental | Eight wind actions, local reeds, Driftwood force and Kestrel proposals | Actual sail, foliage, wing and ridge walk |
 | AE07 | Elemental, Alchemy | Medium-specific heat, thaw, Artisan growth, soil, vibration and two PackGraph ink lots | Physical owner receipts, full heat matrix, supported crossing and growth |
 | AE08 | Rituals | Paid hold, grip loss, HomeSpan bearing, Architect overlay and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
-| AE09 | Artifice, Enchantment | Removable core, Ingenuity cell and routed leads, mill balance and wearer-controlled gem, chain and dedication replay | Placeable network, actual gift and privacy pipeline |
+| AE09 | Artifice, Enchantment | Removable core, Ingenuity cell and wired shore lamp, mill balance and wearer-controlled gem, chain and dedication replay | Placeable network, actual gift and privacy pipeline |
 | AE10 | Arcana, Rituals | Forge contact, repair stock and funded optical replay | Mountain assembly, site history, distant sky and joint stabilization |
 | AE11 | Artifice, Elemental | Reserved parcel, ward, Quartermaster cargo moments and captive hoist | Passenger authority, mobile engineering, hull and other machines |
-| AE12 | Veil and all owners | Bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
+| AE12 | Veil and all owners | Connection-bound orbit, bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
 
 ## Veil and follow-up
 
