@@ -99,6 +99,7 @@ bool Session::millReceipt(Id installation,Id microJ,int irrigation){
     ++w.waterRevision;w.signal=1;w.turning=true;
     w.wasteJ+=gross-microJ*1.e-6-irrigation*.001*9.80665*.2;
     if(!w.balanced())return false;
+    if(spray.left&&!Kingfisher::room(w,spray.flow,path.held()?100:0))spray.stop();
     works=w;waterBoard=installation;millMicroJ+=microJ;
     log.push_back({"wheel2 "+std::to_string(installation)+" "+std::to_string(microJ)+" "+
         std::to_string(irrigation),"Workshop first, garden second."});
@@ -316,7 +317,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -341,13 +342,16 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
     auto result=apply(cmd,focus);
     if(result.ok&&prior!=stock.core.joules)++stock.core.revision;
-    if(result.ok)log.push_back({cmd,result.reason});
+    if(result.ok){
+        if(spray.left&&!Kingfisher::room(works,spray.flow,path.held()?100:0))spray.stop();
+        log.push_back({cmd,result.reason});
+    }
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
@@ -405,6 +409,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
         if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
         if(path.held()&&(!proposed.links||!proposed.alteration||proposed.peak<lampW+1))path.socketBinding=0;
+        spray.stop();
         ++proposed.revision;
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
@@ -444,7 +449,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
-        if(!dormant)burn(seconds);
+        if(!dormant){burn(seconds);spray.run(works,seconds,path.held()?100:0);}
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
             works.settle(site,core,peak,seconds);
@@ -490,6 +495,29 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(deck.built&&(c=="hoist"||c=="invite beam"||c=="invite link"||c=="set sail"))
         return no("Strike the deck at home before using the rig.");
+    if(host&&Kingfisher::action(c)){
+        if(!f.aimed||!sketch||!fall.learned||!works.installed||!works.balanced())
+            return no("Learn Dew Stitch and face the brass.");
+        if(c=="stop spray"&&spray.left){spray.stop();return yes("Valve closed. The basin keeps the water.");}
+        if(!alteration||works.jam||!works.sensor||works.signal||!safeRules())
+            return no("Check the brake, probe and world rules. Let the winding settle.");
+        if(c=="ring cup"){
+            if(!spray.ring(site))return no("Wait for silence and catch at least 1 J above the lip.");
+            return {true,"The brass trembles for "+std::to_string(site.vibrationJ)+" s."};
+        }
+        if(!equipped||!stock.complete(shaft)||winding.fault()||wingMounted||spray.left)
+            return no("Stop spray and equip a sound staff.");
+        if(c=="return spray"){
+            const int cost=spray.pump(works,peak,core);
+            if(!cost)return no("Need basin water, header room and sufficient staff power. Check book.");
+            core-=cost;works.signal=1;works.turning=false;
+            return {true,"Water returned to header for "+std::to_string(cost)+" J."};
+        }
+        if(c=="stop spray"||core<2||peak<2||!spray.start(works,c=="fan spray"?200:100,path.held()?100:0))
+            return no("Need 2 J, unreserved water and basin room.");
+        core-=2;works.wasteJ+=2;works.signal=1;works.turning=false;
+        return yes("The siphon opens. Watch the cup in the book.");
+    }
     if(host&&(c=="open path"||c=="close path"||c=="erase path"||c=="pour path")){
         if(!f.aimed||!safeRules())return no("Face the lantern after ending active channels.");
         if(c=="close path"&&path.held()){
@@ -901,6 +929,7 @@ std::string Session::status()const{
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
+    if(spray.left||spray.passedMl)out<<" | spray "<<spray.flow<<" mL/s "<<spray.left<<" s | spring "<<spray.springJ<<" J | bell "<<site.vibrationJ<<" s";
     if(path.held())out<<" | lens 100 mL, guide "<<path.guideJ<<" J";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl

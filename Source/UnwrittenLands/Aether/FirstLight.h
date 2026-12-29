@@ -13,6 +13,7 @@
 #include "Works.h"
 #include "FallStudy.h"
 #include "Afterrain.h"
+#include "Kingfisher.h"
 #include "../Hydrology/RunOfRiver.h"
 #include <string>
 #include <vector>
@@ -80,6 +81,7 @@ struct Session : RuleSet {
     Works works;
     FallStudy fall;
     Afterrain path;
+    Kingfisher spray;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
     Trail trail;
@@ -148,7 +150,7 @@ private:
         site.dc.cell.StoredJ-=1;
         ++works.wasteJ;
         if(high){
-            site.dc.cell.StoredJ-=10;site.vibrationJ=10;works.jam=true;
+            site.dc.cell.StoredJ-=10;site.vibrationJ=10;works.jam=true;spray.stop();
         }
         log.push_back({high?"relay trip":"relay sample","Float sampled."});
         return true;

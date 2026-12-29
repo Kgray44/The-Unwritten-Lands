@@ -75,6 +75,8 @@ with tempfile.TemporaryDirectory() as folder:
                     assert peer.recv(512)==b"connected"
                     grant=invite()
                     reply(grant,"dew stitch","refused")
+                    for valve in ("fan spray","spire spray","stop spray","ring cup","return spray"):
+                        reply(grant,valve,"refused")
                     reply(grant,"sketch even","refused",2)
                     if not trial:
                         reply(grant,"release","ok released")
