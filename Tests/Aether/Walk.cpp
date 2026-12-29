@@ -162,6 +162,7 @@ int main(int argc,char** argv){
             return {true,"Test weather selected."};
         }
         if(c.starts_with("exposure "))return {false,"Use a fixture weather sample."};
+        if(c=="cross span"&&(!weather||!Incline::weather(0,weather->crossCmS*.01,weather->rainPermille*.001)))return {false,"Need a sheltered route and a weather reading."};
         if(weather&&c.starts_with("cinder "))c=weather->stamp(c.substr(7));
         if(c.starts_with("wire ")||c.starts_with("dormant "))return {false,"Use lay pair or unplug line."};
         if(c=="lay pair")c="wire "+std::to_string(field.separation());
@@ -179,6 +180,7 @@ int main(int argc,char** argv){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
             std::cout<<"Crane: bank soil twice. At top slide hook or return hook, advance 1 per stroke. Workshop: fridge, warm plate, serve meal. Ring with bell, advance 4, sustain bell, damp bell. After binding use lamp bearing with staff equipped. After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
+            std::cout<<"At the powered mill gather a spare branch. Use mount crane 102 with 1000 g banked soil or mount courier 102. Sling parcel, cross span, advance 3, receive parcel, cross span, advance 3, unlash. Use lowercase.\n";
             std::cout<<"Mill freight: fit wheel, equip, feed, advance 14, bank soil, fit track, stow, open breaker, rig cabin, load cart, trim cart, close breaker, raise cabin, advance 4. Lower cabin and advance 4 to unload.\n";
             std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";

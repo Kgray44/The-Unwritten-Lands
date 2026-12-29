@@ -70,7 +70,7 @@ struct Reach {
         return int(std::ceil(std::hypot(double(a.x)-b.x,double(a.y)-b.y,double(a.z)-b.z-5.)));
     }
     bool viable()const{
-        return model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
+        return model.works.spar.valid(model.stock)&&model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
             model.inventory(true).Status==Quartermaster::HistoryStatus::Complete&&
             Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
     }

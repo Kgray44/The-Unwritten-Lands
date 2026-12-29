@@ -35,7 +35,7 @@ struct Session : RuleSet {
     explicit Session(Id seed=31,Id world=1,Id anchor=0):origin(seed),host(anchor),stock(Custody::stockFor(world,seed,anchor)),lift(world){
         bench.wood.World=bench.staff.World=world;
         for(auto& h:bench.history)h.World=world;
-        site.plot.World=world;
+        site.plot.World=works.spar.mount.World=world;
         if(!host)Keepsake::kit(stock.graph);
         else{
             bench.wood.Count=0;bench.wood.Members[0]={};bench.history[0]={};
@@ -122,6 +122,7 @@ struct Session : RuleSet {
     bool readExtension(const std::string& data,Id seed,Id world);
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
+    Result changeSpar(const std::string& c);
     friend struct Turbine;
     friend struct WaterWorkshop;
     bool impound(Confluence::Stroke stroke);

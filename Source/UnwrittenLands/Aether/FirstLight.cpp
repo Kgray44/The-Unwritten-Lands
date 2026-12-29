@@ -31,6 +31,7 @@ bool Bench::fit(Id item,bool remove){
     if(item<100||item>103)return false;
     auto& prior=history[item-100];
     InstallationOrder order{wood.World,900,staff.Revision,wood.Revision,2,2000+staff.Revision,staff.Revision+1,5000,9};
+    order.Sequence=std::max(order.Sequence,prior.Sequence+1);
     order.Observed=prior.Facts;
     InstallationAccess access{true,true,true,true};
     auto plan=remove?RemoveMember(wood,staff,prior,order,access):
@@ -168,6 +169,47 @@ bool Session::orbitEvent(const std::string& choice){
     if(mote==1)invitation=0;
     return true;
 }
+Result Session::changeSpar(const std::string& c){
+    using namespace Quartermaster;
+    auto spar=works.spar;
+    if(!host||!works.installed||works.rail.fitted||works.jam||equipped||winding.stage||
+       !spar.valid(stock)||stock.parent(52)!=53)return no("Stow, clear the track and check the installed wheel.");
+    auto next=stock;
+    if(c.starts_with("mount ")||c=="unlash"){
+        const bool remove=c=="unlash";
+        const bool courier=c.starts_with("mount courier");
+        if(remove?!spar.member()||spar.remaining||spar.loaded||spar.far:
+            spar.member()||site.reserved||site.occupied||!site.loaded||(!courier&&site.bermG<1000))
+            return no("Empty the home berth. A crane needs 1000 g of banked soil.");
+        const Id item=remove?spar.member():(c.back()=='1'?101:102);
+        auto& prior=bench.history[item-100];
+        const auto index=FindPack(stock.graph,item);
+        if(index>=stock.graph.Count||!Spar::fits(stock.graph.Nodes[index].Shell,prior.Facts)||
+           archive.size()>=MaxHistoryTrace-4)return no("Need a measured loose 1400 mm branch with complete history.");
+        InstallationOrder order{stock.graph.World,53,spar.mount.Revision,bench.wood.Revision,1,
+            50000+spar.mount.Revision,prior.Sequence+1,host,Custody::Maker,prior.Facts};
+        const InstallationAccess access{true,true,true,true};
+        auto plan=remove?RemoveMember(bench.wood,spar.mount,prior,order,access):
+            InstallMember(bench.wood,spar.mount,PickMembers(bench.wood,{&item,1},true),prior,order,access);
+        if(plan.Status!=PackResult::Ready||TraceOrigins(plan.Event,archive,true).Status!=HistoryStatus::Complete||
+           !next.move(item,remove?53:Custody::Maker,remove?Custody::Maker:53))
+            return no("Protected, installed or unavailable. Check pack space.");
+        spar.mount=plan.Assembly;spar.courier=courier;
+        if(!spar.valid(next))return no("Stock mismatch.");
+        archive.push_back(plan.Event);prior=plan.Event;bench.wood=plan.Stack;
+        if(picked==item)picked=0;
+        stock=next;works.spar=spar;
+        return yes(remove?"Whole spar returned to your stack.":"Intact spar secured at the mill.");
+    }
+    auto pad=site;
+    const int cost=spar.move(c,next,pad,site.bermG,peak);
+    if(cost<0||!spar.valid(next))return no("Check pad, parcel, peak power and ballast.");
+    if(cost>works.buffer)return no("Feed the mill first.");
+    works.buffer-=cost;
+    if(c=="catch spar"){works.wasteJ+=spar.escrow;spar.escrow=0;spar.plannedJ=0;}
+    works.spar=spar;stock=next;site=pad;
+    return {true,"Station accepted. "+std::to_string(cost)+" J drawn."};
+}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(host){
         // The solo world never accepts developer provisioning, role play
@@ -201,7 +243,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="catch spar"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -215,6 +257,8 @@ Result Session::apply(const std::string& c,Focus f){
     const bool crystal=stock.sources[0].event.History!=0;
     if((c=="sera leave link"||c=="sera disconnect")&&site.change(c.substr(5),true))
         return yes("Trip cancelled. Nothing moved.");
+    if(works.spar.remaining&&c!="catch spar"&&!c.starts_with("advance ")&&!c.starts_with("dormant ")&&c!="stow"&&c!="cancel")
+        return no("Wait for touchdown or catch spar.");
     if(deck.charging){
         if(c=="isolate rig"||c=="cancel"||c=="stow"){
             deck.charging=0;return yes("Rig isolated. Unused charge stays in the core.");
@@ -349,6 +393,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(c=="thermostat"&&leadCm)return no("Unplug the lamp before switching the heater.");
         if(works.feeding||mote||aiming||air.left)return no("Isolate the input and end active channels first.");
         if(!alteration&&c!="damp bell"&&c!="exit sled"&&c!="lower weight")return no("Material work disabled.");
+        if(Spar::action(c))return changeSpar(c);
         auto staged=works;
         auto lot=site;
         auto graph=stock;
@@ -522,10 +567,11 @@ Result Session::apply(const std::string& c,Focus f){
         return no("Stale field selection.");
     }
     if(c=="gather 100")return no("Protected keepsake.");
-    if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&!shaft){
+    if(!winding.stage&&(c=="gather 101"||c=="gather 102")&&(!shaft||(host&&!equipped))){
         const Id item=c.back()=='1'?101:102;
         if(!stock.held(item)&&!collect(item))return no("Unavailable specimen.");
         if(host&&!Quartermaster::PickMembers(bench.wood,{&item,1},true).Count)return no("Protected or reserved.");
+        if(shaft)return yes("Spare branch in field stack.");
         picked=item;return yes("Branch selected for assembly.");}
     if(c=="assemble"&&winding.stage&&winding.stage!=4)return no("Finish manual fit or cancel.");
     if(c=="assemble"&&!shaft&&crystal&&fit(picked)){
@@ -662,6 +708,8 @@ std::string Session::status()const{
     std::ostringstream out;
     out<<profile<<" "<<peak<<" W peak";
     if(works.installed)out<<" | bench "<<works.buffer<<" J"<<(works.feeding?" feeding":"");
+    if(const auto& p=works.spar;p.member())out<<(p.courier?" | courier #":" | crane #")<<p.member()
+        <<(p.far?" far":" home")<<(p.loaded?" carrying #307":" empty")<<" | "<<p.remaining<<" s to latch";
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";
