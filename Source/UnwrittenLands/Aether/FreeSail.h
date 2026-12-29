@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include "Field.h"
 #include <cmath>
 #include <sstream>
@@ -8,6 +9,10 @@ namespace Aether {
 // from the same local flow. The pilot can release the heading brake.
 struct FreeSail {
     double yaw=0,omega=0;
+    // Degrees. Positive pitch tips the bow up. Positive bank tips right.
+    int pitch=0,roll=0;
+    double motorJ=0,positiveJ=0;
+    void flatten(){pitch=roll=0;}
     bool unlocked=false;
     // 3 m by 1.5 m distributed hull and load, uniform plate approximation.
     static double inertia(double mass){return mass*(9.+2.25)/12.;}
@@ -22,7 +27,7 @@ struct FreeSail {
     double stretch=0,tension=0;
     bool snub(double mass){
         const double radius=std::hypot(x,y),speed=std::hypot(vx,vy);
-        if(!sailing||unlocked||radius<.02||radius>=2||speed<.01)return false;
+        if(!sailing||pitch||roll||unlocked||radius<.02||radius>=2||speed<.01)return false;
         const double radial=(x*vx+y*vy)/(speed*radius);
         if(radial<.95)return false;
         // The running fairlead follows the heading. Require a near
@@ -39,7 +44,7 @@ struct FreeSail {
     double kinetic(double mass)const{return .5*(mass*(vx*vx+vy*vy)+inertia(mass)*omega*omega);}
     void brake(double mass){
         dissipated+=kinetic(mass);
-        omega=0;unlocked=false;sailing=false;vx=vy=0;rudder=windX=windY=0;
+        flatten();omega=0;unlocked=false;sailing=false;vx=vy=0;rudder=windX=windY=0;
     }
     bool helm(const std::string& c){
         if(c=="spread sail"&&!sailing){sailing=true;return true;}
@@ -56,7 +61,7 @@ struct FreeSail {
         }
         return false;
     }
-    bool second(double mass,const Air& air,double height=.5){
+    bool second(double mass,const Air& air,double height=.5,std::array<Kestrel::Vec,60>* path=nullptr){
         constexpr double dt=1./60;
         for(int n=0;n<60;++n){
             auto local=air.sample({1,1,30.,{windX*.01,windY*.01,0},1,0,0,0,1},
@@ -78,14 +83,23 @@ struct FreeSail {
             // instantaneous budget. Never credit braking back to the rig.
             const double power=fx*w.x+fy*w.y;
             const double scale=air.left&&power>air.power()?air.power()/power:1.;
+            // Differential lift keeps the vertical resultant at mg.
+            // Resolve horizontal work at midpoint velocity, including
+            // any opposing wind. Negative motor work goes to the brake.
+            const double drive=-mass*9.81*std::tan(pitch*Kestrel::Pi/180.);
+            const double cross=mass*9.81*std::tan(roll*Kestrel::Pi/180.);
+            const double tx=drive*cs-cross*sn,ty=drive*sn+cross*cs;
             const double before=kinetic(mass);
-            const double nextX=vx+dt*scale*fx/mass,nextY=vy+dt*scale*fy/mass;
+            const double nextX=vx+dt*(scale*fx+tx)/mass,nextY=vy+dt*(scale*fy+ty)/mass;
             const double spin=omega+dt*scale*torque/inertia(mass);
             if(std::hypot(nextX,nextY)>3||std::abs(spin)>.6)return false;
+            const double work=.5*dt*(tx*(vx+nextX)+ty*(vy+nextY));
+            motorJ+=work;positiveJ+=std::max(0.,work);
             omega=spin;yaw=std::remainder(yaw+omega*dt,2*Kestrel::Pi);
             vx=nextX;vy=nextY;x+=dt*vx;y+=dt*vy;
+            if(path)(*path)[n]={x,y,0};
             windJ+=dt*scale*power;
-            dissipated+=before+dt*scale*power-kinetic(mass);
+            dissipated+=before+dt*scale*power+work-kinetic(mass);
         }
         return true;
     }

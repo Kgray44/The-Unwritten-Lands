@@ -1,6 +1,7 @@
 #pragma once
 #include "Mooring.h"
 #include "FreeSail.h"
+#include "Ridge.h"
 #include <sstream>
 
 namespace Aether {
@@ -10,7 +11,43 @@ struct AirDeck : FreeSail {
     int guest=0,bow=0,beam=0;
     double flightMass=0;
     int heightCm=0,vertical=0;
-    bool approaching=false;
+    bool approaching=false,ridge=false;
+    int groundCm=0;
+    double gradeJ=0;
+    std::string stopReason;
+    // Coast v7 dry-land study. A rejected step leaves the hull above
+    // its last admitted emergency landing patch.
+    static int terrain(double eastM,double northM){return ridgeGround(eastM,northM);}
+    static bool tilt(const std::string& c){
+        return c=="nose up"||c=="nose down"||c=="bank left"||c=="bank right"||c=="trim level";
+    }
+    bool travel(Air air,int& source){
+        if((pitch||roll)&&(!thrustRoom()||heightCm<30))flatten();
+        auto next=*this;
+        std::array<Kestrel::Vec,60> path{};
+        if(!next.second(flightMass,air,heightCm*.01,ridge?&path:nullptr)){
+            stopReason="speed or angular limit";return false;
+        }
+        const double net=next.motorJ-motorJ;
+        const int cost=(pitch||roll)?4+int(std::ceil((next.positiveJ-positiveJ)/.8)):0;
+        if(cost>source||cost>300){stopReason="thrust supply";return false;}
+        if(ridge){
+            int ground=groundCm;
+            // Follow the curved trajectory, including the inside of turns.
+            for(const auto& point:path){
+                ground=terrain(point.x,point.y);
+                if(ground<0||groundCm+heightCm-ground<((pitch||roll)?30:10)){
+                    stopReason="terrain or landing support";return false;
+                }
+            }
+            const int rise=ground-groundCm;
+            next.heightCm-=rise;next.groundCm=ground;
+            const double delta=rise*.01*flightMass*9.81;
+            next.gradeJ+=delta;next.potential-=delta;
+        }
+        source-=cost;next.heat+=cost-net;
+        *this=next;return true;
+    }
     int climbCost()const{return int(std::ceil(flightMass*9.81*.05/.8));}
     bool thrustRoom()const{
         // Allow acceleration and braking at both lift stations.
@@ -26,7 +63,7 @@ struct AirDeck : FreeSail {
         if(!heightCm)land();
     }
     static bool control(const std::string& c){
-        return c=="free yaw"||c=="lock yaw"||c=="climb"||c=="descend"||c=="level"||c=="approach";
+        return tilt(c)||c=="free yaw"||c=="lock yaw"||c=="climb"||c=="descend"||c=="level"||c=="approach";
     }
     bool invited=false;
     bool built=false,aloft=false;
@@ -61,9 +98,9 @@ struct AirDeck : FreeSail {
         const int burn=int(std::min<Id>(seconds,light));light-=burn;heat+=burn;
         const int motor=int(std::min<Id>(seconds,shade));shade-=motor;heat+=motor;
         if(!aloft)return;
-        if(sailing||vertical||approaching||heightCm!=50){
+        if(ridge||sailing||vertical||approaching||heightCm!=50){
             // Energy bounds powered flight. A passive governor can lower
-            // the maximum height in ten seconds even with a dead source.
+            // the flat-bank ceiling in ten seconds even with a dead source.
             while(seconds&&aloft){
                 --seconds;
                 if(source<10)approach();
@@ -76,13 +113,13 @@ struct AirDeck : FreeSail {
                         source-=draw;heightCm+=5;
                         const double rise=flightMass*9.81*.05;
                         heat+=draw-rise;potential+=rise;
-                        if(heightCm>=100)vertical=0;
+                        if(heightCm>=(ridge?396:100))vertical=0;
                     }
                 }else if(vertical<0){
                     lower(5);
                     if(heightCm<=10)vertical=0;
                 }
-                if(sailing&&!second(flightMass,air,heightCm*.01))approach();
+                if(sailing&&!travel(air,source))approach();
                 if(air.left)--air.left;
                 if(source<10)approach();
             }
@@ -96,7 +133,11 @@ struct AirDeck : FreeSail {
         if(source<10)land();
     }
     bool command(const std::string& c,const Mooring& hull,int& source){
-        if(c=="rig deck"&&!built&&!hull.suspendedJ){built=true;return true;}
+        if((c=="rig deck"||c=="rig ridge")&&!built&&!hull.suspendedJ){
+            ridge=c=="rig ridge";groundCm=ridge?terrain(0,0):0;
+            if(groundCm<0)return false;
+            built=true;return true;
+        }
         if(!built)return false;
         if(c=="strike deck"&&!busy()&&std::hypot(x,y)<.05&&!light&&!shade){x=y=yaw=0;built=false;return true;}
         if(c=="sun blind"&&!shade&&source>=20+(aloft?30:0)){source-=20;shade=20;return true;}
@@ -134,23 +175,30 @@ struct AirDeck : FreeSail {
             const double rise=mass*9.81*.5;
             const int cost=int(std::ceil(rise/.8));
             if(source<cost+30)return false;
-            source-=cost;heat+=cost-rise;flightMass=mass;heightCm=50;potential=rise;aloft=true;return true;
+            source-=cost;heat+=cost-rise;stopReason.clear();flightMass=mass;heightCm=50;potential=rise;aloft=true;return true;
         }
         if(!aloft||remaining)return false;
         if(approaching)return false;
-        if(c=="approach"||(c=="land ship"&&heightCm!=50)){approach();return true;}
+        if(c=="approach"||(c=="land ship"&&(ridge||heightCm!=50))){approach();return true;}
         if(c=="land ship"){land();return true;}
-        if(c=="climb"&&vertical!=1&&heightCm<100&&thrustRoom()&&source>=climbCost()+20){
+        if(c=="climb"&&vertical!=1&&heightCm<=(ridge?395:95)&&thrustRoom()&&source>=climbCost()+20){
             vertical=1;return true;
         }
         if(c=="descend"&&vertical!=-1&&heightCm>10){vertical=-1;return true;}
         if(c=="level"&&vertical){vertical=0;return true;}
+        if(c=="trim level"&&(pitch||roll)){flatten();return true;}
+        if(tilt(c)&&c!="trim level"&&sailing&&heightCm>=30&&thrustRoom()&&source>=20){
+            const int p=pitch+2*(int(c=="nose up")-int(c=="nose down"));
+            const int r=roll+2*(int(c=="bank right")-int(c=="bank left"));
+            if(std::abs(p)>4||std::abs(r)>4)return false;
+            pitch=p;roll=r;return true;
+        }
         if(c=="free yaw"&&sailing&&!unlocked){unlocked=true;return true;}
         if(c=="lock yaw"&&unlocked){lock(mass);return true;}
-        if(c=="snub rope"&&source>=35&&snub(mass)){source-=5;heat+=5;return true;}
+        if(c=="snub rope"&&!ridge&&source>=35&&snub(mass)){source-=5;heat+=5;return true;}
         if(c=="reef sail"&&sailing){brake(mass);return true;}
         if(helm(c))return true;
-        if(sailing||vertical||heightCm!=50)return false;
+        if(ridge||sailing||vertical||heightCm!=50)return false;
         const int forward=int(c=="fly fore")-int(c=="fly aft");
         const int across=int(c=="fly right")-int(c=="fly left");
         if((!forward&&!across)||std::abs(x+forward)>2||y+across<0||y+across>1)return false;
@@ -167,6 +215,9 @@ struct AirDeck : FreeSail {
            <<" N | rig "<<source<<" J, brake and losses "<<heat<<" J, beacon "<<light<<" s, blind "<<shade<<" s";
         if(aloft||yaw)out<<" | "<<heightCm<<" cm "<<(approaching?"approach":vertical>0?"climbing":vertical<0?"descending":"level")
             <<" | yaw "<<yaw*180./Kestrel::Pi<<" deg "<<(unlocked?"free":"locked")<<" | "<<omega<<" rad/s";
+        if(ridge)out<<" | Coast ground "<<groundCm*.01<<" m, altitude "<<(heightCm+groundCm)*.01<<" m, grade "<<gradeJ<<" J";
+        if(pitch||roll||motorJ)out<<" | pitch "<<pitch<<" bank "<<roll<<" deg, net thrust "<<motorJ<<" J";
+        if(!stopReason.empty())out<<" | caught: "<<stopReason;
         if(invited)out<<" | awaiting guest";
         if(guest)out<<" | passenger "<<guest<<" kg ("<<bow<<","<<beam<<")";
         if(tension)out<<" | last rope "<<tension<<" N over "<<stretch<<" m";
