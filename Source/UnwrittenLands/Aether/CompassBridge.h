@@ -70,6 +70,10 @@ inline Compass::World::Participant Consumer(Session& live,std::string world){
     auto matches=[read](const Session& m,const Snapshot& s){
         auto expected=read(s);
         if(!expected)return false;
+        // An unrelated world participant can advance the shared tick
+        // without changing the last Aether edit.
+        if(m.tick>expected->tick)return false;
+        expected->tick=m.tick;
         expected->revision=m.revision;
         return *expected==static_cast<const RuleSet&>(m);
     };

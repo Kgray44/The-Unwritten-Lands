@@ -45,5 +45,12 @@ int main(){
     assert(recovered.restore(s.save())&&recovered.tick==6&&recovered.peak==4);
     batch.Operation="too much";batch.ExpectedRevision=4;batch.Changes["aether.peak"]=std::int64_t(61);
     assert(host.Submit(batch,"maker",7).State==Status::Rejected&&s.peak==4);
+    auto later=*host.ForJoin("bend",1);
+    later.EffectiveTick=9;
+    Host sibling(catalog,later,services);
+    assert(Aether::Bridge::Admit(sibling,s,"bend"));
+    Command after{"bend","after-other-owner",later.Revision,10,{{"aether.peak",std::int64_t(6)}}};
+    assert(sibling.Submit(after,"maker",10).State==Status::Accepted&&s.tick==10&&s.peak==6);
+    assert(!s.weather&&!s.links&&s.complexity==10);
     std::cout<<"PASS Compass host safe tick, rights, replay, rollback and join snapshot\n";
 }
