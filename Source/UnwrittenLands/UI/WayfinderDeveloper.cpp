@@ -83,7 +83,14 @@ void SWayfinderMenu::Developer()
                         Choice(TEXT("Practice actions"),[this,Book](int32 D){
                             if(Book.IsValid())Reopen(Book->EditLight(8,D));
                         },Existing->LightSetting(8));
-                        Rows.Last().Hint=TEXT("Slipway · build a hull from the measured practice log. See Grimoire for cuts. Walkable deck · supplied solo deck.");
+                        Rows.Last().Hint=TEXT("Lift shop · make the coils before Slipway. Slipway alone supplies a kit. Walkable deck supplies the whole craft.");
+                        const auto Record=Existing->LightSetting(9);
+                        if(!Record.IsEmpty()){
+                            Choice(TEXT("Lift shop · trace a part"),[this,Book](int32 D){
+                                if(Book.IsValid())Reopen(Book->EditLight(9,D));
+                            },TEXT("Inspect"));
+                            Rows.Last().Hint=Record;
+                        }
                         const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
                             TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
                         for(int32 Field=0;Field<6;++Field){

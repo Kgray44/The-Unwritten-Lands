@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "FirstLight.h"
 #include "Leaves.h"
+#include "LiftCard.h"
 #include "../Character/ExplorerDrape.h"
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
@@ -67,6 +68,9 @@ struct FBankLight
     USceneComponent* Deck=nullptr;
     USceneComponent* HullEnds=nullptr;
     USceneComponent* CutList=nullptr;
+    UStaticMeshComponent* Bobbin[2]{};
+    USceneComponent* Windings[2]{};
+    UStaticMeshComponent* Polarity[2]{};
     UStaticMeshComponent* YardStock=nullptr;
     UStaticMeshComponent* YardBlade=nullptr;
     UStaticMeshComponent* Floor=nullptr;
@@ -80,7 +84,7 @@ struct FBankLight
     TArray<UStaticMeshComponent*> Petals;
     double Last=0;
     TArray<UStaticMeshComponent*> Curtain;
-    int32 Choice=0,LeafIndex=0;
+    int32 Choice=0,LeafIndex=0,PartIndex=0;
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Confirm=EKeys::Backslash,Cancel=EKeys::Apostrophe;
 
@@ -345,6 +349,14 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->YardBlade=Piece(T->CutList,{0,11,3},{14,2,1},Brass,false);
     for(int Mark=-23;Mark<=23;Mark+=2)
         Piece(T->CutList,{double(Mark),-9,1},{.3,Mark%5==0?4.:2.,.4},Brass,false);
+    for(int I=0;I<2;++I){
+        const double X=I?10.:-10.;
+        T->Bobbin[I]=Piece(T->CutList,{X,0,11},{10,10,20},Cherry,false,true);
+        T->Windings[I]=Anchor(T->CutList,{X,0,11});
+        for(int Turn=-3;Turn<=3;++Turn)
+            Piece(T->Windings[I],{0,0,Turn*2.},{10.6,10.6,1.4},Brass,false,true);
+        T->Polarity[I]=Piece(T->Windings[I],{0,0,11},{11,1.5,1.5},{250,208,103},false);
+    }
     T->CutList->SetVisibility(false,true);
     T->HullEnds=Anchor(T->Deck,{0,0,0});
     for(double End:{-1.,1.}){
@@ -424,6 +436,13 @@ FString AQuartermasterPracticeBank::LightPage() const
     const auto& M=TrialLight->Model;
     const auto Page=M.book.page(M.air.draft,M.stock.core.joules);
     FString Text=UTF8_TO_TCHAR(Page.c_str());
+    if(Aether::leaves[TrialLight->LeafIndex].actions.data()==Aether::liftSteps){
+        const auto Sheet=M.yard.shop.report();
+        Text+=TEXT("\nLift shop · detached stock and supplied cradle. Two strokes per form. Align both brass needles before testing.");
+        if(M.yard.shop.active())Text+=FString(TEXT("\n"))+UTF8_TO_TCHAR(Sheet.c_str());
+        if(M.yard.shop.proved)Text+=TEXT("\nChoose Slipway. Cycle to sling log or rig hull after refitting.");
+        return Text;
+    }
     if(M.yard.step!=Aether::Slipway::Empty||Aether::leaves[TrialLight->LeafIndex].actions.data()==Aether::yardSteps){
         const auto Sheet=M.yard.report(M.stock);
         Text+=FString(TEXT("\nSlipway · one surveyed practice trunk. Light walls 20 mm, stout 30 mm.\n"))+UTF8_TO_TCHAR(Sheet.c_str());
@@ -436,6 +455,11 @@ FString AQuartermasterPracticeBank::LightSetting(int32 Field)const
 {
     if(!TrialLight)return {};
     const auto& M=TrialLight->Model;
+    if(Field==9){
+        const auto Record=Aether::liftCard(M.yard,M.stock,TrialLight->PartIndex,
+            M.awake&&M.sketch&&Walker.IsValid()&&HasAuthority()&&GetNetMode()==NM_Standalone);
+        return UTF8_TO_TCHAR(Record.c_str());
+    }
     if(Field==8)return UTF8_TO_TCHAR(Aether::leaves[TrialLight->LeafIndex].name);
     if(Field!=5&&!M.sketch)return TEXT("Sketch first");
     if(Field==0)return FString::Printf(TEXT("%d W"),M.book.light.watts);
@@ -452,6 +476,11 @@ FString AQuartermasterPracticeBank::EditLight(int32 Field,int32 Delta)
     auto& M=TrialLight->Model;
     if(Field==8&&(M.deck.busy()||M.deck.charging))return TEXT("Land and leave the deck before changing exercises.");
     const int D=Delta>0?1:-1;
+    if(Field==9){
+        const int32 Count=int32(Aether::liftParts.size());
+        TrialLight->PartIndex=(TrialLight->PartIndex+D+Count)%Count;
+        return LightSetting(9);
+    }
     const auto& P=M.air.draft;
     const auto& L=M.book.light;
     std::string Command;
@@ -547,11 +576,22 @@ void AQuartermasterPracticeBank::TickLight()
     }
     FollowDeck(*this,T,*C,Now);
     const auto YardStage=M.yard.step;
-    const bool ShowCuts=M.awake&&Aether::leaves[T.LeafIndex].actions.data()==Aether::yardSteps;
+    const bool ShopOpen=Aether::leaves[T.LeafIndex].actions.data()==Aether::liftSteps;
+    const bool ShowCuts=M.awake&&(ShopOpen||Aether::leaves[T.LeafIndex].actions.data()==Aether::yardSteps);
     if(T.CutList->IsVisible()!=ShowCuts)T.CutList->SetVisibility(ShowCuts,true);
     if(ShowCuts){
-        T.YardStock->SetVisibility(YardStage!=Aether::Slipway::Mounted);
-        T.YardBlade->SetVisibility(YardStage>=Aether::Slipway::Carved&&YardStage<Aether::Slipway::Mounted);
+        for(int I=0;I<2;++I){
+            const auto& Shop=M.yard.shop;
+            const bool Show=ShopOpen&&Shop.active()&&!M.deck.built;
+            T.Bobbin[I]->SetVisibility(Show);
+            const double Scale=I<Shop.job.Done?.09:.10;
+            T.Bobbin[I]->SetRelativeScale3D(FVector(Scale,Scale,.20));
+            const bool Wound=Show&&I<Shop.pairs;
+            if(T.Windings[I]->IsVisible()!=Wound)T.Windings[I]->SetVisibility(Wound,true);
+            T.Polarity[I]->SetRelativeRotation(FRotator(0.,I&&Shop.reversed?90.:0.,0.));
+        }
+        T.YardStock->SetVisibility(!ShopOpen&&YardStage!=Aether::Slipway::Mounted);
+        T.YardBlade->SetVisibility(!ShopOpen&&YardStage>=Aether::Slipway::Carved&&YardStage<Aether::Slipway::Mounted);
         T.YardStock->SetRelativeLocation(FVector(0,0,YardStage==Aether::Slipway::Sling?12.:8.));
         T.YardStock->SetRelativeScale3D(YardStage<Aether::Slipway::Sawn?FVector(.46,.15,.14):
             YardStage==Aether::Slipway::Sawn?FVector(.46,.10,.06):FVector(.46,.075,.03));
@@ -611,7 +651,7 @@ void AQuartermasterPracticeBank::TickLight()
                     Target.clear=Clear(C->GetPawnViewLocation(),Object)&&
                         FVector::DotProduct(View.Vector(),(Object-Eye).GetSafeNormal())>.96;
                 }
-                if(Steps.data()==Aether::flight||Steps.data()==Aether::yardSteps||M.deck.busy()){
+                if(ShopOpen||Steps.data()==Aether::flight||Steps.data()==Aether::yardSteps||M.deck.busy()){
                     const auto& D=M.deck;
                     const bool Aboard=DeckContact(T,*C);
                     const bool Settled=DeckAligned(T)&&T.Deck->GetRelativeLocation().Equals(
@@ -675,6 +715,8 @@ void AQuartermasterPracticeBank::TickLight()
                 if(Action=="leave deck"&&R.ok)Message=TEXT("Helm released. Walk onto dry ground before saving.");
                 if(!Cancel&&R.ok){
                     T.Choice=(T.Choice+1)%int32(Steps.size());
+                    // Never advance directly from commissioning to dismantling.
+                    if(Action=="prove coils")T.Choice=0;
                     if(Action=="carve light")++T.Choice;
                     if(Action=="leave deck"&&Steps.data()==Aether::yardSteps&&!M.deck.x&&!M.deck.y)
                         T.Choice+=M.yard.check?1:2;
@@ -682,7 +724,16 @@ void AQuartermasterPracticeBank::TickLight()
                     else if(Action=="haul home"&&!M.yard.check)++T.Choice;
                 }
             }
-            if(Steps.data()==Aether::yardSteps){
+            if(ShopOpen){
+                const auto& Shop=M.yard.shop;
+                if(Message.StartsWith(TEXT("Yard |"))||Message.StartsWith(TEXT("Lift shop |")))
+                    Message=Shop.reversed?TEXT("Opposed fields. Swap leads at the right coil."):
+                        Shop.proved?TEXT("Both coils tested. Choose Slipway and skip survey log."):
+                        Shop.job.Active?TEXT("Half cut. Finish the stroke before releasing."):
+                        TEXT("Read the lift sheet in your Grimoire.");
+                HUD->Notify(FString::Printf(TEXT("%s   > %s\n%d / 2 forms · %d windings · core %d J"),
+                    *Message,UTF8_TO_TCHAR(Steps[T.Choice]),Shop.job.Done,Shop.pairs,M.stock.core.joules));
+            }else if(Steps.data()==Aether::yardSteps){
                 // The detailed mass statement stays on the Grimoire leaf.
                 const auto& D=M.deck;
                 const auto Stage=M.yard.step;
@@ -752,6 +803,21 @@ void AQuartermasterPracticeBank::TickLight()
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherLiftShop,"Unwritten.Aether.LiftShop",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherLiftShop::RunTest(const FString&)
+{
+    auto Shop=MakeUnique<Aether::Session>();
+    const auto Do=[&](const char* Cmd){return Shop->submit(Shop->log.size()+1,Cmd).ok;};
+    if(!Do("awakening")||!Do("prepared"))return false;
+    for(auto Cmd:Aether::liftSteps){
+        if(std::string_view(Cmd)=="retire kit")break;
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Do(Cmd)))return false;
+    }
+    TestTrue(TEXT("Two windings and one test"),Shop->yard.shop.proved&&Shop->stock.core.joules==590&&!Do("prove coils"));
+    TestTrue(TEXT("Return original cloth"),Do("retire kit")&&Shop->stock.parent(825)==803);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherSlipway,"Unwritten.Aether.Slipway",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherSlipway::RunTest(const FString&)

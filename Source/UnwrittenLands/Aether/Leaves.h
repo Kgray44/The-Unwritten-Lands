@@ -17,6 +17,9 @@ inline constexpr const char* yardSteps[]={"stow","survey log","sling log","land 
     "carve stout","shape rudder","rig hull","take helm","launch ship","spread sail","nose down","trim level",
     "bank right","bank left","free yaw","turn port","straight","turn starboard","climb","level","descend",
     "approach","leave deck","haul home","reset catches","pack hull","return log","charge rig","isolate rig"};
+inline constexpr const char* liftSteps[]={"stow","loft log","clamp blank","turn form","turn form",
+    "clamp blank","turn form","turn form","wind port","wind starboard","lace sail","prove coils",
+    "retire kit","release blank","reverse starboard","swap leads"};
 inline constexpr Leaf leaves[]={{"First Light",evening},{"Staff bench",craft},{"Wind",sky},{"Mill circuit",station},
-    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page},{"Walkable deck",flight},{"Slipway",yardSteps}};
+    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page},{"Walkable deck",flight},{"Slipway",yardSteps},{"Lift shop",liftSteps}};
 }
