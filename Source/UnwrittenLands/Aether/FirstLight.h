@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "AirDeck.h"
 #include "Trail.h"
 #include "Cherry.h"
 #include "../Quartermaster/HistoryCatalog.h"
@@ -70,6 +71,7 @@ struct Session : RuleSet {
     double couponOutput=0,couponHeat=0;
     Mill mill;
     Lift lift;
+    AirDeck deck;
     Outing site;
     Works works;
     Id routedMl=0;
@@ -90,7 +92,7 @@ struct Session : RuleSet {
     Manuscript book;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
-    bool safeRules()const{return !works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
+    bool safeRules()const{return !deck.busy()&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;

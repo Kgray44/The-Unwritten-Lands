@@ -193,6 +193,8 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
     if(focus.expectedStaff&&focus.expectedStaff!=bench.staff.Revision)return no("Stale staff revision.");
+    if(log.size()>=8160&&deck.busy()&&cmd!="lost footing"&&cmd!="land ship"&&cmd!="leave deck")return no("Land and leave before saving.");
+    if(log.size()>=8160&&cmd.starts_with("board deck "))return no("Journal full.");
     if(log.size()>=8192||cmd.size()>96||cmd.find_first_of("\r\n")!=std::string::npos)
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
@@ -211,6 +213,12 @@ Result Session::apply(const std::string& c,Focus f){
     const bool crystal=stock.sources[0].event.History!=0;
     if((c=="sera leave link"||c=="sera disconnect")&&site.change(c.substr(5),true))
         return yes("Trip cancelled. Nothing moved.");
+    if(deck.busy()&&c=="lost footing"){
+        deck.exit();return yes("Passive landing. Occupancy released.");
+    }
+    if(deck.busy()&&!c.starts_with("advance ")&&!c.starts_with("walk ")&&!c.starts_with("fly ")&&
+       c!="launch ship"&&c!="land ship"&&c!="leave deck"&&c!="deck light"&&c!="sun blind"&&c!="open blind")
+        return no("Land and leave the deck first.");
     if(c=="dock"&&site.suspendedJ){site.dock();return yes("Cradle grounded. Brake absorbed descent.");}
     if((c=="sera leave"||c=="drop"||c=="lower")&&lift.invited){
         lift.release();return yes("Load grounded by passive brake. Grips released.");
@@ -270,6 +278,7 @@ Result Session::apply(const std::string& c,Focus f){
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
         if(!dormant&&!supply(seconds))return no("Check the regulator and lead contacts.");
+        deck.tick(seconds,lift.source);
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
@@ -284,6 +293,21 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(!host&&c=="charge rig"&&deck.built&&!deck.busy()&&alteration&&f.aimed&&
+       safeRules()&&!equipped&&stock.complete(shaft)&&!winding.fault()&&core>=100&&lift.source<=2420){
+        core-=100;lift.source+=80;deck.heat+=20;return yes("Rig +80 J. Coil heat 20 J.");
+    }
+    if(!host&&(c=="rig deck"||c=="strike deck"||c=="deck light"||c=="sun blind"||c=="open blind"||c.starts_with("board deck ")||deck.busy())){
+        if(!f.aimed||!alteration||peak<10||!shaft||equipped||!stock.complete(shaft)||winding.fault()||
+           lift.invited||site.suspendedJ||air.left||site.invited)return no("Stow a complete staff, clear the rig and check permissions.");
+        auto staged=deck;
+        int available=lift.source;
+        if(!staged.command(c,site,available))return no("Check berth, supports, energy, deck edge and flight bounds.");
+        deck=staged;lift.source=available;
+        return {true,deck.status(available)};
+    }
+    if(deck.built&&(c=="hoist"||c=="invite beam"||c=="invite link"||c=="set sail"))
+        return no("Strike the deck at home before using the rig.");
     if(host&&(Works::recognizes(c)||c.starts_with("exposure "))){
         if(c.starts_with("cinder "))return no("No current weather sample.");
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
@@ -618,6 +642,7 @@ std::string Session::status()const{
     if(host&&(leadCm||site.dc.cell.StoredJ>0))
         out<<" | lead "<<leadCm<<" cm / 500 cm, cell "<<site.dc.cell.StoredJ<<" J, lamp work "
            <<site.dc.light<<" J, heat "<<site.dc.heat<<" J";
+    if(deck.built)out<<" | "<<deck.status(lift.source);
     if(lift.invited)out<<" | rig "<<lift.source<<" J "<<(lift.raised?"holding at 10 W":"grounded");
     if(lift.bay.Count)out<<" | #505 seated in #600";
     if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";
@@ -626,6 +651,7 @@ std::string Session::status()const{
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{
+    if(deck.busy())return {};
     std::string out=(host?"AE3 ":"AE2 ")+std::to_string(origin)+" "+std::to_string(stock.graph.World);
     if(host)out+=" "+std::to_string(host);
     out+="\n";
@@ -660,6 +686,7 @@ bool Session::restore(const std::string& data){
     Session next(seed,world,anchor);
     while(std::getline(in,line)){
         if(line.starts_with("END ")){
+            if(next.deck.busy())return false;
             if(legacy){
                 std::uint32_t sum=2166136261u;
                 const auto end=data.rfind("END ");
