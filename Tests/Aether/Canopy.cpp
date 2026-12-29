@@ -5,6 +5,12 @@
 
 int main(){
     using namespace Verdant;
+    using Arbor::TimberSpecies;
+    assert(!Arbor::hasStandingCherry());
+    assert(Arbor::registeredSpecies(101)==TimberSpecies::RedSpruce);
+    assert(Arbor::registeredSpecies(202)==TimberSpecies::SugarMaple);
+    assert(Arbor::registeredSpecies(302)==TimberSpecies::PaperBirch);
+    for(auto code:{0u,1u,2u,4u,999u})assert(Arbor::registeredSpecies(code)==TimberSpecies::Unknown);
     namespace V=Verdant::CoveSelection;
     auto land=V::ForestFor({204,512.,84.},V::Wildwood.Digest);
     assert(land.Valid());

@@ -393,6 +393,8 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    if(!M.shaft&&!Verdant::Arbor::hasStandingCherry())
+        Hint+=TEXT("Cherry · choose a loose branch. No standing sweet cherry is registered here.\n");
     auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
     return Hint+UTF8_TO_TCHAR(PageText.c_str())+TEXT("\n")+Pack(Land);
 }
