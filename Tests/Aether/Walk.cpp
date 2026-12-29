@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "Aether/BerthSurvey.h"
 #include "Glide.h"
 #include "WaterBench.h"
 #include "Aether/WorkshopTap.h"
@@ -33,6 +34,28 @@ int main(int argc,char** argv){
                 "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
+        }
+        if(c.starts_with("survey berth ")){
+            if(!s.awake||s.origin!=1166||s.equipped||!s.sketch)return {false,"Start river, inspect, sketch and stow."};
+            int east,north;
+            std::istringstream in(c.substr(13));
+            if(!(in>>east>>north)||east< -508||east>508||north< -508||north>508||
+               c!="survey berth "+std::to_string(east)+" "+std::to_string(north))
+                return {false,"Use two whole metres within +/-508."};
+            if(!course)course.emplace();
+            const Coast::Field coast{1166,512.,84.};
+            const auto fit=surveyBerth([&](int u,int v){
+                const double x=east+.01*u,y=north+.01*v;
+                const auto face=Coast::RillFace(x*.25,y*.25);
+                const auto z=[&](int a,int b){return Coast::TerrainHeight(coast,7,4.*a,4.*b);};
+                const auto h=face.At(z(face.X,face.Y),z(face.X+face.Step,face.Y),z(face.X,face.Y+face.Step));
+                const auto p=course->r.Vertex(coast,x,y,h);
+                return Footing{std::isfinite(p.Depth),p.Bed<=0||p.Depth>0,p.Bed*100};
+            },[](double,double,double){return false;});
+            if(fit==BerthFit::Grade)return {false,"Over 23 cm of fall."};
+            if(fit==BerthFit::Water)return {false,"Water under the hull."};
+            if(fit!=BerthFit::Clear)return {false,"Survey incomplete."};
+            return {true,"Dry 4.8 m sample. Actor clearance unknown. No hull delivery or pad reservation."};
         }
         if(c=="drop test"||c=="short drop"){
             const bool taken=s.arrest(100,6,c=="short drop"?.04:.4,[](auto hit){
@@ -177,7 +200,7 @@ int main(int argc,char** argv){
         if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
-            std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
+            std::cout<<"For a new generated supply use river instead of awakening. Then inspect, sketch, survey berth -252 -228. Or assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
             std::cout<<"Crane: bank soil twice. At top slide hook or return hook, advance 1 per stroke. Workshop: fridge, warm plate, serve meal. Ring with bell, advance 4, sustain bell, damp bell. After binding use lamp bearing with staff equipped. After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
             std::cout<<"At the powered mill gather a spare branch. Use mount crane 102 with 1000 g banked soil or mount courier 102. Sling parcel, cross span, advance 3, receive parcel, cross span, advance 3, unlash. Use lowercase.\n";
@@ -221,6 +244,7 @@ int main(int argc,char** argv){
             std::cout<<"Bench coupons: assay cherry natural light fresh 0 5. Replace assay with drive for a paid 1 s test.\n"
                 "cherry/ash/willow/oak/maple/birch/yew, natural/lightning/mineral/gem/fossil/glass/shed/grown/composite, "
                 "light/air/water/hold/coil, fresh/ancient/struck, grain 0..90 degrees, request 1..60 W.\n";
+            std::cout<<"Lift shop: replace survey log with loft log. Twice: clamp blank, turn form, turn form. Then wind port, wind starboard, lace sail, prove coils. Try reverse starboard instead, diagnose with book and swap leads. Pack hull before retire kit.\n";
             std::cout<<"Slipway (measured detached log fixture): after staff assembly, stow > survey log > sling log > land log > saw billet > carve light or carve stout > shape rudder > ridge hull. Then board deck 80. Return log while slung, or after landing leave deck, haul home, reset catches if tripped, pack hull. Book shows the cut list. Use lowercase.\n";
             std::cout<<"Use rig ridge instead of rig deck for Coast 1166. With sail use nose down/up, bank left/right, trim level. Altitude: climb, level, descend, approach then advance 10. With sail use free yaw, turn port or turn starboard, lock yaw. Free sail: rig deck, equip, fairwind 0, stow, board deck 80, launch ship, spread sail, turn port, advance 10, straight, turn starboard, snub rope within 2 m or reef sail, land ship. Practice ambient wind: breeze 400 0 in cm/s while sailing.\n";
             std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig then advance 10, isolate rig, lost footing.\n";

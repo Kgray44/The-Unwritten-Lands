@@ -287,6 +287,7 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Stream runner · hold one second"),TEXT("ready run stream"),0);
     Change(TEXT("Test river float · 1 J + 10 J alarm"),TEXT("ready test float"),0);
     Change(TEXT("Prepare · staff"),TEXT("ready equip"),0);
+    Change(TEXT("Survey · berth 4.2 m ahead"),TEXT("ready survey berth"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
     Change(TEXT("Workshop · hold at battery post 0"),TEXT("ready workshop charge"),0);

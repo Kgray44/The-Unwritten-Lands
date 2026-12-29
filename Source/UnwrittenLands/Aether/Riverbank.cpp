@@ -1,4 +1,5 @@
 #include "Riverbank.h"
+#include "BerthSurvey.h"
 #include "Reach.h"
 #include "WorkshopTap.h"
 #include "RigImage.h"
@@ -410,7 +411,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet","charge wing","release wing","shed rain","prime soles","clear trail","lamp bearing","survey berth"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -652,6 +653,38 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
         if(Key==R.Act||Key==R.Next||Key==R.Back)return false;
     }
     return true;
+}
+// Read-only siting. Sample the same 4.8 m swept footprint as the long
+// hull. No object, entitlement or saved pad is created by this check.
+static FString ReadBerth(AIsland& Land,ACharacter& Walker,const FRotator& View){
+    if(View.ContainsNaN())return TEXT("Look toward the proposed berth.");
+    const FRotator Yaw(0.,View.Yaw,0.);
+    const FVector Center=Walker.GetActorLocation()+Yaw.Vector()*420.;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherBerthSurvey),false,&Walker);
+    const auto Ground=Land.SampleEnvironment(Center);
+    if(!Ground.bValid||!FMath::IsFinite(Ground.FloorZ))return TEXT("Ground unavailable here.");
+    const FVector Aim(Center.X,Center.Y,Ground.FloorZ+40.);
+    if(Land.GetWorld()->LineTraceTestByChannel(Walker.GetPawnViewLocation(),Aim,ECC_Visibility,Query))
+        return TEXT("Step around the obstruction and face the berth.");
+    auto Sample=[&](int X,int Y){
+        const auto Site=Land.SampleEnvironment(Center+Yaw.RotateVector(FVector(X,Y,0.)));
+        if(!Site.bValid||(Site.Water.Valid&&!FMath::IsFinite(Site.Water.SurfaceZ)))return Aether::Footing{};
+        return Aether::Footing{true,Site.Water.Valid&&Site.Water.SurfaceZ>Site.FloorZ,Site.FloorZ};
+    };
+    auto Occupied=[&](double Bottom,double Width,double Half){
+        const FVector At(Center.X,Center.Y,Bottom+Half);
+        const auto Box=FCollisionShape::MakeBox(FVector(Width,Width,Half));
+        for(auto Channel:{ECC_Pawn,ECC_Visibility})
+            if(Land.GetWorld()->OverlapBlockingTestByChannel(At,Yaw.Quaternion(),Channel,Box,Query))return true;
+        return false;
+    };
+    switch(Aether::surveyBerth(Sample,Occupied)){
+        case Aether::BerthFit::Water:return TEXT("Water under the hull. Step inland.");
+        case Aether::BerthFit::Grade:return TEXT("More than 23 cm of fall. Try flatter ground.");
+        case Aether::BerthFit::Blocked:return TEXT("Keep the 4.8 m sweep and overhead space clear.");
+        case Aether::BerthFit::Clear:return TEXT("Dry and clear 4.2 m ahead. Survey only. No world hull delivery.");
+        default:return TEXT("Ground samples missing. Try closer to the bank.");
+    }
 }
 static bool FitsTray(AIsland& Land,const FRiverbank& R,ACharacter& Walker){
     const FVector Base=Position(Land,R.Trip.shore.crystal)+FVector(-32,0,0);
@@ -1197,7 +1230,13 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             const auto* Clothes=C->FindComponentByClass<UExplorerAttire>();
-            if(Cmd=="lamp bearing"){
+            if(Cmd=="survey berth"){
+                if(!M.sketch||M.equipped)Message=TEXT("Sketch the fitting and stow your staff before surveying.");
+                else if(!Present||H->State().World!=Land.WorldId||!H->CollisionReady())
+                    Message=TEXT("Restore the shore lantern and wait for ground contact.");
+                else Message=ReadBerth(Land,*C,View);
+            }
+            else if(Cmd=="lamp bearing"){
                 const FVector Offset=Socket-Eye;
                 const auto Angle=T.bearing(Identity(R.Lamp),M.binding,9,Offset.X,Offset.Y,Present);
                 if(Angle){
