@@ -32,7 +32,7 @@ struct Buffer
 
 namespace Detail
 {
-// V1/V2 little-endian integers and IEEE binary64. No native object or padding
+// V1/V2/V3 little-endian integers and IEEE binary64. No native object or padding
 // bytes. Preserve only permanent state, including gaps in the ID sequence.
 static_assert(sizeof(double)==8 && std::numeric_limits<double>::is_iec559);
 enum class Form : std::uint8_t { Installed=1, Pattern=2 };
@@ -96,8 +96,9 @@ struct Fields
             if (S.Parts.Count<0 || S.Parts.Count>MaxParts) return false;
             for (int I=0;I<S.Parts.Count;++I) Lift|=S.Parts.Parts[I].Type>=Kind::Drum;
         }
-        const auto Version=Word(Lift ? 2 : 1,1);
-        if ((Version!=1 && Version!=2) ||
+        // Only installed machines with actual external work need V3.
+        const auto Version=Word(S.Ledger.ExportedJ>0. ? 3 : Lift ? 2 : 1,1);
+        if ((Version!=1 && Version!=2 && Version!=3) ||
             Word(static_cast<Serial>(Type),1)!=static_cast<Serial>(Type)) return false;
         auto& K=S.Host;
         Number(K.World); Number(K.Owner); Number(K.Installation); Number(K.Ticket);
@@ -105,7 +106,12 @@ struct Fields
         auto& M=S.Ledger;
         Number(M.CellId); Number(M.StoredJ); Number(M.InputJ); Number(M.HeatJ);
         Number(M.LightJ); Number(M.WindingJ); Number(M.LoadJ);
-        if (Version==2) {Number(M.HeightM); Number(M.LiftJ);}
+        if (Version>=2) {Number(M.HeightM); Number(M.LiftJ);}
+        if (Version==3)
+        {
+            Number(M.ExportedJ);
+            if (Type!=Form::Installed || !(M.ExportedJ>0.)) return false;
+        }
         auto& L=S.Parts;
         Number(L.Next);
         Small(L.Count,MaxParts); Small(L.Routes,MaxRoutes); Small(L.Wires,MaxWires);
@@ -114,7 +120,7 @@ struct Fields
         {
             auto& P=L.Parts[I];
             if (P.OnStand) return false;
-            Number(P.Id); Small(P.Type,static_cast<unsigned>(Version==2 ? Kind::Limit : Kind::Battery));
+            Number(P.Id); Small(P.Type,static_cast<unsigned>(Version>=2 ? Kind::Limit : Kind::Battery));
             Number(P.Pos.X); Number(P.Pos.Y); Number(P.Pos.Z);
             Number(P.Tilt); Number(P.Yaw); Number(P.Spin);
             Small(P.Teeth.Count,48); Number(P.Teeth.Module); Number(P.Teeth.Width); Number(P.Teeth.Pressure);
@@ -162,17 +168,17 @@ inline bool Empty(const Workbench& W,Grant G)
     return Idle(W,G) && !C.Built.Count && !C.Built.Wires && !C.Built.Routes &&
         C.Built.Next==1 && C.Revision==1 && C.GeometryRevision==1 && !C.Past && !C.Future &&
         !M.CellId && !M.StoredJ && !M.InputJ && !M.LightJ && !M.HeatJ && !M.WindingJ && !M.LoadJ &&
-        !M.HeightM && !M.LiftJ;
+        !M.HeightM && !M.LiftJ && !M.ExportedJ;
 }
 
 inline bool Balanced(const Motion& M)
 {
-    for (const auto J:{M.StoredJ,M.InputJ,M.HeatJ,M.LightJ,M.WindingJ,M.LoadJ,M.HeightM,M.LiftJ})
+    for (const auto J:{M.StoredJ,M.InputJ,M.HeatJ,M.LightJ,M.WindingJ,M.LoadJ,M.HeightM,M.LiftJ,M.ExportedJ})
         if (!Copper::FiniteValue(J) || J<0.) return false;
     const double Epsilon=1.e-7+1.e-12*M.InputJ;
     return M.StoredJ<=Copper::PackDC::CapacityJ && M.StoredJ<=M.InputJ &&
         M.WindingJ+M.LoadJ<=M.HeatJ+Epsilon &&
-        std::abs(M.InputJ-M.HeatJ-M.LightJ-M.StoredJ-M.LiftJ)<=Epsilon;
+        std::abs(M.InputJ-M.HeatJ-M.LightJ-M.StoredJ-M.LiftJ-M.ExportedJ)<=Epsilon;
 }
 
 // Recompute contacts, traction and circuit coefficients from real geometry.
@@ -348,7 +354,7 @@ inline bool Construct(Workbench& W,Grant G,Id First,Bytes Data)
     if (!Detail::Fields{Data,nullptr}.Transfer(S,Detail::Form::Pattern) || S.Host!=Key{} ||
         S.PreviousBinding || S.Revision!=1 || S.Geometry!=1 || S.Ledger.CellId ||
         S.Ledger.StoredJ || S.Ledger.InputJ || S.Ledger.HeatJ || S.Ledger.LightJ ||
-        S.Ledger.WindingJ || S.Ledger.LoadJ || S.Ledger.HeightM || S.Ledger.LiftJ) return false;
+        S.Ledger.WindingJ || S.Ledger.LoadJ || S.Ledger.HeightM || S.Ledger.LiftJ || S.Ledger.ExportedJ) return false;
     auto Ready=std::make_unique<Workbench>();
     for (int I=0;I<S.Parts.Count;++I)
         if (S.Parts.Parts[I].Type==Kind::Battery) S.Ledger.CellId=S.Parts.Parts[I].Id;

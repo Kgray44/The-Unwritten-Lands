@@ -1,5 +1,6 @@
 #include "Aether/Reach.h"
 #include "Aether/WorkshopTap.h"
+#include "Engineering/MachineRecord.h"
 #include <cassert>
 #include <memory>
 #include <fstream>
@@ -7,11 +8,35 @@
 using namespace Ingenuity::Forge;
 using namespace Ingenuity::Forge::Spatial;
 int main(int argc,char** argv){
+    namespace MR=Ingenuity::Forge::MachineRecord;
     Aether::Reach r;
+    const MR::Key key{32,9,41,601};
+    MR::Buffer bytes;
     if(argc==3&&std::string(argv[1])=="read"){
         std::ifstream in(argv[2],std::ios::binary);
         assert(in&&r.read({std::istreambuf_iterator<char>(in),{}},31,32,33,34));
         assert(r.model.stock.core.joules==593&&!r.command("workshop8"));
+        std::ifstream file(std::string(argv[2])+".board",std::ios::binary);
+        file.read(reinterpret_cast<char*>(bytes.Data.data()),bytes.Data.size());
+        bytes.Size=file.gcount();
+        assert(file.eof()&&bytes.Size&&bytes.Data[4]==3);
+        auto board=std::make_unique<Workbench>();
+        const Grant fresh{41,302,Access::Edit};
+        board->Refresh(fresh);
+        bool consumed=false;
+        auto admit=[&](const auto& id,MR::Bytes data){
+            if(consumed||id!=key||!std::ranges::equal(bytes.View(),data))return false;
+            consumed=true;return true;
+        };
+        auto bad=bytes;bad.Data[12]^=2;
+        assert(!MR::Restore(*board,fresh,key,bad.View(),admit)&&!consumed);
+        assert(MR::Restore(*board,fresh,key,bytes.View(),admit)&&consumed);
+        const auto& power=board->C.Power;
+        assert(power.ExportedJ==8&&std::abs(power.StoredJ-66.81780369)<1.e-7);
+        assert(std::abs(power.Balance(board->C.Network))<1.e-7);
+        auto second=std::make_unique<Workbench>();second->Refresh(fresh);
+        assert(!MR::Restore(*second,fresh,key,bytes.View(),admit)&&!second->C.Power.StoredJ);
+        std::cout<<"PASS restored V3 workshop 66.81780369 J, one 8 J export, refused second admission\n";
         std::cout<<"PASS workshop cold read 593 J\n";return 0;
     }
     assert(r.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}));
@@ -77,5 +102,11 @@ int main(int argc,char** argv){
     assert(tap.hold(w,g,hit,m,24)&&!tap.contact.Item);
     assert(tap.hold(w,g,aim(0),m,25)&&!tap.contact.Item&&p.StoredJ==before-10);
     std::cout<<"PASS installed battery "<<before<<" -> "<<p.StoredJ<<" J, residual "<<p.Balance(w.C.Network)<<" J\n";
-    if(argc==3)std::ofstream(argv[2],std::ios::binary)<<r.bytes();
+    assert(MR::Capture(w,g,key,bytes)&&bytes.Data[4]==3);
+    if(argc==3){
+        std::ofstream(argv[2],std::ios::binary)<<r.bytes();
+        std::ofstream file(std::string(argv[2])+".board",std::ios::binary);
+        file.write(reinterpret_cast<const char*>(bytes.Data.data()),bytes.Size);
+        assert(file);
+    }
 }
