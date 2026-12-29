@@ -121,6 +121,14 @@ private:
         log.push_back({high?"relay trip":"relay sample","Float sampled."});
         return true;
     }
+    friend struct BowLight;
+    bool bowPulse(){
+        if(!host||!awake||!sketch||!safeRules()||equipped||peak<5||stock.core.joules<5||
+           !stock.complete(shaft)||winding.fault()||log.size()>=6800||save().size()>18000)return false;
+        stock.core.joules-=5;++stock.core.revision;
+        log.push_back({"bow5","Bow light paid for one second."});
+        return true;
+    }
     friend struct WorkshopTap;
     bool canTakePulse()const{
         return host&&awake&&sketch&&shaft&&!equipped&&safeRules()&&peak>=8&&

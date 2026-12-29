@@ -543,6 +543,22 @@ static bool ExchangeClear(const ADugout& Boat,double Station,
     return !Boat.GetWorld()->SweepTestByChannel(Start,End,Facing,ECC_Pawn,Shape,Params);
 }
 
+bool ADugout::SoloBow(const ACharacter& Walker,FVector& Socket)const
+{
+    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !IsValid(Walker.GetController()) ||
+        !Walker.IsLocallyControlled() || !Waterway.IsValid() || !Waterway->Ready ||
+        Identity!=Waterway->WorldId || !CraftId.IsValid() || Crew()!=1) return false;
+    const int32 I=SeatOf(&Walker);
+    if (I==INDEX_NONE || Drivers[I].Get()!=Walker.GetController() || Attached[I].Get()!=&Walker ||
+        Walker.GetAttachParentActor()!=this || !IsValid(Timber.Get()) || !Timber->IsRegistered()) return false;
+    // Follow the actual heeling hull. Do not move the actor or any rider.
+    Socket=Timber->GetComponentTransform().TransformPosition(FVector(155.,0.,65.));
+    if (Socket.ContainsNaN()) return false;
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(BowLamp),false,this);
+    Q.AddIgnoredActor(&Walker);
+    return !GetWorld()->LineTraceTestByChannel(Walker.GetPawnViewLocation(),Socket,ECC_Visibility,Q);
+}
+
 bool ADugout::Act(ACharacter& Walker,EDriftwoodAction Key)
 {
     if (!HasAuthority() || !IsValid(Walker.GetController()) || !Waterway.IsValid() ||

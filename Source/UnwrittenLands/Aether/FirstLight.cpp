@@ -577,6 +577,10 @@ bool Session::restore(const std::string& data){
             if(!next.relay(line=="relay trip"))return false;
             continue;
         }
+        if(anchor&&line=="bow5"){
+            if(!next.bowPulse())return false;
+            continue;
+        }
         if(anchor&&line=="workshop8"){
             if(!next.canTakePulse())return false;
             next.takePulse();continue;

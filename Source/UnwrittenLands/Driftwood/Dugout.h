@@ -80,6 +80,7 @@ public:
     bool Launch(AIsland& Water);
     bool Arrive(ACharacter& Walker);
     int32 SeatOf(const ACharacter* Walker) const;
+    bool SoloBow(const ACharacter& Walker,FVector& Socket)const;
     bool CanBoard(const ACharacter* Walker) const;
     bool ShoreExit(ACharacter& Walker,FVector& Safe) const;
     int32 Seating(const ACharacter* Walker) const

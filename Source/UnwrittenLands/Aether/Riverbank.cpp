@@ -2,6 +2,8 @@
 #include "Reach.h"
 #include "WorkshopTap.h"
 #include "RigImage.h"
+#include "BowLight.h"
+#include "../Driftwood/Dugout.h"
 #include "../Engineering/WindwardWorkshop.h"
 #include "../Hydrology/ShaftPort.h"
 #include "../Hydrology/WaterQuery.h"
@@ -32,6 +34,7 @@
 struct FRiverbank {
     Aether::Reach Trip;
     Aether::WorkshopTap Tap;
+    Aether::BowLight Bow;
     Aether::RigImage PendingBoard;
     bool Paired=false;
     TUniquePtr<Confluence::PortV1::FShaftPort> Outlet;
@@ -55,7 +58,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Tap.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
+        Tap.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -94,7 +97,7 @@ void Interrupt(AIsland& Land){
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
     if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
-    R.Tap.reset();R.Drive=-1;
+    R.Tap.reset();R.Bow.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.Wait=true;
@@ -379,7 +382,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -638,7 +641,7 @@ void Step(AIsland& Land,double Time){
     auto& M=T.model;
     if(!M.awake)return;
     auto* H=Land.FindComponentByClass<UHomestead>();
-    if(!H||!FMath::IsFinite(Time))return;
+    if(!H||!(Time>=0.&&Time<1.e15)){Interrupt(Land);return;}
     auto* Lamp=H->PlacedLantern(R.Lamp);
     const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
     const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
@@ -675,7 +678,7 @@ void Step(AIsland& Land,double Time){
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
         if(M.works.rail.direction)T.command("stop cart");
-        R.Tap.reset();R.Reader=C;R.Wait=true;
+        R.Tap.reset();R.Bow.reset();R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
@@ -740,6 +743,29 @@ void Step(AIsland& Land,double Time){
             Water.Y+Radius*FMath::Sin(Angle),S.Water.SurfaceZ+.5),FRotator(0,FMath::RadiansToDegrees(Angle),0));
     }
     if(R.Drive>=0&&!Still)R.CrankArm->SetRelativeRotation(FRotator(0,0,360.*(Time-R.Drive)));
+    const bool BowSelected=std::string_view(ActionAt(R.Index))=="bow light";
+    if(BowSelected&&C->GetAttachParentActor()){
+        auto* Boat=Cast<ADugout>(C->GetAttachParentActor());
+        if(!Boat||Boat->Island()!=&Land||!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||
+           HUD->IsGestureWheelOpen()||HUD->DeviceActive()||HUD->ConstructionActive()||
+           PC->GrappleInHand()||PC->IsRefittingReel()||PC->IsPaused()||Access.BlocksNewInteraction()||
+           !C->InputEnabled()||!FreeKeys(*PC,R)||PC->IsInputKeyDown(R.Back)||M.equipped||
+           M.works.rail.direction||M.works.feeding){Interrupt(Land);return;}
+        FVector Bow;
+        if(!Boat->SoloBow(*C,Bow)){Interrupt(Land);return;}
+        R.Tap.reset();R.Wait=true;R.Drive=-1;
+        const Aether::Helm Seat{Identity(Boat->WorldIdentity()),Identity(Boat->CraftIdentity()),true,true,true,true};
+        const bool Held=PC->IsInputKeyDown(R.Act);
+        const bool On=R.Bow.light(M,Seat,uint64(Now),Held);
+        if(On){
+            R.Spark->SetWorldLocation(Bow);R.Spark->SetIntensity(475.f);
+        }
+        R.Spark->SetVisibility(On,true);
+        if(PC->WasInputKeyJustPressed(R.Act))
+            HUD->Notify(On?TEXT("Bow light · 5 W. Release to stop."):TEXT("Check stowed staff and charge. Release to rearm."));
+        return;
+    }
+    if(R.Bow.craft){R.Bow.reset();R.Spark->SetVisibility(false,true);}
     const bool Available=HUD&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&
         !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!PC->GrappleInHand()&&!PC->IsRefittingReel()&&
         C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
@@ -819,7 +845,8 @@ void Step(AIsland& Land,double Time){
             const bool Clear=(!Look&&!Casting)||(Visible(Start,Goal,SocketAction?Lamp:nullptr)&&
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
-            if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
+            else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
                 Message=TEXT("Check direction, water and people along the track.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
