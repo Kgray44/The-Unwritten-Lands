@@ -79,3 +79,27 @@ with tempfile.TemporaryDirectory() as folder:
         run(["survey log"], True)
         print("PASS cold slipway", cut, wet, "g + rudder 936 g",
               remainder, "g remnants, 48809 g losses, retained", charge)
+
+        # Independent flat-bank routes on both cuts. Read each roller
+        # position from disk before asking for the next stroke.
+        for x in range(-2, 3):
+            for y in range(2):
+                journal = Path(folder) / f"{cut}_{x}_{y}"
+                path = ["bank", "inspect", "sketch", "recover", "gather 101", "assemble",
+                        "survey log", "sling log", "land log", "saw billet", "carve "+cut,
+                        "shape rudder", "rig hull", "board deck 80", "launch ship"]
+                path += ["fly fore" if x > 0 else "fly aft", "advance 2"] * abs(x)
+                path += ["fly right", "advance 2"] * y
+                parked = run(path + ["land ship", "leave deck"])
+                assert f"deck ({x},{y}) m landed" in parked
+                before = int(parked.split(" | rig ")[-1].split(" J,")[0])
+                for _ in range(4):
+                    if "deck (0,0)" in parked:
+                        break
+                    parked = run(["haul home"])
+                assert "deck (0,0)" in parked
+                fitted = run(["pack hull", "rig hull"])
+                assert f" | rig {before} J," in fitted
+                charged = run(["charge rig", "advance 10"])
+                assert f" | rig {before+80} J," in charged and "core #41 500 J" in charged
+        print("PASS ten cold roller returns, refits and 100 J to 80 J transfers", cut)
