@@ -14,6 +14,7 @@
 #include "Wayfold.h"
 #include "Works.h"
 #include "FallStudy.h"
+#include "FallLine.h"
 #include "Afterrain.h"
 #include "Kingfisher.h"
 #include "Swallow.h"
@@ -83,6 +84,7 @@ struct Session : RuleSet {
     Outing site;
     Works works;
     FallStudy fall;
+    FallLine race;
     Afterrain path;
     Wayfold arch;
     Kingfisher spray;
@@ -171,7 +173,8 @@ private:
     friend struct WaterWorkshop;
     bool impound(Confluence::Stroke stroke);
     bool millReceipt(Id installation,Id microJ,int irrigation);
-    bool runWheel(Confluence::Stroke stroke);
+    bool runWheel(Confluence::Stroke stroke,bool surveyed=false);
+    bool recordGauge(const FallLine::Site& siteSeen,bool lower,FallLine::Point feet);
     friend struct Channel;
     bool relay(bool high){
         if(!host||!awake||!sketch||!alteration||!works.installed||!works.sensor||works.feeding||

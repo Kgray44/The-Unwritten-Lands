@@ -43,7 +43,7 @@ int main(int argc,char** argv){
                 Confluence::RunOfRiver flow(course->q);
                 auto placement=course->millBank(c=="cascade"?course->cascade(flow):course->first(flow));
                 if(!placement||!field.open(1166,32,c=="cascade"?36:35,34,*placement))return {false,"No dry work surface near the inlet."};
-                return {true,"Coast v7 · generated dry approach. Test lamp and bank stock. Inspect the brass."};
+                return {true,"Coast v7 · generated dry approach. Test lamp and bank stock. Inspect the brass. On cascade, try falls."};
             }
             if(c=="river")return {field.open(1166,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),
                 "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
@@ -52,6 +52,29 @@ int main(int argc,char** argv){
         }
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
+            if(c=="falls"||c=="sight lip"||c=="sight tail"||c=="prove wheel"){
+                auto local=course->survey(field);
+                if(!local)return {false,"No measured cascade on this route."};
+                const bool dry=SurveyBoots::valid(feet,*course,field);
+                if(c=="falls"){
+                    std::ostringstream page;
+                    page<<"Cascade · practice workshop · east,north cm from brass\nYou "<<feet.x<<","<<feet.y
+                        <<" · lip "<<local->lip.x<<","<<local->lip.y<<" · sight lip / sight tail\n"
+                        <<s.race.page()<<"\nCell "<<s.site.dc.cell.StoredJ<<" J · lamp "<<s.site.dc.light
+                        <<" J · heat "<<s.site.dc.heat<<" J · bell "<<s.site.vibrationJ<<" J";
+                    return {true,page.str()};
+                }
+                if(c!="prove wheel")return field.gauge(9,s.log.size()+1,*local,c=="sight tail",feet,{},dry);
+                if(!dry||feet!=Afterrain::Mark{}||!course->tray(field))return {false,"Return to the dry workshop at the brass."};
+                if(!ledger)ledger.emplace(course->q);
+                auto next=field;
+                if(!next.command("advance 1"))return {false,"Could not settle one second."};
+                auto result=Turbine::prove(next,9,next.model.log.size()+1,*local,{},true,[&](auto take){
+                    return ledger->turn(next.model.elapsed*1000,local->span,take);
+                });
+                if(result.ok)field=std::move(next);
+                return result;
+            }
 #ifdef __linux__
             if(c.starts_with("paired step ")){
                 if(!s.arch.active||feet!=s.arch.from||!lookout(s,c.substr(12)))
@@ -456,7 +479,7 @@ int main(int argc,char** argv){
                     std::cout<<"Use isolate mill before saving. Original kept.\n";continue;
                 }
             }
-            if(shore&&s.arch.core)data=SurveyBoots::wrap(feet,data);
+            if(shore&&(s.arch.core||s.race.first))data=SurveyBoots::wrap(feet,data);
             auto tmp=path+".part";
             if(std::filesystem::exists(tmp)){std::cerr<<"Partial file exists. Choose a fresh path.\n";return 1;}
             std::ofstream out(tmp,std::ios::binary);
@@ -474,7 +497,7 @@ int main(int argc,char** argv){
             if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)||field.read(data,1166,32,35,34)||field.read(data,1166,32,36,34)):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
-            if(shore&&tracked!=bool(s.arch.core))return 1;
+            if(shore&&tracked!=bool(s.arch.core||s.race.first))return 1;
             if(shore&&field.terrain>=35){
                 if(!course)course.emplace();
 

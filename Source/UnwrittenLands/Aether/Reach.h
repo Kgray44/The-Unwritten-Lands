@@ -109,7 +109,7 @@ struct Reach {
         return page.str();
     }
     bool viable()const{
-        return (!model.bird.flying()||model.bird.span==separation())&&model.works.spar.valid(model.stock)&&model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
+        return (!model.race.first||model.race.site.terrain==terrain)&&(!model.bird.flying()||model.bird.span==separation())&&model.works.spar.valid(model.stock)&&model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
             model.inventory(true).Status==Quartermaster::HistoryStatus::Complete&&
             Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
     }
@@ -234,6 +234,24 @@ struct Reach {
         if(step&&!transfer(m.arch.to))return {false,"Landing refused. Charge held. Try again or fold arch."};
         model=std::move(*staged);
         return result;
+    }
+    // The terrain owner supplies the span, footing and sight result.
+    // A journal entry alone never authorizes a water withdrawal.
+    Result gauge(Id actor,Id serial,const FallLine::Site& seen,bool lower,FallLine::Point feet,
+                 Focus sight,bool dry){
+        auto& m=model;
+        if(actor!=Custody::Maker||!serial||!sight.allowed||!m.awake||!viable()||seen.terrain!=terrain||
+           seen.world!=m.stock.graph.World||seen.socket!=m.host)return {false,"Wrong survey owner or site."};
+        if(serial<=m.log.size()){
+            const auto& old=m.log[serial-1];
+            if(old.command==seen.note(lower,feet))return {true,old.message};
+            return {false,"Conflicting survey receipt."};
+        }
+        if(!dry||!sight.near||!sight.aimed||!sight.clear||serial!=m.log.size()+1||
+           (sight.expectedRules&&sight.expectedRules!=m.revision)||
+           (sight.expectedStock&&sight.expectedStock!=m.stock.graph.Revision)||
+           !m.recordGauge(seen,lower,feet))return {false,"Stow. Face the correct reach from dry ground within 2.25 m. Check the first reading."};
+        return {true,m.log.back().message};
     }
     bool command(const std::string& action,Focus sight={}){
         if(action=="lamp bearing")return false;

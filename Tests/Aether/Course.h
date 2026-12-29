@@ -83,10 +83,49 @@ struct Course {
         }
         return best;
     }
+    bool tray(const Aether::Reach& field)const{
+        auto p=field.shore.crystal;
+        for(int x:{-51,-13})for(int y:{-20,20}){
+            auto hit=ground({p.x+x,p.y+y,p.z});
+            if(!hit.valid||hit.wet||std::abs(hit.height-p.z)>5)return false;
+        }
+        return true;
+    }
+    std::optional<Aether::FallLine::Site> survey(const Aether::Reach& field)const{
+        if(field.terrain!=36||field.model.origin!=1166)return {};
+        Confluence::RunOfRiver book(q);
+        const auto span=cascade(book);
+        if(!span.valid()||millBank(span)!=field.shore)return {};
+        const auto p=field.shore.crystal;
+        Aether::FallLine::Site site{field.model.stock.graph.World,field.terrain,field.model.host,span,{},{}};
+        for(int i=span.inlet;i<=span.tail;++i){
+            const auto v=r.Path[i];
+            int depth=0;
+            const Aether::BankPoint water{int(std::round(v.X*100)),int(std::round(v.Y*100)),int(std::round(v.Z*100))};
+            auto h=ground(water,&depth);
+            if(!h.valid||!h.wet||depth<8||std::abs(h.height+depth-water.z)>2||
+               (i>span.inlet&&v.Z>r.Path[i-1].Z))return {};
+            Aether::FallLine::Point mark{water.x-p.x,water.y-p.y,water.z-p.z};
+            if(i==span.inlet)site.lip=mark;
+            if(i==span.tail)site.tail=mark;
+        }
+        if(!site.valid())return {};
+        return site;
+    }
     bool matches(const Aether::Reach& field)const{
         Confluence::RunOfRiver book(q);
         const auto span=field.terrain==36?cascade(book):first(book);
         if(!span.valid()||millBank(span)!=field.shore)return false;
+        const auto& notes=field.model.race;
+        if(notes.first){
+            const auto local=survey(field);
+            if(!local||!notes.site.matches(*local)||(notes.proof&&!tray(field)))return false;
+            const auto p=field.shore.crystal;
+            for(auto feet:{notes.upperBank,notes.lowerBank}){
+                const auto h=ground({p.x+feet.x,p.y+feet.y,p.z});
+                if(!h.valid||h.wet||h.height!=p.z+feet.z||feet.x%100||feet.y%100)return false;
+            }
+        }
         const auto oldHigh=steepest(book);
         const auto legacy="tank1 "+std::to_string(oldHigh.inlet)+" "+std::to_string(oldHigh.tail)+" "+
             std::to_string(oldHigh.millilitres)+" "+std::to_string(oldHigh.dropMm);
@@ -98,6 +137,7 @@ struct Course {
             if(field.terrain==35&&oldHigh.valid()&&e.command==legacy&&
                field.model.fall.echo==std::array<int,3>{})continue;
             if(e.command.starts_with("tank1 ")&&e.command!="tank1 "+expected)return false;
+            if(e.command.starts_with("runner2 ")&&e.command!="runner2 "+expected)return false;
             if(e.command.starts_with("runner1 ")&&e.command!="runner1 "+expected)return false;
         }
         return true;

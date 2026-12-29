@@ -1,0 +1,41 @@
+cascade
+falls
+north
+sight lip
+south
+east
+east
+east
+east
+east
+east
+east
+east
+east
+north
+north
+north
+north
+north
+north
+falls
+sight tail
+south
+south
+south
+south
+south
+south
+west
+west
+west
+west
+west
+west
+west
+west
+west
+inspect
+sketch
+fit wheel
+falls

@@ -24,6 +24,25 @@ struct Channel {
 
 struct Turbine {
     template<class Owner>
+    static Result prove(Reach& r,Id actor,Id serial,const FallLine::Site& current,Focus sight,bool supported,Owner owner){
+        const auto& m=r.model;
+        if(actor!=Custody::Maker||!serial||!sight.allowed||!m.awake||!r.viable()||
+           !m.race.site.matches(current))return {false,"Survey both ends of this exact fall."};
+        if(m.race.proof==serial)return {true,m.race.page()};
+        if(!sight.near||!sight.clear||!sight.aimed||!supported||serial!=m.log.size()+1||
+           (sight.expectedRules&&sight.expectedRules!=m.revision)||
+           (sight.expectedStock&&sight.expectedStock!=m.stock.graph.Revision)||
+           !m.race.accepts(current.span))return {false,"Check alignment, clearance and unused proof."};
+        auto next=std::make_unique<Session>(m);
+        bool staged=false;
+        if(!owner([&](Confluence::Stroke s){
+            if(staged)return false;
+            staged=next->runWheel(s,true);return staged;
+        })||!staged)return {false,"Check wheel, brake, sensor, disconnected leads and available water."};
+        r.model=std::move(*next);
+        return {true,r.model.race.page()};
+    }
+    template<class Owner>
     static Result run(Reach& r,Focus sight,Owner owner,bool store=false){
         if(!sight.clear||!sight.near||!sight.allowed||!sight.aimed||!r.viable())
             return {false,"Stand at the unobstructed runner."};

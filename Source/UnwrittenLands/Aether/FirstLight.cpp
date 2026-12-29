@@ -107,16 +107,30 @@ bool Session::millReceipt(Id installation,Id microJ,int irrigation){
         std::to_string(irrigation),"Workshop first, garden second."});
     return true;
 }
-bool Session::runWheel(Confluence::Stroke stroke){
+bool Session::recordGauge(const FallLine::Site& seen,bool lower,FallLine::Point feet){
+    if(!host||!awake||!bank||equipped||!safeRules()||works.spar.remaining||
+       seen.world!=stock.graph.World||seen.socket!=host||log.size()>=6800||save().size()>18000||
+       !race.observe(seen,lower,feet,log.size()+1))return false;
+    log.push_back({seen.note(lower,feet),race.page()});
+    return true;
+}
+bool Session::runWheel(Confluence::Stroke stroke,bool surveyed){
+    if(surveyed&&(!race.accepts(stroke)||stock.parent(52)!=53||equipped||works.spar.remaining||
+       leadCm||!works.sensor||works.automatic||works.feeding))return false;
     if(!host||!awake||!sketch||!alteration||!works.installed||works.signal||!safeRules()||
        !stroke.valid()||!Works::meshed(works.jam)||log.size()>=6800||save().size()>18000)return false;
     auto next=site.dc;
     if(next.transfer(true)!=34||next.cell.Tripped||next.cell.StoredJ>300)return false;
+    if(surveyed){
+        const double stored=next.cell.StoredJ-site.dc.cell.StoredJ,loss=next.heat-site.dc.heat;
+        if(!(stored>0&&loss>=0&&std::abs(stored+loss-34.)<1.e-7))return false;
+        race.proof=log.size()+1;race.stored=stored;race.loss=loss;
+    }
     site.dc=next;
     works.wasteJ+=stroke.grossJ()-34.;
     works.turning=true;works.signal=1;
     routedMl+=stroke.millilitres;lastRun=stroke;
-    log.push_back({"runner1 "+std::to_string(stroke.inlet)+" "+std::to_string(stroke.tail)+" "+
+    log.push_back({(surveyed?"runner2 ":"runner1 ")+std::to_string(stroke.inlet)+" "+std::to_string(stroke.tail)+" "+
         std::to_string(stroke.millilitres)+" "+std::to_string(stroke.dropMm),"Water returned downstream."});
     return true;
 }
@@ -1282,11 +1296,22 @@ bool Session::restore(const std::string& data){
             if(!(row>>board>>paid>>ml)||!next.millReceipt(board,paid,ml))return false;
             continue;
         }
-        if(anchor&&(line.starts_with("runner1 ")||line.starts_with("tank1 "))){
+        if(anchor&&line.starts_with("race1 ")){
+            std::istringstream row(line.substr(6));
+            FallLine::Site seen;seen.world=next.stock.graph.World;seen.socket=anchor;
+            FallLine::Point feet;
+            int lower;
+            auto& span=seen.span;
+            if(!(row>>lower>>seen.terrain>>span.inlet>>span.tail>>span.millilitres>>span.dropMm))return false;
+            for(auto* point:{&seen.lip,&seen.tail,&feet})if(!(row>>point->x>>point->y>>point->z))return false;
+            if(!next.recordGauge(seen,lower!=0,feet)||next.log.back().command!=line)return false;
+            continue;
+        }
+        if(anchor&&(line.starts_with("runner1 ")||line.starts_with("runner2 ")||line.starts_with("tank1 "))){
             const bool tank=line.starts_with("tank1 ");
             std::istringstream row(line.substr(tank?6:8));
             Confluence::Stroke stroke;
-            if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke)))return false;
+            if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke,line.starts_with("runner2 "))))return false;
             continue;
         }
         if(anchor&&line.starts_with("partner1 ")){
