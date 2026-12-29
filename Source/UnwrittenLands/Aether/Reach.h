@@ -93,7 +93,17 @@ struct Reach {
                 restored.model.cut==receipt&&publish(receipt,bytes);
         });
     }
+    // One private response from this installed socket. The world owner
+    // resolves the actual lamp and viewer before authorizing the pulse.
+    std::optional<double> bearing(Id socket,Id binding,Id wearer,double dx,double dy,bool present){
+        if(!present||!socket||socket!=model.host||wearer!=9||binding!=model.binding||
+           !std::isfinite(dx)||!std::isfinite(dy))return {};
+        const double cm=std::hypot(dx,dy);
+        if(cm<1||cm>3000||!model.submit(model.log.size()+1,"lamp bearing").ok)return {};
+        return std::atan2(dy,dx)*180./Kestrel::Pi;
+    }
     bool command(const std::string& action,Focus sight={}){
+        if(action=="lamp bearing")return false;
         if(action.starts_with("wire "))return false;
         auto cmd=action=="lay pair"?"wire "+std::to_string(separation()):action;
         return model.submit(model.log.size()+1,cmd,sight).ok;

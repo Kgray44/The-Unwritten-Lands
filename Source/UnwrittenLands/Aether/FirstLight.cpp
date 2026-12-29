@@ -175,7 +175,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -224,7 +224,12 @@ Result Session::apply(const std::string& c,Focus f){
     if(deck.busy()&&c=="lost footing"){
         deck.exit();return yes("Passive landing. Occupancy released.");
     }
-    if(deck.busy()&&!c.starts_with("advance ")&&!c.starts_with("walk ")&&!c.starts_with("fly ")&&
+    const bool shared=c=="invite aboard"||c=="sera accept deck"||c=="sera release deck"||c.starts_with("sera walk ");
+    const bool sailing=c=="spread sail"||c=="snub rope"||c=="reef sail"||c=="turn port"||c=="turn starboard"||
+        c=="straight"||c.starts_with("breeze ");
+    if(shared&&(!assistance||!deck.busy()))return no("Check helm and passenger consent.");
+    if(sailing&&(!weather||!deck.aloft))return no("Launch first and enable local weather.");
+    if(deck.busy()&&!shared&&!sailing&&!c.starts_with("advance ")&&!c.starts_with("walk ")&&!c.starts_with("fly ")&&
        c!="launch ship"&&c!="land ship"&&c!="leave deck"&&c!="deck light"&&c!="sun blind"&&c!="open blind")
         return no("Land and leave the deck first.");
     if(c=="dock"&&site.suspendedJ){site.dock();return yes("Cradle grounded. Brake absorbed descent.");}
@@ -290,7 +295,7 @@ Result Session::apply(const std::string& c,Focus f){
             const int pulses=int(std::min<Id>(deck.charging,seconds));
             deck.charging-=pulses;core-=10*pulses;lift.source+=8*pulses;deck.heat+=2*pulses;
         }
-        deck.tick(seconds,lift.source);
+        deck.tick(seconds,lift.source,air);
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
@@ -314,10 +319,13 @@ Result Session::apply(const std::string& c,Focus f){
     if(!host&&c=="charge rig")return no("Leave the helm and stow a sound staff with 100 J. Check rig capacity.");
     if(!host&&(c=="rig deck"||c=="strike deck"||c=="deck light"||c=="sun blind"||c=="open blind"||c.starts_with("board deck ")||deck.busy())){
         if(!f.aimed||!alteration||peak<10||!shaft||equipped||!stock.complete(shaft)||winding.fault()||
-           lift.invited||site.suspendedJ||air.left||site.invited)return no("Stow a complete staff, clear the rig and check permissions.");
+           lift.invited||site.suspendedJ||(air.left&&air.kind!="fairwind")||site.invited)return no("Stow a complete staff, clear the rig and check permissions.");
         auto staged=deck;
         int available=lift.source;
-        if(!staged.command(c,site,available))return no("Check berth, supports, energy, deck edge and flight bounds.");
+        if(!staged.command(c,site,available)){
+            if(c=="snub rope")return no("Need outward travel within 2 m, 35 J available and at most 300 N on the bollard.");
+            return no("Check berth, supports, energy, deck edge and flight bounds.");
+        }
         deck=staged;lift.source=available;
         return {true,deck.status(available)};
     }
@@ -364,6 +372,12 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&c=="lamp bearing"){
+        if(!bound||!binding||!lamp||!links||!equipped||!safeRules()||!stock.complete(shaft)||
+           winding.fault()||core<2||peak<2||elapsed<compassReady)return no("No signal. Check link, core and lamp.");
+        core-=2;--lamp;compassReady=elapsed+1;
+        return yes("Compass pulse. Staff 2 J and lantern 1 J.");
+    }
     if(host&&c=="clear trail"){
         trail={};return yes("Released. The field dissipated.");
     }

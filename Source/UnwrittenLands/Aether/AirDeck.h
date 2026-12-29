@@ -1,13 +1,17 @@
 #pragma once
 #include "Mooring.h"
+#include "FreeSail.h"
 #include <sstream>
 
 namespace Aether {
-// Solo practice. One hull shared with the test berth, one lift source
+// Bank practice. One hull shared with the test berth, one lift source
 // shared with the timber rig. Control strokes begin and end at rest.
-struct AirDeck {
+struct AirDeck : FreeSail {
+    int guest=0,bow=0,beam=0;
+    double flightMass=0;
+    bool invited=false;
     bool built=false,aloft=false;
-    int riderKg=0,x=0,y=0,fore=0,side=0,light=0;
+    int riderKg=0,fore=0,side=0,light=0;
     double leftN=0,rightN=0,heat=0,potential=0;
     int shade=0,charging=0;
     // Mechanical blind. Slats cover 75% of the opening in bright sun.
@@ -23,19 +27,30 @@ struct AirDeck {
     bool busy()const{return riderKg||aloft;}
     bool supports(const Mooring& hull,int u,int v){
         // Two longitudinal lift stations and a lateral trim limit.
+        if(guest&&u==bow&&v==beam)return false;
+        const double extra=guest*9.81;
         const double load=riderKg*9.81;
-        const double a=hull.liftLeft+load*(.5-u*.15);
-        const double b=hull.liftRight+load*(.5+u*.15);
-        if(a>1350||b>1350||std::abs(v*.30*load)>450)return false;
+        const double a=hull.liftLeft+extra*(.5-bow*.15)+load*(.5-u*.15);
+        const double b=hull.liftRight+extra*(.5+bow*.15)+load*(.5+u*.15);
+        if(a>1350||b>1350||std::abs(.30*(v*load+beam*extra))>450)return false;
         leftN=a;rightN=b;fore=u;side=v;
         return true;
     }
-    void land(){heat+=potential+pending;pending=0;remaining=dx=dy=0;potential=0;aloft=false;}
-    void exit(){land();riderKg=fore=side=0;leftN=rightN=0;}
-    void tick(Id seconds,int& source){
+    void land(){brake(flightMass);flightMass=0;heat+=potential+pending;pending=0;remaining=dx=dy=0;potential=0;aloft=false;}
+    void exit(){land();invited=false;guest=bow=beam=0;riderKg=fore=side=0;leftN=rightN=0;}
+    void tick(Id seconds,int& source,Air air={}){
         const int burn=int(std::min<Id>(seconds,light));light-=burn;heat+=burn;
         const int motor=int(std::min<Id>(seconds,shade));shade-=motor;heat+=motor;
         if(!aloft)return;
+        if(sailing){
+            while(seconds&&source>=10){
+                --seconds;source-=10;heat+=10;
+                if(!second(flightMass,air)){land();return;}
+                if(air.left)--air.left;
+            }
+            if(source<10)land();
+            return;
+        }
         if(remaining&&seconds>=Id(remaining)){
             x+=dx;y+=dy;dx=dy=remaining=0;heat+=pending;pending=0;
         }else if(remaining)remaining-=int(seconds);
@@ -46,7 +61,7 @@ struct AirDeck {
     bool command(const std::string& c,const Mooring& hull,int& source){
         if(c=="rig deck"&&!built&&!hull.suspendedJ){built=true;return true;}
         if(!built)return false;
-        if(c=="strike deck"&&!busy()&&!x&&!y&&!light&&!shade){built=false;return true;}
+        if(c=="strike deck"&&!busy()&&std::hypot(x,y)<.05&&!light&&!shade){x=y=0;built=false;return true;}
         if(c=="sun blind"&&!shade&&source>=20+(aloft?30:0)){source-=20;shade=20;return true;}
         if(c=="open blind"&&shade){heat+=shade;shade=0;return true;}
         if(c=="deck light"&&!light&&source>=30+(aloft?30:0)){source-=30;light=30;return true;}
@@ -57,20 +72,39 @@ struct AirDeck {
         }
         if(!riderKg)return false;
         if(c=="lost footing"){exit();return true;}
-        if(c=="leave deck"&&!aloft){exit();return true;}
+        if(c=="invite aboard"&&!aloft&&!guest&&!invited){invited=true;return true;}
+        if(c=="sera accept deck"&&invited&&!aloft){
+            invited=false;guest=60;bow=fore==1?-1:1;beam=0;
+            return supports(hull,fore,side);
+        }
+        if(c=="sera release deck"&&(guest||invited)){
+            land();invited=false;guest=bow=beam=0;
+            return supports(hull,fore,side);
+        }
+        if(guest&&c.starts_with("sera walk ")){
+            const int du=int(c=="sera walk fore")-int(c=="sera walk aft");
+            const int dv=int(c=="sera walk right")-int(c=="sera walk left");
+            if(!(du||dv)||std::abs(bow+du)>1||std::abs(beam+dv)>1)return false;
+            bow+=du;beam+=dv;return supports(hull,fore,side);
+        }
+        if(c=="leave deck"&&!aloft&&!guest){exit();return true;}
         if(c=="walk fore"&&fore<1)return supports(hull,fore+1,side);
         if(c=="walk aft"&&fore> -1)return supports(hull,fore-1,side);
         if(c=="walk left"&&side> -1)return supports(hull,fore,side-1);
         if(c=="walk right"&&side<1)return supports(hull,fore,side+1);
-        const double mass=hull.mass+riderKg;
-        if(c=="launch ship"&&!aloft){
+        const double mass=hull.mass+riderKg+guest;
+        if(c=="launch ship"&&!aloft&&!invited){
             const double rise=mass*9.81*.5;
             const int cost=int(std::ceil(rise/.8));
             if(source<cost+30)return false;
-            source-=cost;heat+=cost-rise;potential=rise;aloft=true;return true;
+            source-=cost;heat+=cost-rise;flightMass=mass;potential=rise;aloft=true;return true;
         }
         if(!aloft||remaining)return false;
         if(c=="land ship"){land();return true;}
+        if(c=="snub rope"&&source>=35&&snub(mass)){source-=5;heat+=5;return true;}
+        if(c=="reef sail"&&sailing){brake(mass);return true;}
+        if(helm(c))return true;
+        if(sailing)return false;
         const int forward=int(c=="fly fore")-int(c=="fly aft");
         const int across=int(c=="fly right")-int(c=="fly left");
         if((!forward&&!across)||std::abs(x+forward)>2||y+across<0||y+across>1)return false;
@@ -85,6 +119,11 @@ struct AirDeck {
         out<<"deck ("<<east()<<","<<north()<<") m "<<(aloft?"flying":"landed")<<" | "<<riderKg
            <<" kg aboard ("<<fore<<","<<side<<") | supports "<<leftN<<"/"<<rightN
            <<" N | rig "<<source<<" J, brake and losses "<<heat<<" J, beacon "<<light<<" s, blind "<<shade<<" s";
+        if(invited)out<<" | awaiting guest";
+        if(guest)out<<" | passenger "<<guest<<" kg ("<<bow<<","<<beam<<")";
+        if(tension)out<<" | last rope "<<tension<<" N over "<<stretch<<" m";
+        if(sailing)out<<" | sail "<<vx<<","<<vy<<" m/s helm "<<rudder;
+        if(windJ||sailing)out<<" | net wind "<<windJ<<" J, dissipated "<<dissipated<<" J";
         if(charging)out<<" | 10 W input, "<<charging<<" s left";
         return out.str();
     }

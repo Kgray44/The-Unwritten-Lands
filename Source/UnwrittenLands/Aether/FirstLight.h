@@ -97,6 +97,7 @@ struct Session : RuleSet {
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
     int mote=0; // free, guided, invited, orbit
+    Id compassReady=0;
     Id picked=0, shaft=0, elapsed=0, binding=0;
     int lamp=0, reserve=1200;
     // Fixed shore loom uses the regulator's one existing storage cell.
