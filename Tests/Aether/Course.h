@@ -58,6 +58,49 @@ struct Course {
         }
         return {};
     }
+    // Choose the highest fall with a dry approach, never a remote
+    // intake simply because its discharge is more convenient.
+    Confluence::Stroke cascade(const Confluence::RunOfRiver& book)const{
+        Confluence::Stroke best;
+        for(int i=0;i<q.End;++i){
+            double length=0;
+            for(int j=i+1;j<q.End;++j){
+                const auto& a=r.Path[j-1];
+                const auto& b=r.Path[j];
+                length+=std::hypot(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
+                if(!(length<=12.))break;
+                const auto span=book.propose(i,j,r.Path[i].Z-b.Z);
+                if(!span.valid()||span.dropMm<=best.dropMm)continue;
+                auto site=millBank(span);
+                if(!site)continue;
+                const auto& p=site->crystal;
+                const auto& water=site->water;
+                // Creek.cpp measures from the brass fitting's centre
+                // plus a 30 cm offset. Use the bed as a conservative end.
+                if(std::hypot(p.x-water.x,p.y-water.y,p.z+35-water.z)<=350.)best=span;
+            }
+        }
+        return best;
+    }
+    bool matches(const Aether::Reach& field)const{
+        Confluence::RunOfRiver book(q);
+        const auto span=field.terrain==36?cascade(book):first(book);
+        if(!span.valid()||millBank(span)!=field.shore)return false;
+        const auto oldHigh=steepest(book);
+        const auto legacy="tank1 "+std::to_string(oldHigh.inlet)+" "+std::to_string(oldHigh.tail)+" "+
+            std::to_string(oldHigh.millilitres)+" "+std::to_string(oldHigh.dropMm);
+        const auto expected=std::to_string(span.inlet)+" "+std::to_string(span.tail)+" "+
+            std::to_string(span.millilitres)+" "+std::to_string(span.dropMm);
+        for(const auto& e:field.model.log){
+            // Prior millbank trials also offered fill high. Preserve their
+            // exact tank receipts, but never attribute those to this study.
+            if(field.terrain==35&&oldHigh.valid()&&e.command==legacy&&
+               field.model.fall.echo==std::array<int,3>{})continue;
+            if(e.command.starts_with("tank1 ")&&e.command!="tank1 "+expected)return false;
+            if(e.command.starts_with("runner1 ")&&e.command!="runner1 "+expected)return false;
+        }
+        return true;
+    }
     Confluence::Stroke steepest(const Confluence::RunOfRiver& book)const{
         Confluence::Stroke best;
         for(int i=0;i<q.End;++i)

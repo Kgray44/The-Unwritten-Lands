@@ -7,6 +7,8 @@
 #include "Aether/Reach.h"
 #include "Aether/Unloading.h"
 #include "Tandem.h"
+#include "Aether/StudyPartner.h"
+#include "Course.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -30,12 +32,18 @@ int main(int argc,char** argv){
     std::optional<Orbit::Ticket> offer;
     Unloading pad;
     Tandem tandem;
+    StudyPartner partner;
     Id unloadId=0,expected=1;
     auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(file),{}};
-        if(shore?!reach.read(bytes,31,32,33,34):(!s.restore(bytes)||s.host))return 3;
+        if(shore&&!reach.read(bytes,31,32,33,34)){
+            if((!reach.read(bytes,1166,32,35,34)&&!reach.read(bytes,1166,32,36,34))||!s.fall.complete())return 3;
+            Course course;
+            if(!course.matches(reach))return 3;
+        }
+        if(!shore&&(!s.restore(bytes)||s.host))return 3;
     }else if(shore&&!reach.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}))return 3;
     sockaddr_un addr{};addr.sun_family=AF_UNIX;
     if(std::strlen(argv[1])>=sizeof(addr.sun_path))return 4;
@@ -49,7 +57,8 @@ int main(int argc,char** argv){
     auto& fd=fds[2].fd;
     auto release=[&]{
         if(!shore)return crew.leave(s,guest);
-        const bool released=pad.active()||tandem.handle;
+        const bool released=pad.active()||tandem.handle||partner.nonce;
+        partner={};
         pad.cancel();tandem.clear();
         offer.reset();
         return orbit.disconnect(s,guest)||released;
@@ -76,6 +85,12 @@ int main(int argc,char** argv){
                 std::istringstream in(std::string(bytes,std::min<size_t>(n,sizeof(bytes))));
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
                 if(shore){
+                    if(reach.terrain>=35){
+                        const bool ok=parsed&&partner.answer(s,guest,grant,serial,action);
+                        const std::string response=!ok?"refused study":action=="release"?"ok released":
+                            s.fall.learned?"ok pattern learned":"ok hypothesis crossed out";
+                        send(fd,response.data(),response.size(),MSG_NOSIGNAL);continue;
+                    }
                     if(parsed&&grant&&grant==tandem.handle){
                         const bool ok=(action=="accept stern"||action=="release")&&
                             tandem.answer(s,guest.connection,grant,serial,action=="accept stern");
@@ -121,7 +136,17 @@ int main(int argc,char** argv){
         auto c=std::exchange(line,{});
         if(c=="quit")break;
         bool ok=false;
-        if(shore&&c=="offer stern"){
+        // Survey journals are opened here for page review only. World
+        // actions stay with Walk's terrain, weather and intake checks.
+        if(shore&&reach.terrain>=35&&c!="save"&&c!="dismiss"){
+            const auto token=handle(++unloadId);
+            if(c=="offer study"&&fd>=0&&partner.offer(s,{9,1},guest,token)){
+                std::string text="invite "+std::to_string(token)+" mJ slow/even/quick";
+                for(auto v:partner.marks)text+=" "+std::to_string(v);
+                ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                if(!ok)partner={};
+            }
+        }else if(shore&&c=="offer stern"){
             const Id ticket=handle((Id(1)<<61)+ ++unloadId);
             if(fd>=0&&!pad.active()&&!offer&&tandem.invite(s,guest.connection,generation,ticket)){
                 const auto text="invite "+std::to_string(ticket);
