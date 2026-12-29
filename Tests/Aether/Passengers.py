@@ -155,6 +155,55 @@ def test(exe):
         assert host.returncode == 0
         print("PASS pilot-only ridge controls, cold regrant and level catch", parked)
 
+        journal = root / "built.ae"
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                for action in ("awakening","bank","inspect","sketch","recover","gather 101","assemble",
+                               "survey log","sling log","land log","saw billet","carve light","shape rudder",
+                               "ridge hull","board deck 80"):
+                    pilot(action)
+                with connect() as guest:
+                    pilot("invite aboard")
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 pack hull", "refused")
+                    reply("1 accept deck")
+                    pilot("launch ship")
+                    pilot("spread sail")
+                    pilot("bank right","refused")  # insufficient margin until passenger moves
+                    reply("2 walk right")
+                    reply("3 walk aft")
+                    pilot("bank right")
+                    pilot("nose down")
+                    state = pilot("advance 2")
+                    assert "107.676 kg" in state and "flying" in state
+                    reply("4 haul home","refused")
+                caught = host.stdout.readline().strip()
+                assert "landed" in caught and "reset catches" in caught, caught
+                pilot("launch ship","refused")
+                pilot("leave deck")
+                cold = pilot("save")[3:]
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        with start() as host:
+            try:
+                assert host.stdout.readline().strip()=="ready "+cold
+                with connect() as guest:
+                    reply("4 walk right","refused")
+                    pilot("board deck 80","refused")
+                    pilot("reset catches")
+                    pilot("haul home")
+                    pilot("pack hull")
+                    assert "rack remnants 1955515 g" in pilot("save")
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        print("PASS two-process built hull, load shift, loss, recovery and cold grant rejection", cold)
+
         mode.append("--shore")
         journal = root / "cargo.ae"
         with start() as host:

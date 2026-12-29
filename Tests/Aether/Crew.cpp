@@ -29,7 +29,7 @@ int main(int argc,char** argv){
     std::optional<Orbit::Ticket> offer;
     Unloading pad;
     Id unloadId=0,expected=1;
-    auto status=[&]{return shore?s.status():s.deck.status(s.lift.source);};
+    auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(file),{}};
