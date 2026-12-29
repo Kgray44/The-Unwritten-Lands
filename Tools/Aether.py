@@ -4,6 +4,7 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import sys
 
 root = pathlib.Path(__file__).resolve().parents[1]
 src = root / "Source/UnwrittenLands"
@@ -12,7 +13,10 @@ parser.add_argument("--play", type=pathlib.Path, metavar="JOURNAL")
 parser.add_argument("--shore", action="store_true", help="Use a measured shore fixture with --play")
 parser.add_argument("--sanitize", action="store_true")
 parser.add_argument("--candidate", action="store_true", help="Enable the pinned draft adapters in Candidate.py")
+parser.add_argument("--crew", type=pathlib.Path, metavar="SOCKET", help="Linux local pilot with --play JOURNAL")
 args = parser.parse_args()
+if args.crew and (not sys.platform.startswith("linux") or not args.play or args.shore):
+    parser.error("--crew SOCKET requires Linux and --play JOURNAL without --shore")
 if args.shore and not args.play:
     parser.error("--shore needs --play JOURNAL")
 compiler = shutil.which("g++") or shutil.which("clang++")
@@ -24,12 +28,16 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
+    names = ["FreeFlight", "Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
     model = folder / "FirstLight.o"
     subprocess.run([compiler, *flags, "-c", src / "Aether/FirstLight.cpp", "-o", model], check=True)
+    if args.crew:
+        crew = folder / "Crew"
+        subprocess.run([compiler, *flags, model, root / "Tests/Aether/Crew.cpp", "-o", crew], check=True)
+        raise SystemExit(subprocess.call([crew, args.crew, args.play]))
     for name in (["Walk"] if args.play else [*names, "Walk"]):
         exe = folder / name
         subprocess.run([compiler, *flags, model,
@@ -41,6 +49,10 @@ with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([exe], check=True)
     if args.play:
         raise SystemExit(subprocess.call([exe, args.play] + (["--shore"] if args.shore else [])))
+    if sys.platform.startswith("linux"):
+        crew = folder / "Crew"
+        subprocess.run([compiler, *flags, model, root / "Tests/Aether/Crew.cpp", "-o", crew], check=True)
+        subprocess.run([sys.executable, root / "Tests/Aether/Passengers.py", crew], check=True, timeout=30)
     for steps, expected in [
         ("awakening inspect sketch recover gather_101 keep_101 release_101 choose_101 assemble equip light aim cast "
          "invite accept revoke steer bind stow advance_20 save quit", "200 J"),

@@ -130,6 +130,11 @@ int main(int argc,char** argv){
             if(result.ok)field=std::move(next);
             return result;
         }
+        if(c=="lamp bearing"){
+            const auto a=field.bearing(s.host,s.binding,9,double(field.shore.lamp.x)-field.shore.crystal.x,
+                double(field.shore.lamp.y)-field.shore.crystal.y,true);
+            return {bool(a),a?"Lamp from workshop, "+std::to_string(*a)+" degrees from +X. Staff 2 J, lamp 1 J.":"Check signal, link and staff."};
+        }
         if(c=="invite"){
             auto offer=consent.invite(s,maker,maker,sera,{});
             if(offer)ticket=offer;
@@ -172,7 +177,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
-            std::cout<<"After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
+            std::cout<<"After binding use lamp bearing with staff equipped. After assembly try prime soles, short drop, drop test, shed rain, advance 15. Clear trail releases early.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
             std::cout<<"Mill freight: fit wheel, equip, feed, advance 14, bank soil, fit track, stow, open breaker, rig cabin, load cart, trim cart, close breaker, raise cabin, advance 4. Lower cabin and advance 4 to unload.\n";
             std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";
@@ -214,6 +219,7 @@ int main(int argc,char** argv){
             std::cout<<"Bench coupons: assay cherry natural light fresh 0 5. Replace assay with drive for a paid 1 s test.\n"
                 "cherry/ash/willow/oak/maple/birch/yew, natural/lightning/mineral/gem/fossil/glass/shed/grown/composite, "
                 "light/air/water/hold/coil, fresh/ancient/struck, grain 0..90 degrees, request 1..60 W.\n";
+            std::cout<<"Free sail: rig deck, equip, fairwind 0, stow, board deck 80, launch ship, spread sail, turn port, advance 10, straight, turn starboard, snub rope within 2 m or reef sail, land ship. Practice ambient wind: breeze 400 0 in cm/s while sailing.\n";
             std::cout<<"Airship fixture: stow, rig deck, board deck 100, walk fore, launch ship, fly fore, advance 2, fly right, advance 2, land ship, leave deck. walk left/right/aft, fly aft/left, deck light, sun blind, open blind, charge rig then advance 10, isolate rig, lost footing.\n";
             std::cout<<"Cradle: load, unload, trim, hoist, set sail, port helm, fairwind 0, advance 10, starboard helm, advance 10, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";

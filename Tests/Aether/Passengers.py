@@ -1,0 +1,108 @@
+"""Linux process test. Local Unix packets only. No engine, network or personal profiles."""
+import pathlib
+import socket
+import subprocess
+import sys
+import tempfile
+
+
+def test(exe):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        endpoint = str(root / "cabin")
+        journal = root / "only.ae"
+
+        def start():
+            return subprocess.Popen([exe, endpoint, journal], stdout=subprocess.PIPE,
+                                    stdin=subprocess.PIPE, text=True)
+
+        def connect():
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+            sock.settimeout(4)
+            sock.connect(endpoint)
+            assert sock.recv(512) == b"connected"
+            return sock
+
+        def pilot(c, expected="ok "):
+            host.stdin.write(c+"\n")
+            host.stdin.flush()
+            response = host.stdout.readline().strip()
+            assert response.startswith(expected), (c, response)
+            return response
+
+        def reply(c, expected="ok "):
+            guest.sendall(f"{grant} {c}".encode())
+            result = guest.recv(512).decode()
+            assert result.startswith(expected), (c, result)
+            return result
+
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                with connect() as guest:
+                    for cmd in ("awakening", "prepared", "rig deck", "equip", "fairwind 0",
+                                "stow", "board deck 80", "invite aboard"):
+                        pilot(cmd)
+                    grant = guest.recv(512).decode().split()[1]
+                    pilot("launch ship", "refused")
+                    pilot("sera accept deck", "refused")
+                    assert "deck (" not in reply("1 look", "refused")
+                    reply("1 release")
+                    pilot("invite aboard")
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 accept deck")
+                    reply("1 accept deck", "refused")
+                    reply("2 launch ship", "refused")
+                    reply("2 walk aft", "refused")  # occupied
+                    pilot("launch ship")
+                    pilot("spread sail")
+                    pilot("turn port")
+                    pilot("advance 6")
+                    assert "flying" in reply("2 look")
+                    pilot("save", "refused")
+                    assert not journal.exists()
+                    assert "passenger 60 kg (1,1)" in reply("2 walk right")
+                    reply("2 walk right", "refused")
+                    reply("3 walk aft")
+                    pilot("walk fore")
+                    before = pilot("advance 4")
+                    print("shared", before)
+                    assert "flying" in before and "net wind" in before
+                after = host.stdout.readline().strip()
+                assert "landed" in after and "passenger" not in after
+                assert before.split("rig ")[1].split(",")[0] == after.split("rig ")[1].split(",")[0]
+                with connect() as guest:
+                    assert "deck (" not in reply("4 look", "refused")
+                    reply("4 walk left", "refused")
+                    pilot("walk aft")
+                    pilot("invite aboard")
+                    fresh = guest.recv(512).decode().split()[1]
+                    assert fresh != grant
+                    reply("1 accept deck", "refused")
+                    grant = fresh
+                    reply("1 accept deck")
+                    reply("2 release")
+                    reply("3 release", "refused")
+                    pilot("leave deck")
+                    final = pilot("save")[3:]
+                    print("released", final)
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        for _ in range(2):
+            with start() as host:
+                try:
+                    assert host.stdout.readline().strip() == "ready "+final
+                    pilot("launch ship", "refused")
+                    pilot("save")
+                finally:
+                    host.stdin.write("quit\n")
+                    host.stdin.flush()
+            assert host.returncode == 0
+        print("PASS separate pilot host and passenger process, disconnect, regrant and two cold reads")
+
+
+if __name__ == "__main__":
+    test(sys.argv[1])
