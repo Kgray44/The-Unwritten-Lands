@@ -21,7 +21,7 @@ def refused(function, *args):
     raise AssertionError("unexpected admission")
 
 
-def smoke(files, temp, base, expected_tree):
+def smoke(files, temp, base, expected_tree, retain):
     cc = shutil.which("g++") or shutil.which("clang++")
     if not cc:
         raise SystemExit("A C++20 compiler is required.")
@@ -48,6 +48,28 @@ def smoke(files, temp, base, expected_tree):
                 target.write_bytes(packet.git("show", ":"+str(path), env=env))
         packet.git("apply", "--cached", "--reverse", "-", data=files["01-ordinary.patch"], env=env)
         assert packet.git("write-tree","--missing-ok",env=env).decode().strip()==packet.oid(base+"^{tree}")
+    if retain:
+        # Run the bare owner include without any Aether include or object.
+        # Fail closed if this test would silently substitute a missing file.
+        rill = src/"CoastRill.h"
+        assert str(rill) in retain
+        probe = [*flags, "-I", temp/src, "-x", "c++", "-fsyntax-only", "-"]
+        reference = '#include "CoastRill.h"\n'
+        raw = subprocess.run(probe, input=reference, text=True, capture_output=True)
+        if raw.returncode:
+            print("FAIL unmodified owner include",raw.stderr[:550])
+        else:
+            print("Bare header accepted by this compiler, owner drift still held")
+        for name in retain:
+            path = Path(name)
+            assert path in paths and path.is_relative_to(src) and path.suffix==".h"
+            original = packet.git("show",packet.BASE+":"+name)
+            if path==rill:
+                assert (temp/path).read_bytes().replace(
+                    b"rows,RockStrike* strike=nullptr) const", b"rows,RockStrike* strike) const")==original
+            (temp/path).write_bytes(original)
+        subprocess.run(probe, input=reference, text=True, check=True)
+        print("STUDY ONLY with base portable inputs retained", *retain)
     flags += ["-I", temp/src]
     model = temp/"model.o"
     subprocess.run([*flags, "-c", temp/unit, "-o", model], check=True)
@@ -84,9 +106,11 @@ def main():
         (temp/"extra").touch()
         refused(packet.verify, temp, files)
         base, tree = packet.BASE, manifest["trees"][1]
+        retain = []
         if args.review:
             stamp = manifest["review_only"][args.review]
             base, tree = stamp["commit"], stamp["ordinary_tree"]
+            retain = stamp["portable_drift"]
             if stamp["holds"]:
                 try:
                     packet.preflight(base, files)
@@ -98,7 +122,7 @@ def main():
             else:
                 print("Other candidate changes to review", len(packet.preflight(base,files)))
             print("REVIEW ONLY", base, tree)
-        smoke(files, temp, base, tree)
+        smoke(files, temp, base, tree, retain)
     print("PASS preimage conflicts, duplicate classification, unexpected content, truncation and reverse trees")
 
 
