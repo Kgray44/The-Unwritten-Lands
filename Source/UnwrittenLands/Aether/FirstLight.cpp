@@ -101,7 +101,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -201,7 +201,8 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
-    if(host&&Works::recognizes(c)){
+    if(host&&(Works::recognizes(c)||c.starts_with("exposure "))){
+        if(c.starts_with("cinder "))return no("No current weather sample.");
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
         if(c=="isolate"){works.feeding=false;return yes("Charger isolated.");}
         if(c=="feed"){
@@ -218,7 +219,7 @@ Result Session::apply(const std::string& c,Focus f){
         const int cost=staged.propose(c,lot,graph,links);
         if(cost<0)return no("Check support, water, contact, destination and available materials.");
         if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");
-        if(staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
+        if(lot.rainG+lot.runoffG+lot.snowG+lot.wetG+lot.vapourG+staged.packet.divertedG!=5||staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
         staged.buffer-=cost;
         works=staged;site=lot;stock=graph;
         return {true,works.report(site)};

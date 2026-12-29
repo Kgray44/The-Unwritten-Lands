@@ -1,5 +1,6 @@
 #pragma once
 #include "Outing.h"
+#include "Carrier.h"
 #include <string_view>
 #include <sstream>
 
@@ -11,12 +12,13 @@ struct Works {
     static constexpr int capacity=200;
     int buffer=0,upperG=0,cycles=0,heatRoom=0,foodHeat=100;
     int weightJ=0,signal=0;
-    bool installed=false,feeding=false,jam=false,sensor=true,automatic=false;
+    bool turning=false,installed=false,feeding=false,jam=false,sensor=true,automatic=false;
     double wasteJ=0;
+    Carrier packet;
     static constexpr const char* actions[]={
         "fit wheel","feed","isolate","bank soil","pump","gate","brake","release brake",
         "heater","fridge","greenhouse","plant","disconnect probe","attach probe","thermostat",
-        "ember","dry cloth","collect dew","lift water","lower water","cool bath","ice lid","test sled","exit sled",
+        "cinder hearth","cinder snow","cinder basin","cinder dome","ember","dry cloth","collect dew","lift water","lower water","cool bath","ice lid","test sled","exit sled",
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad"};
     static bool recognizes(std::string_view cmd){
@@ -52,6 +54,12 @@ struct Works {
             installed=true;return 0;
         }
         if(!installed)return -1;
+        if(c.starts_with("exposure ")){
+            if(signal)return -1;
+            const int cost=packet.transfer(c,s,s.wardJ,wasteJ);
+            if(cost>0){signal=1;turning=false;}
+            return cost;
+        }
         if(c=="brake"||c=="release brake"){jam=c=="brake";return 0;}
         if(c=="bank soil"&&s.soilG>=500){s.soilG-=500;s.bermG+=500;wasteJ+=10;return 10;}
         if(c=="pump"&&s.bermG>=500&&!upperG&&s.pondG==5000&&!s.waterHeatJ){
@@ -60,7 +68,7 @@ struct Works {
         if(c=="gate"&&!signal&&upperG==5000&&!s.pondG&&!s.waterHeatJ&&meshed(jam)){
             const int input=s.dc.transfer(true);
             if(input<=0||input>potential*.8||s.dc.cell.Tripped||s.dc.cell.StoredJ>300)return -1;
-            wasteJ+=potential-input;s.pondG=upperG;upperG=0;++cycles;signal=1;
+            wasteJ+=potential-input;s.pondG=upperG;upperG=0;++cycles;signal=1;turning=true;
             return 0;
         }
         if(c=="disconnect probe"||c=="attach probe"){sensor=c=="attach probe";return 0;}
@@ -94,14 +102,14 @@ struct Works {
         if(c=="test sled")return s.weather("cross");
         if(c=="exit sled")return s.weather("exit");
         if(c=="induce"&&!signal){
-            signal=1;
+            signal=1;turning=false;
             const auto cost=s.dc.transfer(true);
             return s.dc.cell.Tripped||s.dc.cell.StoredJ>300?-1:cost;
         }
         if(c=="bell"&&s.dc.cell.StoredJ>=10&&!s.vibrationJ){
             s.dc.cell.StoredJ-=10;s.vibrationJ=10;return 0;
         }
-        if(c=="shield"&&!s.wardJ){s.wardJ=50;return 50;}
+        if(c=="shield"&&s.wardJ<50){const int cost=50-s.wardJ;s.wardJ=50;return cost;}
         if(c=="raise weight"&&!weightJ&&s.bermG>=500){
             // 10 kg guided mass with a passive pawl. 50 J is 0.510 m.
             weightJ=50;wasteJ+=10;return 60;
@@ -135,6 +143,9 @@ struct Works {
            <<" | food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
            <<" cm3 | pawl "<<weightJ<<" J, ward "<<s.wardJ<<" J, support "<<reaction
            <<" Ns | bell "<<s.vibrationJ<<" J, image "<<s.projection<<" s | parcel "<<(s.away?"far":"near");
+        if(packet.radiated)out<<" | offset "<<packet.drift<<" m, delivered "<<packet.received
+            <<" J, rain "<<packet.intercepted<<" J, snow "<<s.snowG<<" g, runoff "<<s.runoffG<<" g";
+        if(packet.divertedG)out<<" | garden drain "<<packet.divertedG<<" g";
         return out.str();
     }
 };

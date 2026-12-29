@@ -12,6 +12,7 @@ int main(int argc,char** argv){
     Reach field;
     Session& s=field.model;
     Orbit consent(1);
+    std::optional<Exposure> weather=Exposure{0,0};
     std::optional<Probes> hold;
     bool trigger=false;
     int window=8;
@@ -44,6 +45,12 @@ int main(int argc,char** argv){
                 c+=" "+std::to_string(row.Member.Ref.History)+" "+std::to_string(card.Revision);break;
             }
         }
+        if(c=="calm"||c=="showers"||c=="crosswind"||c=="unknown sky"){
+            weather=c=="unknown sky"?std::nullopt:Exposure::measured(c=="crosswind"?9.:0.,c=="showers"?1.:0.);
+            return {true,"Test weather selected."};
+        }
+        if(c.starts_with("exposure "))return {false,"Use a fixture weather sample."};
+        if(weather&&c.starts_with("cinder "))c=weather->stamp(c.substr(7));
         if(c.starts_with("wire ")||c.starts_with("dormant "))return {false,"Use lay pair or unplug line."};
         if(c=="lay pair")c="wire "+std::to_string(field.separation());
         return s.submit(s.log.size()+1,c);
@@ -58,6 +65,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
+            std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
             for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
             std::cout<<"\n";

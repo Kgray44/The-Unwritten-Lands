@@ -35,15 +35,16 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
-    TWeakObjectPtr<USceneComponent> Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
+    TWeakObjectPtr<USceneComponent> Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
     FVector Column=FVector::ZeroVector;
+    double Fired=-1;
     double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=-1;
+        Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -312,7 +313,15 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     }
     if(Action==TEXT("station")){
         const auto Reading=M.works.report(M.site);
-        return FString(UTF8_TO_TCHAR(Reading.c_str()));
+        const auto Water=Position(Land,T.shore.water);
+        const auto Sample=Land.SampleEnvironment(Water);
+        FString Gauge=TEXT("Creek supply unknown");
+        if(Sample.bValid&&Sample.Water.Valid&&Sample.Water.IsCreek){
+            int32 Segment=-1;
+            const auto Supply=Land.FittedSupply(Water,Sample.Wetness,nullptr,&Segment);
+            if(Supply.IsSet())Gauge=FString::Printf(TEXT("Creek %d · %.3f m³/s · isolated race"),Segment,*Supply);
+        }
+        return Gauge+TEXT("\n")+UTF8_TO_TCHAR(Reading.c_str());
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
         R.TraceOpen=Action!=TEXT("scope")||!R.TraceOpen;
@@ -400,6 +409,7 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Ballast=Shape(Mill,{0,-18,4},{35,9,8},{93,76,52},false);
     R.Weight=Shape(Mill,{8,-10,9},{10,10,12},Copper);
     R.Bell=Shape(Mill,{7,9,79},{9,9,10},Copper);
+    R.Cinder=Shape(Mill,{0,0,0},{3,3,3},{255,155,46});
     R.Fire=Shape(Mill,{-12,15,10},{6,6,9},{237,107,17});
     R.Crop=Shape(Mill,{-12,-10,13},{5,6,18},{87,130,49});
     R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
@@ -469,6 +479,16 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
     }
     return true;
 }
+static bool FitsTray(AIsland& Land,const FRiverbank& R,ACharacter& Walker){
+    const FVector Base=Position(Land,R.Trip.shore.crystal)+FVector(-32,0,0);
+    for(const double X:{-19.,19.})for(const double Y:{-20.,20.}){
+        const auto S=Land.SampleEnvironment(Base+FVector(X,Y,0));
+        if(!S.bValid||FMath::Abs(S.FloorZ-Base.Z)>5.||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ))return false;
+    }
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ShoreMillFit),false,&Walker);
+    return !Land.GetWorld()->OverlapBlockingTestByChannel(Base+FVector(0,0,66),FQuat::Identity,
+        ECC_Visibility,FCollisionShape::MakeBox(FVector(20,24,59)),Query);
+}
 static bool RaceAccepts(const AIsland& Land,const FRiverbank& R){
     using namespace Confluence::PortV1;
     const auto& M=R.Trip.model;
@@ -532,7 +552,11 @@ void Step(AIsland& Land,double Time){
         R.Ballast->SetVisibility(M.site.bermG>0);R.Ice->SetVisibility(M.site.iceG>0);
         R.Globe->SetVisibility(M.site.sphereG>0);R.Image->SetVisibility(M.site.projection>0,true);
         R.Fire->SetVisibility(M.site.fireJ>0);
-        R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.signal?0.:360.*T.millis*.001));
+        const double Phase=(Time-R.Fired)/.16;
+        const bool Flying=!Still&&R.Fired>=0&&Phase>=0&&Phase<=1.;
+        R.Cinder->SetVisibility(Flying);
+        if(Flying)R.Cinder->SetRelativeLocation({-40.+80.*Phase,100.*M.works.packet.drift*Phase*Phase,18.});
+        R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.turning||!M.works.signal?0.:360.*T.millis*.001));
         R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
         R.Parcel->SetRelativeLocation({10,0,M.site.away?121.:10.});
         R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
@@ -629,14 +653,23 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if(Cmd=="gate"&&!RaceAccepts(Land,R))Message=TEXT("Confluence refused the transfer. Check both tanks.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
-                const auto Intent=Cmd=="lay pair"?"wire "+std::to_string(T.separation()):Cmd;
+                auto Intent=Cmd=="lay pair"?"wire "+std::to_string(T.separation()):Cmd;
+                if(Cmd.starts_with("cinder ")){
+                    const auto Weather=Land.SampleEnvironment(R.Mount->GetComponentLocation());
+                    if(Weather.bValid){
+                        const auto Reading=Aether::Exposure::measured(Weather.Wind.Y,Weather.Rain);
+                        if(Reading)Intent=Reading->stamp(Cmd.substr(7));
+                    }
+                }
                 auto Result=M.submit(M.log.size()+1,Intent,{Clear,Near,Focus});
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){
+                    if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
                     if(Air){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
