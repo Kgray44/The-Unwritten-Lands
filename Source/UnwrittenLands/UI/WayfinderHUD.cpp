@@ -1,4 +1,5 @@
 #include "WayfinderHUD.h"
+#include "../Aether/Riverbank.h"
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Integration/FoundrySession.h"
@@ -503,6 +504,7 @@ void AWayfinderHUD::OpenBook(bool Direct)
         Notify(TEXT("Menu unavailable in split screen."));
         return;
     }
+    if(auto* Land=Session->Island())FirstLight::Interrupt(*Land);
     HadCursor = PC->bShowMouseCursor;
     if (!Direct && !Session->FrontDoor && PC->GetNetMode() == NM_Standalone && !PC->IsPaused())
         OwnPause = PC->SetPause(true);

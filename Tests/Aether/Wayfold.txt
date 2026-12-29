@@ -1,0 +1,28 @@
+millbank
+inspect
+sketch
+recover
+gather 101
+assemble
+fit wheel
+fill header
+equip
+advance 1
+pulse slow
+advance 1
+pulse even
+advance 1
+pulse quick
+sketch even
+advance 1
+west
+west
+mark path
+west
+west
+mark path
+west
+west
+mark path
+advance 1
+check arch

@@ -72,10 +72,10 @@ double Charge(int Teeth,double Floor,double Flow,bool Lift)
     const auto Positive=Fit(Wire{0,Gen,Pack,1,0});
     const auto Negative=Fit(Wire{0,Pack,Gen,1,0});
     MILL(!M.StoredJ && !M.InputJ && M.CellId==Pack);
-    const FGuid World(1,2,3,4);
-    constexpr int64 Unit=1000000000;
-    FStore A{World,FGuid(1,0,0,0),0,Unit,2*Unit,Floor,1.};
-    FStore B{World,FGuid(2,0,0,0),0,0,2*Unit,0.,1.};
+    const StoreKey World{1,2,3,4};
+    constexpr std::int64_t Unit=1000000000;
+    FStore A{World,StoreKey{1,0,0,0},0,Unit,2*Unit,Floor,1.};
+    FStore B{World,StoreKey{2,0,0,0},0,0,2*Unit,0.,1.};
     FShaftPort Port(A,B);
     FRequest R{World,A.Id,B.Id,0,0,.5,Flow,4.,0.,.8};
     WorkshopWater Outlet;
@@ -104,7 +104,7 @@ double Charge(int Teeth,double Floor,double Flow,bool Lift)
     MachineRecord::Buffer Bytes;
     MILL(!MachineRecord::Capture(W,G,{1,2,G.Installation,4},Bytes));
     double Used=0.,Offered=0.,Error=0.;
-    for (uint64 Step=1;Step<=200;++Step)
+    for (std::uint64_t Step=1;Step<=200;++Step)
     {
         R.SignedM3s=Step<=80 ? Flow : 0.;
         R.RevisionA=A.Revision;

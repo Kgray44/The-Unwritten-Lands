@@ -66,11 +66,19 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Find(ACharacter& Player)
 }
 AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName)
 {
+    return Place(Player,Island,Resume,ReceiptName,nullptr);
+}
+AQuartermasterPracticeBank* AQuartermasterPracticeBank::Place(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName,const FTransform* Saved)
+{
     if(!Resume&&!ReceiptName.IsEmpty())return nullptr;
     auto* World=Player.GetWorld();auto* PC=Cast<AHorizonController>(Player.GetController());
     if(!World||Island.GetWorld()!=World||!Island.Ready||World->GetNetMode()!=NM_Standalone||!PC||!PC->IsLocalController()||!Player.HasAuthority()||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||PC->GrappleInHand()||Find(Player))return nullptr;
     if(const auto* Glider=Player.FindComponentByClass<UKestrelPractice>();Glider&&Glider->Armed())return nullptr;
-    const FVector F=Player.GetActorForwardVector().GetSafeNormal2D();const FVector R=FVector::CrossProduct(FVector::UpVector,F);const FVector C=Player.GetActorLocation()+F*255.;
+    if(Saved&&(!Saved->IsValid()||FVector::Dist(Player.GetActorLocation(),Saved->GetLocation())>500.||
+        FVector::Dist2D(Player.GetActorLocation(),Saved->GetLocation())<160.))return nullptr;
+    const FVector F=Saved?Saved->Rotator().Vector().GetSafeNormal2D():Player.GetActorForwardVector().GetSafeNormal2D();
+    const FVector R=FVector::CrossProduct(FVector::UpVector,F);
+    const FVector C=Saved?Saved->GetLocation():Player.GetActorLocation()+F*255.;
     FCollisionQueryParams Q(SCENE_QUERY_STAT(QMBankPlacement),false,&Player);
     FHitResult Floor;if(!World->LineTraceSingleByChannel(Floor,C+FVector(0,0,150),C-FVector(0,0,220),ECC_Visibility,Q)||Floor.ImpactNormal.Z<.94)return nullptr;
     const FVector Ground=Floor.ImpactPoint;
@@ -80,7 +88,8 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
         FHitResult H;const auto P=Ground+D;
         if(!World->LineTraceSingleByChannel(H,P+FVector(0,0,65),P-FVector(0,0,65),ECC_Visibility,Q)||H.ImpactNormal.Z<.90||FMath::Abs(H.ImpactPoint.Z-Ground.Z)>9.||!Dry(H.ImpactPoint))return nullptr;
     }
-    const FRotator Rotation(0,Player.GetActorRotation().Yaw,0);
+    if(Saved&&FVector::Dist(Ground+FVector(0,0,3),Saved->GetLocation())>1.)return nullptr;
+    const FRotator Rotation(0,Saved?Saved->Rotator().Yaw:Player.GetActorRotation().Yaw,0);
     if(World->OverlapBlockingTestByChannel(Ground+FVector(0,0,78),Rotation.Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(48,108,68)),Q))return nullptr;
     FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Bank=World->SpawnActor<AQuartermasterPracticeBank>(Ground+FVector(0,0,3),Rotation,Params);
@@ -201,6 +210,9 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
 }
 bool AQuartermasterPracticeBank::CanUseCrafting(const ACharacter& Player) const
 {
+#if !UE_BUILD_SHIPPING
+    if(TrialLight)return false;
+#endif
     const auto* PC=Cast<AHorizonController>(Player.GetController());
     if(Walker.Get()!=&Player||!PC||!PC->IsLocalController()||!Player.HasAuthority()||GetNetMode()!=NM_Standalone||
        !CraftingTray||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||
@@ -257,6 +269,9 @@ void AQuartermasterPracticeBank::Refresh()
 void AQuartermasterPracticeBank::Tick(float Dt)
 {
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
+#if !UE_BUILD_SHIPPING
+    if(TrialLight){bOffer=false;TickLight();return;}
+#endif
     ++Frame;const auto Fresh=Focus();const auto Offer=Delivery->PaintOffer(Fresh,Frame);bOffer=Offer.Visible;
     const auto Guide=Quartermaster::BankGuide(Delivery->Snapshot(),Offer,Fresh);
     if(CraftingFocused()){
@@ -281,6 +296,9 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
+#if !UE_BUILD_SHIPPING
+    if(TrialLight)return false;
+#endif
     if(Walker.Get()==&Player&&CraftingFocused()){
         auto* PC=Cast<AHorizonController>(Player.GetController());
         if(auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;HUD&&HUD->OpenFieldCrafting())return true;

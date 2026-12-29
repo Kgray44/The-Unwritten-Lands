@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "AudioDevice.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -129,6 +130,36 @@ void SWayfinderMenu::QuickSettings()
     Rows.Last().Hint=FWayfinderOptions::GazeTrial()
         ? TEXT("Skip menu fades and steady the camera, including head movement and sprint effects.")
         : TEXT("Skip the fade when opening a menu.");
+    if(!Session->FrontDoor&&Session->Solo()&&Session->IsReady()&&Session->Island()&&!Session->Island()->IsShowcase()){
+        const bool Enabled=FirstLight::Active(*Session->Island());
+        Add(TEXT("World rules · Aether"),[this]{
+            auto* Land=Session->Island();
+            auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
+            if(!Land||!Walker||!Session->Solo())return;
+            Applied=FirstLight::Enable(*Land,*Walker);
+            Category=Focus;
+            Show(Page,Focus);
+        },Enabled?FirstLight::Tune(*Session->Island(),TEXT("Profile")):FString(TEXT("Natural")));
+        Rows.Last().Hint=Enabled?TEXT("Choose Natural to suspend light and wind. Save the change with a Waymark."):
+            TEXT("Solo host. Choose Awakening beside your unlit lantern on a clear shore. Save with a Waymark.");
+        if(Enabled){
+            auto Rule=[this](FName Key,const TCHAR* Label,const TCHAR* Hint){
+                const auto Current=FirstLight::Tune(*Session->Island(),Key);
+                if(Current.IsEmpty())return;
+                Choice(Label,[this,Key](int32 D){
+                    if(auto* Land=Session->Island())Applied=FirstLight::Tune(*Land,Key,D);
+                    Show(Page,Focus);
+                },Current);
+                Rows.Last().Hint=Hint;
+            };
+            Rule(TEXT("Profile"),TEXT("Aether profile"),TEXT("Solo owner. Changes apply at a safe boundary. Cycle to Awakening to reset. Existing bindings keep their edition."));
+            Rule(TEXT("Peak"),TEXT("Maximum power"),TEXT("Custom · 1–60 W. New casts above the limit are refused."));
+            Rule(TEXT("Sweep"),TEXT("Wind complexity"),TEXT("Custom · radius times seconds, up to 144. Lower values restrict larger patterns."));
+            Rule(TEXT("Links"),TEXT("Linked pads"),TEXT("Custom · allow transfers between clear pads. Changing rules releases pending reservations."));
+            Rule(TEXT("Alter"),TEXT("Material changes"),TEXT("Custom · allow new mill work. Finish any crossing and lower the load first."));
+            Rule(TEXT("Weather"),TEXT("Local wind"),TEXT("Custom · allow or refuse new wind spells. Ordinary weather remains active."));
+        }
+    }
     QuickApply=Rows.Num();
     Add(TEXT("Apply"),[this]{
         if (!Session->Preferences->Apply(Draft)) SaveError=TEXT("Could not save preferences. Your changes are still here.");

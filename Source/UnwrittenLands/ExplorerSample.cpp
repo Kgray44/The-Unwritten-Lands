@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Aether/Riverbank.h"
 #include "Character/ExplorerCrouch.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/World.h"
@@ -29,6 +30,7 @@ FIslandSample AIsland::SampleContact(FVector WorldPosition,FVector* FloorNormal)
     Result.Wetness=GroundWetness(Time);
     Result.Climate=ClimateAt(Time);
     Result.bValid=true;
+    if (RiverLight) FirstLight::Wind(*this,WorldPosition,Result);
     return Result;
 }
 

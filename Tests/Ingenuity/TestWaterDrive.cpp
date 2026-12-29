@@ -32,10 +32,10 @@ int main()
     WHEEL(!D.Mount(L,Lamp,10) && D.Mount(L,Wheel,10) && !D.Mount(L,Wheel,10));
     const auto& T=D.Network();
     WHEEL(T.Valid && T.Ratios[L.Index(Gen)]==-2. && T.Generator>0.);
-    const FGuid World(1,2,3,4);
-    constexpr int64 Unit=1000000000;
-    FStore A{World,FGuid(1,0,0,0),0,Unit,2*Unit,0.,1.};
-    FStore B{World,FGuid(2,0,0,0),0,0,2*Unit,0.,1.};
+    const StoreKey World{1,2,3,4};
+    constexpr std::int64_t Unit=1000000000;
+    FStore A{World,StoreKey{1,0,0,0},0,Unit,2*Unit,0.,1.};
+    FStore B{World,StoreKey{2,0,0,0},0,0,2*Unit,0.,1.};
     FRequest R{World,A.Id,B.Id,0,0,.5,4.,4.,0.,.8};
     FShaftPort P(A,B);
     const auto First=D.Advance(P,1,A,B,R);
@@ -54,12 +54,12 @@ int main()
     const auto Equal=D.Advance(P,2,A,B,R);
     WHEEL(Equal.Accepted && Equal.Published && !Equal.FlowM3s && !Equal.TakenJ && M.Omega<Before);
     WHEEL(Equal.LightJ>0. && std::abs(Equal.DeltaKineticJ+Equal.HeatJ+Equal.LightJ)<1.e-8);
-    for (uint64 Tick=3;Tick<80 && M.Turning;++Tick) WHEEL(D.Advance(P,Tick,A,B,R).Published);
+    for (std::uint64_t Tick=3;Tick<80 && M.Turning;++Tick) WHEEL(D.Advance(P,Tick,A,B,R).Published);
     WHEEL(!M.Turning && M.Omega==0. && M.InputJ==First.TakenJ && std::abs(M.Balance(T))<1.e-8);
     // Independent reverse outlet. Neither the stores nor the datum of
     // the original trial change when the reverse fixture is exercised.
-    FStore Empty{World,FGuid(3,0,0,0),0,0,2*Unit,0.,1.};
-    FStore Full{World,FGuid(4,0,0,0),0,Unit,2*Unit,0.,1.};
+    FStore Empty{World,StoreKey{3,0,0,0},0,0,2*Unit,0.,1.};
+    FStore Full{World,StoreKey{4,0,0,0},0,Unit,2*Unit,0.,1.};
     FShaftPort Other(Empty,Full);
     WaterDrive Return;
     WHEEL(Return.Mount(L,Wheel,20));

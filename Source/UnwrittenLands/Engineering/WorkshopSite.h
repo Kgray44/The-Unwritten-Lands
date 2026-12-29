@@ -18,7 +18,7 @@ struct FWorkshopSite
     FTransform Pose=FTransform::Identity;
     const char* Why="No workshop site surveyed";
 
-    bool Find(AIsland& Island,ACharacter& Player,double ViewYaw)
+    bool Find(AIsland& Island,ACharacter& Player,double ViewYaw,const FVector* Saved=nullptr)
     {
         if (Cabinet.IsValid()) return Fail("Workshop already installed");
         *this=FWorkshopSite{};
@@ -39,10 +39,11 @@ struct FWorkshopSite
 
         // Keep the player in place. Try the sight line first, then fan out
         // to either side, with a fixed bound even on a crowded shoreline.
-        for (int I=0;I<24;++I)
+        for (int I=0;I<(Saved?1:24);++I)
         {
             const double Yaw=ViewYaw+((I+1)/2)*(I%2 ? 15. : -15.);
-            if (!Survey(Island,Player,FRotator(0.,Yaw,0.).Quaternion())) continue;
+            if (!Survey(Island,Player,FRotator(0.,Yaw,0.).Quaternion(),Saved)) continue;
+            if (Saved && !Pose.GetLocation().Equals(*Saved,1.)) return Fail("Saved footing changed");
             Site=&Island;
             WorldId=Island.WorldId;
             Digest=Island.Digest;
@@ -144,10 +145,10 @@ private:
             Floor->GetComponentTransform().Equals(GroundPose,.01);
     }
 
-    bool Survey(AIsland& Island,ACharacter& Player,FQuat Facing)
+    bool Survey(AIsland& Island,ACharacter& Player,FQuat Facing,const FVector* Saved)
     {
         UWorld& Scene=*Island.GetWorld();
-        FVector Origin=Player.GetActorLocation()+Facing.RotateVector({180.,128.,0.});
+        FVector Origin=Saved?*Saved:Player.GetActorLocation()+Facing.RotateVector({180.,128.,0.});
         FCollisionQueryParams Filter;
         Filter.AddIgnoredActor(&Player);
         UGenesisTerrain* Terrain=nullptr;

@@ -264,6 +264,8 @@ struct Readout
 {
     V force{},moment{},buoyancyCentre{},reactionNs{},airForce{},weightShift{};
     double volume=0,ground=0,bladeN=0;
+    double jetN=0.,jetJ=0.;
+    V jetReactionNs{};
     double pressureN[2]{}; // one signed normal force per blade
 };
 struct Load
@@ -377,8 +379,13 @@ struct Load
         }
     }
 };
+inline bool intake(const Water (&water)[Contacts])
+{
+    for(const auto& p:water)if(!p.wet||!(p.surface-p.bed>=.55)||!std::isfinite(p.flow.length()))return false;
+    return true;
+}
 inline Readout advance(State& s,const Hull& h,const Water (&water)[Contacts],
-                       const Stroke (&strokes)[2],const Water (&blades)[2],Rig rig,double dt)
+                       const Stroke (&strokes)[2],const Water (&blades)[2],Rig rig,double dt,double poweredSeconds=0.)
 {
     h.draft();
     Load l{h,s,dt};
@@ -402,6 +409,19 @@ inline Readout advance(State& s,const Hull& h,const Water (&water)[Contacts],
     s.rates.x+=(r.moment.x/I.x-1.25*s.rates.x)*dt;
     s.rates.y+=(r.moment.y/I.y-1.6*s.rates.y)*dt;
     s.rates.z+=(r.moment.z/I.z-.48*s.rates.z)*dt;
+    // Symmetric outlets through the centre of mass. A 4 kg/s stream
+    // receives the opposite impulse. At most 10 W of a prepaid 15 W input
+    // reaches the water and hull. Include the impulse self-work term.
+    if(poweredSeconds>0. && poweredSeconds<=dt && (h.count==1||h.count==2) && r.volume>0. && intake(water))
+    {
+        const double slip=std::abs((s.velocity-flow).yaw(-s.yaw).x+r.force.x*dt/h.mass());
+        const double cost=.5*(.25+poweredSeconds/h.mass());
+        const double thrust=20./(slip+std::sqrt(slip*slip+40.*cost));
+        r.jetN=thrust*poweredSeconds/dt;
+        r.jetReactionNs=V{-thrust*poweredSeconds,0,0}.yaw(s.yaw);
+        r.jetJ=poweredSeconds*thrust*(slip+thrust*cost);
+        r.force.x+=r.jetN;
+    }
     s.velocity=s.velocity+r.force.yaw(s.yaw)*(dt/h.mass());
     s.heel+=dt*s.rates.x;
     s.trim+=dt*s.rates.y;

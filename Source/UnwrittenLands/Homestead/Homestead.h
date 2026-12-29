@@ -192,6 +192,14 @@ public:
     bool CoversGroundHerb(const FBox& IslandLocalBoundsCm) const;
     const FHomeLedger& State() const { return Ledger; }
     AIsland& Island() const;
+    AHomeAssembly* PlacedLantern(FGuid Id) const
+    {
+        const auto* Found=Parts.Find(Id);
+        const auto* Item=Ledger.Find(Id);
+        return Found && IsValid(Found->Get()) && Item && Item->Kind==EHomeKind::Lantern &&
+            Item->Builder==Host() && (*Found)->Piece==*Item ? Found->Get() : nullptr;
+    }
+    bool HasLightRoom() const { return Lamps.Num()<LightLimit; }
     FString Propose(const AHorizonController& PC,const FHomeRequest& R,FHomePiece& Out,
                     EHomeAlignment Mode=EHomeAlignment::Auto) const;
     FString Apply(AHorizonController& PC,const FHomeRequest& R,FGuid Author,

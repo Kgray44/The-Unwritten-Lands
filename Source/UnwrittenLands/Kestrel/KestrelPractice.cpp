@@ -1,4 +1,5 @@
 #include "KestrelPractice.h"
+#include "../Aether/Riverbank.h"
 #include "../Horizon.h"
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
@@ -267,6 +268,7 @@ double UKestrelPractice::PilotAnchorGapCm() const
 }
 void UKestrelPractice::ReleaseFlightMovement()
 {
+    if(Island.IsValid()&&Walker.IsValid())FirstLight::CutWing(*Island.Get(),*Walker.Get());
     ReleasePilotOrientation();
     if(Movement.IsValid()&&bAirOverride){
         Movement->AirControl=PriorAirControl;
@@ -373,7 +375,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     GroundNormal=Island->GetActorTransform().TransformVectorNoScale(GroundNormal);
     const double FloorRate=GroundNormal.Z>.3?-(GroundNormal.X*V.X+GroundNormal.Y*V.Y)/GroundNormal.Z:0.;
     LastClosingMs=(V.Z-FloorRate)*.01;
-    const double Speed=(V*.01-FVector(Sample.Wind.X,Sample.Wind.Y,0.)).Size();
+    const FVector SampledAir(Sample.Wind.X,Sample.Wind.Y,Sample.LocalVerticalMps.Get(0.));
+    const double Speed=(V*.01-SampledAir).Size();
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
@@ -381,14 +384,16 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const int Strength=Pref?Pref->GliderSmoothing:65;
     const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
     const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
-    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2,Bank,Strength,Hold.Pitch);
+    auto LoadedRig=Rig;
+    LoadedRig.MassKg+=FirstLight::HarnessKg(*Island.Get(),*Walker.Get());
+    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&LoadedRig,1.2,Bank,Strength,Hold.Pitch);
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
-        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
+        State.NextSeconds,Dt,{V.X,V.Y,V.Z},{SampledAir.X,SampledAir.Y,SampledAir.Z},1.2,Facts,
         {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
     FlightAge+=Dt;
-    const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
+    const auto Proposal=Kestrel::ProposeMovement(LoadedRig,State,F);
     if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){
         UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(Proposal.Valid&&ClearWing(&Proposal.Next.Wing)));
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
@@ -397,7 +402,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     // Commit the terminal fold atomically: do not reacquire flight orientation
     // or add a stale aerodynamic force on the first fully folded native frame.
     if(State.Equipment.Mode==Kestrel::Phase::Folded){Fold(Dt);return;}
-    const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
+    const FVector Wind=SampledAir;
     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
     const double Blend=1.-FMath::Exp(-5.*Dt);
     VisualLoad.PressurePa=FMath::Lerp(VisualLoad.PressurePa,Proposal.Forces.PressurePa*(1.+.12*FMath::Clamp(double(Sample.Gust),0.,1.)),Blend);
@@ -419,7 +424,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
     const auto A=Proposal.AccelerationCmS2;
-    Movement->AddForce(FVector(A.x,A.y,A.z)*Movement->Mass);
+    const auto Assist=FirstLight::WingAssist(*Island.Get(),*Walker.Get(),Proposal,F,LoadedRig.MassKg,Sample.Rain);
+    Movement->AddForce((FVector(A.x,A.y,A.z)+Assist)*Movement->Mass);
     ShowWing(Dt);
     if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f ground=(%.2f,%.2f,%.2f) trim=%.1f spine=%.1f flap=%.1f bank=%.1f alpha=%.1f stall=%d flare=%d"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN,V.X*.01,V.Y*.01,V.Z*.01,WingPitchDegrees(),SpinePitchDegrees(),FlapDegrees(),WingBankDegrees(),Proposal.Forces.AlphaRad*180./Kestrel::Pi,int(Proposal.Forces.Stalled),int(SurfaceControl.Flaring));
 }

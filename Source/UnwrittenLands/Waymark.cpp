@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Aether/Riverbank.h"
 #include "Character/ExplorerCrouch.h"
 #include "Driftwood/Dugout.h"
 #include "Spindrift.h"
@@ -144,7 +145,7 @@ bool Store(UWaymark* Mark, FString& Last)
     TArray<uint8> Data;
     if (UGameplayStatics::DoesSaveGameExist(Slot,0) ||
         !UGameplayStatics::SaveGameToMemory(Mark,Data) || Data.Num()>65536 ||
-        !UGameplayStatics::SaveDataToSlot(Data,Slot,0)) return false;
+        !FirstLight::VerifySave(*Mark,Data) || !UGameplayStatics::SaveDataToSlot(Data,Slot,0)) return false;
     TArray<uint8> Check;
     if (!UGameplayStatics::LoadDataFromSlot(Check,Slot,0) || Check!=Data) return false;
     TraceReturn(TEXT("saved"),*Mark);
@@ -292,6 +293,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     auto* Homes=FindComponentByClass<UHomestead>();
     if (!Homes || Homes->NeedsSave() || Destination.HomeData.Num()>8192) return false;
+    TSharedPtr<FRiverbank> PendingLight;
+    if (!FirstLight::Decode(Destination,PendingLight)) return false;
     if (AHorizonController::FieldTrial())
         if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
@@ -397,6 +400,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         if (!Found) return Restore();
     }
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
+    FirstLight::Commit(*this,MoveTemp(PendingLight));
     if (Outgoing.IsValid()) Outgoing->Destroy();
     Walker->GetCharacterMovement()->StopMovementImmediately();
     if (auto* Spray=ShoreSpray.Get()) Spray->CancelFootfall(*Walker);
@@ -488,6 +492,8 @@ void AHorizonController::SaveWaymark()
     if (CoveReturn() && Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
+    if (!FirstLight::Capture(*Island,*Mark))
+    { JourneyResult(TEXT("Stow, wait for calm and stop the workshop. Unplug water generator leads. Earlier saves kept.")); return; }
     const bool Saved=Store(Mark,LastSlot);
     if (Saved) Homes->MarkSaved();
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);

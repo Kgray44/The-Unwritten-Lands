@@ -18,7 +18,7 @@ class WorkshopWater
     const Bench* Station=nullptr;
     const Port* Outlet=nullptr;
     Stamp Live{};
-    uint64 Consumer=0;
+    std::uint64_t Consumer=0;
     double RadiusM=0.;
     bool Shut=false;
 
@@ -51,7 +51,7 @@ public:
     WorkshopWater()=default;
     WorkshopWater(const WorkshopWater&)=delete;
     WorkshopWater& operator=(const WorkshopWater&)=delete;
-    bool Bind(Bench& W,Grant G,Stamp Seen,Spatial::Id Wheel,Port& Supply,uint64 Load)
+    bool Bind(Bench& W,Grant G,Stamp Seen,Spatial::Id Wheel,Port& Supply,std::uint64_t Load)
     {
         auto& C=W.C;
         if (Station || !Load || Seen!=W.View.Seen || Seen!=Spatial::Detail::Mark(G,C) ||
@@ -80,7 +80,7 @@ public:
         Live=W.View.Seen;
         return true;
     }
-    WaterDrive::Interval Advance(Bench& W,Grant G,Port& Supply,uint64 Tick,
+    WaterDrive::Interval Advance(Bench& W,Grant G,Port& Supply,std::uint64_t Tick,
                                  Store& A,Store& B,const Request& R)
     {
         if (!Owns(W,G) || &Supply!=Outlet || W.C.Power.Trip) return {};

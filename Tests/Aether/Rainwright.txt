@@ -1,0 +1,34 @@
+millbank
+inspect
+sketch
+recover
+gather 101
+assemble
+fit wheel
+fill header
+advance 1
+inscribe Wick 1 1
+equip
+pulse slow
+advance 1
+pulse even
+advance 1
+pulse quick
+sketch even
+advance 1
+light
+aim
+cast
+steer
+bind
+advance 1
+score Rainwright
+cue 0 spire 8
+cue 0 lamp 3 8
+cue 8 chime 1
+cue 9 dew 1
+cue 10 lamp 5 3
+engineering
+rehearse 9
+seal score
+share score

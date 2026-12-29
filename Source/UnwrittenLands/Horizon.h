@@ -21,6 +21,7 @@
 #include "Radiance/GoldenCoast.h"
 #include "Horizon.generated.h"
 
+namespace Confluence { class RunOfRiver; struct Stroke; }
 namespace ReelHost { struct FAccess; struct FSession; }
 
 class UProceduralMeshComponent;
@@ -97,6 +98,7 @@ struct FIslandSample
     double FloorZ = 0.;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     FVector2D Wind = FVector2D::ZeroVector;
+    TOptional<double> LocalVerticalMps;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
     float Gust = 0.f;
     UPROPERTY(BlueprintReadOnly, Category="Explorer")
@@ -200,6 +202,8 @@ public:
     FReelRecord Reel;
     UPROPERTY()
     TArray<uint8> HomeData;
+    UPROPERTY()
+    TArray<uint8> RiverLight;
     UPROPERTY()
     FGuid WorldId;
     UPROPERTY()
@@ -362,6 +366,12 @@ public:
     // Experimental drainage query only. An empty path means no viable outlet.
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
+    // A single world-owned split and downstream return. Only the
+    // receiver callback can publish work, never a read of FittedSupply.
+    bool ReadRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,bool Greatest,
+        Confluence::Stroke& Best,FVector& Lip,FVector& Tail,uint64& Stamp);
+    bool DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Mount,
+        TFunctionRef<bool(const Confluence::Stroke&)> Take,bool Store,bool Surveyed=false);
     // Only enrich a winning Channel sample from the current island.
     TOptional<double> FittedSupply(const FVector& WorldCm,double Wetness,FVector2D* Direction=nullptr,int32* Segment=nullptr) const;
 
@@ -535,6 +545,7 @@ public:
     int32 AuthoredRevision = 1;
     UPROPERTY(ReplicatedUsing=OnRep_Recipe, BlueprintReadOnly, Category="Island")
     FGuid WorldId;
+    TSharedPtr<struct FRiverbank> RiverLight;
     bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback,struct FWoodlandReturn* Pending=nullptr);
 
 protected:
@@ -586,6 +597,7 @@ private:
     bool SampleGround(const FVector& WorldPosition,double& Height,double Time,FCoastalWater* Contact,
                       FVector2D* CoastalDriftMps=nullptr,FVector* FloorNormal=nullptr) const;
     double CreekPitch=0.;
+    TSharedPtr<Confluence::RunOfRiver> ChannelRunner;
     TArray<FVector> ChannelPath;
     TArray<double> ChannelSupply; // dry fitted section targets, never a reservoir
     void BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TArray<int32>& Faces,

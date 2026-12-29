@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Aether/Riverbank.h"
 #include "../Integration/FoundrySession.h"
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
@@ -147,6 +148,36 @@ void SWayfinderMenu::GameplayMaterials()
         if(Trial.Next)Add(TEXT("View crafted objects"),[this]{GameplayMaterialCategory=2;Show(EFieldPage::FieldInventory);});
         Add(TEXT("Save field journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Field journal saved."):TEXT("Journal not saved.");Show(Page,Focus);},TEXT("Immutable receipt"));
     }else{
+        if(Island&&FirstLight::Active(*Island)){
+            if(const auto Core=FirstLight::ReadCore(*Island);Core.IsSet()){
+                Add(Core->Seated?TEXT("Detach crystal from staff"):TEXT("Seat crystal in staff"),
+                    [this,Seen=Core.GetValue()]{
+                        if(auto* Land=Session->Island())Feedback=FirstLight::MoveCore(*Land,Seen);
+                        Show(Page,Focus);
+                    },FString::Printf(TEXT("#41 · %d / 600 J"),Core->Joules));
+                Rows.Last().Hint=TEXT("Charge stays with the removable crystal.");
+            }
+            const auto Members=FirstLight::Twigs(*Island);
+            if(!Members.IsEmpty()){
+                const auto Act=[this](FirstLight::FTwig Seen,bool Toggle){
+                    if(auto* Land=Session->Island())Feedback=FirstLight::Choose(*Land,Seen,Toggle);
+                    Show(Page,Focus);
+                };
+                for(const auto& Member:Members){
+                    const TCHAR* Grain=Member.Item==101?TEXT("scarred"):Member.Item==102?TEXT("smooth"):TEXT("cut");
+                    Add(FString::Printf(TEXT("Cherry · %s #%llu"),Grain,Member.Item),
+                        [Act,Member]{Act(Member,false);},Member.Selected?TEXT("Selected"):TEXT("Choose for staff"));
+                    Rows.Last().Hint=FString::Printf(TEXT("Source %llu · history %llu · stack of %d"),
+                        Member.Tree,Member.History,Members.Num());
+                    Add(Member.Protected?TEXT("Release keepsake"):TEXT("Keep this branch"),
+                        [Act,Member]{Act(Member,true);},FString::Printf(TEXT("#%llu"),Member.Item));
+                }
+            }
+            Add(TEXT("Riverbank · staff and crystal"),[this]{
+                LeafMessage.Reset();Show(EFieldPage::Grimoire);
+            },TEXT("World stock"));
+            Rows.Last().Hint=FirstLight::Pack(*Island);
+        }
         const TCHAR* Categories[]={TEXT("Twigs"),TEXT("Fibers"),TEXT("Woven baskets")};
         Choice(TEXT("Pack section"),[this](int32 D){GameplayMaterialCategory=(GameplayMaterialCategory+D+3)%3;GameplayMaterialPage=0;Show(Page,Focus);},Categories[GameplayMaterialCategory]);
         const int32 Count=GameplayMaterialCategory==0?int32(Trial.Twigs.Count):GameplayMaterialCategory==1?int32(Trial.Fiber.Count):int32(Trial.Next);

@@ -335,7 +335,7 @@ struct Motion
     using Pack=Copper::PackDC;
     // Energy belongs to an installed ID, never to an undo snapshot or a slot.
     std::uint32_t CellId=0;
-    double StoredJ=0.;
+    double StoredJ=0.,ExportedJ=0.;
     double HeightM=0.,LiftJ=0.,TensionN=0.;
     bool Stalled=false;
     bool Electric=false;
@@ -365,7 +365,7 @@ struct Motion
         if (T.Motor.Rotor>=0 || T.Motor.Cell>=0) return LampPower[I];
         return T.Generator>0. ? OutputW*(T.Lamps[I]/T.Generator) : 0.;
     }
-    double Balance(const Train& T) const {return InputJ-Kinetic(T)-HeatJ-LightJ-StoredJ-LiftJ;}
+    double Balance(const Train& T) const {return InputJ-Kinetic(T)-HeatJ-LightJ-StoredJ-LiftJ-ExportedJ;}
     void Stop(const Train& T)
     {
         HeatJ+=Kinetic(T);

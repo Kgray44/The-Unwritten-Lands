@@ -72,11 +72,60 @@ void SWayfinderMenu::Developer()
             }, TEXT("Showcase"));
         if (Authority && Island->GetNetMode() == NM_Standalone)
         {
+            if(auto* Player=Session->PC->GetCharacter()){
+                if(auto* Existing=AQuartermasterPracticeBank::Find(*Player)){
+                    if(Existing->HasLight()){
+                        Add(TEXT("Grimoire · First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
+                            if(Weak.IsValid())Reopen(Weak->LightPage());
+                        },TEXT("Field notes"));
+                        Rows.Last().Hint=Existing->LightPage();
+                        const TWeakObjectPtr<AQuartermasterPracticeBank> Book=Existing;
+                        Choice(TEXT("Practice actions"),[this,Book](int32 D){
+                            if(Book.IsValid())Reopen(Book->EditLight(8,D));
+                        },Existing->LightSetting(8));
+                        Rows.Last().Hint=Existing->LightSetting(8)==TEXT("Scribe mill")?
+                            TEXT("Face the brass cup with your staff. Repeat Guide ink. Open both leaves together. Cover to pause the light."):
+                            TEXT("Lift shop · make the coils before Slipway. Slipway alone supplies a kit. Walkable deck supplies the whole craft.");
+                        const auto Record=Existing->LightSetting(9);
+                        if(!Record.IsEmpty()){
+                            Choice(TEXT("Lift shop · trace a part"),[this,Book](int32 D){
+                                if(Book.IsValid())Reopen(Book->EditLight(9,D));
+                            },TEXT("Inspect"));
+                            Rows.Last().Hint=Record;
+                        }
+                        const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
+                            TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
+                        for(int32 Field=0;Field<6;++Field){
+                            Choice(Labels[Field],[this,Book,Field](int32 D){
+                                if(Book.IsValid())Reopen(Book->EditLight(Field,D));
+                            },Existing->LightSetting(Field));
+                            Rows.Last().Hint=Field==5?TEXT("Solo host only. Applies at a safe step. Natural suspends the lamp. Select Awakening to reset."):
+                                TEXT("Change a discovered pattern. Existing lanterns retain the edition they received.");
+                        }
+                        Add(TEXT("Bookmark both patterns"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(6,0));});
+                        Add(TEXT("Recall bookmark"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(7,0));});
+                        Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
+                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Stow, land, leave the deck and step off. Check the journal if saving still fails."));
+                        },TEXT("Solo journal"));
+                    }
+                }else for(bool Resume:{false,true}){
+                    Add(Resume?TEXT("Resume First Light"):TEXT("First Light at the bank"),[this,Resume]{
+                        auto* Walker=Session->PC->GetCharacter();auto* Land=Session->Island();
+                        if(!Walker||!Land)return;
+                        if(AQuartermasterPracticeBank::CreateLight(*Walker,*Land,Resume)){Session->HUD->CloseFieldMenu();return;}
+                        Reopen(Resume?TEXT("Stand 2–4 m from the saved bank with equipment stowed. Check journal and clear ground."):
+                            TEXT("Check clear level dry ground and stow equipment."));
+                    },TEXT("Solo practice"));
+                }
+            }
             Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); MaterialHistoryReturn=EFieldPage::Developer; Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
             Add(TEXT("Quartermaster delivery bank"),[this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();if(!Walker||!Land)return;
-                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){Bank->Destroy();Reopen(TEXT("Practice bank packed away."));return;}
+                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
+                    if(!Bank->CanPackLight()){Reopen(TEXT("Land, release the helm and step off the deck first."));return;}
+                    Bank->Destroy();Reopen(TEXT("Practice bank packed away."));return;
+                }
                 if(AQuartermasterPracticeBank::Create(*Walker,*Land)){Session->HUD->CloseFieldMenu();return;}
                 Reopen(TEXT("Stand on level dry ground, with clear space ahead and other equipment stowed."));
             },TEXT("Solo physical trial"));
@@ -84,7 +133,7 @@ void SWayfinderMenu::Developer()
             if(auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr){
                 if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
                     const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
-                    Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
+                    if(!Bank->HasLight())Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
                 }else{
                     const auto DeliveryNames=AQuartermasterPracticeBank::PracticeReceiptNames();
                     if(!DeliveryNames.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){

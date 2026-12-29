@@ -1,0 +1,135 @@
+#pragma once
+#include "../Quartermaster/InstallationReceipt.h"
+#include "../Homestead/HomeSpan.h"
+#include "Receiver.h"
+#include "Mooring.h"
+#include "Keepsake.h"
+#include "InkPress.h"
+#include "Observatory.h"
+#include "WeatherLot.h"
+#if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
+#include "../Architect/Beam.h"
+#endif
+#include <cmath>
+#include <string>
+
+namespace Aether {
+// SI equilibrium fixture. Moving the right grip closer to the centre
+// redistributes load. A passive catch is required before motion.
+struct Reactions { double left,right,work; };
+inline Reactions reactions(double kg,double centre,double span,double rise){
+    if(!(kg>0&&kg<=10000&&centre>=0&&centre<=span&&span>0&&span<=100&&rise>=0&&rise<=100))return {};
+    const double weight=kg*9.81,right=weight*centre/span;
+    return {weight-right,right,weight*rise};
+}
+struct Lift {
+    bool invited=false,partner=false,sling=false,raised=false;
+    int source=2500,heat=0;
+    Quartermaster::InstallationReceipt receipt{};
+    Quartermaster::MemberStack rack{1,501,1,70,1};
+    Quartermaster::InstalledSet bay{1,600,1};
+    Quartermaster::ItemHistory prior{1,510,505,70,1,3000,4000,9,Quartermaster::HistoryKind::Gathered};
+    HomeSpan::Pose pose{{3240,80,80}};
+    bool blocked=false;
+    explicit Lift(std::uint64_t world=1){
+        rack.World=bay.World=prior.World=world;
+        rack.Members[0]={{505,510}};
+        prior.Facts={Quartermaster::KnownLength|Quartermaster::KnownMass,100000,3240,0,0};
+    }
+    void advance(std::uint64_t seconds){
+        if(!raised)return;
+        const int draw=int(std::min<std::uint64_t>(source,std::min<std::uint64_t>(seconds,250)*10));
+        source-=draw;heat+=draw;
+        if(!source)release();
+    }
+    bool raise(){
+        if(blocked||rack.Count!=1||rack.Members[0].Ref.Item!=prior.Item||bay.Count)return false;
+        const auto force=reactions(100,1.5,sling?3:4,2);
+        if(!partner||raised||receipt.Transaction||source<force.work||force.left>500||force.right>500)return false;
+        source-=int(std::round(force.work));raised=true;return true;
+    }
+    void release(){
+        if(raised)heat+=1962; // passive brake, no refund
+        raised=invited=partner=false;
+    }
+    bool install(unsigned posts){
+        using namespace Quartermaster;
+        if(!raised||!partner||receipt.Transaction||rack.Count!=1||bay.Count)return false;
+        // Outriggers span 4 m. The actual transverse timber clears 3.24 m.
+        const HomeSpan::Seat seat{1500,1620,0,100,2600};
+        const HomeSpan::Opening seats{seat,seat,80,60,100,100};
+#if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
+        const Architect::Survey survey{rack.World,1,500,6,bay.Assembly,2,3,14,15,rack.Id,9,9,
+            rack.Material,1,rack.Revision,bay.Revision,1,1,rack.Members[0].Ref,
+            {3240,80,80},seats,{{0,0,500},0},0,1,{40},{41},{42}};
+        const auto check=Architect::Inspect({survey,pose},survey,posts,[&](HomeSpan::Pose){
+            return blocked?HomeSpan::Block::Collision:HomeSpan::Block::Clear;
+        });
+        if(!check.Fit.Ready())return false;
+#else
+        if(blocked||!HomeSpan::Bearing(seats,pose,posts,0).Ready())return false;
+#endif
+        const auto timber=prior.Item;
+        InstallationOrder order{rack.World,bay.Assembly,bay.Revision,rack.Revision,2,511,2,5000,9};
+        order.Observed=prior.Facts;
+        auto plan=InstallMember(rack,bay,PickMembers(rack,{&timber,1},true),prior,order,{true,true,true,true});
+        auto next=MakeInstallationReceipt(plan,order,77,true);
+        if(!ValidInstallationReceipt(next))return false;
+        receipt=next;rack=next.Stack;bay=next.Assembly;prior=next.Event;raised=false;release();return true;
+    }
+};
+
+// Isolated receiving fixtures. Each accepted operation is applied to a
+// candidate copy before the caller commits the cost and the changed lot.
+struct Outing : WeatherLot, Mooring, Passage, Observatory, Keepsake {
+    InkPress press;
+    int soilG=2000,bermG=0,plantWaterG=0,nutrients=2;
+    Circuit dc;
+    Artisan::Plot plot{1,303,1,1,0,10};
+    bool habitat=true;
+    int vibrationJ=0,wardJ=0,reactionNs=0;
+    int projection=0;
+    void advance(std::uint64_t seconds){
+        auto tick=[&](int& value){value-=int(std::min<std::uint64_t>(seconds,value));};
+        tick(projection);tick(aurora);tick(petals);tick(vibrationJ);
+        if(written&&!inkG)tick(inkJ);
+        press.advance(seconds);
+        thaw(seconds);
+    }
+    int propose(const std::string& c,bool wearer,Custody& stock){
+        if(change(c,wearer))return 0;
+        if(wearer||c=="pendant"||c.starts_with("dedicate ")||c=="gift"||c=="mix"||c=="expose"||c=="write")
+            return craft(c,wearer,stock,heatJ);
+        if(int cost=weather(c);cost>=0)return cost;
+        if(c=="earth"&&!protectedPlot&&soilG>=500){soilG-=500;bermG+=500;return 10;}
+        if(c=="shade"||c=="restore habitat"){habitat=c=="restore habitat";return 0;}
+        if(c=="grow"&&pondG>=100&&nutrients){
+            const Artisan::GrowthInterval interval{plot.World,plot.Member,plot.Generation,plot.Revision,
+                plot.Epoch,plot.Epoch+1,2,2,14-plot.VolumeCm3};
+            auto growth=Artisan::Grow(plot,interval,{true,true,true,true,habitat});
+            if(growth.Status!=Artisan::GrowthStatus::Applied||growth.State.LastAddedCm3!=2)return -1;
+            plot=growth.State;pondG-=100;plantWaterG+=100;--nutrients;return 10;
+        }
+        if(c=="disconnect"||c=="contact"){dc.contact=c=="contact";dc.lastA=0;return 0;}
+        if(c=="sensor off"||c=="sensor on"){dc.meter=c=="sensor on";return 0;}
+        if(c=="move cell"||c=="return cell"){dc.separationCm=c=="move cell"?300:250;return 0;}
+        if(c=="reroute"){dc.cutCm=dc.separationCm;return 0;}
+        if(c=="detune"||c=="tune"||c=="overdrive"){
+            dc.turns=c=="detune"?3.:c=="tune"?13.6/3.:6.;return 0;
+        }
+        if(c=="reset breaker"&&!dc.contact&&dc.cell.Tripped){dc.cell.Tripped=0;return 0;}
+        if(c=="coil"||c=="bench lamp")return dc.transfer(c=="coil");
+        if(c=="ring"&&!vibrationJ&&dc.cell.StoredJ>=10){dc.cell.StoredJ-=10;vibrationJ=10;return 0;}
+        if(c=="ward"&&!wardJ){wardJ=50;return 50;}
+        if(c=="intercept"&&wardJ>=50){wardJ-=50;reactionNs+=10;heatJ+=100;return 0;} // 1 kg at 10 m/s
+        if(c=="tower"&&!projection){projection=20;return 20;}
+        if(c=="link")return commit(stock);
+        if(auto outcome=repair(c,stock,dc);outcome>=0)return outcome;
+        if(c=="load"||c=="unload")return cargo(stock,c=="load")?0:-1;
+        if(c=="trim"&&!suspendedJ)return measure(stock,true)?0:-1;
+        if(c=="hoist")return hoist();
+        return -1;
+    }
+    std::string readout()const;
+};
+}

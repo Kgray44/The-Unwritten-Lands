@@ -19,6 +19,21 @@ public:
     AQuartermasterPracticeBank();
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
     static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false,const FString& ReceiptName=FString());
+#if !UE_BUILD_SHIPPING
+    static AQuartermasterPracticeBank* CreateLight(ACharacter& Player,AIsland& Island,bool Resume);
+    bool StartLight(const AIsland& Land,bool Resume);
+    bool SaveLight() const;
+    bool CanPackLight() const;
+    FString LightPage() const;
+    FString EditLight(int32 Field,int32 Delta);
+    FString LightSetting(int32 Field) const;
+    bool PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const;
+    bool HasLight() const {return TrialLight.IsValid();}
+private:
+    TSharedPtr<struct FBankLight> TrialLight;
+    void TickLight();
+public:
+#endif
     bool SavePractice() const;
     static bool HasPracticeReceipt();
     static TArray<FString> PracticeReceiptNames();
@@ -41,6 +56,7 @@ public:
     virtual void Tick(float Dt) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    static AQuartermasterPracticeBank* Place(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName,const FTransform* Saved);
     bool Initialize(ACharacter& Player);
     bool RestorePractice(const FString& ReceiptName);
     bool SavePracticeAt(int64 RequestedTick) const;
