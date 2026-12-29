@@ -285,6 +285,9 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
     Change(TEXT("Workshop · hold at battery post 0"),TEXT("ready workshop charge"),0);
     Change(TEXT("Prepare · wind"),TEXT("ready autumn"),0);
+    Change(TEXT("Enable stern assist · at brass"),TEXT("ready enable jet"),0);
+    Change(TEXT("Stern assist · solo · hold for 15 W"),TEXT("ready stern jet"),0);
+    Change(TEXT("Lock stern assist · at brass"),TEXT("ready disable jet"),0);
     Change(TEXT("Bow light · solo helm · hold for 5 W"),TEXT("ready bow light"),0);
     Change(TEXT("Fair wind · aim downriver · 200 J"),TEXT("ready fairwind"),0);
     Change(TEXT("Prepare · heat and water"),TEXT("ready ember"),0);

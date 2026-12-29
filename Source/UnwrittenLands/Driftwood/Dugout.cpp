@@ -1,4 +1,5 @@
 #include "Dugout.h"
+#include "../Aether/Riverbank.h"
 #include "../Character/ExplorerCrouch.h"
 #include "GameFramework/PlayerInput.h"
 #include "WetWood.h"
@@ -572,6 +573,7 @@ bool ADugout::Act(ACharacter& Walker,EDriftwoodAction Key)
         if (GetActorTickInterval()>0.f) SetActorTickInterval(0.f);
         I=Seats[0].Rider ? 1:0;
         Reading={};
+        ++Roster;
         Drivers[I]=Walker.GetController();
         Seats[I].Rider=&Walker;
         Seats[I].Side=Seats[I].PreviousSide=I ? -1:1;
@@ -729,13 +731,18 @@ bool ADugout::Integrate(float DeltaSeconds)
     const int Steps=FMath::Clamp(FMath::CeilToInt(Dt*120.),1,30);
     const double Step=Dt/Steps;
     const auto Before=Sim;
+    double Assist=0.;
+    if (Waterway->RiverLight && GetNetMode()==NM_Standalone && HasAuthority())
+        Assist=FirstLight::Stern(*Waterway.Get(),*this,Now,Dt,Driftwood::intake(Points));
     V Impulse{};
     double PressureNs[2]{};
     for (int J=0;J<Steps;++J)
     {
         for (int I=0;I<2;++I) Strokes[I]=Stroke(I,Now-Dt+(J+.5)*Step);
         const auto Start=Sim;
-        Last=advance(Sim,Form,Points,Strokes,Blades,{Raised,Sheet,Helm},Step);
+        const double Powered=FMath::Min(Assist,Step);
+        Assist-=Powered;
+        Last=advance(Sim,Form,Points,Strokes,Blades,{Raised,Sheet,Helm},Step,Powered);
         for (int I=0;I<2;++I)
         {
             PressureNs[I]+=Last.pressureN[I]*Step;

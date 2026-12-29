@@ -164,7 +164,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -303,6 +303,12 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&(c=="enable jet"||c=="disable jet")){
+        if(!safeRules()||equipped||!sketch||!stock.complete(shaft)||!f.aimed)
+            return no("Stow a complete staff and face the fitting.");
+        jetEnabled=c=="enable jet";
+        return yes(jetEnabled?"Stern assist enabled. Board alone, release then hold for 15 W.":"Stern assist locked.");
+    }
     if(host&&c.starts_with("wire ")){
         int length=0;
         auto end=c.data()+c.size();
@@ -553,6 +559,7 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
+    if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl
         <<" mL, garden "<<works.gardenMl<<" mL, shaft "<<millMicroJ*1.e-6<<" J";
     if(host&&(leadCm||site.dc.cell.StoredJ>0))
@@ -610,6 +617,12 @@ bool Session::restore(const std::string& data){
         }
         if(anchor&&(line=="relay trip"||line=="relay sample")){
             if(!next.relay(line=="relay trip"))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("jet1 ")){
+            Id craft;
+            std::istringstream row(line.substr(5));
+            if(!(row>>craft)||!next.jetPulse(craft))return false;
             continue;
         }
         if(anchor&&line=="bow5"){

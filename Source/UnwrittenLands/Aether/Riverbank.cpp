@@ -3,6 +3,7 @@
 #include "WorkshopTap.h"
 #include "RigImage.h"
 #include "BowLight.h"
+#include "SternDrive.h"
 #include "../Driftwood/Dugout.h"
 #include "../Engineering/WindwardWorkshop.h"
 #include "../Hydrology/ShaftPort.h"
@@ -37,6 +38,7 @@ struct FRiverbank {
     Ingenuity::Forge::Spatial::Stamp MillSeen{};
     uint64 TankRevision=0;
     Aether::BowLight Bow;
+    Aether::SternDrive Jet;
     Aether::RigImage PendingBoard;
     bool Paired=false;
     TUniquePtr<Confluence::PortV1::FShaftPort> Outlet;
@@ -60,7 +62,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Tap.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
+        Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -99,7 +101,7 @@ void Interrupt(AIsland& Land){
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
     if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
-    R.Tap.reset();R.Bow.reset();R.Drive=-1;
+    R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.Wait=true;
@@ -388,7 +390,7 @@ FString Page(const AIsland& Land){
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
     "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill"};
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble","workshop charge","equip","fairwind","stow","test float","run stream","bow light","fill header","drive mill","enable jet","stern jet","disable jet"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -640,6 +642,26 @@ static bool TakeStroke(const FGuid& World,FRiverbank& R,double Joules){
         FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7&&
         R.Outlet->TakeJ(R.Stroke,M.host,Upper,Lower,Joules);
 }
+static Aether::Pilot PilotOf(ADugout& Boat,AController& Driver){
+    return {Identity(Boat.WorldIdentity()),Identity(Boat.CraftIdentity()),Driver.GetUniqueID(),
+        Boat.CrewGeneration(),Boat.Crew(),true,true};
+}
+double Stern(AIsland& Land,ADugout& Boat,double Now,double Dt,bool Wet){
+    if(!Active(Land)||Boat.Island()!=&Land||!(Now>=0.&&Now<1.e15))return 0;
+    auto& R=*Land.RiverLight;
+    if(!R.Jet.pressing)return 0;
+    auto* C=R.Reader.Get();
+    auto* PC=C?Cast<AHorizonController>(C->GetController()):nullptr;
+    auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;
+    FVector Socket;
+    if(!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||HUD->IsGestureWheelOpen()||
+       HUD->DeviceActive()||HUD->ConstructionActive()||PC->GetViewTarget()!=C||
+       PC->IsPaused()||PC->bShowMouseCursor||!C->InputEnabled()||PC->IsInputKeyDown(R.Back)||
+       !PC->IsInputKeyDown(R.Act)||!FreeKeys(*PC,R)||!Boat.SoloBow(*C,Socket)){
+        R.Jet.reset();return 0;
+    }
+    return R.Jet.supply(R.Trip.model,PilotOf(Boat,*PC),uint64(Now*1000.),Dt,Wet);
+}
 void Step(AIsland& Land,double Time){
     if(!Current(Land)){Release(Land);return;}
     auto& R=*Land.RiverLight;
@@ -676,7 +698,7 @@ void Step(AIsland& Land,double Time){
     if(!T.interlock(SpanClear)){Interrupt(Land);return;}
     const double Now=Time*1000.;
     if(R.Last>=0&&(Now<R.Last||Now-R.Last>250.)){
-        R.Drive=-1;R.Bow.reset();R.Tap.reset();R.Wait=true;
+        R.Drive=-1;R.Jet.reset();R.Bow.reset();R.Tap.reset();R.Wait=true;
     }
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
@@ -687,7 +709,7 @@ void Step(AIsland& Land,double Time){
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
         if(M.works.rail.direction)T.command("stop cart");
-        R.Tap.reset();R.Bow.reset();R.Drive=-1;R.Reader=C;R.Wait=true;
+        R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
@@ -753,7 +775,8 @@ void Step(AIsland& Land,double Time){
     }
     if(R.Drive>=0&&!Still)R.CrankArm->SetRelativeRotation(FRotator(0,0,360.*(Time-R.Drive)));
     const bool BowSelected=std::string_view(ActionAt(R.Index))=="bow light";
-    if(BowSelected&&C->GetAttachParentActor()){
+    const bool JetSelected=std::string_view(ActionAt(R.Index))=="stern jet";
+    if((JetSelected||BowSelected)&&C->GetAttachParentActor()){
         auto* Boat=Cast<ADugout>(C->GetAttachParentActor());
         if(!Boat||Boat->Island()!=&Land||!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||
            HUD->IsGestureWheelOpen()||HUD->DeviceActive()||HUD->ConstructionActive()||
@@ -766,6 +789,14 @@ void Step(AIsland& Land,double Time){
         R.Tap.reset();R.Wait=true;R.Drive=-1;
         const Aether::Helm Seat{Identity(Boat->WorldIdentity()),Identity(Boat->CraftIdentity()),true,true,true,true};
         const bool Held=PC->IsInputKeyDown(R.Act);
+        if(JetSelected){
+            R.Spark->SetVisibility(false,true);
+            const bool Allowed=R.Jet.control(M,PilotOf(*Boat,*PC),uint64(Now),Held);
+            if(PC->WasInputKeyJustPressed(R.Act))
+                HUD->Notify(Allowed?TEXT("Stern assist · 15 W in deep water. Release to stop."):
+                    TEXT("Enable at the brass. Check charge and stow. Release to rearm."));
+            return;
+        }
         const bool On=R.Bow.light(M,Seat,uint64(Now),Held);
         if(On){
             R.Spark->SetWorldLocation(Bow);R.Spark->SetIntensity(475.f);
@@ -775,7 +806,8 @@ void Step(AIsland& Land,double Time){
             HUD->Notify(On?TEXT("Bow light · 5 W. Release to stop."):TEXT("Check stowed staff and charge. Release to rearm."));
         return;
     }
-    if(R.Bow.craft){R.Bow.reset();R.Spark->SetVisibility(false,true);}
+    R.Jet.reset();
+    if(R.Bow.craft){R.Jet.reset();R.Bow.reset();R.Spark->SetVisibility(false,true);}
     const bool Available=HUD&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&
         !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!PC->GrappleInHand()&&!PC->IsRefittingReel()&&
         C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
@@ -872,7 +904,7 @@ void Step(AIsland& Land,double Time){
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
                 Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
             const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
-            const bool Kit=Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Kit=Cmd=="enable jet"||Cmd=="disable jet"||Runner||Cmd=="test float"||Aether::Works::recognizes(Cmd)||Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -881,7 +913,8 @@ void Step(AIsland& Land,double Time){
             const bool Clear=(!Look&&!Casting)||(Visible(Start,Goal,SocketAction?Lamp:nullptr)&&
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
-            if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
+            if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
+            else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
                 Message=TEXT("Check direction, water and people along the track.");

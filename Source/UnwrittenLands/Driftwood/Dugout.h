@@ -80,6 +80,7 @@ public:
     bool Launch(AIsland& Water);
     bool Arrive(ACharacter& Walker);
     int32 SeatOf(const ACharacter* Walker) const;
+    uint64 CrewGeneration() const { return Roster; }
     bool SoloBow(const ACharacter& Walker,FVector& Socket)const;
     bool CanBoard(const ACharacter* Walker) const;
     bool ShoreExit(ACharacter& Walker,FVector& Safe) const;
@@ -110,6 +111,7 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Timber;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Oar[2];
     UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Sail;
+    uint64 Roster=1;
     UPROPERTY(Replicated) FDriftwoodSeat Seats[2];
     UPROPERTY(Replicated) FVector2D Attitude=FVector2D::ZeroVector;
     UPROPERTY(Replicated) bool Raised=false;

@@ -74,6 +74,8 @@ struct Session : RuleSet {
     Id routedMl=0;
     bool impound(Confluence::Stroke stroke);
     bool millReceipt(Id installation,Id microJ,int irrigation);
+    bool jetEnabled=false;
+    Id jetPulses=0,lastHull=0;
     Id waterBoard=0,millMicroJ=0;
     Confluence::Stroke lastRun;
     Air air;
@@ -124,10 +126,20 @@ private:
         log.push_back({high?"relay trip":"relay sample","Float sampled."});
         return true;
     }
+    friend struct SternDrive;
+    bool jetPulse(Id craft){
+        if(!craft||!jetEnabled||!host||!awake||!safeRules()||!alteration||equipped||peak<15||
+           stock.parent(900)!=9||stock.core.joules<15||!stock.complete(shaft)||winding.fault()||
+           log.size()>=6800||save().size()>18000)return false;
+        stock.core.joules-=15;++stock.core.revision;
+        ++jetPulses;lastHull=craft;
+        log.push_back({"jet1 "+std::to_string(craft),"Paid stern assist."});
+        return true;
+    }
     friend struct BowLight;
     bool bowPulse(){
         if(!host||!awake||!sketch||!safeRules()||equipped||peak<5||stock.core.joules<5||
-           !stock.complete(shaft)||winding.fault()||log.size()>=6800||save().size()>18000)return false;
+           stock.parent(900)!=9||!stock.complete(shaft)||winding.fault()||log.size()>=6800||save().size()>18000)return false;
         stock.core.joules-=5;++stock.core.revision;
         log.push_back({"bow5","Bow light paid for one second."});
         return true;

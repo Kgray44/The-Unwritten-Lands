@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 class AIsland;
 class ACharacter;
+class ADugout;
 class UWaymark;
 struct FIslandSample;
 struct FRiverbank;
@@ -38,6 +39,7 @@ bool Sketched(const AIsland& Land);
 FString Share(const AIsland& Land);
 FString Edit(AIsland& Land,const FString& Action,int Delta=0);
 bool Active(const AIsland& Land);
+double Stern(AIsland& Land,ADugout& Boat,double Now,double Dt,bool Wet);
 void Step(AIsland& Land,double Time);
 void Release(AIsland& Land);
 void Interrupt(AIsland& Land);
