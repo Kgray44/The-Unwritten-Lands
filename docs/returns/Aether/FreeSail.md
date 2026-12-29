@@ -1,5 +1,6 @@
 # The crossing · Wind, passengers and a way home
 
+See [A turn above the bank](Altitude.md) for the subsequent heading brake, height controls and shore guest session. This page covers the original locked-heading mode.
 Hosted portable play. These are Linux practice processes using the production model. They do not establish Unreal multiplayer, rendering or physical contact.
 
 ## First flight
