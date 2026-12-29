@@ -495,15 +495,28 @@ static bool FitsTray(AIsland& Land,const FRiverbank& R,ACharacter& Walker){
     return !Land.GetWorld()->OverlapBlockingTestByChannel(Base+FVector(0,0,66),FQuat::Identity,
         ECC_Visibility,FCollisionShape::MakeBox(FVector(20,24,59)),Query);
 }
-static bool RaceAccepts(const AIsland& Land,const FRiverbank& R){
+// The two pads belong to the same physically installed rig. Recheck
+// collision on reservation and on arrival, even when a save held the mark.
+static bool PadClear(AIsland& Land,const FRiverbank& R){
+    const auto& S=R.Trip.model.site;
+    const auto To=Position(Land,R.Trip.shore.crystal)+FVector(-49,S.away?-30.:30.,14);
+    const auto Ground=Land.SampleEnvironment(To);
+    if(!Ground.bValid||Ground.FloorZ>To.Z-5||
+       (Ground.Water.Valid&&Ground.Water.SurfaceZ>To.Z-5))return false;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherLanding),false);
+    return !Land.GetWorld()->OverlapBlockingTestByChannel(To,FQuat::Identity,ECC_Visibility,
+        FCollisionShape::MakeBox(FVector(5,5,5)),Query);
+}
+static bool RaceAccepts(const FGuid& World,const FRiverbank& R){
     using namespace Confluence::PortV1;
     const auto& M=R.Trip.model;
+    if(!World.IsValid()||M.stock.graph.World!=Identity(World)||M.host!=Identity(R.Lamp))return false;
     if(M.works.upperG!=5000||M.site.pondG!=0)return false;
     FGuid Tail=R.Lamp;Tail.D^=0x5a291a73;
     const uint64 Rev=uint64(M.works.cycles);
-    FStore Upper{Land.WorldId,R.Lamp,Rev,5000000,5000000,Aether::Works::head,.1};
-    FStore Lower{Land.WorldId,Tail,Rev,0,5000000,0.,.1};
-    const auto Flow=Confluence::PortV1::Commit(Upper,Lower,{Land.WorldId,Upper.Id,Lower.Id,Rev,Rev,1.,.005,.005,0.,.8});
+    FStore Upper{World,R.Lamp,Rev,5000000,5000000,Aether::Works::head,.1};
+    FStore Lower{World,Tail,Rev,0,5000000,0.,.1};
+    const auto Flow=Confluence::PortV1::Commit(Upper,Lower,{World,Upper.Id,Lower.Id,Rev,Rev,1.,.005,.005,0.,.8});
     return Flow.IsSet()&&Flow->SignedUL==5000000&&Upper.VolumeUL==0&&Lower.VolumeUL==5000000&&
         FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7;
 }
@@ -565,7 +578,7 @@ void Step(AIsland& Land,double Time){
         R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.turning||!M.works.signal?0.:360.*T.millis*.001));
         R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
         const auto& Rail=M.works.rail;
-        R.Rail->SetVisibility(Rail.fitted,true);
+        if(R.Rail->IsVisible()!=Rail.fitted)R.Rail->SetVisibility(Rail.fitted,true);
         const auto Car=FVector(0,-30.+Rail.stop*15.,2.+Rail.height(Rail.stop)*100.);
         R.Cart->SetRelativeLocation(Car);
         R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?Car+FVector(-17,Rail.centered?0.:5.,14):
@@ -665,7 +678,9 @@ void Step(AIsland& Land,double Time){
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
-            else if(Cmd=="gate"&&!RaceAccepts(Land,R))Message=TEXT("Confluence refused the transfer. Check both tanks.");
+            else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
+                Message=TEXT("Destination blocked. Parcel stays on its original pad.");
+            else if(Cmd=="gate"&&!RaceAccepts(Land.WorldId,R))Message=TEXT("Confluence refused the transfer. Check both tanks.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
@@ -680,6 +695,11 @@ void Step(AIsland& Land,double Time){
                 auto Result=M.submit(M.log.size()+1,Intent,{Clear,Near,Focus});
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){
+                    if(Aether::Works::recognizes(Cmd)){
+                        const auto& W=M.works;
+                        Message=FString::Printf(TEXT("%s · bench %d J · cell %.1f J · upper %d g"),
+                            UTF8_TO_TCHAR(Cmd.c_str()),W.buffer,M.site.dc.cell.StoredJ,W.upperG);
+                    }
                     if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
                     if(Air){
                         R.Column=C->GetActorLocation();
@@ -706,6 +726,30 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRaceGate,"Unwritten.Aether.RaceGate",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherRaceGate::RunTest(const FString&)
+{
+    const FGuid World(33,15,2,7);
+    FRiverbank Site;
+    Site.Lamp=FGuid(132,19,13,32);
+    auto& Reach=Site.Trip;
+    if(!Reach.open(11,FirstLight::Identity(World),13,FirstLight::Identity(Site.Lamp),
+        {{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    TestFalse(TEXT("No header charge"),FirstLight::RaceAccepts(World,Site));
+    for(auto Action:{"inspect","sketch","recover","gather 101","assemble","fit wheel","equip",
+                     "feed","advance 14","bank soil","pump","stow"})
+        if(!TestTrue(UTF8_TO_TCHAR(Action),Reach.command(Action)))return false;
+    TestFalse(TEXT("Wrong world"),FirstLight::RaceAccepts(FGuid(1,1,1,1),Site));
+    if(!TestTrue(TEXT("Confluence agrees on head and volume"),FirstLight::RaceAccepts(World,Site)))return false;
+    if(!TestTrue(TEXT("Wheel accepted"),Reach.command("gate")))return false;
+    TestFalse(TEXT("No reuse of released water"),FirstLight::RaceAccepts(World,Site));
+    TestTrue(TEXT("Cell accepts generator output"),FMath::Abs(Reach.model.site.dc.cell.StoredJ-21.6)<1.e-7);
+    if(!Reach.command("lay pair")||!Reach.tick(3000))return false;
+    TestTrue(TEXT("Lamp received work"),Reach.model.site.dc.light>20.9&&Reach.model.site.dc.cell.StoredJ==0.);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherWaymarkRoundTrip,"Unwritten.Aether.WaymarkRoundTrip",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherWaymarkRoundTrip::RunTest(const FString&)
