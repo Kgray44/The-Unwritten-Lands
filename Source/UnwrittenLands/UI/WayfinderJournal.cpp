@@ -274,6 +274,7 @@ void SWayfinderMenu::Grimoire()
         });
         Rows.Last().Hint=Detail;
     };
+    Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     Change(TEXT("Water drive · hold at battery post 0"),TEXT("ready drive mill"),0);

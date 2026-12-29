@@ -57,13 +57,17 @@ struct FRiverbank {
     FVector Column=FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
     double Fired=-1,NextWeather=0;
+    bool Escort=false;
+    FGuid NextLantern;
+    double SearchAt=-1,GuidedAt=-1;
+    void Untrack(){NextLantern.Invalidate();SearchAt=GuidedAt=-1;}
     double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
     bool Wait=true;
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
+        Untrack();Escort=false;NextWeather=0;Tap.reset();Jet.reset();Bow.reset();Parts.Reset();Ripples.Reset();Reeds.Reset();Reader.Reset();Wait=true;Drive=Fired=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -102,7 +106,7 @@ void Interrupt(AIsland& Land){
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
     if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
-    R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;
+    R.Untrack();R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
     if(R.Spark.IsValid())R.Spark->SetVisibility(false,true);
     R.Wait=true;
@@ -411,6 +415,16 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
+    if(Action==TEXT("escort")){
+        R.Untrack();R.Escort=!R.Escort;R.Wait=true;
+        for(int32 I=1;I<WorkStart;++I){
+            if(std::string_view(ActionAt(I))=="light"&&std::string_view(ActionAt(I-1))=="equip"){
+                R.Index=I-1;break;
+            }
+        }
+        return R.Escort?TEXT("Equip, select Light, aim and cast. Walk past unlit lanterns. Steer ends following."):
+            TEXT("Following off. Light stays on your aim.");
+    }
     if(Action.StartsWith(TEXT("ready "))){
         const FString Which=Action.Mid(6);
         for(int32 I=0;I<ActionCount;++I)if(Which==UTF8_TO_TCHAR(ActionAt(I))){
@@ -435,6 +449,8 @@ FString Edit(AIsland& Land,const FString& Action,int D){
                 *Q.Reach,*Q.DischargeM3s,*Q.AlongMps,Q.DepthM);
         if(M.routedMl)Gauge+=FString::Printf(TEXT("\nRunner %d → %d · %d mm · %llu mL returned total"),
             M.lastRun.inlet,M.lastRun.tail,M.lastRun.dropMm,uint64(M.routedMl));
+        if(M.works.divertedMl)Gauge+=FString::Printf(TEXT("\nStored route %d → %d · %d mm · %.3f J to workshop"),
+            M.works.inlet,M.works.tail,M.works.fallMm,double(M.millMicroJ)*1.e-6);
         return Gauge+TEXT("\n")+UTF8_TO_TCHAR(Reading.c_str());
     }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
@@ -646,6 +662,60 @@ static bool TakeStroke(const FGuid& World,FRiverbank& R,double Joules){
     return Flow.IsSet()&&Flow->SignedUL==5000000&&Upper.VolumeUL==0&&Lower.VolumeUL==5000000&&
         FMath::Abs(Flow->AvailableJ-.8*Aether::Works::potential)<1.e-7&&
         R.Outlet->TakeJ(R.Stroke,M.host,Upper,Lower,Joules);
+}
+// One existing hand-paid emitter. Eligibility comes from the current
+// Homestead ledger. This never writes an assembly or binds another socket.
+static FVector EscortPoint(AIsland& Land,UHomestead& Homes,FRiverbank& R,ACharacter& Walker,
+                           FVector Tip,double Time,bool Reduced)
+{
+    const FVector Forward=Walker.GetActorForwardVector(),Right=Walker.GetActorRightVector();
+    const FVector Eye=Walker.GetPawnViewLocation();
+    const auto Clear=[&](FVector A,FVector B){
+        FCollisionQueryParams Trace(SCENE_QUERY_STAT(AetherEscort),false,&Walker);
+        return !Land.GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(4.f),Trace);
+    };
+    const auto Point=[&](FGuid Id,FVector& Out){
+        if(!Id.IsValid()||!Homes.HasLightRoom()||(Id==R.Lamp&&(R.Trip.model.bound||R.Trip.model.leadCm)))return false;
+        auto* Lamp=Homes.PlacedLantern(Id);
+        if(!Lamp||Lamp->Piece.Active||HomeRules::Packed(Lamp->Piece))return false;
+        Out=Lamp->GetActorLocation()+FVector(0,0,38);
+        return FVector::DistSquared(Tip,Out)<280.*280.&&
+            FVector::DotProduct(Forward,Out-Eye)>-35.&&Clear(Tip,Out);
+    };
+    if(Time>=R.SearchAt||Time<R.GuidedAt){
+        R.SearchAt=Time+.20;
+        FGuid Chosen{};
+        double Best=280.*280.;
+        int32 Checks=0;
+        for(const auto& Item:Homes.State().Pieces){
+            if(Item.Kind!=EHomeKind::Lantern||Item.Active||HomeRules::Packed(Item)||
+               FVector::DistSquared(Tip,Land.GetActorLocation()+Item.At)>325.*325.)continue;
+            if(++Checks>12)break;
+            FVector At;
+            if(!Point(Item.Id,At))continue;
+            // A small hysteresis keeps an equidistant pair from flickering.
+            const double Cost=FVector::DistSquared(Tip,At)*(R.NextLantern==Item.Id ? .8 : 1.);
+            if(Cost<Best){Best=Cost;Chosen=Item.Id;}
+        }
+        R.NextLantern=Chosen;
+    }
+    FVector Goal;
+    if(!Point(R.NextLantern,Goal)){
+        Goal=Tip;
+        for(const double Side:{.45,-.45,1.,-1.}){
+            const auto Test=Eye+Forward*(115.-55.*FMath::Abs(Side))+Right*(90.*Side)+FVector(0,0,12);
+            if(Clear(Tip,Test)&&Clear(Eye,Test)){Goal=Test;break;}
+        }
+    }
+    const double Dt=Time-R.GuidedAt;
+    R.GuidedAt=Time;
+    if(Reduced)return Goal;
+    const auto Last=R.Spark->GetComponentLocation();
+    const auto From=Dt>0.&&Dt<=.25&&FVector::DistSquared(Last,Tip)<300.*300.&&Clear(Tip,Last)?Last:Tip;
+    const auto Step=From+(Goal-From).GetClampedToMaxSize(350.*FMath::Clamp(Dt,0.,.10));
+    if(Clear(From,Step)&&Clear(Tip,Step))return Step;
+    return From+(Tip-From).GetClampedToMaxSize(35.);
 }
 static Aether::Pilot PilotOf(ADugout& Boat,AController& Driver){
     return {Identity(Boat.WorldIdentity()),Identity(Boat.CraftIdentity()),Driver.GetUniqueID(),
@@ -977,9 +1047,10 @@ void Step(AIsland& Land,double Time){
         HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(ActionAt(R.Index)),UTF8_TO_TCHAR(Status.c_str())));
     }
     R.Shaft->SetVisibility(M.equipped,true);
-    if(!M.mote)R.Spark->SetVisibility(false,true);
+    if(!M.mote){R.Untrack();R.Spark->SetVisibility(false,true);}
     if(M.mote){
-        const auto Goal=M.mote==2?Socket:Free;
+        const auto Goal=M.mote==2?Socket:
+            (R.Escort&&M.mote==1?EscortPoint(Land,*H,R,*C,Tip,Time,Still):Free);
         R.Spark->SetWorldLocation(Visible(Tip,Goal,M.mote==2?Lamp:nullptr)?Goal:Tip);
         R.Spark->SetIntensity(95.f*M.book.light.watts);R.Spark->SetVisibility(true,true);
     }
