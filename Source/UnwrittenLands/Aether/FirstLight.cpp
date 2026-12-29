@@ -436,7 +436,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
     if(!focus.allowed)return no("Permission denied.");
-    if(focus.expectedPattern&&focus.expectedPattern!=Id((cmd=="perform"||cmd=="expose")?score.selected:book.light.revision))return no("Stale pattern.");
+    if(focus.expectedPattern&&focus.expectedPattern!=Id((cmd=="perform"||(host&&cmd=="expose"))?score.selected:book.light.revision))return no("Stale pattern.");
     if(focus.expectedRules&&focus.expectedRules!=revision)return no("Rules changed.");
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
@@ -620,7 +620,7 @@ Result Session::apply(const std::string& c,Focus f){
             return no("Check the score name, ordered times, overlapping channels, units and page limits.");
         return yes("Score page updated. Use scores to review.");
     }
-    if(c=="perform"||c=="expose"){
+    if(c=="perform"||(host&&c=="expose")){
         if(!host||!sketch||!score.selected)return no("Select a sealed lantern score first.");
         if(const auto reason=score.live().refusal(*this);!reason.empty())return no(reason.c_str());
         if(!f.near||!f.clear||!f.aimed||!bound||!binding||lamp||leadCm||path.held()||pool.charge||
