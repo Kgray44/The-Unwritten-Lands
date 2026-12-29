@@ -2,6 +2,7 @@
 #include "../Quartermaster/InstallationReceipt.h"
 #include "../Homestead/HomeSpan.h"
 #include "Receiver.h"
+#include "Mooring.h"
 #include "WeatherLot.h"
 #if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
 #include "../Architect/Beam.h"
@@ -77,7 +78,7 @@ struct Lift {
 
 // Isolated receiving fixtures. Each accepted operation is applied to a
 // candidate copy before the caller commits the cost and the changed lot.
-struct Outing : WeatherLot {
+struct Outing : WeatherLot, Mooring, Passage {
     int soilG=2000,bermG=0,plantWaterG=0,nutrients=2;
     Circuit dc;
     Artisan::Plot plot{1,303,1,1,0,10};
@@ -85,17 +86,15 @@ struct Outing : WeatherLot {
     int vibrationJ=0,wardJ=0,reactionNs=0;
     int projection=0,aurora=0,bearing=0,pendantJ=0,petals=0;
     int carrierG=20,binderG=4,finesG=4,inkG=0,residueG=0,inkJ=0;
-    bool written=false,gifted=false,replaced=false,away=false,clear=false;
-    bool occupied=false;
-    int cargoKg=0;
-    double liftLeft=490.5,liftRight=490.5;
+    bool written=false,gifted=false,replaced=false;
     void advance(std::uint64_t seconds){
         auto tick=[&](int& value){value-=int(std::min<std::uint64_t>(seconds,value));};
         tick(projection);tick(aurora);tick(petals);tick(vibrationJ);
         if(written&&!inkG)tick(inkJ);
         thaw(seconds);
     }
-    int propose(const std::string& c,bool wearer){
+    int propose(const std::string& c,bool wearer,Custody& stock){
+        if(change(c,wearer))return 0;
         if(wearer){
             if(c=="petals"&&gifted&&pendantJ>=5&&!petals){pendantJ-=5;petals=5;return 0;}
             if(c=="chain"&&gifted&&!replaced){replaced=true;return 0;}
@@ -124,8 +123,7 @@ struct Outing : WeatherLot {
         if(c=="ward"&&!wardJ){wardJ=50;return 50;}
         if(c=="intercept"&&wardJ>=50){wardJ-=50;reactionNs+=10;heatJ+=100;return 0;} // 1 kg at 10 m/s
         if(c=="tower"&&!projection){projection=20;return 20;}
-        if(c=="clear"||c=="block"){clear=c=="clear";return 0;}
-        if(c=="link"&&clear&&!occupied){away=!away;clear=false;return 50;}
+        if(c=="link")return commit(stock);
         if(c=="pendant"&&!pendantJ&&!gifted){pendantJ=20;return 20;}
         if(c=="gift"&&pendantJ&&!gifted){gifted=true;return 0;}
         if(c=="mix"&&!inkJ&&carrierG>=10&&binderG>=2&&finesG>=2&&!inkG){
@@ -138,11 +136,9 @@ struct Outing : WeatherLot {
         if(c=="wire"&&bearing==2){bearing=3;return 0;}
         if(c=="align"&&bearing==3){bearing=4;return 0;}
         if(c=="aurora"&&bearing==4&&!aurora&&dc.cell.StoredJ>=40){dc.cell.StoredJ-=40;aurora=40;return 0;}
-        if((c=="load"||c=="unload")&&(c=="load"?cargoKg<100:cargoKg>0)){
-            cargoKg+=c=="load"?25:-25;
-            // Tethered hull, tare 100 kg. Cargo is three metres from left mooring.
-            liftLeft=490.5+9.81*cargoKg*.25;liftRight=490.5+9.81*cargoKg*.75;return 0;
-        }
+        if(c=="load"||c=="unload")return cargo(stock,c=="load")?0:-1;
+        if(c=="trim"&&!suspendedJ)return measure(stock,true)?0:-1;
+        if(c=="hoist")return hoist();
         return -1;
     }
     std::string readout()const;

@@ -72,6 +72,9 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
 Result Session::apply(const std::string& c,Focus f){
     auto& core=stock.core.joules;
     const bool crystal=stock.sources[0].event.History!=0;
+    if((c=="sera leave link"||c=="sera disconnect")&&site.change(c.substr(5),true))
+        return yes("Trip cancelled. Nothing moved.");
+    if(c=="dock"&&site.suspendedJ){site.dock();return yes("Cradle grounded. Brake absorbed descent.");}
     if((c=="sera leave"||c=="drop"||c=="lower")&&lift.invited){
         lift.release();return yes("Load grounded by passive brake. Grips released.");
     }
@@ -98,11 +101,12 @@ Result Session::apply(const std::string& c,Focus f){
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
         if(!assistance||!awake)lift.release();
+        site.cancelTrip();
         if(!awake){equipped=selected=false;winding.stage=0;}
         return yes(awake?"Rules applied. Follow the bank at dusk.":"Ordinary play. Anchors dormant.");
     }
     if(!awake)return no("Ordinary play. Choose awakening for this trial.");
-    if(!links&&c=="link")return no("Linked travel disabled.");
+    if((!links&&(c=="link"||c=="invite link"))||(!assistance&&c=="invite link"))return no("Linked travel disabled.");
     if(!alteration&&(c=="earth"||c=="kindle"||c=="freeze"))return no("World protection prevents this change.");
     if(!assistance&&(c=="invite"||c=="invite beam"||c=="join"))return no("Assistance disabled.");
     if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
@@ -131,7 +135,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
-    if(c=="gift staff"&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
+    if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
     if(c=="detach core"&&!equipped&&shaft&&stock.move(41,900,9)){++stock.core.revision;return yes("Crystal detached.");}
@@ -238,11 +242,12 @@ Result Session::apply(const std::string& c,Focus f){
             if(site.dc.separationCm>site.dc.cutCm)return no("Lead cannot reach. Reroute or return cell.");
             if(c=="coil"&&!equipped)return no("Equip first.");
         }
-        int cost=next.propose(wearer?c.substr(5):c,wearer);
+        auto pending=stock;
+        int cost=next.propose(wearer?c.substr(5):c,wearer,pending);
         if(cost>=0){
             if(cost&&winding.fault())return no(winding.fault());
             if(cost&&(!equipped||cost>core))return no("Equip and check core charge.");
-            site=next;core-=cost;
+            site=next;stock=pending;core-=cost;
             if(c=="coil"||c=="bench lamp"||c=="grow"){
                 ++elapsed;site.advance(1);lift.advance(1);
                 if(bound)lamp-=std::min(lamp,lampW);
@@ -278,7 +283,9 @@ std::string Outing::readout()const{
         <<" J, lamp "<<dc.light<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
         <<reactionNs<<" Ns | image "<<projection<<" s | "<<(away?"far":"home")<<" | ink "<<inkG<<" g "<<inkJ<<" J "
         <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
-        <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N";
+        <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N"
+        <<" | "<<mass<<" kg, raised "<<suspendedJ<<" J, brake "<<brakeJ<<" J"
+        <<" | arrival "<<(reserved?"reserved":"open request")<<", Sera "<<(guestAway?"far":"home");
     return s.str();
 }
 std::string Session::describeRules()const{

@@ -23,6 +23,7 @@ int main(int argc,char** argv){
                 "sketch > teach > edit Return 12 4 -1 > book > equip > autumn > advance 2 > sample\n"
                 "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
             std::cout<<"Bench circuit: coil, bench lamp, move cell, reroute, disconnect, contact, sensor off/on, detune, overdrive, reset breaker, tune. Plant: shade, restore habitat, grow.\n";
+            std::cout<<"Cradle: load, unload, trim, hoist, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > turn beam, shift beam, align beam > install (or lower, sera leave), load, unload, mix > expose > write\n"

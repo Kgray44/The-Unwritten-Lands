@@ -96,6 +96,10 @@ struct Custody {
         g.Nodes[g.Count++]={Staff,Maker,{50,2500,{1450,50,50}},room,true};
         for(Id twig:{101,102})g.Nodes[g.Count++]={twig,Bank,{720,1200,{1400,38,38}}};
         for(Id part:parts)g.Nodes[g.Count++]={part,part==41?Workshop:Kit,{40,20,{50,20,20}}};
+        const PackLimits hold{100000,100000,{500,500,500},{500,500,1000}};
+        for(Id support:{299,300,305,306})g.Nodes[g.Count++]={support,0,{100,100,{100,100,100}},hold,true};
+        for(Id box:{301,302,303,304})g.Nodes[g.Count++]={box,299,{25000,15625,{250,250,250}}};
+        g.Nodes[g.Count++]={307,305,{500,250,{100,50,50}}};
         result.sources={Source{Workshop,41,71,channel(seed,7,41)},
             Source{Bank,101,70,channel(seed,7,101)},Source{Bank,102,70,channel(seed,7,102)}};
         return result;
