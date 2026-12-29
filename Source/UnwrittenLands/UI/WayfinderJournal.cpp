@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0)+(Trace.ScoreSpan?128:0));}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0)+(Trace.ScoreSpan?128:0)+(Trace.HasStudy?150:0));}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -237,6 +237,24 @@ public:
             Stroke({{10,85},{410,85}},.5f);
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
+        }
+        if(Trace.HasStudy){
+            const float Base=(Trace.Petals.IsEmpty()?94.f:274.f)+(Trace.KnowsPath?122.f:0.f)+
+                (Trace.HasPool?156.f:0.f)+(Trace.ScoreSpan?128.f:0.f);
+            // Depth sets the width of the etched wave. Exposure fills it.
+            for(int I=0;I<9;++I){
+                const float X=77.f+128.f*(I%3),Y=Base+24.f+47.f*(I/3);
+                const int32 Dose=Trace.StudyDose[I],Depth=Trace.StudyDepth[I];
+                if(!Depth){Stroke({{X-6,Y},{X+6,Y}},1.f);continue;}
+                const float W=43.f*Depth/(Depth+12.f);
+                Stroke({{X-W,Y},{X,Y-16},{X+W,Y},{X,Y+16},{X-W,Y}},.8f);
+                for(int K=0;K<10&&K*140<Dose;++K){
+                    const float D=K*3.f-13.5f;
+                    const float Span=W*(1.f-FMath::Abs(D)/16.f);
+                    Stroke({{X-Span,Y+D},{X,Y+D-1},{X+Span,Y+D}},Dose<500?.65f:1.7f);
+                }
+                if(Dose>1400)Stroke({{X-W-4,Y+16},{X+W+4,Y-16}},2.f);
+            }
         }
         if(Trace.ScoreSpan>0){
             const float Y=(Trace.Petals.IsEmpty()?94.f:274.f)+(Trace.KnowsPath?122.f:0.f)+(Trace.HasPool?156.f:0.f);
@@ -407,12 +425,14 @@ void SWayfinderMenu::Grimoire()
         Rows.Last().Hint=Detail;
     };
     Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
+    Change(TEXT("Set Light to Wick · 1 W for 1 s"),TEXT("wick"),0);
     Change(TEXT("Score · change reading depth"),TEXT("score depth"),0);
     Change(TEXT("Pair Light and Autumn"),TEXT("arrange Dusk"),0);
     Change(TEXT("Rehearse at two seconds"),TEXT("rehearse 2"),0);
     Change(TEXT("Undo last cue"),TEXT("undo cue"),0);
     Change(TEXT("Seal a new edition"),TEXT("seal score"),0);
     Change(TEXT("Perform at a dark bound lamp"),TEXT("ready perform"),0);
+    Change(TEXT("Sunprint · expose a pool study at the lamp"),TEXT("ready expose"),0);
     Change(TEXT("End score and recover"),TEXT("ready end score"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
@@ -543,6 +563,7 @@ void SWayfinderMenu::Grimoire()
                 .Visibility(Study.ScoreCode.IsEmpty()?EVisibility::Collapsed:EVisibility::Visible)
                 .Text(FText::FromString(Study.ScoreCode)) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("/score Dawn · /cue 0 lamp 5 4 · /cue 0 ring 12 4 1 · /rehearse 2 · /revise score 1 · /replace cue 2 0 ring 12 4 -1 · /select score 1 · /discard score"),13) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Sound a pool. Bind a short wick and let it fade. /meter Print or /score Amber · /cue 0 lamp 3 2 · /cue 3 lamp 3 2 · /cue 6 lamp 3 2 · seal and expose. Slashes across ink mark clipping."),13) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("At the wheel · learn Dew Stitch, then /score Rainwright · /cue 0 spire 8 or /cue 0 fan 8 · /cue 8 chime 1 · /cue 9 dew 1 · /rehearse 9"),13) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /wing 125, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
@@ -551,7 +572,7 @@ void SWayfinderMenu::Grimoire()
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
-                        const bool Score=Input.StartsWith(TEXT("/score "))||Input.StartsWith(TEXT("/cue "))||
+                        const bool Score=Input.StartsWith(TEXT("/meter "))||Input.StartsWith(TEXT("/score "))||Input.StartsWith(TEXT("/cue "))||
                             Input.StartsWith(TEXT("/replace cue "))||Input.StartsWith(TEXT("/rehearse "))||
                             Input.StartsWith(TEXT("/arrange "))||Input.StartsWith(TEXT("/select score "))||
                             Input.StartsWith(TEXT("/revise score "))||Input==TEXT("/discard score");

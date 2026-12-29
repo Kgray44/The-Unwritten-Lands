@@ -38,6 +38,8 @@ struct FTrace {
     int32 RootDoses=0;
     int32 StarCursor=1,StarMask=0,StarPulse=-1;
     int32 PoolDepth[9]{};
+    bool HasStudy=false;
+    int32 StudyDose[9]{},StudyDepth[9]{};
     bool HasPool=false;
     bool KnowsPath=false;
     float FanCm=0,SpireCm=0,SpringJ=0;
