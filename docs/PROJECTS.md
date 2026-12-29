@@ -206,7 +206,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [Aether Resonance](Aether/Resonance.md) | Prototype | AE02 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify measured regulator traces against a native crank and lamp. |
 | [Wandwright](Aether/Wandwright.md) | Prototype | AE03 | 10% | [Practice](returns/Aether/FirstLight.md) · Register a real standing cherry and publish the cut from the [accepted canopy](returns/Aether/WaterMill.md). |
 | [Grimoire](Aether/Grimoire.md) | Prototype | AE03–04 | 10% | [Practice](returns/Aether/FirstLight.md) · Verify focus and dismissal in the manuscript. |
-| [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify [leaf exchange](returns/Aether/ShoreWorks.md) in the native journal. |
+| [Spellcraft](Aether/Spellcraft.md) | Prototype | AE05 | 10% | [Lanternfall](returns/Aether/Lanternfall.md) · Verify timed cues, cold Waymark and [leaf exchange](returns/Aether/ShoreWorks.md) in the native journal. |
 | [Elemental](Aether/Elemental.md) | Prototype | AE06–07 | 10% | [Practice](returns/Aether/FirstLight.md) · Check the [loaded glider](returns/Aether/FieldEquipment.md) on the ridge. |
 | [Artifice](Aether/Artifice.md) | Prototype | AE09, AE11 | 10% | [Practice](returns/Aether/FirstLight.md) · Qualify [solo deck movement](returns/Aether/AirDeck.md), [water drive](returns/Aether/WaterMill.md) and [cargo cabin](returns/Aether/FieldEquipment.md). |
 | [Enchantment](Aether/Enchantment.md) | Prototype | AE04, AE09 | 10% | [Practice](returns/Aether/FirstLight.md) · Check [cloak exposure and landings](returns/Aether/FieldEquipment.md), then transfer the pendant through ordinary inventory. |
