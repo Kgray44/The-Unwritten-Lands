@@ -15,8 +15,8 @@ parser.add_argument("--sanitize", action="store_true")
 parser.add_argument("--candidate", action="store_true", help="Enable the pinned draft adapters in Candidate.py")
 parser.add_argument("--crew", type=pathlib.Path, metavar="SOCKET", help="Linux local pilot with --play JOURNAL")
 args = parser.parse_args()
-if args.crew and (not sys.platform.startswith("linux") or not args.play or args.shore):
-    parser.error("--crew SOCKET requires Linux and --play JOURNAL without --shore")
+if args.crew and (not sys.platform.startswith("linux") or not args.play):
+    parser.error("--crew SOCKET requires Linux and --play JOURNAL")
 if args.shore and not args.play:
     parser.error("--shore needs --play JOURNAL")
 compiler = shutil.which("g++") or shutil.which("clang++")
@@ -28,7 +28,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["FreeFlight", "Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
+    names = ["SailSweep", "Altitude", "FreeFlight", "Checks", "DeckSafety", "Canopy", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Sail", "Workshop", "Incline", "Carrier", "Works", "Orbit", "Leads", "Cherry", "Reach", "Custody", "Manuscript", "Receiver", "Weather", "Mooring", "Coupon", "Observatory", "Keepsake", "Field", "Outing", "Wing"]
     if args.candidate:
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1", "-DAETHER_WITH_BEAM=1"])
         names.append("Compass")
@@ -37,12 +37,12 @@ with tempfile.TemporaryDirectory() as tmp:
     if args.crew:
         crew = folder / "Crew"
         subprocess.run([compiler, *flags, model, root / "Tests/Aether/Crew.cpp", "-o", crew], check=True)
-        raise SystemExit(subprocess.call([crew, args.crew, args.play]))
+        raise SystemExit(subprocess.call([crew, args.crew, args.play] + (["--shore"] if args.shore else [])))
     for name in (["Walk"] if args.play else [*names, "Walk"]):
         exe = folder / name
         subprocess.run([compiler, *flags, model,
                         root / f"Tests/Aether/{name}.cpp", "-o", exe], check=True)
-        if name in ("Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
+        if name in ("Altitude", "Bow", "Deck", "Harness", "Trail", "Berth", "Cabin", "Pilot", "Garden", "Run", "Water", "Channel", "Workshop", "Reach", "Cherry", "Leads", "Works", "Incline"):
             for phase in ("write", "read"):
                 subprocess.run([exe, phase, folder / "world"], check=True)
         if name != "Walk":

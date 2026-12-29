@@ -1,8 +1,10 @@
 // Linux-only transport exercise. Each accepted Unix stream gets a new
+#include <random>
 #include <utility>
 #include <cstring>
 // generation. Only the host can drive the rig, clock or journal.
 #include "Aether/DeckCrew.h"
+#include "Aether/Reach.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -12,13 +14,25 @@
 #include <iostream>
 using namespace Aether;
 int main(int argc,char** argv){
-    if(argc!=3)return 2;
+    const bool shore=argc==4&&std::string(argv[3])=="--shore";
+    if(argc!=3&&!shore)return 2;
     const std::string path=argv[2];
-    Session s;
+    Reach reach;
+    auto& s=reach.model;
+    // Ephemeral handles are never reconstructed from the journal. A
+    // restored log may issue the same action serial in a different run.
+    std::random_device entropy;
+    const Id generation=(Id(entropy())<<32)|entropy()|1;
+    Orbit orbit(generation);
+    auto handle=[&](Id serial){return serial+generation;};
+    std::optional<Orbit::Ticket> offer;
+    Id expected=1;
+    auto status=[&]{return shore?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
-        if(!s.restore({std::istreambuf_iterator<char>(file),{}})||s.host)return 3;
-    }
+        const std::string bytes{std::istreambuf_iterator<char>(file),{}};
+        if(shore?!reach.read(bytes,31,32,33,34):(!s.restore(bytes)||s.host))return 3;
+    }else if(shore&&!reach.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}))return 3;
     sockaddr_un addr{};addr.sun_family=AF_UNIX;
     if(std::strlen(argv[1])>=sizeof(addr.sun_path))return 4;
     std::strcpy(addr.sun_path,argv[1]);
@@ -29,7 +43,12 @@ int main(int argc,char** argv){
     Seat guest{10,1};
     pollfd fds[]={{0,POLLIN,0},{server,POLLIN,0},{-1,POLLIN,0}};
     auto& fd=fds[2].fd;
-    std::cout<<"ready "<<s.deck.status(s.lift.source)<<std::endl;
+    auto release=[&]{
+        if(!shore)return crew.leave(s,guest);
+        offer.reset();
+        return orbit.disconnect(s,guest);
+    };
+    std::cout<<"ready "<<status()<<std::endl;
     std::string line;
     while(poll(fds,3,-1)>0){
         if(fds[1].revents&POLLIN){
@@ -44,14 +63,29 @@ int main(int argc,char** argv){
             char bytes[128];
             auto n=recv(fd,bytes,sizeof(bytes),MSG_TRUNC);
             if(n<=0){
-                crew.leave(s,guest);visible=0;close(fd);fd=-1;
-                std::cout<<"disconnect "<<s.deck.status(s.lift.source)<<std::endl;
+                release();visible=0;close(fd);fd=-1;
+                std::cout<<"disconnect "<<status()<<std::endl;
             }else{
                 Id grant,serial;std::string action;
                 std::istringstream in(std::string(bytes,std::min<size_t>(n,sizeof(bytes))));
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
+                if(shore){
+                    const bool read=action=="look";
+                    bool ok=parsed&&offer&&grant==handle(offer->serial)&&serial==expected;
+                    if(ok){
+                        if(read)ok=orbit.recipient(s)==guest;
+                        else if(action=="accept light")ok=orbit.reply(s,guest,*offer,Orbit::Reply::Accept);
+                        else if(action=="release")ok=release();
+                        else ok=false;
+                    }
+                    if(ok&&!read)++expected;
+                    const std::string result=!ok?"refused check current invitation":
+                        orbit.recipient(s)==guest?"ok light circling":"ok released";
+                    send(fd,result.data(),result.size(),MSG_NOSIGNAL);
+                    continue;
+                }
                 const bool look=parsed&&action=="look"&&grant==visible&&visible&&s.deck.guest;
-                const bool ok=look||(parsed&&crew.reply(s,guest,grant,serial,action));
+                const bool ok=look||(parsed&&crew.reply(s,guest,grant-generation,serial,action));
                 if(ok&&action=="accept deck")visible=grant;
                 if(!s.deck.guest)visible=0;
                 const std::string result=!ok?"refused check consent, grant and footing":
@@ -66,23 +100,34 @@ int main(int argc,char** argv){
         auto c=std::exchange(line,{});
         if(c=="quit")break;
         bool ok=false;
-        if(c=="invite aboard"){
+        if(shore&&c=="invite"){
+            if(fd>=0){
+                const Seat maker{9,1};
+                if(auto fresh=orbit.invite(s,maker,maker,guest,{})){
+                    offer=fresh;expected=1;
+                    const auto text="invite "+std::to_string(handle(fresh->serial));
+                    ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                    if(!ok)release();
+                }
+            }
+        }else if(!shore&&c=="invite aboard"){
             if(fd>=0)if(auto id=crew.invite(s,{9,1},guest)){
-                const auto text="invite "+std::to_string(id);
+                const auto text="invite "+std::to_string(handle(id));
                 ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
                 if(!ok)crew.leave(s,guest);
             }
         }else if(c=="save"){
-            auto data=s.save();
+            auto data=shore?reach.bytes():s.save();
             if(!data.empty()){
                 std::ofstream out(path+".new",std::ios::binary);
                 out<<data;out.close();
                 if(out)ok=!std::rename((path+".new").c_str(),path.c_str());
             }
-        }else if(c=="dismiss")ok=crew.leave(s,guest);
+        }else if(c=="dismiss")ok=release();
+        else if(shore)ok=reach.command(c);
         else ok=s.submit(s.log.size()+1,c).ok;
-        std::cout<<(ok?"ok ":"refused ")<<s.deck.status(s.lift.source)<<std::endl;
+        std::cout<<(ok?"ok ":"refused ")<<status()<<std::endl;
     }
-    if(fd>=0)crew.leave(s,guest);
+    if(fd>=0)release();
     unlink(argv[1]);
 }

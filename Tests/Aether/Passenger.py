@@ -13,7 +13,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
             break
         ticket = int(offer.split()[1])
         serial = 1
-        print("accept deck, look, walk fore/aft/left/right, release or quit")
+        print("accept light (shore) or accept deck (airship), look, walk fore/aft/left/right, release or quit")
         while True:
             action = input("passenger> ")
             if action == "quit":

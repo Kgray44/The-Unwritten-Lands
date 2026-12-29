@@ -12,8 +12,10 @@ def test(exe):
         endpoint = str(root / "cabin")
         journal = root / "only.ae"
 
+        mode = []
+
         def start():
-            return subprocess.Popen([exe, endpoint, journal], stdout=subprocess.PIPE,
+            return subprocess.Popen([exe, endpoint, journal, *mode], stdout=subprocess.PIPE,
                                     stdin=subprocess.PIPE, text=True)
 
         def connect():
@@ -90,7 +92,7 @@ def test(exe):
             finally:
                 host.stdin.write("quit\n")
                 host.stdin.flush()
-        assert host.returncode == 0
+        assert host.returncode == 0,host.returncode
         for _ in range(2):
             with start() as host:
                 try:
@@ -100,8 +102,65 @@ def test(exe):
                 finally:
                     host.stdin.write("quit\n")
                     host.stdin.flush()
-            assert host.returncode == 0
+            assert host.returncode == 0,host.returncode
         print("PASS separate pilot host and passenger process, disconnect, regrant and two cold reads")
+
+
+        mode.append("--shore")
+        journal = root / "bend.ae"
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                with connect() as guest:
+                    pilot("prepared", "refused")
+                    for cmd in ("inspect", "sketch", "recover", "gather 101", "assemble",
+                                "equip", "light", "aim", "cast", "invite"):
+                        pilot(cmd)
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 bind", "refused")
+                    reply("1 release")
+                    pilot("invite")
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 accept light")
+                    assert reply("2 look") == "ok light circling"
+                    reply("1 accept light", "refused")
+                    pilot("save", "refused")
+                    pilot("advance 2")
+                assert host.stdout.readline().startswith("disconnect")
+                with connect() as guest:
+                    reply("2 look", "refused")
+                    pilot("invite")
+                    replacement = guest.recv(512).decode().split()[1]
+                    reply("1 accept light", "refused")
+                    grant = replacement
+                    reply("1 accept light")
+                    reply("2 release")
+                    pilot("steer")
+                    pilot("bind")
+                    pilot("bind", "refused")
+                    pilot("advance 20")
+                    pilot("stow")
+                    state = pilot("save")[3:]
+                    assert "290 J at #900" in state and "200 J (" in state, state
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0,host.returncode
+        for _ in range(2):
+            with start() as host:
+                try:
+                    assert host.stdout.readline().strip() == "ready "+state
+                    with connect() as guest:
+                        reply("3 look", "refused")
+                        pilot("invite", "refused")
+                        pilot("save")
+                    assert host.stdout.readline().startswith("disconnect")
+                finally:
+                    host.stdin.write("quit\n")
+                    host.stdin.flush()
+            assert host.returncode == 0,host.returncode
+        print("PASS two-process shore consent, decline, lost contact, revoke, one binding and cold reads", state)
 
 
 if __name__ == "__main__":

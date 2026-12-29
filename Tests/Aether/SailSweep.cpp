@@ -7,7 +7,7 @@ using namespace Aether;
 int main(){
     int trials=0,catches=0;
     double worst=0;
-    for(int rider:{40,80,140})for(int x=-1200;x<=1200;x+=200)
+    for(bool freeHeading:{false,true})for(int rider:{40,80,140})for(int x=-1200;x<=1200;x+=200)
     for(int y=-1200;y<=1200;y+=200)for(int direction:{-1,0,1}){
         AirDeck deck;
         Mooring hull;
@@ -17,6 +17,7 @@ int main(){
         command("board deck "+std::to_string(rider));
         command("launch ship");
         command("spread sail");
+        if(freeHeading)command("free yaw");
         command("breeze "+std::to_string(x)+" "+std::to_string(y));
         command(direction<0?"turn port":direction?"turn starboard":"straight");
         auto split=deck;
@@ -29,7 +30,9 @@ int main(){
         }
         assert(remainder==source&&split.x==deck.x&&split.y==deck.y&&split.vx==deck.vx&&split.vy==deck.vy);
         assert(std::hypot(deck.vx,deck.vy)<=3);
-        if(!deck.aloft)++catches;
+        assert(deck.yaw==split.yaw&&deck.omega==split.omega&&deck.heightCm==split.heightCm);
+        assert(std::abs(deck.omega)<=.6);
+        if(!deck.aloft||deck.approaching)++catches;
         const double residual=deck.kinetic(deck.flightMass)+deck.dissipated-deck.windJ;
         assert(std::abs(residual)<1e-8);
         worst=std::max(worst,std::abs(residual));
