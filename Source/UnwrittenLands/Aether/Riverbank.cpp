@@ -69,6 +69,8 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> SprayBeads[12],Stars[9];
     TWeakObjectPtr<UPointLightComponent> SkyLight;
     int32 StarCursor=1;
+    int32 ScoreDepth=1;
+    bool ScoreConnected=false;
     std::string StarEdition;
     bool Escort=false;
     FGuid NextLantern;
@@ -136,7 +138,10 @@ void Interrupt(AIsland& Land){
     R.Wait=true;
 }
 bool Funded(const AIsland& Land,FGuid Id){
-    return Active(Land)&&Land.RiverLight->Lamp==Id&&Land.RiverLight->Trip.model.bound&&Land.RiverLight->Trip.model.lamp>0;
+    if(!Active(Land)||Land.RiverLight->Lamp!=Id)return false;
+    const auto& M=Land.RiverLight->Trip.model;
+    // Hold the original socket through dark cues and incoming flights.
+    return M.bound&&(M.lamp>0||M.score.running()||M.bird.flying());
 }
 void Release(AIsland& Land){
     if(Land.RiverLight)Land.RiverLight->Clear();
@@ -382,6 +387,20 @@ FTrace Scope(const AIsland& Land){
     const auto& R=*Land.RiverLight;
     if(!R.TraceOpen){
         const auto& M=R.Trip.model;
+        if(M.score.selected)Out.ScoreCode=UTF8_TO_TCHAR(M.score.live().code().c_str());
+        if(R.ScoreDepth>0&&(M.score.selected||!M.score.draft.name.empty())){
+            const bool Draft=!M.score.draft.name.empty()&&!M.score.running();
+            const auto& Sheet=Draft?M.score.draft:M.score.live();
+            Out.ScoreSpan=Sheet.duration;
+            if(M.score.running())Out.ScoreCursor=M.score.age;
+            for(int I=0;I<Sheet.duration;++I){
+                int Light=0,Wind=0;
+                for(const auto& Cue:Sheet.cues)if(Cue.on(I)){
+                    if(Cue.optical())Light=Cue.watts();else Wind=Cue.watts();
+                }
+                Out.ScoreLanes.Emplace(float(Light),float(Wind));
+            }
+        }
         Out.HasPool=M.pool.owner!=0;
         Out.StarCursor=R.StarCursor;
         Out.StarMask=M.pool.stars;
@@ -439,6 +458,10 @@ FString Page(const AIsland& Land){
     }
     if(!Trace.Reading.IsEmpty())return Trace.Reading;
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
+    if(M.score.selected||!M.score.draft.name.empty()||!M.score.library.empty()){
+        const auto Scores=M.score.page(M,R.ScoreDepth,M.stock.core.joules);
+        Hint+=FString(UTF8_TO_TCHAR(Scores.c_str()))+TEXT("\n");
+    }
     const auto StarPage=R.Trip.skyPage();
     Hint+=FString(UTF8_TO_TCHAR(StarPage.c_str()))+TEXT("\n");
     if(M.fall.learned){
@@ -475,7 +498,7 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","sound pool","equip","star 1","equip","star 2","equip","star 3","equip","star 4",
     "equip","star 5","equip","star 6","equip","star 7","equip","star 8","equip","star 9",
     "equip","ripple","equip","light pool","equip","fold pool","equip","clear pool","equip","copy pool",
-    "equip","send swallow","equip","send twins"};
+    "equip","send swallow","equip","send twins","equip","perform","end score"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -495,6 +518,23 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
+    if(Action==TEXT("score depth")){
+        R.ScoreDepth=(R.ScoreDepth+1)%3;
+        R.TraceOpen=false;
+        return R.ScoreDepth==0?TEXT("Simple"):R.ScoreDepth==1?TEXT("Advanced"):TEXT("Engineering");
+    }
+    const std::string ScoreEdit=TCHAR_TO_UTF8(*Action);
+    if(ScoreEdit.starts_with("rehearse ")){
+        const auto Preview=M.score.rehearse(ScoreEdit,M);
+        return FString(UTF8_TO_TCHAR(Preview.c_str()));
+    }
+    if(Aether::SpellScore::editCommand(ScoreEdit)){
+        R.TraceOpen=false;
+        if(!T.command(ScoreEdit))return TEXT("Check draft, cue order, units and limits. Previous page kept.");
+        if(ScoreEdit.starts_with("learn score1 "))return FString::Printf(
+            TEXT("Copied to %d. Review before /select score %d."),int32(M.score.library.size()),int32(M.score.library.size()));
+        return TEXT("Page updated. Only sealed scores can be performed.");
+    }
     if(Action.StartsWith(TEXT("stars1 "))||Action.StartsWith(TEXT("wing "))){
         const std::string Code=TCHAR_TO_UTF8(*Action);
         if((!Aether::Poolglass::edition(Code)&&!Aether::Swallow::fits(M.pool,Code))||!M.pool.owner||M.pool.charge)
@@ -526,7 +566,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
             if(!M.equipped&&I>0&&std::string_view(ActionAt(I-1))=="equip"&&
                (Which==TEXT("fairwind")||Which==TEXT("autumn")||Which==TEXT("feed")||
                 Which.StartsWith(TEXT("pulse "))||Which==TEXT("dew stitch")||Which==TEXT("mark path")||
-                Which.StartsWith(TEXT("send "))||Which.EndsWith(TEXT(" pool"))||Which.StartsWith(TEXT("star "))||Which==TEXT("ripple")||
+                Which==TEXT("perform")||Which.StartsWith(TEXT("send "))||Which.EndsWith(TEXT(" pool"))||Which.StartsWith(TEXT("star "))||Which==TEXT("ripple")||
                 Which==TEXT("fan spray")||Which==TEXT("spire spray")||Which==TEXT("return spray")||
                 Which==TEXT("open path")||Which==TEXT("pour path")||Which==TEXT("light")||Which==TEXT("whisper")))R.Index=I-1;
             R.Wait=true;
@@ -580,7 +620,7 @@ void Wind(const AIsland& Land,FVector Point,FIslandSample& Sample){
     if(!IsInGameThread()||!Active(Land))return;
     const auto& R=*Land.RiverLight;
     const auto& Air=R.Trip.model.air;
-    if(!Air.left||!Sample.bValid)return;
+    if(!Air.left||!Sample.bValid||(R.Trip.model.score.running()&&!R.ScoreConnected))return;
     const FVector Offset=(Point-R.Column)*.01;
     if(Offset.SizeSquared2D()>900.)return;
     const auto* Homes=Land.FindComponentByClass<UHomestead>();
@@ -989,6 +1029,11 @@ void Step(AIsland& Land,double Time){
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(9.f),Query);
     };
     const bool Connected=M.bird.flying()?FlightClear():((M.leadCm||M.path.held())?PathClear():Open);
+    // A restored score is fixed to the original lantern, never to the
+    // viewer. Suppress the field while the host cannot validate contact.
+    R.ScoreConnected=Open&&H->CollisionReady()&&Lamp->Piece.At.Equals(
+        FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.);
+    if(M.score.running())R.Column=Position(Land,T.shore.lamp);
     // The bench is a work surface, never a timber grant. Require an
     // unobstructed long edge on a real, host-built piece for assembly.
     auto BenchReady=[&](const ACharacter& Worker){
@@ -1097,7 +1142,7 @@ void Step(AIsland& Land,double Time){
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
     const bool InTransit=M.bird.flying();
-    if(Elapsed&&!T.tick(Elapsed,Connected)){R.Clear();return;}
+    if(Elapsed&&!T.tick(Elapsed,M.score.running()?R.ScoreConnected:Connected)){R.Clear();return;}
     R.Last+=Elapsed;
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
@@ -1119,7 +1164,7 @@ void Step(AIsland& Land,double Time){
     if(!Connected||!M.pool.charge||!M.links||!M.alteration||M.peak<M.pool.watts()){
         if(R.SkyLight.IsValid()&&R.SkyLight->IsVisible())R.HideStars();
     }
-    R.Pool->SetVisibility(Connected&&((M.bound&&M.lamp>0)||M.lineLive()),true);
+    R.Pool->SetVisibility((M.score.running()?R.ScoreConnected:Connected)&&((M.bound&&M.lamp>0)||M.lineLive()),true);
     if(!M.mote&&!R.Bow.craft&&(!M.guiding()||!Connected))R.Spark->SetVisibility(false,true);
     R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
     R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
@@ -1459,12 +1504,13 @@ void Step(AIsland& Land,double Time){
             const bool Caught=M.works.spar.remaining&&T.command("catch spar");
             if(M.works.rail.direction)T.command("stop cart");
             if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");
-            Message=Caught?TEXT("Caught at the original pad. Paid energy dissipated."):TEXT("Released.");
+            Message=M.score.running()?TEXT("Anchored score continues. Choose End score to recover."):
+                Caught?TEXT("Caught at the original pad. Paid energy dissipated."):TEXT("Released.");
         }
         else if(Cycle)R.Index=(R.Index+1)%ActionCount;
         else{
             const std::string Cmd=ActionAt(R.Index);
-            const bool SocketAction=Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
+            const bool SocketAction=Cmd=="perform"||Cmd=="end score"||Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
@@ -1539,6 +1585,8 @@ void Step(AIsland& Land,double Time){
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
             else if((Cmd=="mark pad"||Cmd=="send parcel")&&!PadClear(Land,R))
                 Message=TEXT("Destination blocked. Parcel stays on its original pad.");
+            else if((Cmd=="perform"||Cmd=="end score")&&!R.ScoreConnected)
+                Message=TEXT("Restore the original lantern and clear its socket.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
@@ -1577,6 +1625,7 @@ void Step(AIsland& Land,double Time){
                     }
                     if(Cmd=="dew stitch"||Cmd=="pour path")R.DewStart=Time;
                     if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
+                    if(Cmd=="perform")R.Column=Position(Land,T.shore.lamp);
                     if(Air){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
@@ -1687,6 +1736,25 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherLanternfall,"Unwritten.Aether.Lanternfall",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherLanternfall::RunTest(const FString&)
+{
+    auto Site=MakeUnique<Aether::Reach>();
+    if(!Site->open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","inscribe Wick 1 1",
+        "equip","light","aim","cast","steer","bind","advance 1","score Lanternfall",
+        "cue 0 lamp 5 4","cue 0 ring 12 4 1","cue 4 still 3","cue 7 lamp 3 5","seal score"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Site->command(Cmd)))return false;
+    if(Site->command("perform",{false})||!Site->command("perform")||
+       !Site->command("stow")||!Site->tick(2000))return false;
+    auto Reader=MakeUnique<Aether::Reach>();
+    if(!Reader->read(Site->bytes(),31,32,33,34))return false;
+    const auto Flow=Reader->wind({6,0,0},{2,0,0},1,0,20);
+    TestTrue(TEXT("Clockwise ring and lamp"),Flow&&Flow->y<-.99&&Reader->model.lamp==10);
+    return TestTrue(TEXT("Single recovery"),Reader->command("end score")&&!Reader->command("end score")&&
+        Reader->model.stock.core.joules==569&&!Reader->model.lamp&&!Reader->model.air.left);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherSwallow,"Unwritten.Aether.Swallow",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherSwallow::RunTest(const FString&)

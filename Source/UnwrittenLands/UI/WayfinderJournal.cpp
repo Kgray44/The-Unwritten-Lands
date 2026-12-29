@@ -224,7 +224,7 @@ public:
     SLATE_BEGIN_ARGS(SCrystalPlate) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor ColourIn,FirstLight::FTrace Samples){Ink=ColourIn;Trace=MoveTemp(Samples);}
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0));}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(420,(Trace.Petals.IsEmpty()?94:274)+(Trace.KnowsPath?122:0)+(Trace.HasPool?156:0)+(Trace.ScoreSpan?94:0));}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
         int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -237,6 +237,19 @@ public:
             Stroke({{10,85},{410,85}},.5f);
             if(!Trace.Supply.IsEmpty()){Stroke(Trace.Supply,2.f);Stroke(Trace.Load);}
             return Layer;
+        }
+        if(Trace.ScoreSpan>0){
+            const float Y=(Trace.Petals.IsEmpty()?94.f:274.f)+(Trace.KnowsPath?122.f:0.f)+(Trace.HasPool?156.f:0.f);
+            const float Step=384.f/Trace.ScoreSpan;
+            Stroke({{14,Y+37},{398,Y+37}},.6f);
+            Stroke({{14,Y+78},{398,Y+78}},.6f);
+            for(int32 I=0;I<Trace.ScoreLanes.Num();++I){
+                const auto Cue=Trace.ScoreLanes[I];
+                const float X=14.f+Step*(I+.5f);
+                if(Cue.X>0)Stroke({{X,Y+37},{X,Y+33-Cue.X}},2.8f);
+                if(Cue.Y>0)Stroke({{X-2,Y+78},{X+2,Y+74-3*Cue.Y}},1.8f);
+                if(I==Trace.ScoreCursor)Stroke({{X-3,Y+1},{X,Y+4},{X+3,Y+1}},2.f);
+            }
         }
         if(Trace.HasPool){
             const float Top=(Trace.Petals.IsEmpty()?94.f:274.f)+(Trace.KnowsPath?122.f:0.f);
@@ -387,6 +400,13 @@ void SWayfinderMenu::Grimoire()
         Rows.Last().Hint=Detail;
     };
     Change(TEXT("Light · toggle following on the path"),TEXT("escort"),0);
+    Change(TEXT("Score · change reading depth"),TEXT("score depth"),0);
+    Change(TEXT("Pair Light and Autumn"),TEXT("arrange Dusk"),0);
+    Change(TEXT("Rehearse at two seconds"),TEXT("rehearse 2"),0);
+    Change(TEXT("Undo last cue"),TEXT("undo cue"),0);
+    Change(TEXT("Seal a new edition"),TEXT("seal score"),0);
+    Change(TEXT("Perform at a dark bound lamp"),TEXT("ready perform"),0);
+    Change(TEXT("End score and recover"),TEXT("ready end score"),0);
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     const auto Study=FirstLight::Scope(*Land);
@@ -503,12 +523,19 @@ void SWayfinderMenu::Grimoire()
           + SScrollBox::Slot()[ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(SBox)
+                .Visibility(Study.ScoreSpan?EVisibility::Visible:EVisibility::Collapsed)
+                [ Words(TEXT("Score · light above, air below. Each stroke spans one second. Draft first."),13) ] ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,Study)
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Copy a pattern · no private notes"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsReadOnly(true)
                 .Text(FText::FromString(FirstLight::Share(*Land))) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsReadOnly(true)
+                .Visibility(Study.ScoreCode.IsEmpty()?EVisibility::Collapsed:EVisibility::Visible)
+                .Text(FText::FromString(Study.ScoreCode)) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("/score Dawn · /cue 0 lamp 5 4 · /cue 0 ring 12 4 1 · /rehearse 2 · /revise score 1 · /replace cue 2 0 ring 12 4 -1 · /select score 1 · /discard score"),13) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Note, /stars1 r2468, /wing 125, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
                 .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))
@@ -516,7 +543,11 @@ void SWayfinderMenu::Grimoire()
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
-                        const FString Edit=(Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
+                        const bool Score=Input.StartsWith(TEXT("/score "))||Input.StartsWith(TEXT("/cue "))||
+                            Input.StartsWith(TEXT("/replace cue "))||Input.StartsWith(TEXT("/rehearse "))||
+                            Input.StartsWith(TEXT("/arrange "))||Input.StartsWith(TEXT("/select score "))||
+                            Input.StartsWith(TEXT("/revise score "))||Input==TEXT("/discard score");
+                        const FString Edit=(Score||Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
                             Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;

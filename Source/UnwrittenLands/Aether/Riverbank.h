@@ -43,6 +43,9 @@ struct FTrace {
     float FanCm=0,SpireCm=0,SpringJ=0;
     int32 FlowMl=0;
     TArray<FVector2f> Petals;
+    TArray<FVector2f> ScoreLanes;
+    FString ScoreCode;
+    int32 ScoreSpan=0,ScoreCursor=-1;
     int32 GuidingPetal=-1;
 };
 FTrace Scope(const AIsland& Land);
