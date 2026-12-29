@@ -57,6 +57,7 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
+    TWeakObjectPtr<USceneComponent> SparBeam,SparBand;
     TWeakObjectPtr<USceneComponent> Mast,Cabin,Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image,PlateGauge;
     FVector Column=FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
@@ -109,6 +110,7 @@ void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
     if(R.Trip.model.equipped)R.Trip.command("stow");
+    if(R.Trip.model.works.spar.remaining)R.Trip.command("catch spar");
     if(R.Trip.model.works.rail.direction)R.Trip.command("stop cart");
     R.Untrack();R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;
     if(R.Shaft.IsValid())R.Shaft->SetVisibility(false,true);
@@ -347,7 +349,8 @@ FString Pack(const AIsland& Land){
     for(const auto& Source:M.stock.sources)if(Source.event.History)
         Result+=FString::Printf(TEXT("#%llu  %s  ·  %s\n"),uint64(Source.item),Source.item==41?TEXT("crystal"):
             Source.item==101?TEXT("scarred cherry"):Source.item==102?TEXT("smooth cherry"):TEXT("cut cherry"),
-            M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):TEXT("loose"));
+            M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):
+            M.stock.parent(Source.item)==53?(M.works.spar.courier?TEXT("courier spar"):TEXT("crane jib")):TEXT("loose"));
     if(M.cut.DetachedId)
         Result+=FString::Printf(TEXT("Source %llu · stump %lld g · chips %lld g (wet)\n"),
             uint64(M.cut.Order.Member),int64(M.cut.StumpDry+M.cut.StumpWater),int64(M.cut.ChipsDry+M.cut.ChipsWater));
@@ -397,6 +400,10 @@ FString Page(const AIsland& Land){
     if(!M.sketch)return Hint+TEXT("Near the water, inspect the brass and sketch its winding. The brass seat, grip, wire, lens and insulation are supplied.");
     if(!M.shaft&&!Verdant::Arbor::hasStandingCherry())
         Hint+=TEXT("Cherry · choose a loose branch. No standing sweet cherry is registered here.\n");
+    if(M.works.installed){
+        if(!M.works.spar.member())Hint+=TEXT("Gather a second branch. Set a table near the mill. Mount a courier or bank 1 kg of soil for a crane.\n");
+        else Hint+=TEXT("Sling parcel, cross span, receive parcel. Return empty to unlash. Catch spar stops travel.\n");
+    }
     auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
     return Hint+UTF8_TO_TCHAR(PageText.c_str())+TEXT("\n")+Pack(Land);
 }
@@ -577,6 +584,8 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     Shape(Mast,{0,60,226},{26,3,3},Copper,false);
     Shape(Cabin,{0,0,0},{22,16,2},Cherry,false);
     Shape(Cabin,{0,0,17},{23,17,2},Copper,false);
+    R.SparBeam=Shape(Mill,{-32,0,60},{3.8,140,3.8},Cherry,false);
+    R.SparBand=Shape(Mill,{-32,0,60},{5,7,5},Copper,false);
     R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
     auto* Wheel=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(Wheel,Mill,{12,0,48});R.Runner=Wheel;
@@ -830,6 +839,58 @@ void Step(AIsland& Land,double Time){
             Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
     };
     const bool Connected=M.leadCm?PathClear():Open;
+    // The bench is a work surface, never a timber grant. Require an
+    // unobstructed long edge on a real, host-built piece for assembly.
+    auto BenchReady=[&](const ACharacter& Worker){
+        const auto& Ledger=H->State();
+        if(Ledger.World!=Land.WorldId||!H->CollisionReady())return false;
+        for(const auto& Piece:Ledger.Pieces){
+            if(!HomeRules::Table(Piece.Kind)||!UHomeBuilder::Offers(Piece.Kind)||
+               Piece.Builder!=UHomestead::Host()||!Piece.Id.IsValid())continue;
+            // The camp table supports 124 cm. Leave at most ten cm
+            // overhang at each end and check the entire 140 cm envelope.
+            const auto Bounds=HomeRules::Bounds(Piece.Kind);
+            if(Bounds.X<60.)continue;
+            const FVector Work=Land.GetActorLocation()+Piece.Point(0,0,Bounds.High+6.);
+            const FVector EyePoint=Worker.GetPawnViewLocation();
+            if(FVector::DistSquared(Work,EyePoint)>300.*300.||
+               FVector::DistSquared(Work,Position(Land,T.shore.crystal))>400.*400.)continue;
+            FCollisionQueryParams Check(SCENE_QUERY_STAT(AetherBench),false,&Worker);
+            if(Land.GetWorld()->LineTraceTestByChannel(EyePoint,Work,ECC_Visibility,Check))continue;
+            if(!Land.GetWorld()->OverlapBlockingTestByChannel(Work,Piece.Facing().Quaternion(),
+                ECC_Visibility,FCollisionShape::MakeBox(FVector(70,3,3)),Check))return true;
+        }
+        return false;
+    };
+    auto SparClear=[&](bool Unload){
+        // A missing lantern stops new dispatch. Permit only a local
+        // unload and empty return so the original member is recoverable.
+        const bool Returning=M.works.spar.far&&!M.works.spar.loaded;
+        if(!Unload&&!Returning&&(!Present||
+            !Lamp->Piece.At.Equals(FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.)))return false;
+        const FVector Base=Position(Land,T.shore.crystal)+FVector(-64,0,0);
+        for(double End:{-30.,0.,30.}){
+            const auto Sky=Land.SampleEnvironment(Base+FVector(0,End,60));
+            if(!Sky.bValid||FMath::Abs(Sky.FloorZ-Base.Z)>5.||
+               (Sky.Water.Valid&&Sky.Water.SurfaceZ>Sky.FloorZ)||
+               !Aether::Incline::weather(Sky.Wind.X,Sky.Wind.Y,Sky.Rain))return false;
+        }
+        // All three legs fit in this volume, including both 70 cm tips.
+        FCollisionQueryParams Check(SCENE_QUERY_STAT(AetherSpar),false);
+        for(auto Channel:{ECC_Pawn,ECC_Visibility})
+            if(Land.GetWorld()->OverlapBlockingTestByChannel(Base+FVector(0,0,37),
+                FQuat::Identity,Channel,FCollisionShape::MakeBox(FVector(8,104,30)),Check))return false;
+        for(double End:{-30.,30.}){
+            const FVector At=Base+FVector(15,End,14);
+            const auto Pad=Land.SampleEnvironment(At);
+            if(!Pad.bValid||FMath::Abs(Pad.FloorZ-Base.Z)>5.||
+                (Pad.Water.Valid&&Pad.Water.SurfaceZ>Pad.FloorZ))return false;
+            for(auto Channel:{ECC_Pawn,ECC_Visibility})
+                if(Land.GetWorld()->SweepTestByChannel(At,At+FVector(-15,0,40),FQuat::Identity,Channel,
+                    FCollisionShape::MakeBox(FVector(6,6,6)),Check))return false;
+        }
+        return true;
+    };
     auto HookClear=[&](int At,int Next){
         if(At<0||At>4||Next<0||Next>4)return false;
         const auto Base=Position(Land,T.shore.crystal)+FVector(-49,-30,18);
@@ -871,6 +932,7 @@ void Step(AIsland& Land,double Time){
         };
         return Clear(ECC_Visibility)&&Clear(ECC_Pawn);
     };
+    if(M.works.spar.remaining&&!SparClear(false)&&!T.command("catch spar")){Interrupt(Land);return;}
     if(!T.interlock(SpanClear)){Interrupt(Land);return;}
     const double Now=Time*1000.;
     if(R.Last>=0&&(Now<R.Last||Now-R.Last>250.)){
@@ -888,6 +950,7 @@ void Step(AIsland& Land,double Time){
             if(M.wingMounted)T.command("release wing");
         }
         if(M.equipped)T.command("stow");
+        if(M.works.spar.remaining&&(R.Reader.IsValid()||R.Reader.IsStale()))T.command("catch spar");
         if(M.works.rail.direction)T.command("stop cart");
         R.Tap.reset();R.Jet.reset();R.Bow.reset();R.Drive=-1;R.Cell={};R.Reader=C;R.Wait=true;
     }
@@ -939,7 +1002,19 @@ void Step(AIsland& Land,double Time){
         R.Cabin->SetRelativeLocation({0,15.*Rail.hook,2.+50.*Rail.stop});
         const auto Car=FVector(0,-30.+Rail.stop*15.,2.+Rail.height(Rail.stop)*100.);
         R.Cart->SetRelativeLocation(Car);
-        R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?
+        const auto& Spar=M.works.spar;
+        R.SparBeam->SetVisibility(Spar.member()!=0);
+        R.SparBand->SetVisibility(Spar.member()!=0);
+        const double Stroke=Spar.remaining&&!Still?3.-Spar.remaining+T.millis*.001:0.;
+        const auto Ramp=[](double V){
+            V=FMath::Clamp(V,0.,1.);
+            return V<.5?2.*V*V:1.-2.*(1.-V)*(1.-V);
+        };
+        const double Along=(Spar.far?-1.:1.)*(60.*Ramp(Stroke-1.)-30.);
+        const double Rise=40.*(Ramp(Stroke)-Ramp(Stroke-2.));
+        R.SparBeam->SetRelativeLocation(Spar.courier?FVector(-32,Along,22.+Rise):FVector(-32,0,62));
+        R.SparBand->SetRelativeLocation(FVector(-32,Along,Spar.courier?22.+Rise:62.));
+        R.Parcel->SetRelativeLocation(Spar.loaded?FVector(-17.-15.*Rise/40.,Along,14.+Rise):M.stock.parent(307)==54?
             (Rail.vertical?FVector(-17.+(Rail.centered?0.:5.),-30.+15.*Rail.hook,16.+50.*Rail.stop):
                 Car+FVector(-17,Rail.centered?0.:5.,14)):
             FVector(-17,M.site.away?30.:-30.,14));
@@ -1097,7 +1172,12 @@ void Step(AIsland& Land,double Time){
     R.Tap.reset();
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
-        if(Cancel){if(M.works.rail.direction)T.command("stop cart");if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");Message=TEXT("Released.");}
+        if(Cancel){
+            const bool Caught=M.works.spar.remaining&&T.command("catch spar");
+            if(M.works.rail.direction)T.command("stop cart");
+            if(M.mote||M.aiming||M.winding.stage||M.air.left||M.works.feeding)T.command("cancel");
+            Message=Caught?TEXT("Caught at the original pad. Paid energy dissipated."):TEXT("Released.");
+        }
         else if(Cycle)R.Index=(R.Index+1)%ActionCount;
         else{
             const std::string Cmd=ActionAt(R.Index);
@@ -1131,6 +1211,10 @@ void Step(AIsland& Land,double Time){
             else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(Cmd.starts_with("mount ")&&Aether::Spar::action(Cmd)&&!BenchReady(*C))
+                Message=TEXT("Stand within 3 m of a clear Homestead table or bench near the brass.");
+            else if(Aether::Spar::action(Cmd)&&Cmd!="catch spar"&&Cmd!="unlash"&&!SparClear(Cmd=="receive parcel"))
+                Message=TEXT("Check the original lantern, dry pads, wind and both ends of the spar.");
             else if(Cmd=="rig cabin"&&(!CabinClear(0,4,0)||!CabinClear(0,4,4)||!HookClear(0,4)))
                 Message=TEXT("Need two dry, sheltered pads and a clear overhead span.");
             else if((Cmd=="slide hook"||Cmd=="return hook")&&
@@ -1180,7 +1264,14 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
+                    if(Aether::Spar::action(Cmd)){
+                        const auto& Rig=M.works.spar;
+                        const char* NextStep=!Rig.member()?"gather 102":Rig.remaining?
+                            (Rig.loaded?"receive parcel":"unlash"):Rig.loaded||Rig.far?"cross span":"sling parcel";
+                        for(int32 I=WorkStart;I<ActionCount;++I)
+                            if(std::string_view(ActionAt(I))==NextStep){R.Index=I;break;}
+                    }
+                    else if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
                     else if(!Runner&&(!Crank||(!M.leadCm&&M.stock.core.joules==600)))R.Index=(R.Index+1)%ActionCount;
                 }
             }
@@ -1202,6 +1293,24 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherSpar,"Unwritten.Aether.FieldSpar",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherSpar::RunTest(const FString&)
+{
+    Aether::Reach Bank;
+    if(!Bank.open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel","equip","feed",
+                  "advance 14","stow","gather 102","mount courier 102","sling parcel","cross span","advance 1"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Bank.command(Cmd)))return false;
+    Aether::Reach Reader;
+    if(!TestTrue(TEXT("Restore paid stroke"),Reader.read(Bank.bytes(),31,32,33,34)))return false;
+    TestFalse(TEXT("No removal in flight"),Reader.command("unlash"));
+    for(auto Cmd:{"advance 2","receive parcel","cross span","advance 3","unlash"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Reader.command(Cmd)))return false;
+    TestTrue(TEXT("One member, one parcel"),Reader.model.stock.parent(102)==9&&
+        Reader.model.stock.parent(307)==306&&Reader.model.works.buffer==175);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRecovery,"Unwritten.Aether.HeatRecovery",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherRecovery::RunTest(const FString&)

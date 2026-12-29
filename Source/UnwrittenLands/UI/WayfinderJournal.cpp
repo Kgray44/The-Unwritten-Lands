@@ -301,6 +301,18 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Prepare · stop freight"),TEXT("ready stop cart"),0);
     Change(TEXT("Prepare · lifting"),TEXT("ready raise weight"),0);
     Change(TEXT("Prepare · freight line"),TEXT("ready fit track"),0);
+    Change(TEXT("Mill · feed from staff"),TEXT("ready feed"),0);
+    Change(TEXT("Spar · gather scarred branch"),TEXT("ready gather 101"),0);
+    Change(TEXT("Spar · gather smooth branch"),TEXT("ready gather 102"),0);
+    Change(TEXT("Crane · bank 500 g of soil"),TEXT("ready bank soil"),0);
+    Change(TEXT("Crane · use scarred branch"),TEXT("ready mount crane 101"),0);
+    Change(TEXT("Crane · use smooth branch"),TEXT("ready mount crane 102"),0);
+    Change(TEXT("Courier · use scarred branch"),TEXT("ready mount courier 101"),0);
+    Change(TEXT("Courier · use smooth branch"),TEXT("ready mount courier 102"),0);
+    Change(TEXT("Spar · sling parcel"),TEXT("ready sling parcel"),0);
+    Change(TEXT("Spar · cross in three seconds"),TEXT("ready cross span"),0);
+    Change(TEXT("Spar · unload here"),TEXT("ready receive parcel"),0);
+    Change(TEXT("Spar · return branch to pack"),TEXT("ready unlash"),0);
     Change(TEXT("Prepare · linked pads"),TEXT("ready mark pad"),0);
     Change(TEXT("Light   +1 W"),TEXT("Power"),1);
     Change(TEXT("Light   −1 W"),TEXT("Power"),-1);
