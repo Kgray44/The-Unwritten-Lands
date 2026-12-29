@@ -435,6 +435,11 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
             Rig->Model.Refresh(Rig->Access);
             if (!Saved->mount(Rig->Model,Rig->Access))
             {
+                // No input locks were taken. Leave() would pop somebody
+                // else's locks if we let it see an active editor binding.
+                Rig->Access.Binding=0;
+                Lens->Destroy();
+                Rig->Lens.Reset();
                 Retire();
                 return No("Could not restore this machine. Original record kept.");
             }

@@ -667,8 +667,11 @@ void Step(AIsland& Land,double Time){
         };
         return Clear(ECC_Visibility)&&Clear(ECC_Pawn);
     };
-    if(!T.interlock(SpanClear))return;
+    if(!T.interlock(SpanClear)){Interrupt(Land);return;}
     const double Now=Time*1000.;
+    if(R.Last>=0&&(Now<R.Last||Now-R.Last>250.)){
+        R.Drive=-1;R.Bow.reset();R.Tap.reset();R.Wait=true;
+    }
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
     if(Elapsed&&!T.tick(Elapsed,Connected)){R.Clear();return;}
@@ -678,7 +681,7 @@ void Step(AIsland& Land,double Time){
     if(R.Reader.Get()!=C){
         if(M.equipped)T.command("stow");
         if(M.works.rail.direction)T.command("stop cart");
-        R.Tap.reset();R.Bow.reset();R.Reader=C;R.Wait=true;
+        R.Tap.reset();R.Bow.reset();R.Drive=-1;R.Reader=C;R.Wait=true;
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
@@ -749,6 +752,7 @@ void Step(AIsland& Land,double Time){
         if(!Boat||Boat->Island()!=&Land||!HUD||HUD->IsFieldMenuOpen()||HUD->GuideOpen||
            HUD->IsGestureWheelOpen()||HUD->DeviceActive()||HUD->ConstructionActive()||
            PC->GrappleInHand()||PC->IsRefittingReel()||PC->IsPaused()||Access.BlocksNewInteraction()||
+           PC->GetViewTarget()!=C||PC->bShowMouseCursor||(Wing&&Wing->Armed())||
            !C->InputEnabled()||!FreeKeys(*PC,R)||PC->IsInputKeyDown(R.Back)||M.equipped||
            M.works.rail.direction||M.works.feeding){Interrupt(Land);return;}
         FVector Bow;
