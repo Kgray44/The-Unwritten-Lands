@@ -2,6 +2,7 @@
 #include "BerthSurvey.h"
 #include "Reach.h"
 #include "Ribbons.h"
+#include "FirstSteps.h"
 #include "RibbonGesture.h"
 #include "MillLeaf.h"
 #include "WorkshopTap.h"
@@ -58,6 +59,7 @@ struct FRiverbank {
     TWeakObjectPtr<ACharacter> Reader;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
     TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount,CrankArm;
+    TWeakObjectPtr<USceneComponent> StaffScar[2],StaffCore,StaffLens;
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
@@ -82,10 +84,15 @@ struct FRiverbank {
     int32 Index=0,AfterEquip=INDEX_NONE,Editing=1,Browsing=0;
     Aether::RibbonGesture Gesture;
     Aether::RibbonHand Bookmark;
-    bool FromPage=false;
+    bool FromPage=false,Following=false;
+    uint64 SeenStock=0,SeenRules=0;
+    int32 SeenEdition=0;
+    double NextReading=0;
+    FString LastReading;
     void Forget(){
         Gesture.reset();FromPage=false;
-        if(!Bookmark.op.empty()||AfterEquip!=INDEX_NONE)Index=0;
+        if(Following||!Bookmark.op.empty()||AfterEquip!=INDEX_NONE)Index=0;
+        Following=false;LastReading.Reset();NextReading=0;
         Bookmark.reset();AfterEquip=INDEX_NONE;
     }
     bool Wait=true;
@@ -288,7 +295,7 @@ FString Enable(AIsland& Land,ACharacter& Player){
        !Candidate->Trip.open(uint32(Land.Recipe.Seed),Identity(Land.WorldId),Land.Digest,Key,Site))
         return TEXT("No clear shore within 14 m. Try a flatter bank beside water.");
     Commit(Land,MoveTemp(Candidate));
-    return TEXT("Awakening. Look for a suspended pebble near your lantern.");
+    return TEXT("Awakening. Look for a suspended pebble near your lantern. Optional field notes in the Journal · Grimoire.");
 }
 FString Tune(AIsland& Land,FName Setting,int32 Direction){
     if(!Active(Land))return {};
@@ -399,6 +406,19 @@ FTrace Scope(const AIsland& Land){
     FTrace Out;
     if(!Active(Land))return Out;
     const auto& R=*Land.RiverLight;
+    const auto Notes=Aether::FirstSteps::page(R.Trip.model);
+    Out.Lesson=UTF8_TO_TCHAR(Notes.c_str());
+    Out.HasRoute=R.Trip.model.first.branch!=0;
+    Out.CanStudy=Aether::FirstSteps::measured(R.Trip.model)&&!R.Trip.model.bound;
+    Out.HasStaff=R.Trip.model.shaft!=0;
+    Out.HasSketch=R.Trip.model.sketch;
+    Out.HasCore=R.Trip.model.stock.held(41);
+    Out.DryFit=R.Trip.model.winding.stage;
+    Out.TrialTicks=R.Trip.model.first.seconds;
+    if(Out.CanStudy){
+        Out.FirstWatts=R.Trip.model.first.paid/2;
+        for(int I=0;I<3;++I)Out.Fuel[I]=Aether::FirstSteps::rate(R.Trip.model,I==0?60:I==1?120:300);
+    }
     if(R.Trip.model.sketch){
         const auto& Model=R.Trip.model;
         const auto Text=Aether::Ribbons::page(Model);
@@ -564,6 +584,25 @@ static int32 ActionIndex(std::string_view Name){
     for(int32 I=0;I<ActionCount;++I)if(Name==ActionAt(I))return I;
     return INDEX_NONE;
 }
+static FString FollowField(FRiverbank& R,bool Page){
+    R.Forget();
+    const auto& M=R.Trip.model;
+    const auto Step=Aether::FirstSteps::next(M);
+    const auto Index=ActionIndex(Step.action);
+    if(M.first.branch&&Index!=INDEX_NONE){
+        R.Index=Index;R.FromPage=Page;R.Following=true;R.Wait=true;
+        R.SeenStock=M.stock.graph.Revision;R.SeenRules=M.revision;R.SeenEdition=M.book.light.revision;
+        return FString::Printf(TEXT("%s · %s"),UTF8_TO_TCHAR(Step.action.c_str()),UTF8_TO_TCHAR(Step.reason.c_str()));
+    }
+    if(M.bound&&!M.equipped){R.Index=ActionIndex("unbind");R.Wait=true;}
+    return UTF8_TO_TCHAR(Step.reason.c_str());
+}
+static bool StillFollowing(const FRiverbank& R){
+    const auto& M=R.Trip.model;
+    return R.Following&&M.first.branch&&R.SeenStock==M.stock.graph.Revision&&
+        R.SeenRules==M.revision&&R.SeenEdition==M.book.light.revision&&
+        Aether::FirstSteps::next(M).action==ActionAt(R.Index);
+}
 static void EquippedForLeaf(FRiverbank& R){
     R.Index=R.Bookmark.op.empty()?R.AfterEquip:ActionIndex(R.Bookmark.op);
     R.AfterEquip=INDEX_NONE;
@@ -591,9 +630,18 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     if(!Active(Land))return TEXT("No active bank.");
     auto& T=Land.RiverLight->Trip;
     const auto& M=T.model;
-    if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
     R.Forget();
+    if(Action==TEXT("continue lesson")&&M.first.branch)return FollowField(R,true);
+    if(Action==TEXT("measure staff"))
+        return Edit(Land,M.shaft==102?TEXT("follow smooth"):TEXT("follow scarred"),0);
+    const std::string Lesson=TCHAR_TO_UTF8(*Action);
+    if(Aether::FirstSteps::edit(Lesson)){
+        const auto Changed=T.model.submit(M.log.size()+1,Lesson);
+        if(!Changed.ok||!M.first.branch)return UTF8_TO_TCHAR(Changed.reason.c_str());
+        return FollowField(R,true);
+    }
+    if(!M.sketch)return TEXT("Sketch the winding first.");
     if(Action==TEXT("choose tie")){
         R.Editing=R.Editing%3+1;
         return FString::Printf(TEXT("Editing ribbon %d. Turn to a field spell and tie it here."),R.Editing);
@@ -756,7 +804,12 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     Shape(Shaft,{2,0,47},{3,3,26},Cherry)->SetRelativeRotation(FRotator(10,0,0));
     Shape(Shaft,{0,0,1},{4,4,16},{63,42,32});
     for(int I=0;I<6;++I)Shape(Shaft,{0,0,25.+I*1.5},{4,4,.7},Copper);
-    Shape(Shaft,{4,0,61},{5,5,6},{133,202,194});
+    R.StaffCore=Shape(Shaft,{4,0,61},{5,5,6},{133,202,194});
+    R.StaffLens=Shape(Shaft,{4,0,64},{3,3,1},{219,213,160});
+    for(int I=0;I<2;++I){
+        auto* Nick=Shape(Shaft,{I?.45:-.45,-1.62,14.+I*3.},{.8,.8,4.},{65,32,17},false);
+        Nick->SetRelativeRotation(FRotator(I?17.:-17.,0,0));R.StaffScar[I]=Nick;
+    }
     Shaft->SetVisibility(false,true);
     const auto& Site=R.Trip.shore;
     // A bench-scale closed race. Reserve one reusable scene root per
@@ -845,10 +898,17 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     Shape(R.CrankArm.Get(),{3,0,8},{3,3,8},Cherry)->SetRelativeRotation(FRotator(90,0,0));
     Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(12,0,10),{3,4,14},Copper,false);
     auto Branch=[&](double Side,FColor Tone){
-        auto* Twig=Shape(Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(Side,0,4),{4,4,136},Tone);
+        auto* Twig=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+        Place(Twig,Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(Side,0,4));
+        Shape(Twig,FVector::ZeroVector,{4,4,136},Tone);
         Twig->SetRelativeRotation(FRotator(0,0,90));return Twig;
     };
     R.Scar=Branch(-6,Cherry);R.Smooth=Branch(6,{154,97,62});
+    // Split scar belongs to the branch. Hiding its parent hides both marks.
+    for(int Side:{-1,1}){
+        auto* Cut=Shape(R.Scar.Get(),{.5*Side,1.7,10.+Side*2.},{1.,1.,8.},{79,43,30},false);
+        Cut->SetRelativeRotation(FRotator(17.*Side,0,0));
+    }
     for(int I=0;I<6;++I){
         auto* Stem=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
         Place(Stem,Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(14.+I*1.8,I%2?3.:-3.,0));
@@ -1260,6 +1320,7 @@ void Step(AIsland& Land,double Time){
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
     const bool InTransit=M.bird.flying();
+    const bool MeasuredBefore=M.first.learned();
     const auto EarlierDoses=M.fall.doses;
     if(Elapsed&&!T.tick(Elapsed,M.score.running()?R.ScoreConnected:Connected)){R.Clear();return;}
     if(M.fall.doses>EarlierDoses)R.DewStart=Time;
@@ -1294,8 +1355,8 @@ void Step(AIsland& Land,double Time){
     R.Pool->SetVisibility(!M.atlas.mounted&&(M.score.running()?R.ScoreConnected:Connected)&&((M.bound&&M.lamp>0)||M.lineLive()),true);
     if(!M.mote&&!R.Bow.craft&&(!M.guiding()||!Connected))R.Spark->SetVisibility(false,true);
     R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
-    R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
-    R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
+    R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank,true);
+    R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank,true);
     const bool Suspended=M.works.spar.carryingCore();
     R.Stone->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop||M.stock.parent(41)==48||Suspended);
     const bool InDock=M.works.spar.courier&&M.works.spar.far&&M.stock.parent(41)==48;
@@ -1309,6 +1370,9 @@ void Step(AIsland& Land,double Time){
     const auto Access=FFieldAccess::Read(*PC);
     auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const bool Still=Pref&&Pref->Options.ReducedMotion;
+    if(HUD&&!MeasuredBefore&&M.first.learned()&&!HUD->IsFieldMenuOpen())
+        HUD->Notify(FString::Printf(TEXT("Measured %d J in 2 s · %d W. Guide to the lantern or open the Grimoire to plan a burn."),
+            M.first.paid,M.first.paid/2));
     if(R.Mill->IsVisible()!=M.works.installed)R.Mill->SetVisibility(M.works.installed,true);
     if(M.works.installed){
         R.Upper->SetVisibility(M.works.upperG>0);R.Lower->SetVisibility(M.site.pondG>0);
@@ -1625,6 +1689,14 @@ void Step(AIsland& Land,double Time){
             HUD->Notify(TEXT("Staff key conflict. Check AetherControls."));R.Wait=false;return;
         }
         R.Wait=false;R.FromPage=false;
+        if(R.Following){
+            const auto Step=Aether::FirstSteps::next(M);
+            R.NextReading=Time+1.;
+            HUD->Notify(FString::Printf(TEXT("%s · %s   %s cancel\n%s"),
+                *R.Act.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index)),*R.Back.ToString(),
+                UTF8_TO_TCHAR(Step.reason.c_str())));
+            return;
+        }
         if(!R.Bookmark.op.empty()){
             HUD->Notify(FString::Printf(TEXT("%s · %s %s · hold %s for next ribbon"),
                 UTF8_TO_TCHAR(R.Bookmark.label.c_str()),*R.Act.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index)),*R.Next.ToString()));
@@ -1633,6 +1705,25 @@ void Step(AIsland& Land,double Time){
         HUD->Notify(FString::Printf(TEXT("%s next   %s confirm   %s cancel    ·    %s"),
             *R.Next.ToString(),*R.Act.ToString(),*R.Back.ToString(),UTF8_TO_TCHAR(ActionAt(R.Index))));
         return;
+    }
+    // The field note is a projection only. Confirm recomputes the trace,
+    // socket and actual transfer. Leave the measurement caption time to read.
+    const bool OriginalSocket=SocketPresent&&H->State().World==Land.WorldId;
+    if(!MeasuredBefore&&M.first.learned())R.NextReading=Time+3.;
+    if(R.Following&&M.equipped&&(M.mote||M.aiming)&&Time>=R.NextReading){
+        R.NextReading=Time+1.;
+        const bool AtLamp=M.mote!=0;
+        const auto Target=AtLamp?Socket:Free;
+        const double Range=FVector::Dist(Tip,Target);
+        const bool Facing=!AtLamp||FVector::DotProduct(View.Vector(),(Target-Eye).GetSafeNormal())>.965;
+        const bool Sight=Visible(Hand,Tip,nullptr)&&Visible(Tip,Target,AtLamp?Lamp:nullptr);
+        const TCHAR* State=AtLamp&&!OriginalSocket?TEXT("Restore the unlit lantern"):
+            AtLamp&&Range>=480.?TEXT("Move within 4.8 m"):!Sight?TEXT("Tip blocked"):
+            !Facing?TEXT("Face the lantern"):M.mote==2?TEXT("Bind"):AtLamp?TEXT("Steer"):TEXT("Release");
+        const int32 Transfer=FMath::Min(300,FMath::Min(M.stock.core.joules,M.book.light.request()));
+        const auto Reading=FString::Printf(TEXT("%s · %.1f m · %d W · %d J in core · up to %.1f s in socket"),
+            State,Range*.01,M.book.light.watts,M.stock.core.joules,double(Transfer)/M.book.light.watts);
+        if(Reading!=R.LastReading){HUD->Notify(Reading);R.LastReading=Reading;}
     }
     const bool NextPressed=PC->WasInputKeyJustPressed(R.Next);
     const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
@@ -1715,6 +1806,11 @@ void Step(AIsland& Land,double Time){
             R.Forget();R.Index=Following;
         }
         else{
+            if(R.Following&&!StillFollowing(R)){
+                R.Forget();R.Wait=true;
+                HUD->Notify(TEXT("The kit or leaf changed. Continue from the Grimoire."));
+                return;
+            }
             const std::string Cmd=ActionAt(R.Index);
             if(!R.Bookmark.op.empty()&&Cmd!=R.Bookmark.intent(M)){
                 R.Forget();R.Wait=true;
@@ -1786,6 +1882,8 @@ void Step(AIsland& Land,double Time){
             else if(Cmd=="shed rain"&&(!Clothes||!(Clothes->Worn&4)))Message=TEXT("Wear your cloak first.");
             else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
+            else if((Cmd=="steer"||Cmd=="bind")&&!OriginalSocket)
+                Message=TEXT("Return the lantern to the original clear socket. Check the ordinary flame and light limit.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if(Cmd.starts_with("mount ")&&Aether::Spar::action(Cmd)&&!BenchReady(*C))
                 Message=TEXT("Stand within 3 m of a clear Homestead table or bench near the brass.");
@@ -1812,6 +1910,14 @@ void Step(AIsland& Land,double Time){
             else if((Cmd=="expose"||Cmd=="perform"||Cmd=="end score")&&!SocketPresent)
                 Message=TEXT("Restore the original lantern and clear its socket.");
             else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
+            else if(R.Following&&Look&&(!Near||!Focus)){
+                const auto Delta=Goal-Eye;
+                const double Turn=FRotator::NormalizeAxis(Delta.Rotation().Yaw-View.Yaw);
+                Message=FString::Printf(TEXT("%s · %.1f m · %.0f° %s · look %s. Move within %.1f m."),
+                    Branch?TEXT("Loose cherry"):SocketAction?TEXT("Lantern"):TEXT("Brass"),
+                    Delta.Size()*.01,FMath::Abs(Turn),Turn<0?TEXT("left"):TEXT("right"),
+                    Delta.Z<0?TEXT("down"):TEXT("up"),SocketAction?4.8:3.5);
+            }
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
                 auto Intent=Cmd=="lay pair"?"wire "+std::to_string(T.separation()):Cmd;
@@ -1854,7 +1960,11 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(Cmd=="equip"&&(!R.Bookmark.op.empty()||R.AfterEquip!=INDEX_NONE)){
+                    if(R.Following){
+                        const auto Hint=FollowField(R,false);
+                        if(!R.Following)Message=Hint;
+                    }
+                    else if(Cmd=="equip"&&(!R.Bookmark.op.empty()||R.AfterEquip!=INDEX_NONE)){
                         EquippedForLeaf(R);
                     }
                     else if(Aether::FallStudy::action(Cmd)){
@@ -1942,6 +2052,9 @@ void Step(AIsland& Land,double Time){
     R.SkyLight->SetIntensity(Flying?42.f*M.bird.rate():42.f*M.pool.size());
     R.SkyLight->SetVisibility(AnyStar,true);
     R.Shaft->SetVisibility(M.equipped,true);
+    for(auto& Nick:R.StaffScar)Nick->SetVisibility(M.equipped&&M.shaft==101);
+    R.StaffCore->SetVisibility(M.equipped&&M.stock.parent(41)==Aether::Custody::Staff);
+    R.StaffLens->SetVisibility(M.equipped&&M.stock.parent(42)==Aether::Custody::Staff);
     if(!M.mote){
         R.Untrack();
         bool Shown=false;
@@ -1970,6 +2083,45 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFirstSteps,"Unwritten.Aether.Grimoire.FirstSteps",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherFirstSteps::RunTest(const FString&)
+{
+    auto* Mark=NewObject<UWaymark>();
+    Mark->WorldId=FGuid(4,5,6,7);Mark->Recipe.Seed=11;Mark->TerrainDigest=13;
+    const FGuid Lamp(31,32,33,34);
+    auto Site=MakeShared<FRiverbank>();
+    if(!Site->Trip.open(11,FirstLight::Identity(Mark->WorldId),13,FirstLight::Identity(Lamp),
+        {{0,0,0},{180,-60,0},{180,70,0},{300,0,0}})||!Site->Trip.command("follow hand smooth"))return false;
+    auto Press=[&](const char* Expected){
+        FirstLight::FollowField(*Site,true);
+        if(!Site->Wait||!FirstLight::StillFollowing(*Site))return false;
+        const auto Selected=FirstLight::ActionAt(Site->Index);
+        return std::string_view(Expected)==Selected&&Site->Trip.command(Selected);
+    };
+    auto Reload=[&](){
+        if(!FirstLight::Encode(Mark->RiverLight,Lamp,Site->Trip.bytes()))return false;
+        TArray<uint8> Bytes;
+        if(!UGameplayStatics::SaveGameToMemory(Mark,Bytes)||Bytes.Num()>65536)return false;
+        auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        return Copy&&FirstLight::Decode(*Copy,Site)&&Site&&Site->Lamp==Lamp&&!Site->Following;
+    };
+    for(auto Cmd:{"inspect","sketch","recover","gather 102","shape","mount"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Press(Cmd)))return false;
+    if(!Reload()||Site->Trip.model.winding.stage!=2)return false;
+    for(auto Cmd:{"wind","grip","assemble","equip","light","aim","cast"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Press(Cmd)))return false;
+    if(!Site->Trip.tick(2000)||!Site->Trip.command("stow")||!Reload()||
+       !Site->Trip.command("study 120"))return false;
+    for(auto Cmd:{"equip","light","aim","cast","steer","bind","stow"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Press(Cmd)))return false;
+    const auto Receipt=Site->Trip.model.binding;
+    if(!Site->Trip.tick(60000)||!Reload())return false;
+    const auto& M=Site->Trip.model;
+    return TestTrue(TEXT("Same fitted branch and measured burn"),
+        M.stock.complete(102)&&M.first.paid==10&&Receipt&&M.binding==Receipt&&M.lamp==120&&
+        M.stock.core.joules==350&&Site->Trip.command("unbind")&&M.stock.core.joules==470);
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRibbons,"Unwritten.Aether.Grimoire.Ribbons",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherRibbons::RunTest(const FString&)

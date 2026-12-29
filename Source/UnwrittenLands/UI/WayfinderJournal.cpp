@@ -218,6 +218,59 @@ void SWayfinderMenu::Journal()
 
 namespace FieldJournal
 {
+// First the waterline and an empty setting. Ink the seat and each
+// fitting as the traveller learns them. The three lamp traces below
+// share a five-minute time base and show the quoted power by height.
+class SFirstSketch final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SFirstSketch) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,FLinearColor ColourIn,const FirstLight::FTrace& Study){
+        Ink=ColourIn;Trace=Study;
+    }
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(400,Trace.CanStudy?166:94);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
+                  int32 Layer,const FWidgetStyle& Style,bool)const override
+    {
+        const float Scale=FMath::Min(1.f,float(G.GetLocalSize().X)/400.f);
+        auto Pen=[&](TArray<FVector2f> P,float Weight=1.3f){
+            for(auto& V:P)V.X*=Scale;
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(P),
+                ESlateDrawEffect::None,Ink*Style.GetColorAndOpacityTint(),true,Weight);
+        };
+        Pen({{3,63},{26,60},{49,64},{76,61},{91,63},{114,58}});
+        Pen({{16,72},{45,71},{64,73},{93,69}},.8f);
+        Pen({{39,26},{51,20},{61,23},{65,30},{55,35},{42,33},{39,26}},2.f);
+        Pen({{123,45},{133,64},{155,64},{162,47},{155,42}});
+        if(!Trace.HasSketch)return Layer;
+        Pen({{129,43},{139,21},{148,18},{157,39},{146,55},{129,43}},Trace.HasCore?2.4f:1.f);
+        Pen({{139,21},{145,43},{146,55},{151,36}},.8f);
+        const int Fit=Trace.HasStaff?4:Trace.DryFit;
+        Pen({{188,74},{227,70},{296,56},{346,46},{380,26}},Fit?2.7f:1.f);
+        if(Fit>=2)Pen({{359,29},{376,17},{387,30},{369,42},{359,29}},2.f);
+        if(Fit>=3)for(int I=0;I<7;++I){
+            const float X=308.f+5.f*I,Y=54.f-I;
+            Pen({{X-3,Y-7},{X+3,Y+6}},1.7f);
+        }
+        if(Fit>=4)Pen({{213,65},{257,58},{261,69},{216,78},{213,65}},2.f);
+        for(int I=0;I<Trace.TrialTicks;++I){
+            const float X=330.f+22.f*I;
+            Pen({{X,65},{X+4,73},{X,81},{X-4,73},{X,65}},1.7f);
+        }
+        if(Trace.CanStudy)for(int I=0;I<3;++I){
+            const float Y=109.f+24.f*I;
+            const float X=16.f+(I==0?72.f:I==1?144.f:360.f);
+            const float H=17.f*Trace.Fuel[I]/FMath::Max(1,Trace.FirstWatts);
+            Pen({{16,Y},{376,Y}},.55f);
+            if(H>0)Pen({{16,Y},{16,Y-H},{X,Y-H},{X,Y}},2.f);
+        }
+        return Layer;
+    }
+private:
+    FLinearColor Ink;
+    FirstLight::FTrace Trace;
+};
 // Three cloth ends in the page margin. The raised, double-stitched
 // ribbon is also named in text for readers using high contrast.
 class SFieldRibbons final : public SLeafWidget
@@ -464,7 +517,7 @@ void SWayfinderMenu::Grimoire()
         LeafMessage.Len()>120?TEXT("Read the full instrument entry on the facing leaf."):LeafMessage;
     const bool Learned=FirstLight::Sketched(*Land);
     auto Change=[this,Learned](FString Label,FString Action,int D){
-        if(!Learned)return;
+        if(!Learned&&!Action.StartsWith(TEXT("follow "))&&Action!=TEXT("continue lesson"))return;
         Add(MoveTemp(Label),[this,Action,D]{
             auto* Current=Session->Island();
             if(!Current||!Session->Solo())return;
@@ -474,6 +527,23 @@ void SWayfinderMenu::Grimoire()
         Rows.Last().Hint=Detail;
     };
     const auto Study=FirstLight::Scope(*Land);
+    if(Study.HasRoute)Change(TEXT("Continue First Light"),TEXT("continue lesson"),0);
+    if(!Study.HasStaff&&!Study.DryFit){
+        Change(TEXT("Scarred cherry · assisted"),TEXT("follow scarred"),0);
+        Change(TEXT("Smooth cherry · assisted"),TEXT("follow smooth"),0);
+        Change(TEXT("Scarred cherry · by hand"),TEXT("follow hand scarred"),0);
+        Change(TEXT("Smooth cherry · by hand"),TEXT("follow hand smooth"),0);
+    }else if(!Study.HasRoute)Change(TEXT("Study my staff"),TEXT("measure staff"),0);
+    if(Study.CanStudy)for(int I=0;I<3;++I){
+        const int Seconds=I==0?60:I==1?120:300;
+        if(Study.Fuel[I])Change(FString::Printf(TEXT("Homecoming · %d s at %d W"),Seconds,Study.Fuel[I]),
+            FString::Printf(TEXT("study %d"),Seconds),0);
+    }
+    if(Study.HasRoute)Change(TEXT("Put field notes away"),TEXT("follow off"),0);
+    if(!Learned){
+        Detail=TEXT("Choose a loose branch and a fitting method. Close the book and confirm each step in the world.");
+        for(auto& Entry:Rows)Entry.Hint=Detail;
+    }
     for(int32 I=0;I<3;++I)if(!Study.RibbonLabels[I].IsEmpty()){
         Change(FString::Printf(TEXT("Draw %d · %s"),I+1,*Study.RibbonLabels[I].Left(24)),
             FString::Printf(TEXT("draw %d"),I+1),0);
@@ -609,12 +679,25 @@ void SWayfinderMenu::Grimoire()
             .Font(FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(Pt*Palette.Scale)))
             .WrapTextAt(490).LineHeightPercentage(1.15f);
     };
+    if(!Learned){
+        Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
+            [ SNew(SScrollBox)
+              + SScrollBox::Slot().Padding(0,8)[ Words(TEXT("A stone above the stream"),24) ]
+              + SScrollBox::Slot()[ SNew(FieldJournal::SFirstSketch,Ink,Study) ]
+              + SScrollBox::Slot().Padding(0,8)[ Words(Study.Lesson,16) ]
+              + SScrollBox::Slot()[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
+              + SScrollBox::Slot().Padding(0,10)[ Words(FirstLight::Page(*Land),14) ] ];
+        return;
+    }
     const auto Epoch=Generation;
     Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Paper).Padding(32)
         [ SNew(SScrollBox).AlwaysShowScrollbar(true)
           + SScrollBox::Slot()[ SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SFirstSketch,Ink,Study)
+                .Visibility(Study.HasRoute?EVisibility::Visible:EVisibility::Collapsed) ]
+            + SVerticalBox::Slot().AutoHeight()[ Words(Study.HasRoute?Study.Lesson:FString(),15) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SFieldRibbons,Ink,Study)
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Collapsed) ]
             + SVerticalBox::Slot().AutoHeight()[ Words(Study.RibbonPage,15) ]
@@ -647,7 +730,7 @@ void SWayfinderMenu::Grimoire()
                             Input.StartsWith(TEXT("/replace cue "))||Input.StartsWith(TEXT("/rehearse "))||
                             Input.StartsWith(TEXT("/arrange "))||Input.StartsWith(TEXT("/select score "))||
                             Input.StartsWith(TEXT("/revise score "))||Input==TEXT("/discard score");
-                        const FString Edit=(Score||Input.StartsWith(TEXT("/find "))||Input.StartsWith(TEXT("/ribbon "))||
+                        const FString Edit=(Score||Input.StartsWith(TEXT("/study "))||Input.StartsWith(TEXT("/find "))||Input.StartsWith(TEXT("/ribbon "))||
                             Input.StartsWith(TEXT("/draw "))||Input.StartsWith(TEXT("/wing "))||Input.StartsWith(TEXT("/stars1 "))||Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
                             Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):

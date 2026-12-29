@@ -32,7 +32,10 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
     TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish);
 struct FTrace {
     TArray<FVector2f> Supply,Load;
-    FString Reading,RibbonPage,RibbonLabels[3];
+    FString Reading,RibbonPage,RibbonLabels[3],Lesson;
+    bool HasRoute=false,CanStudy=false,HasStaff=false,HasSketch=false,HasCore=false;
+    int32 DryFit=0,TrialTicks=0,FirstWatts=0;
+    int32 Fuel[3]{};
     int32 RibbonSlot=0,RibbonKinds[3]{},Editing=1;
     FString Browsing;
     bool WaterStudy=false;
