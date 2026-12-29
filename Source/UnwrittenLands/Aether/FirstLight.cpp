@@ -64,7 +64,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
-           !cmd.starts_with("advance ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
+           !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note "))return no("Unavailable in this world.");
     }
     if(actor!=practiceActor(cmd))return no("This staff belongs to another explorer.");
@@ -81,6 +81,11 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(focus.expectedStaff&&focus.expectedStaff!=bench.staff.Revision)return no("Stale staff revision.");
     if(log.size()>=8192||cmd.size()>96||cmd.find_first_of("\r\n")!=std::string::npos)
         return no("Practice journal limit.");
+    // Leave room for depletion, safe shutdown and the owner envelope.
+    if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
+       cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       (log.size()>=6800||save().size()>18000))
+        return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
     auto result=apply(cmd,focus);
     if(result.ok&&prior!=stock.core.joules)++stock.core.revision;
@@ -137,13 +142,14 @@ Result Session::apply(const std::string& c,Focus f){
         return yes("Practice supply: fitted cherry staff, core #41.");
     }
     if(!bank)return no("Visit bank first.");
-    if(c.starts_with("advance ")){
+    const bool dormant=host&&c.starts_with("dormant ");
+    if(dormant||c.starts_with("advance ")){
         Id seconds=0;
         const auto end=c.data()+c.size();
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
         elapsed+=seconds;
-        if(bound)lamp-=int(std::min<Id>(lamp,seconds*lampW));
+        if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");

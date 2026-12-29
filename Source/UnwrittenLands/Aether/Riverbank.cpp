@@ -27,7 +27,8 @@ struct FRiverbank {
     FGuid Lamp;
     TWeakObjectPtr<ACharacter> Reader;
     TArray<TWeakObjectPtr<USceneComponent>> Parts;
-    TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount;
+    TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount,CrankArm;
+    TArray<TWeakObjectPtr<USceneComponent>> Ripples;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     FVector Column=FVector::ZeroVector;
     double Last=-1,Drop=-1,Drive=-1;
@@ -36,7 +37,7 @@ struct FRiverbank {
     FKey Next=EKeys::Semicolon,Act=EKeys::Backslash,Back=EKeys::Apostrophe;
     void Clear(){
         for(auto& Part:Parts)if(Part.IsValid())Part->DestroyComponent();
-        Parts.Reset();Reader.Reset();Wait=true;
+        Parts.Reset();Ripples.Reset();Reader.Reset();Wait=true;Drive=-1;
     }
     void Keys(){
         auto Read=[](const TCHAR* Name,FKey& Key){
@@ -263,12 +264,21 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     const auto& Site=R.Trip.shore;
     R.Mount=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,5),{24,19,10},Copper,false);
     R.Stone=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,15),{8,9,14},{122,209,191});
+    R.CrankArm=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(R.CrankArm.Get(),Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(15,0,14));
+    Shape(R.CrankArm.Get(),{0,0,4},{2,2,10},Copper,false);
+    Shape(R.CrankArm.Get(),{3,0,8},{3,3,8},Cherry)->SetRelativeRotation(FRotator(90,0,0));
+    Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(12,0,10),{3,4,14},Copper,false);
     auto Branch=[&](double Side,FColor Tone){
         auto* Twig=Shape(Root,Position(Land,Site.twig)-Land.GetActorLocation()+FVector(Side,0,4),{4,4,136},Tone);
         Twig->SetRelativeRotation(FRotator(0,0,90));return Twig;
     };
     R.Scar=Branch(-6,Cherry);R.Smooth=Branch(6,{154,97,62});
     R.Pebble=Shape(Root,FVector::ZeroVector,{9,7,6},{89,83,74});
+    for(int I=0;I<10;++I){
+        auto* Arc=Shape(Root,FVector::ZeroVector,{1,6,.3},{169,203,197},false);
+        Arc->SetCastShadow(false);Arc->SetVisibility(false);R.Ripples.Add(Arc);
+    }
     auto Glow=[&](){
         auto* Part=NewObject<UPointLightComponent>(&Land,NAME_None,RF_Transient);
         Part->SetLightColor(FLinearColor(1.f,.53f,.17f));Part->SetAttenuationRadius(320);
@@ -299,10 +309,13 @@ void Step(AIsland& Land,double Time){
     if(!M.awake)return;
     auto* H=Land.FindComponentByClass<UHomestead>();
     if(!H||!FMath::IsFinite(Time))return;
+    auto* Lamp=H->PlacedLantern(R.Lamp);
+    const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
+    const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
     const double Now=Time*1000.;
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
-    if(Elapsed&&!T.tick(Elapsed)){R.Clear();return;}
+    if(Elapsed&&!T.tick(Elapsed,Open)){R.Clear();return;}
     R.Last+=Elapsed;
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
@@ -312,17 +325,12 @@ void Step(AIsland& Land,double Time){
     }
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
-    auto* Lamp=H->PlacedLantern(R.Lamp);
-    const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
-    const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
     const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
     R.Pool->SetVisibility(Open&&M.bound&&M.lamp>0,true);
     R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*M.lampW);
     R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
     R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
-    R.Stone->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop);
-    R.Pebble->SetVisibility(false);
-    R.Shaft->SetVisibility(false,true);R.Spark->SetVisibility(false,true);
+    R.Stone->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop||M.stock.parent(41)==48);
     if(!C||!PC->IsLocalController()){Interrupt(Land);return;}
     auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
     auto* Wing=C->FindComponentByClass<UKestrelPractice>();
@@ -332,11 +340,21 @@ void Step(AIsland& Land,double Time){
     const auto Water=Position(Land,T.shore.water);
     if(!M.inspected&&R.Drop<0&&FVector::DistSquared(C->GetActorLocation(),Water)<500.*500.)R.Drop=Time;
     const double Age=R.Drop<0?0.:FMath::Max(0.,Time-R.Drop-1.4);
-    const auto S=Land.SampleEnvironment(Water);
-    if(!M.inspected&&Age<.34&&S.bValid&&S.Water.Valid){
+    const auto S=!M.inspected&&Age<1.1?Land.SampleEnvironment(Water):FIslandSample{};
+    const bool Wet=S.bValid&&S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ;
+    R.Pebble->SetVisibility(Wet&&Age<.335);
+    if(Wet&&Age<.335)
         R.Pebble->SetWorldLocation(FVector(Water.X,Water.Y,S.Water.SurfaceZ+55.-(Still?0.:490.5*Age*Age)));
-        R.Pebble->SetVisibility(true);
+    const bool Splash=Wet&&!Still&&Age>=.335&&Age<1.1;
+    for(int I=0;I<R.Ripples.Num();++I){
+        auto& Arc=R.Ripples[I];
+        Arc->SetVisibility(Splash);
+        if(!Splash)continue;
+        const double Angle=I*2.*UE_PI/R.Ripples.Num(),Radius=5.+(Age-.335)*40.;
+        Arc->SetWorldLocationAndRotation(FVector(Water.X+Radius*FMath::Cos(Angle),
+            Water.Y+Radius*FMath::Sin(Angle),S.Water.SurfaceZ+.5),FRotator(0,FMath::RadiansToDegrees(Angle),0));
     }
+    if(R.Drive>=0&&!Still)R.CrankArm->SetRelativeRotation(FRotator(0,0,360.*(Time-R.Drive)));
     const bool Available=HUD&&!HUD->IsFieldMenuOpen()&&!HUD->GuideOpen&&!HUD->IsGestureWheelOpen()&&
         !HUD->DeviceActive()&&!HUD->ConstructionActive()&&!PC->GrappleInHand()&&!PC->IsRefittingReel()&&
         C->GetCharacterMovement()->IsMovingOnGround()&&!C->GetAttachParentActor()&&
@@ -379,7 +397,7 @@ void Step(AIsland& Land,double Time){
     const bool Cancel=PC->WasInputKeyJustPressed(R.Back);
     if((Cycle||Confirm||Cancel)&&FreeKeys(*PC,R)){
         FString Message;
-        if(Cancel){T.command("cancel");Message=TEXT("Released.");}
+        if(Cancel){if(M.mote||M.aiming||M.winding.stage||M.air.left)T.command("cancel");Message=TEXT("Released.");}
         else if(Cycle)R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
         else{
             const std::string Cmd=Actions[R.Index];
@@ -414,6 +432,7 @@ void Step(AIsland& Land,double Time){
         HUD->Notify(FString::Printf(TEXT("%s   ·   %s\n%s"),*Message,UTF8_TO_TCHAR(Actions[R.Index]),UTF8_TO_TCHAR(Status.c_str())));
     }
     R.Shaft->SetVisibility(M.equipped,true);
+    if(!M.mote)R.Spark->SetVisibility(false,true);
     if(M.mote){
         const auto Goal=M.mote==2?Socket:Free;
         R.Spark->SetWorldLocation(Visible(Tip,Goal,M.mote==2?Lamp:nullptr)?Goal:Tip);

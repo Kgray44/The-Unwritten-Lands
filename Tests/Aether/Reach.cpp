@@ -33,6 +33,12 @@ int main(int argc,char** argv){
     auto data=trip.bytes();assert(!data.empty());
     Reach next;
     assert(!next.read(data,11,12,13,15)&&!next.read(data,11,12,14,14)&&!next.read(data,10,12,13,14));
+    assert(next.read(data,11,12,13,14)&&next.tick(500000,false)&&next.bytes()==data);
+    assert(next.command("equip")&&next.command("gust")&&next.tick(3001,false)&&next.model.lamp==200);
+    assert(next.command("stow"));
+    auto paused=next.bytes();
+    assert(!paused.empty()&&next.read(paused,11,12,13,14)&&next.model.lamp==200);
+    assert(!next.read(std::string(32749,'x'),11,12,13,14)&&next.bytes()==paused);
     assert(next.read(data,11,12,13,14)&&next.tick(1)&&next.model.lamp==195);
     assert(next.read(data,11,12,13,14)&&next.tick(39001)&&!next.model.lamp);
     assert(next.model.stock.complete(101)&&next.model.stock.core.joules==300);

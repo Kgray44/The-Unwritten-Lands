@@ -68,11 +68,12 @@ struct Reach {
     bool command(const std::string& action,Focus sight={}){
         return model.submit(model.log.size()+1,action,sight).ok;
     }
-    bool tick(Id ms){
+    bool tick(Id ms,bool connected=true){
+        if(!connected&&!model.mote&&!model.air.left)return true;
         if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left)){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
-        if(total>=1000&&!command("advance "+std::to_string(total/1000)))return false;
+        if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;
         millis=int(total%1000);return true;
     }
     std::optional<Kestrel::Vec> wind(Kestrel::Vec position,Kestrel::Vec ambient,
@@ -91,10 +92,10 @@ struct Reach {
         for(auto p:{shore.lamp,shore.crystal,shore.twig,shore.water})
             for(int n:{p.x,p.y,p.z})out+=" "+std::to_string(n);
         out+="\n"+model.save();
-        return out.size()<=32760?out:std::string{};
+        return out.size()<=32748?out:std::string{};
     }
     bool read(const std::string& data,Id seed,Id world,Id digest,Id socket){
-        if(data.size()>32760||!socket||!data.starts_with("BEND1 "))return false;
+        if(data.size()>32748||!socket||!data.starts_with("BEND1 "))return false;
         auto line=data.find('\n');
         if(line==std::string::npos||line>192)return false;
         Reach pending;
