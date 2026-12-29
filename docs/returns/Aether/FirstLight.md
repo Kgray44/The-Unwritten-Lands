@@ -2,7 +2,7 @@
 
 **29 December 2026 · Hosted implementation in progress · [Draft #203](https://github.com/Kgray44/The-Unwritten-Lands/pull/203)**
 
-[Solo airship deck](AirDeck.md) · [Wing, clothing and cabin](FieldEquipment.md) · [Mill, garden, freight and pattern exchange](ShoreWorks.md) · [Playable shore fixture, owner integrations and native control card](Riverbank.md) · Native NOT RUN
+[Wind and two-process passengers](FreeSail.md) · [Solo airship deck](AirDeck.md) · [Wing, clothing and cabin](FieldEquipment.md) · [Mill, garden, freight and pattern exchange](ShoreWorks.md) · [Playable shore fixture, owner integrations and native control card](Riverbank.md) · Native NOT RUN
 
 Play the terminal outing from the root of `feature/aether-first-light-hosted` with Python 3 and GCC 14 or another C++20 compiler. Use a private, writable journal path outside the checkout. Compilation is temporary. Nothing contacts Foundry.
 
@@ -187,9 +187,9 @@ The [watermill return](WaterMill.md) gives current tests and proposed native con
 | AE06 | Elemental | Eight wind actions, anchored fair wind, local reeds, matched Driftwood sail impulse and Kestrel proposals with actual staff mass and a metered winding | Actual sail, foliage, wing and ridge walk |
 | AE07 | Elemental, Alchemy | Sensor-controlled flue, garden rain ward, thaw, Artisan growth, soil, vibration and two PackGraph ink lots | Physical owner receipts, full heat matrix, supported crossing and growth |
 | AE08 | Rituals | Paid hold, grip loss, HomeSpan bearing, Architect overlay and Quartermaster receipt | Two peers, swept rigid body and Continuum publication |
-| AE09 | Artifice, Enchantment | Removable core, paired Ingenuity installation, retained water and ordered WorkshopWater loads, wired shore lamp, channel alarm, closed race, refrigerator and wearer-controlled gem, chain and dedication replay, mantle exposure and limited landing impulse | Placeable network, actual gift and privacy pipeline |
+| AE09 | Artifice, Enchantment | Removable core, paired Ingenuity installation, retained water and ordered WorkshopWater loads, wired shore lamp, channel alarm, closed race, refrigerator and wearer-controlled gem, chain and dedication replay, mantle exposure and limited landing impulse, paid private lamp bearing and rope arrest | Placeable network, actual gift and privacy pipeline |
 | AE10 | Arcana, Rituals | Forge contact, repair stock and funded optical replay | Mountain assembly, site history, distant sky and joint stabilization |
-| AE11 | Artifice, Elemental | Funded stern drive, portable two-seat permissions, solo helm light, reserved parcel, swept freight interlock, shield reaction, latched cargo cabin, paid captive helm and [solo deck controls](AirDeck.md) | Native moving base, wing flight, continuous airship controls and shared passengers |
+| AE11 | Artifice, Elemental | Funded stern drive, portable two-seat permissions, solo helm light, reserved parcel, swept freight interlock, shield reaction, latched cargo cabin, paid captive helm and [solo deck controls](AirDeck.md), [continuous sail and separate passenger processes](FreeSail.md) | Native moving base, wing flight, continuous airship controls and shared passengers |
 | AE12 | Veil and all owners | Connection-bound orbit, bounded logs, restart, sanitizer checks, source cleanup paths | Endurance, focus, co-op, display, performance and packaging |
 
 ## Veil and follow-up

@@ -1,5 +1,6 @@
 # First Light · Solo airship deck
 
+See [Free Sail](FreeSail.md) for the additional continuous mode and local passenger process. This page describes the original solo stroke exercise.
 **Playable in the terminal on hosted Linux.** From the root of the draft branch run `python3 Tools/Aether.py --play /tmp/solo-airship.ae` with a fresh file. Do not add `--shore`. This is the separate developer bank. It supplies one practice staff, the same 100 kg hull as the captive hoist, an empty hold and the existing 2,500 J timber rig.
 
 ## Fly and return
