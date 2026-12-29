@@ -1042,7 +1042,9 @@ bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Moun
     Intake.Z=*In.SurfaceM*100.;
     FCollisionQueryParams Trace(SCENE_QUERY_STAT(StreamDrive),false);
     if (GetWorld()->LineTraceTestByChannel(Mount,Intake+FVector(0,0,10),ECC_Visibility,Trace))return false;
-    // Select the first downstream wet centre inside the 12 m return run.
+    // The direct runner uses the first wet fall. For the storage race
+    // keep the greatest measured fall before the channel or run ends.
+    Confluence::Stroke Best;
     // Exclude the submerged extension and any coastal overlap.
     double Run=0.;
     FVector Last=Intake;
@@ -1050,14 +1052,16 @@ bool AIsland::DriveRunner(FGuid World,uint32 Terrain,FVector Intake,FVector Moun
     {
         const auto Point=GetActorTransform().TransformPosition((ChannelPath[J]+ChannelPath[J+1])*.5);
         Run+=FVector::Dist(Last,Point);
-        if (Run>1200.) return false;
+        if (Run>1200.) break;
         Last=Point;
         const auto Out=AtReach(*this,Point);
         if (Out.World!=World || Out.ServerSeconds!=In.ServerSeconds || Out.Body!=EBody::Channel ||
             !Out.Reach.IsSet() || *Out.Reach!=J || !Out.SurfaceM.IsSet() || Out.DepthM<.08 ||
-            !Out.AlongMps.IsSet() || *Out.AlongMps<=0.)return false;
+            !Out.AlongMps.IsSet() || *Out.AlongMps<=0.)break;
         const auto Plan=Ledger->propose(I,J,*In.SurfaceM-*Out.SurfaceM);
-        if (Plan.valid())return Ledger->turn(uint64(In.ServerSeconds*1000.),Plan,Take,Store?RunOfRiver::Route::Store:RunOfRiver::Route::Return);
+        if (Plan.valid() && Plan.dropMm>Best.dropMm) Best=Plan;
+        if (!Store && Best.valid())break;
     }
-    return false;
+    return Best.valid() && Ledger->turn(uint64(In.ServerSeconds*1000.),Best,Take,
+        Store?RunOfRiver::Route::Store:RunOfRiver::Route::Return);
 }

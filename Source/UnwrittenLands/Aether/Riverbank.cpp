@@ -989,6 +989,28 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherCistern,"Unwritten.Aether.Cistern",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherCistern::RunTest(const FString&)
+{
+    // Isolated hydraulic owner check. No generated geography or live grant.
+    using namespace Confluence::PortV1;
+    const FGuid World(7,5,3,1);
+    FStore Header{World,FGuid(11,0,0,0),1,13501000,30000000,.291,1.};
+    FStore Basin{World,FGuid(12,0,0,0),1,0,30000000,0.,1.};
+    FShaftPort Supply(Header,Basin);
+    FRequest Request{World,Header.Id,Basin.Id,1,1,.5,.005,.005,0.,.8};
+    const auto Flow=Supply.Advance(1,Header,Basin,Request);
+    if(!TestTrue(TEXT("Accepted 2500 mL"),Flow.IsSet()&&Flow->SignedUL==2500000))return false;
+    TestTrue(TEXT("Primary first"),Supply.TakeJ(1,10,Header,Basin,1.));
+    TestFalse(TEXT("Repeated primary refused"),Supply.TakeJ(1,10,Header,Basin,1.));
+    TestTrue(TEXT("Garden pump second"),Supply.TakeJ(1,20,Header,Basin,.30));
+    TestTrue(TEXT("Unallocated work"),FMath::Abs(Supply.RemainingJ(1)+1.30-Flow->AvailableJ)<1.e-7);
+    TestFalse(TEXT("Old store revision"),Supply.Advance(2,Header,Basin,Request).IsSet());
+    TestTrue(TEXT("No additional transfer"),Header.VolumeUL==11001000&&Basin.VolumeUL==2500000);
+    TestFalse(TEXT("Old offer expired"),Supply.TakeJ(1,30,Header,Basin,.1));
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRaceGate,"Unwritten.Aether.RaceGate",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherRaceGate::RunTest(const FString&)
