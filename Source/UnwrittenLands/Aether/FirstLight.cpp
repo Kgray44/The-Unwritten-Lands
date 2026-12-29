@@ -2,6 +2,7 @@
 #include "../Engineering/ForgeDrive.h"
 #include <charconv>
 #include "Slipway.inl"
+#include "LiftShop.inl"
 #include <sstream>
 
 namespace Aether {
@@ -180,7 +181,13 @@ Result Session::buildHull(const std::string& c){
     auto material=stock;
     auto d=deck;
     auto berth=static_cast<const Mooring&>(site);
-    if(c=="rig hull"||c=="ridge hull"){
+    if(LiftShop::action(c)){
+        if(d.built||!y.shop.active())return no("Start with loft log. Pack the fitted hull before servicing.");
+        if(c=="prove coils"&&(!shaft||!stock.complete(shaft)||winding.fault()||peak<10))
+            return no("Stow a working staff rated for 10 W.");
+        if(!y.make(c,material,origin))return {false,y.shop.report()};
+    }else if(c=="rig hull"||c=="ridge hull"){
+        if(y.shop.active()&&!y.shop.proved)return no("Test the assembled coils first.");
         if(y.step!=Slipway::Ready||d.built||!y.intact(stock)||!shaft||!stock.complete(shaft)||
            winding.fault()||peak<10)return no("Need carved hull, rudder and a working staff.");
         for(Id part:{Yard::Hull,Yard::Blade,Yard::Kit})

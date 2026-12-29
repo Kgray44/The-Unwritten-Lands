@@ -2,6 +2,7 @@
 #include <string>
 #include <string_view>
 #include "Custody.h"
+#include "LiftShop.h"
 #include "../Quartermaster/CargoJourney.h"
 #include "../Quartermaster/MaterialClaims.h"
 
@@ -11,6 +12,7 @@ namespace Aether {
 struct Slipway {
     enum Step { Empty, Surveyed, Sling, Bench, Sawn, Carved, Ready, Mounted };
     Step step=Empty;
+    LiftShop shop;
     Quartermaster::MaterialClaims claims{};
     Quartermaster::CargoJourney journey{};
     std::array<Quartermaster::ItemHistory,8> provenance{};

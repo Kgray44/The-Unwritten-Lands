@@ -40,7 +40,7 @@ static DugoutShape lines(bool stout){
 }
 }
 bool Slipway::action(std::string_view c){
-    return c=="survey log"||c=="sling log"||c=="return log"||c=="land log"||
+    return c=="loft log"||LiftShop::action(c)||c=="survey log"||c=="sling log"||c=="return log"||c=="land log"||
         c=="saw billet"||c=="carve light"||c=="carve stout"||c=="shape rudder"||
         c=="rig hull"||c=="ridge hull"||c=="pack hull"||c=="haul home"||c=="reset catches";
 }
@@ -49,12 +49,14 @@ bool Slipway::make(const std::string& c,Custody& stock,Id seed){
     auto& g=stock.graph;
     const auto world=g.World;
     auto source=measured(world);
-    if(c=="survey log"&&step==Empty){
+    if(LiftShop::action(c))return shop.work(c,stock);
+    if((c=="survey log"||c=="loft log")&&step==Empty){
         if(!world||g.Count+10>g.Nodes.size()||
            Keystone::ReadLength(source.LengthMm,Keystone::Unit::Millimetres)!=4600000)return false;
         const PackLimits pad{3000000,5000000,{5000,2000,2000},{5000,2000,2000}};
         for(Id root:{Bank,Hook,Rack,Frame})g.Nodes[g.Count++]={root,0,{1000,1000,{100,100,100}},pad,true};
-        g.Nodes[g.Count++]={Kit,Rack,{12000,50000,{1500,500,200}}};
+        if(c=="loft log"){if(!shop.open(stock,seed))return false;}
+        else g.Nodes[g.Count++]={Kit,Rack,{12000,50000,{1500,500,200}}};
         g.Nodes[g.Count++]={Log,Bank,{source.DryGrams+source.WaterGrams,source.TotalMm3/1000,{4600,1500,1400}}};
         ++g.Revision;
         claims=NewClaims(world);step=Surveyed;
@@ -125,15 +127,18 @@ bool Slipway::make(const std::string& c,Custody& stock,Id seed){
     return false;
 }
 double Slipway::kilograms(const Custody& s)const{
-    return (Yard::wet(s,Yard::Hull)+Yard::wet(s,Yard::Blade)+Yard::wet(s,Yard::Kit))*.001;
+    const auto mass=Yard::wet(s,Yard::Kit)+Quartermaster::LoadOf(s.graph,Yard::Kit).Contents.MassGrams;
+    return (Yard::wet(s,Yard::Hull)+Yard::wet(s,Yard::Blade)+mass)*.001;
 }
 bool Slipway::intact(const Custody& s)const{
     using namespace Yard;
-    if(step==Empty)return true;
+    if(step==Empty)return !shop.active();
     if(!ValidClaims(claims)||claims.World!=s.graph.World||ValidateGraph(s.graph)!=PackResult::Ready)return false;
     Id grams=sawLoss+bladeLoss;
     for(Id id=Log;id<=Strip;++id)grams+=wet(s,id);
-    if(grams!=2100000||wet(s,Kit)!=12000)return false;
+    if(grams!=2100000||!shop.intact(s))return false;
+    if(shop.active()){if(step==Mounted&&!shop.proved)return false;}
+    else if(wet(s,Kit)!=12000)return false;
     if(s.parent(Kit)!=(step==Mounted?Frame:Rack))return false;
     if(step<=Bench){
         if(wet(s,Log)!=2100000||s.parent(Log)!=(step==Surveyed?Bank:step==Sling?Hook:Rack))return false;
@@ -164,6 +169,7 @@ std::string Slipway::report(const Custody& s)const{
     if(step>=Ready)out<<" | rack remnants "<<Yard::wet(s,Yard::Slabs)+Yard::wet(s,Yard::Chips)+Yard::wet(s,Yard::Strip)<<" g";
     if(check)out<<" | reset catches before boarding";
     out<<" | manual work "<<handlingJ<<" J";
+    if(shop.active())out<<" | "<<shop.report();
     return out.str();
 }
 }
