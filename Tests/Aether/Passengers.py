@@ -255,6 +255,67 @@ def test(exe):
                 host.stdin.flush()
         assert host.returncode == 0
         print("PASS one guest unload, reconnect, stale ticket and cold far pad", state)
+        journal = root / "thread.ae"
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                for cmd in ("inspect","sketch","recover","gather 101","assemble","fit wheel",
+                            "equip","feed","advance 14","stow","gather 102","mount courier 102",
+                            "detach core","sling core","cross span","advance 3"):
+                    pilot(cmd)
+                with connect() as guest:
+                    pilot("offer core")
+                    grant=guest.recv(512).decode().split()[1]
+                    reply("1 receive parcel","refused")
+                    reply("1 release")
+                    reply("1 dock core","refused")
+                    pilot("offer core")
+                    grant=guest.recv(512).decode().split()[1]
+                    reply("2 dock core","refused")
+                    reply("1 dock core")
+                    reply("1 dock core","refused")
+                    for cmd in ("crank","sling core","cross span","advance 3","dock core","seat core","unlash","enable jet"):
+                        pilot(cmd)
+                    before=pilot("save")[3:]
+                    for block in ("stern shallow","stern blocked"):
+                        pilot("offer stern")
+                        grant=guest.recv(512).decode().split()[1]
+                        reply("1 accept stern")
+                        pilot(block,"refused")
+                        assert pilot("save")[3:]==before
+                    pilot("offer stern")
+                    grant=guest.recv(512).decode().split()[1]
+                    pilot("stern second","refused")
+                    reply("1 accept stern")
+                    reply("2 stern second","refused")
+                    run=pilot("stern second")
+                    print(run)
+                    assert "10 J," in run and "1 paid s" in run and "402 J at #900" in run
+                    assert .023 < float(run.split("10 J, ")[1].split()[0]) < .024
+                    reply("2 release")
+                    pilot("stern second","refused")
+                    pilot("offer stern")
+                    grant=guest.recv(512).decode().split()[1]
+                    reply("1 accept stern")
+                assert host.stdout.readline().startswith("disconnect")
+                pilot("stern second","refused")
+                state=pilot("save")[3:]
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        with start() as host:
+            try:
+                assert host.stdout.readline().strip()=="ready "+state
+                with connect() as guest:
+                    reply("1 accept stern","refused")
+                    pilot("stern second","refused")
+                    assert pilot("save")[3:]==state
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        print("PASS guest crystal delivery and two-seat tow tank, release, obstruction, disconnect and cold restart")
+
         journal = root / "bend.ae"
         with start() as host:
             try:

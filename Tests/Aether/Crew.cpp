@@ -6,6 +6,7 @@
 #include "Aether/DeckCrew.h"
 #include "Aether/Reach.h"
 #include "Aether/Unloading.h"
+#include "Tandem.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -28,6 +29,7 @@ int main(int argc,char** argv){
     auto handle=[&](Id serial){return serial+generation;};
     std::optional<Orbit::Ticket> offer;
     Unloading pad;
+    Tandem tandem;
     Id unloadId=0,expected=1;
     auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
@@ -47,9 +49,10 @@ int main(int argc,char** argv){
     auto& fd=fds[2].fd;
     auto release=[&]{
         if(!shore)return crew.leave(s,guest);
-        pad.cancel();
+        const bool released=pad.active()||tandem.handle;
+        pad.cancel();tandem.clear();
         offer.reset();
-        return orbit.disconnect(s,guest);
+        return orbit.disconnect(s,guest)||released;
     };
     std::cout<<"ready "<<status()<<std::endl;
     std::string line;
@@ -73,9 +76,18 @@ int main(int argc,char** argv){
                 std::istringstream in(std::string(bytes,std::min<size_t>(n,sizeof(bytes))));
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
                 if(shore){
-                    if(parsed&&action=="receive parcel"){
-                        const bool ok=serial==1&&pad.accept(s,guest,grant,{});
-                        const std::string result=ok?"ok parcel at far pad":"refused check pad grant";
+                    if(parsed&&grant&&grant==tandem.handle){
+                        const bool ok=(action=="accept stern"||action=="release")&&
+                            tandem.answer(s,guest.connection,grant,serial,action=="accept stern");
+                        const std::string result=!ok?"refused stern grant":tandem.handle?"ok assist permitted":"ok released";
+                        send(fd,result.data(),result.size(),MSG_NOSIGNAL);continue;
+                    }
+                    if(parsed&&action=="release"&&serial==1&&pad.decline(guest,grant)){
+                        send(fd,"ok released",11,MSG_NOSIGNAL);continue;
+                    }
+                    if(parsed&&(action=="receive parcel"||action=="dock core")){
+                        const bool ok=serial==1&&pad.accept(s,guest,grant,{},action=="dock core");
+                        const std::string result=ok?(action=="dock core"?"ok core in regulator":"ok parcel at far pad"):"refused check pad grant";
                         send(fd,result.data(),result.size(),MSG_NOSIGNAL);
                         continue;
                     }
@@ -109,15 +121,30 @@ int main(int argc,char** argv){
         auto c=std::exchange(line,{});
         if(c=="quit")break;
         bool ok=false;
-        if(shore&&c=="offer parcel"){
+        if(shore&&c=="offer stern"){
+            const Id ticket=handle((Id(1)<<61)+ ++unloadId);
+            if(fd>=0&&!pad.active()&&!offer&&tandem.invite(s,guest.connection,generation,ticket)){
+                const auto text="invite "+std::to_string(ticket);
+                ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                if(!ok)tandem.clear();
+            }
+        }else if(shore&&(c=="stern second"||c=="stern shallow"||c=="stern blocked")){
+            const double wall=c=="stern blocked"?tandem.body.keel.x+Driftwood::HalfLength+.01:12.;
+            ok=tandem.run(reach,c=="stern shallow"?-.3:-2.,wall);
+            if(ok){
+                std::cout<<"ok tow tank "<<tandem.impulse<<" Ns, "<<tandem.work<<" J, "
+                         <<tandem.body.keel.x<<" m | "<<status()<<std::endl;
+                continue;
+            }
+        }else if(shore&&(c=="offer parcel"||c=="offer core")){
             const Id ticket=handle((Id(1)<<62)+ ++unloadId);
-            if(fd>=0&&pad.offer(s,{9,1},guest,ticket,{})){
+            if(fd>=0&&!tandem.handle&&!offer&&pad.offer(s,{9,1},guest,ticket,{},c=="offer core")){
                 const auto text="invite "+std::to_string(ticket);
                 ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
                 if(!ok)pad.cancel();
             }
         }else if(shore&&c=="invite"){
-            if(fd>=0){
+            if(fd>=0&&!pad.active()&&!tandem.handle){
                 const Seat maker{9,1};
                 if(auto fresh=orbit.invite(s,maker,maker,guest,{})){
                     offer=fresh;expected=1;
