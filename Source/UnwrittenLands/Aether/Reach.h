@@ -1,5 +1,6 @@
 #pragma once
 #include "FirstLight.h"
+#include <memory>
 #include "../Verdant/CanopyWind.h"
 namespace Aether {
 // Centimetres in island space. Stable identity comes from owner IDs,
@@ -193,6 +194,47 @@ struct Reach {
             return {false,"A ledge, water or obstruction breaks the path. No charge spent."};
         return model.recordPetal(target);
     }
+    // The host rechecks the whole corridor and reserves the destination
+    // synchronously. A failed receiver cannot publish the staged receipt.
+    template<class Sample,class Clear,class Transfer>
+    Result passage(Id actor,Id serial,Focus f,Afterrain::Mark at,int body,const std::string& op,
+                   Sample sample,Clear clear,Transfer transfer){
+        const auto& m=model;
+        const auto& p=m.path;
+        const bool step=op=="step through";
+        if(!Wayfold::action(op)||actor!=Custody::Maker||!serial||!f.allowed||!m.awake||!viable())
+            return {false,"Only the traveller may choose passage."};
+        if(serial<=m.log.size()){
+            const auto& old=m.log[serial-1];
+            if(op!="check arch"&&old.command.starts_with(std::string(step?"arch1 step ":"arch1 open ")+std::to_string(body)+" "))
+                return {true,old.message};
+            return {false,"Conflicting receipt."};
+        }
+        if(serial!=m.log.size()+1||!at.valid()||!f.clear||!f.near||!f.aimed||p.count<3||p.count>8||
+           !m.links||!m.alteration||(f.expectedCore&&f.expectedCore!=m.stock.core.revision)||
+           (f.expectedStaff&&f.expectedStaff!=m.bench.staff.Revision)||
+           (f.expectedStock&&f.expectedStock!=m.stock.graph.Revision)||(f.expectedRules&&f.expectedRules!=m.revision))
+            return {false,"Check permissions, staff, reach and three dry marks."};
+        const int end=at==p.points[0]?0:at==p.points[p.count-1]?1:-1;
+        if(end<0)return {false,"Stand on the first or last mark."};
+        for(int i=1;i<p.count;++i){
+            auto a=p.points[i-1],b=p.points[i];
+            if(!Afterrain::traverse(a,b,sample)||!clear(a,b))
+                return {false,"Wet, obstructed or unloaded route. No passage."};
+        }
+        if(op=="check arch"){
+            if(m.arch.active)return {true,m.arch.page()};
+            Wayfold quote;
+            if(!quote.quote(p,m.stock,m.shaft,body,end,m.peak))return {false,"Check lens, pack and marks."};
+            return {true,"Round trip estimate. "+quote.page()};
+        }
+        auto staged=std::make_unique<Session>(m);
+        auto result=staged->recordArch(step,body,end);
+        if(!result.ok)return result;
+        if(step&&!transfer(m.arch.to))return {false,"Landing refused. Charge held. Try again or fold arch."};
+        model=std::move(*staged);
+        return result;
+    }
     bool command(const std::string& action,Focus sight={}){
         if(action=="lamp bearing")return false;
         if(action.starts_with("wire "))return false;
@@ -215,9 +257,9 @@ struct Reach {
         return !d||clearRoute(d,clear)||command("stop cart");
     }
     bool tick(Id ms,bool connected=true){
-        if(!connected&&model.watering())return true;
+        if(!connected&&(model.watering()||model.arch.active))return true;
         if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
-        if(!model.awake||(!model.score.running()&&!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
+        if(!model.awake||(!(model.arch.active&&model.arch.wait)&&!model.score.running()&&!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

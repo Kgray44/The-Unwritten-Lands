@@ -1,4 +1,6 @@
 #include "Course.h"
+#include "SurveyBoots.h"
+#include "Lookout.h"
 #include "ScoreVisit.h"
 #include "LanternWalk.h"
 #include "Aether/MillLeaf.h"
@@ -48,6 +50,21 @@ int main(int argc,char** argv){
         }
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
+#ifdef __linux__
+            if(c.starts_with("paired step ")){
+                if(!s.arch.active||feet!=s.arch.from||!lookout(s,c.substr(12)))
+                    return {false,"Passage cancelled. No vote retained."};
+                c="step through";
+            }
+#endif
+            if(Wayfold::action(c)){
+                auto result=field.passage(9,s.log.size()+1,{},feet,80000,c,
+                    [&](int x,int y){return walk.ground(x,y);},[](auto,auto){return true;},
+                    [&](auto destination){feet=destination;return true;});
+                if(result.ok)result.reason+=walk.chart();
+                return result;
+            }
+            if(c=="fold arch")return s.submit(s.log.size()+1,c);
             if(Swallow::send(c)||Swallow::drawing(c)||Poolglass::action(c)||c=="map"||c=="mark path"||c=="north"||c=="south"||c=="west"||c=="east")
                 return walk.move(c);
             if((feet.x||feet.y)&&c!="equip"&&c!="stow"&&c!="cancel"&&!c.starts_with("advance "))
@@ -255,7 +272,7 @@ int main(int argc,char** argv){
                 std::cout<<(s.score.selected?s.score.live().code():"Select a sealed score first.")<<"\n";
             }else{
                 if(c!="scores")depth=c=="simple"?0:c=="advanced"?1:2;
-                std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage();
+                std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage()<<s.arch.page();
             }
             continue;
         }
@@ -266,6 +283,7 @@ int main(int argc,char** argv){
         }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Wayfold: after Dew Stitch mark three dry places. Stand on either end, check arch, weave arch, advance until ready, step through. Return with step through or fold arch. Survey walker 80 kg plus pack. Use paired step PATH with Tests/Aether/Lookout.py PATH for a second vote.\n";
             std::cout<<"Sunprint: equip, north, sound pool, south. Bind a short wick and let it fade. Try meter Amber, scores, seal score, expose, end score or finish to file.\n";
             std::cout<<"Rainwright: after Dew Stitch, try cue 0 spire 8, cue 8 chime 1, cue 9 dew 1. Fan takes 200 mL/s. Check scores before performing.\n";
             std::cout<<"Lamp scores: arrange Dawn combines current Light and Autumn. Or score Dawn, cue 0 lamp 5 4, cue 0 ring 12 4 1, engineering, seal score. Equip and perform at a dark bound lamp. End score to recover.\n"
@@ -366,7 +384,7 @@ int main(int argc,char** argv){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
-            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage();
+            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage()<<s.atlasPage()<<s.arch.page();
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}
@@ -388,6 +406,7 @@ int main(int argc,char** argv){
                     std::cout<<"Use isolate mill before saving. Original kept.\n";continue;
                 }
             }
+            if(shore&&s.arch.core)data=SurveyBoots::wrap(feet,data);
             auto tmp=path+".part";
             if(std::filesystem::exists(tmp)){std::cerr<<"Partial file exists. Choose a fresh path.\n";return 1;}
             std::ofstream out(tmp,std::ios::binary);
@@ -400,10 +419,12 @@ int main(int argc,char** argv){
             if(!in||std::filesystem::file_size(path)>900000)return 1;
             std::string data{std::istreambuf_iterator<char>(in),{}};
             RigImage image;
-            if(shore&&!image.split(data,32,34))return 1;
+            const bool tracked=shore&&data.starts_with("FEET1 ");
+            if(shore&&(!SurveyBoots::split(data,feet)||!image.split(data,32,34)))return 1;
             if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)||field.read(data,1166,32,35,34)||field.read(data,1166,32,36,34)):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
+            if(shore&&tracked!=bool(s.arch.core))return 1;
             if(shore&&field.terrain>=35){
                 if(!course)course.emplace();
 
@@ -411,9 +432,9 @@ int main(int argc,char** argv){
                     weather.reset();
                     std::cout<<"Check the sky before resuming the crossing. Use calm, showers, crosswind or unknown sky.\n";
                 }
+                if(tracked&&!SurveyBoots::valid(feet,*course,field))return 1;
                 if(!course->matches(field)){std::cerr<<"Mill site changed. Original preserved.\n";return 1;}
             }
-            feet={};
             board.reset();
             if(shore&&s.waterBoard){
                 if(s.waterBoard!=image.key.Installation)return 1;

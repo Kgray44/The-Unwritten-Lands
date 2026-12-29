@@ -11,6 +11,7 @@
 #include "Rules.h"
 #include "Rainwright.h"
 #include "Sunprint.h"
+#include "Wayfold.h"
 #include "Works.h"
 #include "FallStudy.h"
 #include "Afterrain.h"
@@ -83,6 +84,7 @@ struct Session : RuleSet {
     Works works;
     FallStudy fall;
     Afterrain path;
+    Wayfold arch;
     Kingfisher spray;
     Poolglass pool;
     Swallow bird;
@@ -115,7 +117,7 @@ struct Session : RuleSet {
     std::string rehearsal(const std::string& command)const;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
-    bool safeRules()const{return !score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
+    bool safeRules()const{return !arch.active&&!score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
@@ -145,7 +147,7 @@ struct Session : RuleSet {
     std::string save() const;
     bool restore(const std::string&);
     bool readExtension(const std::string& data,Id seed,Id world);
-    bool canBookmark()const{return (safeRules()||score.running())&&!lift.invited&&log.size()<8192;}
+    bool canBookmark()const{return (safeRules()||score.running()||arch.active)&&!lift.invited&&log.size()<8192;}
 private:
     Result buildHull(const std::string& c);
     friend struct Reach;
@@ -153,6 +155,7 @@ private:
     bool acceptWing(const std::string& code);
     Result drawPool(const std::string& op,const Poolglass::Sounding& view,int span=0);
     void homeward(Id seconds);
+    Result recordArch(bool step,int body,int end);
     Result recordPetal(Afterrain::Mark p);
     void burn(Id seconds);
     Result changeSpar(const std::string& c);

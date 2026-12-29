@@ -9,6 +9,7 @@
 #include "Tandem.h"
 #include "Aether/StudyPartner.h"
 #include "Course.h"
+#include "SurveyBoots.h"
 #include "Aether/WingPartner.h"
 #include <poll.h>
 #include <sys/socket.h>
@@ -23,6 +24,7 @@ int main(int argc,char** argv){
     if(argc!=3&&!shore)return 2;
     const std::string path=argv[2];
     Reach reach;
+    SurveyBoots::Point feet;
     auto& s=reach.model;
     // Ephemeral handles are never reconstructed from the journal. A
     // restored log may issue the same action serial in a different run.
@@ -40,11 +42,13 @@ int main(int argc,char** argv){
     auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
-        const std::string bytes{std::istreambuf_iterator<char>(file),{}};
+        std::string bytes{std::istreambuf_iterator<char>(file),{}};
+        const bool tracked=shore&&bytes.starts_with("FEET1 ");
+        if(shore&&!SurveyBoots::split(bytes,feet))return 3;
         if(shore&&!reach.read(bytes,31,32,33,34)){
             if((!reach.read(bytes,1166,32,35,34)&&!reach.read(bytes,1166,32,36,34))||(!s.fall.complete()&&!s.score.selected))return 3;
             Course course;
-            if(!course.matches(reach))return 3;
+            if(!course.matches(reach)||tracked!=bool(s.arch.core)||(tracked&&!SurveyBoots::valid(feet,course,reach)))return 3;
         }
         if(!shore&&(!s.restore(bytes)||s.host))return 3;
     }else if(shore&&!reach.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}))return 3;
@@ -216,6 +220,7 @@ int main(int argc,char** argv){
         }else if(c=="save"){
             auto data=shore?reach.bytes():s.save();
             if(!data.empty()){
+                if(shore&&s.arch.core)data=SurveyBoots::wrap(feet,data);
                 std::ofstream out(path+".new",std::ios::binary);
                 out<<data;out.close();
                 if(out)ok=!std::rename((path+".new").c_str(),path.c_str());

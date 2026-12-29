@@ -375,6 +375,26 @@ void Session::burn(Id seconds){
     if(guiding())path.guideJ+=spent/rate;
     lamp-=spent;
 }
+Result Session::recordArch(bool step,int body,int end){
+    if(path.count<3||path.count>8||!host||!awake||!fall.learned||!equipped||!stock.complete(shaft)||!links||!alteration||
+       wingMounted||winding.fault()||log.size()>=8180)return no("Equip the original staff and check link permissions.");
+    if(step){
+        if(!arch.intact(stock)||arch.wait||Wayfold::load(stock,body)!=arch.grams||
+           arch.from!=path.points[end?path.count-1:0])return no("Wait for the arch and check the traveller and pack.");
+        arch.deliver();
+    }else{
+        Wayfold next;
+        if(!safeRules()||works.active(site)||pool.charge||trail.armed||trail.seconds||leadCm||bound||
+           log.size()>=6700||save().size()>17500||!next.quote(path,stock,shaft,body,end,peak))
+            return no("Wait for the last mark, unbind the lamp and end other loads.");
+        if(stock.core.joules<next.reserved)return {false,"Short of charge. "+next.page()};
+        stock.core.joules-=next.reserved;++stock.core.revision;
+        next.active=true;arch=next;
+    }
+    const auto stamp=std::string("arch1 ")+(step?"step ":"open ")+std::to_string(body)+" "+std::to_string(end);
+    log.push_back({stamp,arch.page()});
+    return {true,log.back().message};
+}
 Result Session::recordPetal(Afterrain::Mark p){
     if(!host||!awake||!alteration||!links||!fall.learned||!equipped||!safeRules()||
        !stock.complete(shaft)||winding.fault()||wingMounted||works.signal||works.spar.remaining||
@@ -423,7 +443,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
-            "open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
+            "fold arch","open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
         if(!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
@@ -449,7 +469,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -500,6 +520,16 @@ Result Session::apply(const std::string& c,Focus f){
         if(c=="stow")equipped=selected=false;
         winding.stage=0;
         return yes(score.running()?"Lantern score continues. Use end score at the socket.":"Channel closed.");
+    }
+    if(c=="fold arch"){
+        if(!arch.intact(stock)||core+arch.reserved>600)return no("Check the arch and original crystal.");
+        core+=arch.reserved;
+        arch.returned=arch.reserved;arch.reserved=0;arch.wait=0;arch.active=false;
+        return {true,arch.page()};
+    }
+    if(arch.active&&!c.starts_with("advance ")&&!c.starts_with("dormant ")){
+        if(c=="equip"&&arch.intact(stock)){equipped=true;return yes("Staff ready for passage.");}
+        return no("Fold the arch before another action.");
     }
     if(c=="end score"&&!score.running())return no("No active score to recover.");
     if(score.running()&&!c.starts_with("advance ")&&!c.starts_with("dormant ")){
@@ -591,6 +621,7 @@ Result Session::apply(const std::string& c,Focus f){
         deck.tick(seconds,lift.source,air);
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
+        if(!dormant)arch.settle(seconds);
         elapsed+=seconds;
         const bool performing=score.running();
         if(performing&&!dormant){
@@ -1119,6 +1150,7 @@ std::string Session::status()const{
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(score.running())out<<" | score "<<score.live().name<<" #"<<score.selected<<" "<<score.age<<"/"
         <<score.live().duration<<" s, "<<score.live().remaining(score.age)<<" J reserved including lamp";
+    if(arch.active)out<<" | arch "<<arch.wait<<" s to open, "<<arch.reserved<<" J held, "<<arch.trips<<" passages";
     if(atlas.mounted)out<<" | lens #42 at workshop, "<<atlas.current.received()<<" mJ on leaf";
     if(watering())out<<" | spring "<<spray.springJ<<" J | nozzle "<<nozzle()<<" mL/s, roots "<<works.rootMl<<" mL, bell "<<site.vibrationJ<<" s";
     if(bird.flying())out<<" | flight "<<bird.flight<<" "<<bird.age<<"/"<<bird.total<<" s";
@@ -1237,6 +1269,14 @@ bool Session::restore(const std::string& data){
         }
         if(anchor&&line.starts_with("partner1 ")){
             if(!next.acceptWing(line.substr(9)))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("arch1 ")){
+            std::istringstream row(line.substr(6));
+            std::string verb;
+            int body,end;
+            if(!(row>>verb>>body>>end)||(end!=0&&end!=1)||(verb!="step"&&verb!="open")||
+               !next.recordArch(verb=="step",body,end).ok)return false;
             continue;
         }
         if(anchor&&line.starts_with("sky1 ")){
