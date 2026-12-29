@@ -5,6 +5,7 @@
 #include "../Homestead/FieldSupport.h"
 #include "Ribbons.h"
 #include "FirstSteps.h"
+#include "FieldNotes.h"
 #include "RibbonGesture.h"
 #include "MillLeaf.h"
 #include "WorkshopTap.h"
@@ -142,6 +143,11 @@ Aether::RigImage* StoredRig(AIsland& Land){
     return &Land.RiverLight->PendingBoard;
 }
 bool Active(const AIsland& Land){return Current(Land)&&Land.RiverLight->Trip.model.awake;}
+FString FieldLeaves(const AIsland& Land){
+    if(!Current(Land))return {};
+    const auto Notes=Aether::fieldNotes(Land.RiverLight->Trip.model);
+    return FString(UTF8_TO_TCHAR(Notes.c_str()));
+}
 void Interrupt(AIsland& Land){
     if(!Land.RiverLight)return;
     auto& R=*Land.RiverLight;
@@ -417,6 +423,22 @@ FTrace Scope(const AIsland& Land){
     Out.CanStudy=Aether::FirstSteps::measured(R.Trip.model)&&!R.Trip.model.bound;
     Out.SharedCradle=R.Trip.model.twin.joined;
     Out.GripService=R.Trip.model.cuff.active;
+    const auto& Trial=R.Trip.model;
+    const auto& Watch=Trial.watch;
+    if(Trial.bound||Watch.history){
+        const auto PageText=Watch.page(Trial);
+        Out.WatchPage=UTF8_TO_TCHAR(PageText.c_str());
+        Out.WatchBound=Trial.bound;
+        Out.WatchHeld=Watch.engaged();
+        Out.WatchBright=Watch.bright;
+        Out.WatchLow=Watch.low;
+        Out.WatchPaired=Watch.same(Trial)&&Watch.bright&&Watch.low;
+        Out.WatchLearned=Out.WatchPaired&&Watch.learned;
+        if(Out.WatchLearned&&!Watch.remaining()){
+            Out.WatchLead[0]=Watch.lead(Trial.lamp,120);
+            Out.WatchLead[1]=Watch.lead(Trial.lamp,240);
+        }
+    }
     Out.HasStaff=R.Trip.model.shaft!=0;
     Out.HasSketch=R.Trip.model.sketch;
     Out.HasCore=R.Trip.model.stock.held(41);
@@ -612,7 +634,8 @@ static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101
     "equip","check arch","equip","weave arch","equip","step through","fold arch",
     "read falls","sight lip","sight tail","prove wheel","scout left","scout right",
     "dock pair","trim coil","raise coil","turn coil","align coil","open lamp","close lamp","release pair",
-    "strip grip","wash grip","probe grip","drain cuff","cross wrap","refit grip","cancel cuff"};
+    "strip grip","wash grip","probe grip","drain cuff","cross wrap","refit grip","cancel cuff",
+    "test bright","test low","predict high","predict split","predict low","watch 120","watch 240","stop watch"};
 static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
 static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
 static const char* ActionAt(int32 Index){
@@ -673,6 +696,7 @@ FString Edit(AIsland& Land,const FString& Action,int D){
     auto& T=Land.RiverLight->Trip;
     const auto& M=T.model;
     auto& R=*Land.RiverLight;
+    if(Action==TEXT("field leaves"))return FieldLeaves(Land);
     R.Forget();
     if(Action==TEXT("continue lesson")&&M.first.branch)return FollowField(R,true);
     if(Action==TEXT("measure staff"))
@@ -754,7 +778,8 @@ FString Edit(AIsland& Land,const FString& Action,int D){
         for(int32 I=0;I<ActionCount;++I)if(Which==UTF8_TO_TCHAR(ActionAt(I))){
             R.Index=I;
             const std::string Name=TCHAR_TO_UTF8(*Which);
-            if(!M.equipped&&(Aether::Ribbons::lookup(Name)||(I>0&&std::string_view(ActionAt(I-1))=="equip"))){
+            if(!M.equipped&&((Aether::Nightwatch::action(Name)&&Name!="stop watch")||
+                Aether::Ribbons::lookup(Name)||(I>0&&std::string_view(ActionAt(I-1))=="equip"))){
                 R.AfterEquip=I;R.Index=ActionIndex("equip");R.FromPage=true;
             }
             R.Wait=true;
@@ -1496,7 +1521,7 @@ void Step(AIsland& Land,double Time){
     const bool InTransit=M.bird.flying();
     const bool MeasuredBefore=M.first.learned();
     const auto EarlierDoses=M.fall.doses;
-    const bool ContactOK=Connected&&(!M.twin.joined||(SocketPresent&&H->State().World==Land.WorldId));
+    const bool ContactOK=Connected&&((!M.twin.joined&&!M.watch.engaged())||(SocketPresent&&H->State().World==Land.WorldId));
     if(Elapsed&&!T.tick(Elapsed,M.score.running()?R.ScoreConnected:ContactOK)){R.Clear();return;}
     if(M.fall.doses>EarlierDoses)R.DewStart=Time;
     R.Last+=Elapsed;
@@ -1536,9 +1561,9 @@ void Step(AIsland& Land,double Time){
         R.Shutters[I]->SetVisibility(OpenRow);
         if(OpenRow)R.Shutters[I]->SetWorldLocation(Socket+FVector(0,0,9.-3.*I));
     }
-    R.Pool->SetVisibility(!M.atlas.mounted&&(M.score.running()?R.ScoreConnected:ContactOK)&&((M.bound&&M.lamp>0)||M.lineLive()),true);
+    R.Pool->SetVisibility(!M.atlas.mounted&&(M.score.running()?R.ScoreConnected:ContactOK)&&((M.bound&&M.lamp>0&&!M.watch.closed())||M.lineLive()),true);
     if(!M.mote&&!R.Bow.craft&&(!M.guiding()||!Connected))R.Spark->SetVisibility(false,true);
-    R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
+    R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.watch.draw(M.lampW)));
     R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank,true);
     R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank,true);
     const bool Suspended=M.works.spar.carryingCore();
@@ -2003,7 +2028,7 @@ void Step(AIsland& Land,double Time){
             }
             const bool FromRibbon=!R.Bookmark.op.empty();
             if(Cmd!="equip")R.Bookmark.reset();
-            const bool SocketAction=Cmd=="expose"||Cmd=="perform"||Cmd=="end score"||Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
+            const bool SocketAction=Aether::Nightwatch::action(Cmd)||Cmd=="expose"||Cmd=="perform"||Cmd=="end score"||Cmd=="open path"||Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
             const bool Air=Cmd=="fairwind"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
@@ -2130,7 +2155,7 @@ void Step(AIsland& Land,double Time){
             else if(Cmd=="shed rain"&&(!Clothes||!(Clothes->Worn&4)))Message=TEXT("Wear your cloak first.");
             else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
-            else if((Cmd=="steer"||Cmd=="bind")&&!OriginalSocket)
+            else if((Cmd=="steer"||Cmd=="bind"||Aether::Nightwatch::action(Cmd))&&!OriginalSocket)
                 Message=TEXT("Return the lantern to the original clear socket. Check the ordinary flame and light limit.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
             else if(Cmd.starts_with("mount ")&&Aether::Spar::action(Cmd)&&!BenchReady(*C))
@@ -2213,7 +2238,11 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(Aether::Cuff::action(Cmd)){
+                    if(Aether::Nightwatch::action(Cmd)){
+                        R.Following=false;R.Wait=true;
+                        R.Index=ActionIndex(M.watch.engaged()?"stop watch":"unbind");
+                    }
+                    else if(Aether::Cuff::action(Cmd)){
                         R.Following=false;R.Wait=true;R.TraceOpen=false;
                         if(!M.cuff.active||Cmd=="strip grip")R.HeldPulse.reset();
                         const char* Next=!M.cuff.active?"equip":M.cuff.verified?"refit grip":
@@ -2616,6 +2645,38 @@ bool FAetherRainwright::RunTest(const FString&)
     TestTrue(TEXT("Gravity pays the cup"),Reader->tick(5000)&&M.site.vibrationJ==1&&M.spray.struckJ==1);
     TestTrue(TEXT("One living shoot"),Reader->tick(4000)&&M.works.rootMl==100&&M.site.plot.VolumeCm3==12);
     return TestTrue(TEXT("Whole score paid once"),M.stock.core.joules==548&&M.works.balanced()&&!M.watering());
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherNightwatch,"Unwritten.Aether.Grimoire.Nightwatch",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherNightwatch::RunTest(const FString&)
+{
+    auto* Mark=NewObject<UWaymark>();
+    Mark->WorldId=FGuid(4,5,6,7);Mark->Recipe.Seed=1166;Mark->TerrainDigest=36;
+    const FGuid Lamp(31,32,33,34);
+    auto Site=MakeShared<FRiverbank>();
+    auto& Trip=Site->Trip;
+    if(!Trip.open(1166,FirstLight::Identity(Mark->WorldId),36,FirstLight::Identity(Lamp),
+        {{0,0,0},{260,0,0},{260,80,0},{440,0,0}}))return false;
+    for(auto Op:{"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind"})
+        if(!Trip.command(Op))return false;
+    auto Select=[](Aether::Reach& Bank,const char* Name){
+        const int32 Index=FirstLight::ActionIndex(Name);
+        return Index!=INDEX_NONE&&Bank.command(FirstLight::ActionAt(Index));
+    };
+    if(Select(Trip,"watch 120")||!Select(Trip,"test bright")||!Trip.tick(4000)||
+       !Select(Trip,"test low")||!Trip.tick(4000)||!Select(Trip,"predict split")||!Trip.tick(8000)||
+       !Trip.command("stow")||!FirstLight::Encode(Mark->RiverLight,Lamp,Trip.bytes()))return false;
+    TArray<uint8> Bytes;
+    if(!UGameplayStatics::SaveGameToMemory(Mark,Bytes))return false;
+    auto* Copy=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    TSharedPtr<FRiverbank> Restored;
+    if(!Copy||!FirstLight::Decode(*Copy,Restored)||!Restored||Restored->Lamp!=Lamp)return false;
+    auto& Back=Restored->Trip;
+    const auto& M=Back.model;
+    if(!M.watch.learned||M.lamp!=252||!Back.command("equip")||!Select(Back,"watch 120")||
+       !Back.command("stow")||!Back.tick(30000)||M.burnW()!=1||M.lamp!=102)return false;
+    return TestTrue(TEXT("Timed shutter preserves one recoverable reserve"),Back.tick(90000)&&
+        M.watch.closed()&&M.lamp==12&&Back.command("unbind")&&M.stock.core.joules==306&&!Back.command("unbind"));
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRainproof,"Unwritten.Aether.Wandwright.Rainproof",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

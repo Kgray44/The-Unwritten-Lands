@@ -19,6 +19,7 @@ void CutWing(AIsland& Land,ACharacter& Player);
 Aether::RigImage* StoredRig(AIsland& Land);
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
+FString FieldLeaves(const AIsland& Land);
 FString Pack(const AIsland& Land);
 struct FCoreCard {
     uint64 World,Host,Stock,Revision,Staff;
@@ -31,6 +32,9 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
     uint64 Lease,const Aether::CherryDelivery& Delivery,
     TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish);
 struct FTrace {
+    FString WatchPage;
+    bool WatchBound=false,WatchHeld=false,WatchPaired=false,WatchLearned=false;
+    int32 WatchBright=0,WatchLow=0,WatchLead[2]{-1,-1};
     bool SharedCradle=false,GripService=false;
     TArray<FVector2f> Supply,Load;
     FString Reading,RibbonPage,RibbonLabels[3],Lesson;

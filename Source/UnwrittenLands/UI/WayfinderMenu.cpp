@@ -492,6 +492,9 @@ void SWayfinderMenu::BuildPage()
         if(auto* Land=Session->Island();Land&&FirstLight::Active(*Land)){
             Add(TEXT("Grimoire"),[this]{LeafMessage.Reset();Show(EFieldPage::Grimoire);});
             Rows.Last().Hint=TEXT("Read the bank sketch and prepare a pattern.");
+        }else if(Land&&Session->Solo()&&!FirstLight::FieldLeaves(*Land).IsEmpty()){
+            Add(TEXT("Field leaves"),[this]{LeafMessage.Reset();Show(EFieldPage::Grimoire);});
+            Rows.Last().Hint=TEXT("Read your archived observations.");
         }
         Journal();
         WaymarksBegin=Rows.Num();

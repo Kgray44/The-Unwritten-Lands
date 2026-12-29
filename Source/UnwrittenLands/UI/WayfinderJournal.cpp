@@ -229,7 +229,7 @@ public:
     void Construct(const FArguments&,FLinearColor ColourIn,const FirstLight::FTrace& Study){
         Ink=ColourIn;Trace=Study;
     }
-    FVector2D ComputeDesiredSize(float)const override{return FVector2D(400,Trace.CanStudy?166:94);}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(400,Trace.CanStudy||Trace.WatchBound?166:94);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
                   int32 Layer,const FWidgetStyle& Style,bool)const override
     {
@@ -258,7 +258,24 @@ public:
             const float X=330.f+22.f*I;
             Pen({{X,65},{X+4,73},{X,81},{X-4,73},{X,65}},1.7f);
         }
-        if(Trace.CanStudy)for(int I=0;I<3;++I){
+        if(Trace.WatchBound){
+            // The first strokes compare equal four-second windows. The
+            // two lower steps share a four-minute axis, high then low.
+            const float Span=158.f/FMath::Max(1,FMath::Max(Trace.WatchBright,Trace.WatchLow));
+            Pen({{16,99},{178,99}},.65f);Pen({{204,99},{366,99}},.65f);
+            if(Trace.WatchBright)Pen({{16,99},{16+Span*Trace.WatchBright,99}},3.f);
+            if(Trace.WatchLow)Pen({{204,99},{204+Span*Trace.WatchLow,99}},3.f);
+            for(int I=0;I<2;++I){
+                const float Y=127.f+27.f*I;
+                const float X=16.f+180.f*(I+1);
+                Pen({{16,Y},{X,Y}},.6f);
+                if(Trace.WatchLead[I]<0)continue;
+                const float Bend=16.f+1.5f*Trace.WatchLead[I];
+                if(Bend>16.f)Pen({{16,Y},{16,Y-18},{Bend,Y-18},{Bend,Y-6}},2.f);
+                Pen({{Bend,Y-6},{X,Y-6},{X,Y}},1.7f);
+            }
+        }
+        else if(Trace.CanStudy)for(int I=0;I<3;++I){
             const float Y=109.f+24.f*I;
             const float X=16.f+(I==0?72.f:I==1?144.f:360.f);
             const float H=17.f*Trace.Fuel[I]/FMath::Max(1,Trace.FirstWatts);
@@ -510,6 +527,20 @@ void SWayfinderMenu::Grimoire()
 {
     Title=TEXT("Grimoire");Kicker=TEXT("FIRST LIGHT");
     auto* Land=Session->Island();
+    if(Land&&Session->Solo()&&!FirstLight::Active(*Land)){
+        const auto History=FirstLight::FieldLeaves(*Land);
+        if(!History.IsEmpty()){
+            Title=TEXT("Field leaves");Kicker=TEXT("PRIVATE NOTES");
+            Add(TEXT("Return to the journal"),[this]{Back();});
+            const WayfinderII::FFieldInk ArchiveInk(*Session);
+            Folio=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(ArchiveInk.Deep).Padding(32)
+                [ SNew(SScrollBox) + SScrollBox::Slot()
+                    [ SNew(STextBlock).Text(FText::FromString(History)).ColorAndOpacity(ArchiveInk.Ivory)
+                      .Font(FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(16*ArchiveInk.Scale)))
+                      .AutoWrapText(true).LineHeightPercentage(1.2f) ] ];
+            return;
+        }
+    }
     if(!Land||!FirstLight::Active(*Land)){
         Add(TEXT("Return to the journal"),[this]{Back();});return;
     }
@@ -527,6 +558,7 @@ void SWayfinderMenu::Grimoire()
         Rows.Last().Hint=Detail;
     };
     const auto Study=FirstLight::Scope(*Land);
+    if(Learned)Change(TEXT("Field leaves · my observations"),TEXT("field leaves"),0);
     if(Study.HasRoute)Change(TEXT("Continue First Light"),TEXT("continue lesson"),0);
     if(!Study.HasStaff&&!Study.DryFit){
         Change(TEXT("Scarred cherry · assisted"),TEXT("follow scarred"),0);
@@ -625,6 +657,20 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Survey · berth 4.2 m ahead"),TEXT("ready survey berth"),0);
     Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
     Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
+    if(Study.WatchBound){
+        Change(TEXT("Nightwatch · bright for four seconds"),TEXT("ready test bright"),0);
+        Change(TEXT("Nightwatch · low for four seconds"),TEXT("ready test low"),0);
+        if(Study.WatchPaired&&!Study.WatchLearned){
+            Change(TEXT("Predict · twice the bright reading"),TEXT("ready predict high"),0);
+            Change(TEXT("Predict · sum of both readings"),TEXT("ready predict split"),0);
+            Change(TEXT("Predict · twice the low reading"),TEXT("ready predict low"),0);
+        }
+        if(Study.WatchLearned){
+            Change(TEXT("Keep watch · two minutes"),TEXT("ready watch 120"),0);
+            Change(TEXT("Keep watch · four minutes"),TEXT("ready watch 240"),0);
+        }
+        if(Study.WatchHeld)Change(TEXT("Open shutter · resume full light"),TEXT("ready stop watch"),0);
+    }
     if(Study.GripService){
         Change(TEXT("Wash seam · 50 mL to basin and cup"),TEXT("ready wash grip"),0);
         Change(TEXT("Probe grip · spend 4 J"),TEXT("ready probe grip"),0);
@@ -728,7 +774,8 @@ void SWayfinderMenu::Grimoire()
             + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("A light beside the water"),24) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,6)[ Words(LeafMessage.IsEmpty()?Detail:LeafMessage,14) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SFirstSketch,Ink,Study)
-                .Visibility(Study.HasRoute?EVisibility::Visible:EVisibility::Collapsed) ]
+                .Visibility((Study.HasRoute||Study.WatchBound)?EVisibility::Visible:EVisibility::Collapsed) ]
+            + SVerticalBox::Slot().AutoHeight()[ Words(Study.WatchPage,15) ]
             + SVerticalBox::Slot().AutoHeight()[ Words(Study.HasRoute?Study.Lesson:FString(),15) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SFieldRibbons,Ink,Study)
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Collapsed) ]
