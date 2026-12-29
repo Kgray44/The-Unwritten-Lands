@@ -33,7 +33,7 @@ struct Works {
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad",
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
-        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track","sustain bell","damp bell","warm plate","serve meal"};
+        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track","sustain bell","damp bell","warm plate","serve meal","slide hook","return hook"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
@@ -72,7 +72,7 @@ struct Works {
     static bool meshed(bool brake);
     // Return required joules or refuse. Caller stages the complete slot
     // including pack, physical load, history and DC ledger before publishing.
-    int propose(const std::string& c,Outing& s,Custody& stock,bool linked){
+    int propose(const std::string& c,Outing& s,Custody& stock,bool linked,Id worldSecond=0){
         if(c=="fit wheel"&&!installed&&meshed(false)&&stock.move(52,Custody::Kit,53)){
             installed=true;return 0;
         }
@@ -171,6 +171,8 @@ struct Works {
             s.wardJ=weightJ=0;return 0;
         }
         if(c=="image"&&!s.projection){s.projection=20;return 20;}
+        if((c=="slide hook"||c=="return hook")&&stock.parent(55)==53&&rail.weigh(stock)&&
+           rail.traverse(c=="slide hook"?1:-1,worldSecond,s,s.bermG))return 2;
         if(rail.change(c,stock,s,s.bermG))return 0;
         if(linked&&stock.parent(307)!=54){
             if(c=="mark pad")return s.change("clear",false)?0:-1;
@@ -199,6 +201,7 @@ struct Works {
            <<" | plate "<<plateJ<<" J, food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
            <<" cm3 | pawl "<<weightJ<<" J, ward "<<s.wardJ<<" J, support "<<reaction
            <<" Ns | bell "<<s.vibrationJ<<" J, image "<<s.projection<<" s | parcel "<<(s.away?"far":"near");
+        if(rail.vertical)out<<" | hook "<<rail.hook*15<<" cm, feet "<<rail.foot(rail.hook,false)<<"/"<<rail.foot(rail.hook,true)<<" N";
         if(rail.fitted)out<<(rail.vertical?" | captive cabin ":" | cart ")<<rail.stop<<"/4 "<<(rail.direction?"moving":"latched")
             <<" height "<<rail.elevation(rail.stop)<<" m, supports "<<rail.leftN<<"/"<<rail.rightN<<" N, brake "<<rail.brakeHeat<<" J";
         if(packet.radiated)out<<" | offset "<<packet.drift<<" m, delivered "<<packet.received

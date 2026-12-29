@@ -106,6 +106,55 @@ def test(exe):
         print("PASS separate pilot host and passenger process, disconnect, regrant and two cold reads")
 
 
+        journal = root / "ridge.ae"
+        with start() as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                with connect() as guest:
+                    for command in ("awakening", "prepared", "rig ridge", "board deck 80", "invite aboard"):
+                        pilot(command)
+                    grant = guest.recv(512).decode().split()[1]
+                    reply("1 accept deck")
+                    pilot("launch ship")
+                    pilot("spread sail")
+                    for action in ("bank right", "nose up", "trim level", "climb", "approach", "save", "breeze 900 0"):
+                        reply("2 "+action, "refused")
+                    pilot("nose down")
+                    pilot("bank right")
+                    flying = pilot("advance 2")
+                    assert "pitch -2 bank 2" in flying and "Coast ground" in flying
+                    assert reply("2 look") == flying
+                    reply("2 walk right")
+                    pilot("save", "refused")
+                lost = host.stdout.readline().strip()
+                assert "landed" in lost and "passenger" not in lost and "pitch 0 bank 0" in lost
+                pilot("leave deck")
+                parked = pilot("save")[3:]
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        with start() as host:
+            try:
+                assert host.stdout.readline().strip() == "ready "+parked
+                with connect() as guest:
+                    reply("3 look", "refused")
+                    pilot("bank right", "refused")
+                    pilot("board deck 80")
+                    pilot("invite aboard")
+                    new = guest.recv(512).decode().split()[1]
+                    reply("1 accept deck", "refused")
+                    grant = new
+                    reply("1 accept deck")
+                    reply("2 release")
+                    pilot("leave deck")
+                assert host.stdout.readline().startswith("disconnect")
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode == 0
+        print("PASS pilot-only ridge controls, cold regrant and level catch", parked)
+
         mode.append("--shore")
         journal = root / "bend.ae"
         with start() as host:

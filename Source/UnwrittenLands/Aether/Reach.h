@@ -124,8 +124,8 @@ struct Reach {
         return !d||clearRoute(d,clear)||command("stop cart");
     }
     bool tick(Id ms,bool connected=true){
-        if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&!model.works.active(model.site))return true;
-        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&!model.works.active(model.site))){millis=0;return true;}
+        if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
+        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

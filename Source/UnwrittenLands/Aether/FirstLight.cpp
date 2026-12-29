@@ -317,7 +317,7 @@ Result Session::apply(const std::string& c,Focus f){
         deck.charging=10;return yes("10 W from staff for 10 seconds. Isolate rig to stop.");
     }
     if(!host&&c=="charge rig")return no("Leave the helm and stow a sound staff with 100 J. Check rig capacity.");
-    if(!host&&(c=="rig deck"||c=="strike deck"||c=="deck light"||c=="sun blind"||c=="open blind"||c.starts_with("board deck ")||deck.busy())){
+    if(!host&&(c=="rig ridge"||c=="rig deck"||c=="strike deck"||c=="deck light"||c=="sun blind"||c=="open blind"||c.starts_with("board deck ")||deck.busy())){
         if(!f.aimed||!alteration||peak<10||!shaft||equipped||!stock.complete(shaft)||winding.fault()||
            lift.invited||site.suspendedJ||(air.left&&air.kind!="fairwind")||site.invited)return no("Stow a complete staff, clear the rig and check permissions.");
         auto staged=deck;
@@ -337,6 +337,8 @@ Result Session::apply(const std::string& c,Focus f){
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
         if(works.rail.direction&&c!="stop cart"&&c!="open breaker"&&c!="obstruct")
             return no("Stop the cart before changing the load or supply.");
+        if((c=="raise cabin"||c=="lower cabin")&&elapsed<works.rail.nextHook)
+            return no("Wait for the hook to latch.");
         if((c=="raise cabin"||c=="lower cabin")&&!works.rail.vertical)return no("Isolate the empty car at home and rig cabin.");
         if(c=="isolate"){works.feeding=false;return yes("Charger isolated.");}
         if(c=="feed"){
@@ -350,7 +352,9 @@ Result Session::apply(const std::string& c,Focus f){
         auto staged=works;
         auto lot=site;
         auto graph=stock;
-        const int cost=staged.propose(c,lot,graph,links);
+        const int cost=staged.propose(c,lot,graph,links,elapsed);
+        if(cost<0&&(c=="slide hook"||c=="return hook"))
+            return no("Raise to top, bank 1000 g soil, clear pads, power the drive and wait one second between strokes.");
         if(cost<0&&(c=="depart"||c=="reverse cart"||c=="raise cabin"||c=="lower cabin"))
             return no("Check direction and clearance. Trim to keep both supports below 8 N.");
         if(cost<0&&(c=="sustain bell"||c=="damp bell"))return no("Ring first. Sustain at 1 to 6 J with a connected probe and 5 J cell charge.");

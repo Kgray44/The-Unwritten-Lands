@@ -572,6 +572,9 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
         Shape(Cabin,{Side*10,0,8},{1,14,16},Cherry,false);
     }
     Shape(Mast,{0,0,226},{26,3,3},Copper,false);
+    Shape(Mast,{0,30,226},{4,60,3},Copper,false);
+    for(double Side:{-12.,12.})Shape(Mast,{Side,60,113},{1,1,226},Copper,false);
+    Shape(Mast,{0,60,226},{26,3,3},Copper,false);
     Shape(Cabin,{0,0,0},{22,16,2},Cherry,false);
     Shape(Cabin,{0,0,17},{23,17,2},Copper,false);
     R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
@@ -827,8 +830,21 @@ void Step(AIsland& Land,double Time){
             Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
     };
     const bool Connected=M.leadCm?PathClear():Open;
-    auto CabinClear=[&](int From,int To){
+    auto HookClear=[&](int At,int Next){
+        if(At<0||At>4||Next<0||Next>4)return false;
         const auto Base=Position(Land,T.shore.crystal)+FVector(-49,-30,18);
+        const auto Sky=Land.SampleEnvironment(Base+FVector(0,15.*Next,200));
+        if(!Sky.bValid||Sky.FloorZ>Base.Z-13||(Sky.Water.Valid&&Sky.Water.SurfaceZ>Base.Z-13)||
+           !Aether::Incline::weather(Sky.Wind.X,Sky.Wind.Y,Sky.Rain))return false;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherOverhead),false);
+        const auto Box=FCollisionShape::MakeBox(FVector(14,11,16));
+        for(auto Channel:{ECC_Pawn,ECC_Visibility})
+            if(Land.GetWorld()->SweepTestByChannel(Base+FVector(0,15.*At,202),
+                Base+FVector(0,15.*Next,202),FQuat::Identity,Channel,Box,Query))return false;
+        return true;
+    };
+    auto CabinClear=[&](int From,int To,int Hook){
+        const auto Base=Position(Land,T.shore.crystal)+FVector(-49,-30.+15.*Hook,18);
         const auto A=Base+FVector(0,0,50.*From);
         const auto B=Base+FVector(0,0,50.*To);
         const auto Sky=Land.SampleEnvironment(B);
@@ -841,7 +857,7 @@ void Step(AIsland& Land,double Time){
         return true;
     };
     auto SpanClear=[&](int From,int To){
-        if(M.works.rail.vertical)return CabinClear(From,To);
+        if(M.works.rail.vertical)return CabinClear(From,To,M.works.rail.hook);
         const auto Centre=[&](int Stop){
             return Position(Land,T.shore.crystal)+FVector(-49.,-30.+15.*Stop,13.+100.*Aether::Incline::height(Stop));
         };
@@ -920,11 +936,11 @@ void Step(AIsland& Land,double Time){
         const bool TrackVisible=Rail.fitted&&!Rail.vertical;
         if(R.Rail->IsVisible()!=TrackVisible)R.Rail->SetVisibility(TrackVisible,true);
         if(R.Mast->IsVisible()!=Rail.vertical)R.Mast->SetVisibility(Rail.vertical,true);
-        R.Cabin->SetRelativeLocation({0,0,2.+50.*Rail.stop});
+        R.Cabin->SetRelativeLocation({0,15.*Rail.hook,2.+50.*Rail.stop});
         const auto Car=FVector(0,-30.+Rail.stop*15.,2.+Rail.height(Rail.stop)*100.);
         R.Cart->SetRelativeLocation(Car);
         R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?
-            (Rail.vertical?FVector(-17.+(Rail.centered?0.:5.),-30.,16.+50.*Rail.stop):
+            (Rail.vertical?FVector(-17.+(Rail.centered?0.:5.),-30.+15.*Rail.hook,16.+50.*Rail.stop):
                 Car+FVector(-17,Rail.centered?0.:5.,14)):
             FVector(-17,M.site.away?30.:-30.,14));
         R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
@@ -1115,8 +1131,11 @@ void Step(AIsland& Land,double Time){
             else if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
-            else if(Cmd=="rig cabin"&&!CabinClear(0,4))
-                Message=TEXT("Need a dry, sheltered 2.3 m vertical clearance over the home pad.");
+            else if(Cmd=="rig cabin"&&(!CabinClear(0,4,0)||!CabinClear(0,4,4)||!HookClear(0,4)))
+                Message=TEXT("Need two dry, sheltered pads and a clear overhead span.");
+            else if((Cmd=="slide hook"||Cmd=="return hook")&&
+                    !HookClear(M.works.rail.hook,M.works.rail.hook+(Cmd=="slide hook"?1:-1)))
+                Message=TEXT("Check hook travel, supports, people and local wind.");
             else if((Cmd=="raise cabin"||Cmd=="lower cabin")&&!T.clearRoute(Cmd=="raise cabin"?1:-1,SpanClear))
                 Message=TEXT("Check cabin stops, wind, rain and people along the guide.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
@@ -1148,6 +1167,9 @@ void Step(AIsland& Land,double Time){
                         const auto& W=M.works;
                         Message=FString::Printf(TEXT("%s · bench %d J · cell %.1f J · upper %d g"),
                             UTF8_TO_TCHAR(Cmd.c_str()),W.buffer,M.site.dc.cell.StoredJ,W.upperG);
+                        if(Cmd=="slide hook"||Cmd=="return hook")
+                            Message=FString::Printf(TEXT("Hook %d cm · bearings %.1f and %.1f N · reserve %d J"),
+                                W.rail.hook*15,W.rail.foot(W.rail.hook,false),W.rail.foot(W.rail.hook,true),W.buffer);
                         if(Cmd=="warm plate"||Cmd=="serve meal"||Cmd=="fridge")
                             Message=FString::Printf(TEXT("Food %d J · room %d J · plate %d J, losing 1 W"),W.foodHeat,W.heatRoom,W.plateJ);
                         if(Cmd=="bell"||Cmd=="sustain bell"||Cmd=="damp bell")
