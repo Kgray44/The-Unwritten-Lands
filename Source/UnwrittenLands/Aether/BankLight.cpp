@@ -161,6 +161,7 @@ static void FollowDeck(AQuartermasterPracticeBank& Bank,FBankLight& T,ACharacter
     const auto& D=M.deck;
     const bool Show=M.awake&&D.built;
     if(!Show){
+        if(!T.Deck->IsVisible())return;
         T.Deck->SetVisibility(false,true);
         T.Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         return;
@@ -208,7 +209,7 @@ bool AQuartermasterPracticeBank::CanPackLight() const
 {
     if(!TrialLight)return true;
     const auto& T=*TrialLight;
-    return !T.Model.deck.busy()&&Walker.IsValid()&&!DeckContact(T,*Walker.Get())&&
+    return !T.Model.deck.busy()&&!T.Model.deck.charging&&Walker.IsValid()&&!DeckContact(T,*Walker.Get())&&
         (!T.Model.deck.built||!T.Deck->IsVisible()||
          T.Deck->GetRelativeLocation().Equals(DeckDatum(T.Model.deck.x,T.Model.deck.y),.1));
 }
@@ -360,7 +361,7 @@ FString AQuartermasterPracticeBank::EditLight(int32 Field,int32 Delta)
     if(!TrialLight||!Walker.IsValid()||!HasAuthority()||GetNetMode()!=NM_Standalone||!TrialLight->Site.IsValid()||
         TrialLight->Site->WorldId!=TrialLight->WorldKey)return TEXT("Return to your bank.");
     auto& M=TrialLight->Model;
-    if(Field==8&&M.deck.busy())return TEXT("Land and leave the deck before changing exercises.");
+    if(Field==8&&(M.deck.busy()||M.deck.charging))return TEXT("Land and leave the deck before changing exercises.");
     const int D=Delta>0?1:-1;
     const auto& P=M.air.draft;
     const auto& L=M.book.light;
@@ -404,8 +405,25 @@ void AQuartermasterPracticeBank::TickLight()
     auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
+    if(M.deck.charging){
+        const FVector Coil=T.Deck->GetComponentLocation();
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(DeckCharge),false,C);
+        if(!T.Deck->IsVisible()||!HUD||HUD->IsFieldMenuOpen()||!Ready()||
+           FVector::Dist(C->GetActorLocation(),Coil)>280.||
+           GetWorld()->LineTraceTestByChannel(C->GetPawnViewLocation(),Coil+FVector(0,0,80),ECC_Visibility,Q))
+            M.submit(M.log.size()+1,"isolate rig");
+    }
     if(Seconds>0&&M.awake){
-        if((M.deck.aloft||M.deck.light||M.deck.shade||M.mote||M.lamp||M.air.left||M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ))&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
+        const auto& D=M.deck;
+        if(D.busy()&&(!DeckContact(T,*C)||(D.remaining&&
+           !DeckRoom(*this,T,*C,D.x,D.y,D.x+D.dx,D.y+D.dy,true))))
+            M.submit(M.log.size()+1,"lost footing");
+        const bool Timed=D.aloft||D.light||D.shade||D.charging||M.mote||M.lamp||M.air.left||
+            M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ);
+        if(Timed&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){
+            if(D.busy())M.submit(M.log.size()+1,"lost footing");
+            if(HUD)HUD->Notify(TEXT("Practice journal full. Land and exit the bank."));
+        }
         T.Last+=Seconds;
     }
     FollowDeck(*this,T,*C,Now);
@@ -544,6 +562,27 @@ void AQuartermasterPracticeBank::TickLight()
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherDeckModel,"Unwritten.Aether.DeckModel",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherDeckModel::RunTest(const FString&)
+{
+    Aether::Session S;
+    for(auto Cmd:{"awakening","prepared","rig deck","board deck 100","walk fore","launch ship","deck light"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),S.submit(S.log.size()+1,Cmd).ok))return false;
+    TestFalse(TEXT("Occupied"),S.canBookmark());
+    const auto Serial=S.log.size()+1;
+    TestFalse(TEXT("Blocked"),S.submit(Serial,"fly fore",{false}).ok);
+    TestTrue(TEXT("Clear"),S.submit(Serial,"fly fore").ok);
+    TestTrue(TEXT("Retry"),S.submit(Serial,"fly fore").ok);
+    for(auto Cmd:{"advance 2","fly right","advance 2","land ship","leave deck"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),S.submit(S.log.size()+1,Cmd).ok))return false;
+    Aether::Session Reader;
+    if(!TestTrue(TEXT("Restore"),Reader.restore(S.save())))return false;
+    TestTrue(TEXT("Landing retained"),!Reader.deck.busy()&&Reader.deck.x==1&&Reader.deck.y==1);
+    TestEqual(TEXT("Rig J"),Reader.lift.source,953);
+    TestEqual(TEXT("Beacon seconds"),Reader.deck.light,26);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherPracticeModel,"Unwritten.Aether.PracticeModel",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherPracticeModel::RunTest(const FString&)
