@@ -1,6 +1,7 @@
 #pragma once
 #include "Outing.h"
 #include "Carrier.h"
+#include "Incline.h"
 #include <string_view>
 #include <sstream>
 
@@ -15,17 +16,20 @@ struct Works {
     bool turning=false,installed=false,feeding=false,jam=false,sensor=true,automatic=false;
     double wasteJ=0;
     Carrier packet;
+    Incline rail;
     static constexpr const char* actions[]={
         "fit wheel","feed","isolate","bank soil","pump","gate","brake","release brake",
         "heater","fridge","greenhouse","plant","disconnect probe","attach probe","thermostat",
         "cinder hearth","cinder snow","cinder basin","cinder dome","ember","dry cloth","collect dew","lift water","lower water","cool bath","ice lid","test sled","exit sled",
         "induce","bell","shield","raise weight","release weight","lower weight","image",
-        "mark pad","send parcel","block pad","clear pad","open pad","close pad"};
+        "mark pad","send parcel","block pad","clear pad","open pad","close pad",
+        "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
+        "open breaker","close breaker","obstruct","clear track"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
     bool active(const Outing& s)const{
-        return installed&&(feeding||s.iceG||s.vibrationJ||s.projection||signal||
+        return installed&&(rail.direction||feeding||s.iceG||s.vibrationJ||s.projection||signal||
             (automatic&&sensor&&s.pondG&&!s.iceG&&s.waterHeatJ<=35&&s.dc.cell.StoredJ>=5));
     }
     int water(const Outing& s)const{
@@ -33,6 +37,7 @@ struct Works {
     }
     void settle(Outing& s,int& core,int peak,Id seconds){
         if(!installed||!seconds)return;
+        rail.advance(seconds,s,buffer);
         if(feeding){
             const int draw=std::min({core,capacity-buffer,int(std::min<Id>(seconds,capacity))*peak});
             buffer+=draw;core-=draw;
@@ -120,7 +125,8 @@ struct Works {
             s.wardJ=weightJ=0;return 0;
         }
         if(c=="image"&&!s.projection){s.projection=20;return 20;}
-        if(linked){
+        if(rail.change(c,stock,s,s.bermG))return 0;
+        if(linked&&stock.parent(307)!=54){
             if(c=="mark pad")return s.change("clear",false)?0:-1;
             if(c=="block pad"||c=="clear pad")return s.change(c=="block pad"?"occupy":"vacate",false)?0:-1;
             if(c=="open pad"||c=="close pad")return s.change(c=="open pad"?"stream in":"stream out",false)?0:-1;
@@ -143,6 +149,8 @@ struct Works {
            <<" | food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
            <<" cm3 | pawl "<<weightJ<<" J, ward "<<s.wardJ<<" J, support "<<reaction
            <<" Ns | bell "<<s.vibrationJ<<" J, image "<<s.projection<<" s | parcel "<<(s.away?"far":"near");
+        if(rail.fitted)out<<" | cart "<<rail.stop<<"/4 "<<(rail.direction?"moving":"latched")
+            <<" supports "<<rail.leftN<<"/"<<rail.rightN<<" N, brake "<<rail.brakeHeat<<" J";
         if(packet.radiated)out<<" | offset "<<packet.drift<<" m, delivered "<<packet.received
             <<" J, rain "<<packet.intercepted<<" J, snow "<<s.snowG<<" g, runoff "<<s.runoffG<<" g";
         if(packet.divertedG)out<<" | garden drain "<<packet.divertedG<<" g";

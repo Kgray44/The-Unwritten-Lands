@@ -73,7 +73,7 @@ struct Session : RuleSet {
     Manuscript book;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
-    bool safeRules()const{return !works.feeding&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
+    bool safeRules()const{return !works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;

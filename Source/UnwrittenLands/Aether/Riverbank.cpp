@@ -35,7 +35,7 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
-    TWeakObjectPtr<USceneComponent> Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
+    TWeakObjectPtr<USceneComponent> Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
     FVector Column=FVector::ZeroVector;
     double Fired=-1;
     double Last=-1,Drop=-1,Drive=-1;
@@ -412,6 +412,12 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Cinder=Shape(Mill,{0,0,0},{3,3,3},{255,155,46});
     R.Fire=Shape(Mill,{-12,15,10},{6,6,9},{237,107,17});
     R.Crop=Shape(Mill,{-12,-10,13},{5,6,18},{87,130,49});
+    auto* Track=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Track,Mill,{-17,0,8});R.Rail=Track;
+    for(double Offset:{-5.,5.})for(double Side:{-1.,1.})
+        Shape(Track,{Offset,Side*15.,10},{1.5,36,1.5},Copper,false)
+            ->SetRelativeRotation(FRotator(0,0,Side*33.69));
+    R.Cart=Shape(Track,{0,-30,2},{14,15,3},Cherry,false);
     R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
     auto* Wheel=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(Wheel,Mill,{12,0,48});R.Runner=Wheel;
@@ -558,7 +564,12 @@ void Step(AIsland& Land,double Time){
         if(Flying)R.Cinder->SetRelativeLocation({-40.+80.*Phase,100.*M.works.packet.drift*Phase*Phase,18.});
         R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.turning||!M.works.signal?0.:360.*T.millis*.001));
         R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
-        R.Parcel->SetRelativeLocation({10,0,M.site.away?121.:10.});
+        const auto& Rail=M.works.rail;
+        R.Rail->SetVisibility(Rail.fitted,true);
+        const auto Car=FVector(0,-30.+Rail.stop*15.,2.+Rail.height(Rail.stop)*100.);
+        R.Cart->SetRelativeLocation(Car);
+        R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?Car+FVector(-17,Rail.centered?0.:5.,14):
+            FVector(-17,M.site.away?30.:-30.,14));
         R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
         R.Crop->SetRelativeScale3D({.05,.06,.018*M.site.plot.VolumeCm3});
     }

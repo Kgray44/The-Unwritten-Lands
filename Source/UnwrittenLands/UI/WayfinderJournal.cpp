@@ -280,6 +280,7 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Prepare · heat and water"),TEXT("ready ember"),0);
     Change(TEXT("Prepare · cold store"),TEXT("ready fridge"),0);
     Change(TEXT("Prepare · lifting"),TEXT("ready raise weight"),0);
+    Change(TEXT("Prepare · freight line"),TEXT("ready fit track"),0);
     Change(TEXT("Prepare · linked pads"),TEXT("ready mark pad"),0);
     Change(TEXT("Light   +1 W"),TEXT("Power"),1);
     Change(TEXT("Light   −1 W"),TEXT("Power"),-1);

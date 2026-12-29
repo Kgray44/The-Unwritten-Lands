@@ -104,6 +104,8 @@ struct Custody {
         if(site){
             const PackLimits socket{40,20,{50,20,20},{50,20,20}};
             g.Nodes[g.Count++]={48,Workshop,{900,900,{120,120,120}},socket,true};
+            g.Nodes[g.Count++]={54,0,{1000,1000,{200,100,50}},room,true};
+            g.Nodes[g.Count++]={55,Kit,{750,720,{600,40,30}}};
             for(Id station:{53,305,306})g.Nodes[g.Count++]={station,0,{500,900,{200,200,200}},room,true};
             g.Nodes[g.Count++]={52,Kit,{2900,7000,{480,220,140}}};
             g.Nodes[g.Count++]={307,305,{500,250,{100,50,50}}};

@@ -204,6 +204,8 @@ Result Session::apply(const std::string& c,Focus f){
     if(host&&(Works::recognizes(c)||c.starts_with("exposure "))){
         if(c.starts_with("cinder "))return no("No current weather sample.");
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
+        if(works.rail.direction&&c!="stop cart"&&c!="open breaker"&&c!="obstruct")
+            return no("Stop the cart before changing the load or supply.");
         if(c=="isolate"){works.feeding=false;return yes("Charger isolated.");}
         if(c=="feed"){
             if(!works.installed||!equipped||!stock.complete(shaft)||!safeRules()||
@@ -217,6 +219,8 @@ Result Session::apply(const std::string& c,Focus f){
         auto lot=site;
         auto graph=stock;
         const int cost=staged.propose(c,lot,graph,links);
+        if(cost<0&&(c=="depart"||c=="reverse cart"))
+            return no("Check direction and clearance. Trim to keep both supports below 8 N.");
         if(cost<0)return no("Check support, water, contact, destination and available materials.");
         if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");
         if(lot.rainG+lot.runoffG+lot.snowG+lot.wetG+lot.vapourG+staged.packet.divertedG!=5||staged.water(lot)!=5000||lot.pondG<0||lot.sinkJ<0)return no("Rejected water or heat balance.");
