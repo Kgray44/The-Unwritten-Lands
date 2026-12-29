@@ -270,7 +270,9 @@ Result Session::apply(const std::string& c,Focus f){
 }
 std::string Outing::readout()const{
     std::ostringstream s;
-    s<<"pond/sphere/ice "<<pondG<<"/"<<sphereG<<"/"<<iceG<<" g | fire "<<fireJ<<" J | soil "<<soilG<<" g | roots "
+    s<<"pond/sphere/ice "<<pondG<<"/"<<sphereG<<"/"<<iceG<<" g | patch "<<thickness()<<" mm / "<<proofG()<<" g, sled "<<(crossing?"on ice":"on rail")
+        <<" | snow "<<snowG<<" g melt "<<snowHeatJ<<" J, runoff "<<runoffG<<" g, water "<<waterHeatJ<<" J"
+        <<" | wet/vapour "<<wetG<<"/"<<vapourG<<" g, sink room "<<sinkJ<<" J | fire "<<fireJ<<" J | soil "<<soilG<<" g | roots "
         <<plantWaterG<<" g water | growth "<<plot.VolumeCm3<<" cm3 | cell "<<dc.cell.StoredJ
         <<" J, current "<<(dc.amps()?std::to_string(*dc.amps()):"unknown")<<" A, losses "<<dc.heat
         <<" J, lamp "<<dc.light<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "

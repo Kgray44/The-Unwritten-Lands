@@ -2,6 +2,7 @@
 #include "../Quartermaster/InstallationReceipt.h"
 #include "../Homestead/HomeSpan.h"
 #include "Receiver.h"
+#include "WeatherLot.h"
 #if defined(AETHER_WITH_BEAM) && AETHER_WITH_BEAM
 #include "../Architect/Beam.h"
 #endif
@@ -76,27 +77,23 @@ struct Lift {
 
 // Isolated receiving fixtures. Each accepted operation is applied to a
 // candidate copy before the caller commits the cost and the changed lot.
-struct Outing {
-    int pondG=5000,sphereG=0,iceG=0,iceSeconds=0,sinkJ=400000;
+struct Outing : WeatherLot {
     int soilG=2000,bermG=0,plantWaterG=0,nutrients=2;
     Circuit dc;
     Artisan::Plot plot{1,303,1,1,0,10};
     bool habitat=true;
-    int heatJ=0,fireJ=0,vibrationJ=0,wardJ=0,reactionNs=0;
+    int vibrationJ=0,wardJ=0,reactionNs=0;
     int projection=0,aurora=0,bearing=0,pendantJ=0,petals=0;
     int carrierG=20,binderG=4,finesG=4,inkG=0,residueG=0,inkJ=0;
-    bool written=false,gifted=false,replaced=false,away=false,clear=false,protectedPlot=true;
-    bool crossing=false,occupied=false;
-    int cargoKg=0,wetG=1;
+    bool written=false,gifted=false,replaced=false,away=false,clear=false;
+    bool occupied=false;
+    int cargoKg=0;
     double liftLeft=490.5,liftRight=490.5;
     void advance(std::uint64_t seconds){
         auto tick=[&](int& value){value-=int(std::min<std::uint64_t>(seconds,value));};
         tick(projection);tick(aurora);tick(petals);tick(vibrationJ);
         if(written&&!inkG)tick(inkJ);
-        if(!crossing&&iceG){
-            tick(iceSeconds);
-            if(!iceSeconds){pondG+=iceG;sinkJ+=iceG*334;iceG=0;}
-        }
+        thaw(seconds);
     }
     int propose(const std::string& c,bool wearer){
         if(wearer){
@@ -104,18 +101,7 @@ struct Outing {
             if(c=="chain"&&gifted&&!replaced){replaced=true;return 0;}
             return -1;
         }
-        if(c=="permit"||c=="protect"){protectedPlot=c=="protect";return 0;}
-        if(c=="kindle"&&!protectedPlot&&!fireJ){fireJ=80;heatJ+=20;return 100;}
-        if(c=="dry"&&fireJ>=40&&wetG){fireJ-=40;heatJ+=40;wetG=0;return 0;}
-        if(c=="sphere"&&pondG>=1000&&!sphereG){pondG-=1000;sphereG=1000;heatJ+=10;return 20;}
-        if(c=="return"&&sphereG){pondG+=sphereG;sphereG=0;heatJ+=10;return 0;}
-        // Pre-cooled liquid at 0 C, adjacent colder sink. Gate work is
-        // separate from the latent heat released to that sink.
-        if(c=="freeze"&&pondG>=1000&&sinkJ>=334000&&!iceG){
-            pondG-=1000;iceG=1000;iceSeconds=60;sinkJ-=334000;heatJ+=15;return 15;
-        }
-        if(c=="cross"&&iceG>=1000&&!crossing&&iceSeconds>10){crossing=true;return 0;}
-        if(c=="exit"&&crossing){crossing=false;return 0;}
+        if(int cost=weather(c);cost>=0)return cost;
         if(c=="earth"&&!protectedPlot&&soilG>=500){soilG-=500;bermG+=500;return 10;}
         if(c=="shade"||c=="restore habitat"){habitat=c=="restore habitat";return 0;}
         if(c=="grow"&&pondG>=100&&nutrients){

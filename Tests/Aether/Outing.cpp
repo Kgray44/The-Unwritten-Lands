@@ -24,7 +24,7 @@ int main(){
     assert(s.lift.receipt.Stack.Count==0&&s.lift.receipt.Assembly.Count==1);
     assert(!act("kindle")&&!act("earth")&&act("permit")&&act("kindle")&&act("dry")&&!act("dry")&&act("earth"));
     assert(act("sphere")&&!act("sphere")&&act("return")&&!act("return"));
-    assert(act("freeze")&&!act("freeze")&&act("cross")&&!act("natural")&&act("advance 60")&&s.site.iceG);
+    assert(act("freeze")&&!act("freeze")&&act("cross")&&!act("natural")&&act("advance 5")&&s.site.iceG&&s.site.crossing);
     assert(act("exit")&&act("advance 60")&&!s.site.iceG&&s.site.pondG==5000&&s.site.sinkJ==400000);
     assert(act("grow")&&act("grow")&&!act("grow")&&s.site.pondG+s.site.plantWaterG==5000);
     assert(!act("ring")&&act("coil")&&act("ring")&&!act("ring"));
