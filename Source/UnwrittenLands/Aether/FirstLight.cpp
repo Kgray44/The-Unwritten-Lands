@@ -73,10 +73,10 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         // The solo world never accepts developer provisioning, role play
         // commands, simulated receivers or injection of free charge.
         static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
-            "gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
+            "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -97,7 +97,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -163,6 +163,7 @@ Result Session::apply(const std::string& c,Focus f){
         const auto end=c.data()+c.size();
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
+        if(!dormant&&!supply(seconds))return no("Check the regulator and lead contacts.");
         elapsed+=seconds;
         if(bound&&!dormant)lamp-=int(std::min<Id>(lamp,seconds*lampW));
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
@@ -177,6 +178,20 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
+    if(host&&c.starts_with("wire ")){
+        int length=0;
+        auto end=c.data()+c.size();
+        auto read=std::from_chars(c.data()+5,end,length);
+        if(!sketch||equipped||bound||leadCm||stock.parent(41)==48||!f.aimed)
+            return no("Sketch, stow, uncouple and clear the socket.");
+        if(read.ec!=std::errc{}||read.ptr!=end||length<10||length>500)
+            return no("Two 5 m leads cannot reach this placement.");
+        leadCm=length;return yes("Regulator wired to lamp. Crank to supply the cell.");
+    }
+    if(host&&c=="unplug line"&&leadCm){
+        leadCm=0;return yes("Pair recovered. Cell retains its energy.");
+    }
+    if(host&&c=="couple"&&leadCm)return no("Unplug the lamp first.");
     if(host&&c=="couple"&&!equipped&&shaft&&stock.move(41,900,48)){
         ++stock.core.revision;return yes("Crystal in the regulator. Hold confirm to crank.");
     }
@@ -184,6 +199,13 @@ Result Session::apply(const std::string& c,Focus f){
         ++stock.core.revision;return yes("Crystal returned to the same staff.");
     }
     if(host&&c=="crank"){
+        if(leadCm&&!equipped){
+            auto next=site.dc;
+            if(next.transfer(true)<=0||next.cell.Tripped||next.cell.StoredJ>300)
+                return no("Regulator full or breaker open.");
+            site.dc=next;
+            return yes("Generator charged lamp circuit. Staff isolated.");
+        }
         if(stock.parent(41)!=48||equipped)return no("Stow and couple the crystal at the brass regulator.");
         if(core>=600)return no("Crystal full. Uncouple it.");
         auto next=site.dc;
@@ -347,7 +369,7 @@ Result Session::apply(const std::string& c,Focus f){
             return {true,"Practice receiver, "+std::to_string(cost)+" J from staff. "+site.readout()};
         }
     }
-    if(c=="bind"&&bound)return no("Socket occupied.");
+    if(c=="bind"&&(bound||leadCm))return no("Socket occupied.");
     if(!equipped||!selected)return no("Need equipment and Light, or missing workshop step.");
     if(c=="invite"&&mote==1){mote=3;return yes("Awaiting simulated companion.");}
     if(c=="accept"&&mote==3){mote=4;return yes("Orbit.");}
@@ -395,6 +417,9 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
+    if(host&&(leadCm||site.dc.cell.StoredJ>0))
+        out<<" | lead "<<leadCm<<" cm / 500 cm, cell "<<site.dc.cell.StoredJ<<" J, lamp work "
+           <<site.dc.light<<" J, heat "<<site.dc.heat<<" J";
     if(lift.invited)out<<" | rig "<<lift.source<<" J "<<(lift.raised?"holding at 10 W":"grounded");
     if(lift.bay.Count)out<<" | #505 seated in #600";
     if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";

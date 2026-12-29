@@ -30,6 +30,7 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> Shaft,Stone,Scar,Smooth,Pebble,Mount,CrankArm;
     TArray<TWeakObjectPtr<USceneComponent>> Ripples;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
+    TWeakObjectPtr<USceneComponent> Leads[2];
     FVector Column=FVector::ZeroVector;
     double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
@@ -310,6 +311,14 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     Shaft->SetVisibility(false,true);
     const auto& Site=R.Trip.shore;
     R.Mount=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,5),{24,19,10},Copper,false);
+    const auto From=Position(Land,Site.crystal)+FVector(0,0,15);
+    const auto To=Position(Land,Site.lamp)+FVector(0,0,20);
+    for(int I=0;I<2;++I){
+        auto* Wire=Shape(Root,(From+To)*.5-Land.GetActorLocation()+FVector(0,0,I*1.5),
+            {FVector::Distance(From,To),.65,.65},I?Copper:FColor(51,36,23),false);
+        Wire->SetRelativeRotation((To-From).Rotation());
+        R.Leads[I]=Wire;
+    }
     R.Stone=Shape(Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(0,0,15),{8,9,14},{122,209,191});
     R.CrankArm=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(R.CrankArm.Get(),Root,Position(Land,Site.crystal)-Land.GetActorLocation()+FVector(15,0,14));
@@ -347,6 +356,7 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
 }
 static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
     "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
+    "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
     "stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
 void Step(AIsland& Land,double Time){
     if(!Current(Land)){Release(Land);return;}
@@ -359,10 +369,18 @@ void Step(AIsland& Land,double Time){
     auto* Lamp=H->PlacedLantern(R.Lamp);
     const bool Present=Lamp&&!HomeRules::Packed(Lamp->Piece);
     const bool Open=Present&&!Lamp->Piece.Active&&H->HasLightRoom();
+    auto PathClear=[&](){
+        if(!Open||!Lamp->Piece.At.Equals(FVector(T.shore.lamp.x,T.shore.lamp.y,T.shore.lamp.z),1.))return false;
+        FHitResult Hit;FCollisionQueryParams Query(SCENE_QUERY_STAT(ShoreWire),false,Lamp);
+        return !Land.GetWorld()->LineTraceSingleByChannel(Hit,
+            Position(Land,T.shore.crystal)+FVector(0,0,15),
+            Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
+    };
+    const bool Connected=M.leadCm?PathClear():Open;
     const double Now=Time*1000.;
     if(R.Last<0||Now<R.Last)R.Last=Now;
     const auto Elapsed=uint64(FMath::Min(Now-R.Last,1.e12));
-    if(Elapsed&&!T.tick(Elapsed,Open)){R.Clear();return;}
+    if(Elapsed&&!T.tick(Elapsed,Connected)){R.Clear();return;}
     R.Last+=Elapsed;
     auto* PC=Cast<AHorizonController>(Land.GetWorld()->GetFirstPlayerController());
     auto* C=PC?PC->GetCharacter():nullptr;
@@ -373,8 +391,9 @@ void Step(AIsland& Land,double Time){
     if(R.Parts.IsEmpty()&&!Build(Land,R,*H))return;
     for(auto& Part:R.Parts)if(!Part.IsValid()){R.Clear();return;}
     const FVector Socket=Present?Lamp->GetActorLocation()+FVector(0,0,20):Position(Land,T.shore.lamp);
-    R.Pool->SetVisibility(Open&&M.bound&&M.lamp>0,true);
-    R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*M.lampW);
+    for(auto& Wire:R.Leads)Wire->SetVisibility(M.leadCm&&Connected);
+    R.Pool->SetVisibility(Connected&&((M.bound&&M.lamp>0)||M.lineLive()),true);
+    R.Pool->SetWorldLocation(Socket);R.Pool->SetIntensity(130.f*(M.leadCm?11:M.lampW));
     R.Scar->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);
     R.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
     R.Stone->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop||M.stock.parent(41)==48);
@@ -451,8 +470,10 @@ void Step(AIsland& Land,double Time){
             const bool SocketAction=Cmd=="bind"||Cmd=="steer"||Cmd=="unbind";
             const bool Branch=Cmd=="gather 101"||Cmd=="gather 102";
             const bool Stone=Cmd=="inspect"||Cmd=="sketch"||Cmd=="recover";
-            const bool Casting=Cmd=="cast"||Cmd=="aim"||Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn";
-            const bool Kit=Crank||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
+            const bool Air=Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"||Cmd=="whisper"||Cmd=="tailwind"||
+                Cmd=="still"||Cmd=="vortex"||Cmd=="cushion"||Cmd=="tempest";
+            const bool Casting=Cmd=="cast"||Cmd=="aim"||Air;
+            const bool Kit=Crank||Cmd=="lay pair"||Cmd=="unplug line"||Cmd=="couple"||Cmd=="uncouple"||Cmd=="assemble"||Cmd=="shape"||Cmd=="mount"||Cmd=="wind"||Cmd=="grip";
             const bool Look=SocketAction||Branch||Stone||Kit;
             const FVector Goal=SocketAction?Socket:Branch?(Cmd=="gather 101"?R.Scar:R.Smooth)->GetComponentLocation():
                 Stone||Kit?R.Mount->GetComponentLocation():Free;
@@ -462,16 +483,18 @@ void Step(AIsland& Land,double Time){
                 (!M.equipped||Visible(Hand,Tip,nullptr)));
             const bool Near=!Look||FVector::Dist(Start,Goal)<(SocketAction?480.:350.);
             if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(Cmd=="lay pair"&&!PathClear())Message=TEXT("Original lamp missing, occupied or route obstructed.");
             else if(!Focus)Message=TEXT("Face the marked object.");
             else{
-                auto Result=M.submit(M.log.size()+1,Cmd,{Clear,Near,Focus});
+                const auto Intent=Cmd=="lay pair"?"wire "+std::to_string(T.separation()):Cmd;
+                auto Result=M.submit(M.log.size()+1,Intent,{Clear,Near,Focus});
                 Message=UTF8_TO_TCHAR(Result.reason.c_str());
                 if(Result.ok){
-                    if(Cmd=="updraft"||Cmd=="gust"||Cmd=="autumn"){
+                    if(Air){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(!Crank||M.stock.core.joules==600)R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
+                    if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%int32(UE_ARRAY_COUNT(Actions));
                 }
             }
         }

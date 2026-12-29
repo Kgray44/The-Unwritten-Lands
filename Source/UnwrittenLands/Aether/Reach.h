@@ -54,8 +54,12 @@ struct Reach {
     Shore shore{};
     Id terrain=0;
     int millis=0;
+    int separation()const{
+        const auto& a=shore.crystal;const auto& b=shore.lamp;
+        return int(std::ceil(std::hypot(double(a.x)-b.x,double(a.y)-b.y,double(a.z)-b.z-5.)));
+    }
     bool viable()const{
-        return model.host&&model.bank&&shore.valid()&&
+        return model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
             model.inventory(true).Status==Quartermaster::HistoryStatus::Complete&&
             Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
     }
@@ -66,11 +70,13 @@ struct Reach {
         model=std::move(fresh);shore=site;terrain=digest;millis=0;return true;
     }
     bool command(const std::string& action,Focus sight={}){
-        return model.submit(model.log.size()+1,action,sight).ok;
+        if(action.starts_with("wire "))return false;
+        auto cmd=action=="lay pair"?"wire "+std::to_string(separation()):action;
+        return model.submit(model.log.size()+1,cmd,sight).ok;
     }
     bool tick(Id ms,bool connected=true){
         if(!connected&&!model.mote&&!model.air.left)return true;
-        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left)){millis=0;return true;}
+        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left&&!model.lineLive())){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

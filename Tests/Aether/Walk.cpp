@@ -55,7 +55,7 @@ int main(int argc,char** argv){
             auto r=next.submit(s.log.size()+1,c.substr(8));
             std::cout<<s.describeRules()<<"\nProposed "<<(r.ok?next.describeRules():r.reason)<<"\n";
         }else if(c=="provenance"&&s.awake){
-            for(const auto& source:s.stock.sources)
+            for(const auto& source:s.stock.sources)if(source.item)
                 std::cout<<"#"<<source.item<<" origin "<<source.natural<<" gather event "<<source.event.History
                     <<" support #"<<s.stock.parent(source.item)<<"\n";
             std::cout<<"Staff #900 held by #"<<s.stock.parent(900)<<" | stock v"<<s.stock.graph.Revision

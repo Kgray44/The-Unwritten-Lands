@@ -79,6 +79,20 @@ struct Session : RuleSet {
     int mote=0; // free, guided, invited, orbit
     Id picked=0, shaft=0, elapsed=0, binding=0;
     int lamp=0, reserve=1200;
+    // Fixed shore loom uses the regulator's one existing storage cell.
+    int leadCm=0;
+    bool lineLive()const{return awake&&leadCm&&site.dc.cell.StoredJ>0&&!site.dc.cell.Tripped;}
+    bool supply(std::uint64_t seconds){
+        if(!lineLive()||!seconds)return true;
+        auto next=site.dc;
+        next.cutCm=500;next.separationCm=leadCm;
+        // At most 300 J in this cradle and a 12 ohm lamp. The owner's
+        // solver clips the final second when the battery empties.
+        for(int n=0;seconds&&next.cell.StoredJ>0;++n,--seconds)
+            if(n==40||next.transfer(false)<0)return false;
+        next.cutCm=next.separationCm=250;
+        site.dc=next;return true;
+    }
     std::vector<Receipt> log;
     Result submit(Id serial, const std::string& command, Focus focus={}, Id actor=9);
     std::string status() const;
