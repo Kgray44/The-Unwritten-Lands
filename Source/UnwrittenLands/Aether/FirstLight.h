@@ -14,6 +14,7 @@
 #include "Wayfold.h"
 #include "Works.h"
 #include "TwinLoad.h"
+#include "Cuff.h"
 #include "FallStudy.h"
 #include "FallLine.h"
 #include "Afterrain.h"
@@ -128,7 +129,7 @@ struct Session : RuleSet {
     std::string rehearsal(const std::string& command)const;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
-    bool safeRules()const{return !arch.active&&!score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
+    bool safeRules()const{return !cuff.active&&!arch.active&&!score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
@@ -141,6 +142,7 @@ struct Session : RuleSet {
     // Fixed shore loom uses the regulator's one existing storage cell.
     int leadCm=0;
     TwinLoad twin;
+    Cuff cuff;
     std::string regulator()const{
         return twin.page(site.dc,stock.core.joules,leadCm,peak,works.sensor,works.jam);
     }
@@ -177,7 +179,7 @@ struct Session : RuleSet {
     std::string save() const;
     bool restore(const std::string&);
     bool readExtension(const std::string& data,Id seed,Id world);
-    bool canBookmark()const{return (safeRules()||score.running()||arch.active)&&!lift.invited&&log.size()<8192;}
+    bool canBookmark()const{return (cuff.active||safeRules()||score.running()||arch.active)&&!lift.invited&&log.size()<8192;}
 private:
     Result buildHull(const std::string& c);
     friend struct Reach;

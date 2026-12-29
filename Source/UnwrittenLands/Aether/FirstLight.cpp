@@ -460,7 +460,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "fold arch","open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!TwinLoad::action(cmd)&&!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!Cuff::action(cmd)&&!TwinLoad::action(cmd)&&!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -485,7 +485,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="release pair"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="cancel cuff"&&cmd!="refit grip"&&cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="release pair"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -498,6 +498,8 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    if(cuff.active&&!Cuff::action(c)&&!c.starts_with("advance ")&&!c.starts_with("dormant ")&&c!="cancel"&&c!="stow")
+        return no("Grip at the stand. Refit grip or cancel cuff first.");
     if(FirstSteps::edit(c))return FirstSteps::change(*this,c);
     if(Ribbons::edit(c))return Ribbons::change(*this,c);
     auto& core=stock.core.joules;
@@ -710,6 +712,11 @@ Result Session::apply(const std::string& c,Focus f){
         return no("The swallow still needs that path and socket.");
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(host&&Cuff::action(c)){
+        if(!f.aimed||equipped)return no("Stow and face the wheel stand.");
+        if(auto why=cuff.change(*this,c))return no(why);
+        return {true,cuff.page(*this)};
+    }
     if(host&&TwinLoad::action(c)){
         if(!f.aimed||equipped||!safeRules())return no("Stow, stop active work and face the regulator.");
         if(c=="dock pair"){

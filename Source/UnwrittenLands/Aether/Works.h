@@ -15,12 +15,12 @@ struct Works {
     int buffer=0,upperG=0,cycles=0,heatRoom=0,foodHeat=100;
     int weightJ=0,signal=0,plateJ=0;
     // Separate vented stores, 1 m² each. The teaching bath stays closed.
-    int inlet=-1,tail=-1,fallMm=0,headerMl=0,basinMl=0,gardenMl=0,rootMl=0;
+    int inlet=-1,tail=-1,fallMm=0,headerMl=0,basinMl=0,gardenMl=0,rootMl=0,cuffMl=0;
     Id divertedMl=0,waterRevision=0;
     bool balanced()const{
-        return headerMl>=0&&headerMl<=30000&&basinMl>=0&&basinMl<=30000&&
+        return (cuffMl==0||cuffMl==2)&&basinMl<=30000-cuffMl&&headerMl>=0&&headerMl<=30000&&basinMl>=0&&basinMl<=30000&&
             gardenMl>=0&&gardenMl<=2000&&rootMl>=0&&
-            divertedMl==Id(headerMl)+basinMl+gardenMl+rootMl;
+            divertedMl==Id(headerMl)+cuffMl+basinMl+gardenMl+rootMl;
     }
     bool turning=false,installed=false,feeding=false,jam=false,sensor=true,automatic=false;
     bool watching=false,flue=false;

@@ -51,8 +51,12 @@ int main(int argc,char** argv){
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
         }
+        if(Cuff::action(c)&&s.awake&&(field.terrain<35||!course))
+            return {false,"Use a surveyed millbank or cascade journal."};
         if(field.terrain>=35&&course&&s.awake){
             LanternWalk walk{*course,field,feet};
+            if(Cuff::action(c)&&(feet!=Afterrain::Mark{}||!SurveyBoots::valid(feet,*course,field)||!course->tray(field)))
+                return {false,"Return to the dry wheel stand at the brass."};
             if(c=="dock pair"&&(!SurveyBoots::valid(feet,*course,field)||!course->tray(field)))
                 return {false,"Need a level dry regulator tray."};
             if(c=="scout left"||c=="scout right"){
@@ -107,7 +111,7 @@ int main(int argc,char** argv){
                 return {false,"Walk back to the brass at L before working at the station."};
             if(c=="open path"&&!walk.intact())return {false,"Survey changed. Erase the marks at the lamp."};
         }
-        if(field.terrain==35&&(FallStudy::action(c)||Kingfisher::action(c)||
+        if(field.terrain==35&&(Cuff::action(c)||FallStudy::action(c)||Kingfisher::action(c)||
             (c=="perform"&&s.score.selected&&s.score.live().hydraulic()))&&s.works.divertedMl){
             if(!course)return {false,"No inlet survey."};
             Confluence::RunOfRiver check(course->q);
@@ -289,7 +293,7 @@ int main(int argc,char** argv){
     std::string path=argv[1], c;
     RibbonHand hand;
     int depth=1;
-    Winding::Trace trace;bool frozen=false;int stride=1;
+    Winding::Trace trace;bool cuffFrozen=false,frozen=false;int stride=1;
     bool writable=!std::filesystem::exists(path);
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
@@ -385,6 +389,7 @@ int main(int argc,char** argv){
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
             for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
             std::cout<<"\n";
+            std::cout<<"Rainproof at millbank or cascade: fill header, advance 1, strip grip, wash grip, advance 1, probe grip, cuff.\n";
             std::cout<<"At brass: fit wheel, lay pair, dock pair, crank, regulator, trim coil / raise coil, turn coil / align coil, open lamp / close lamp, advance 1, release pair.\n";
             std::cout<<"DC probes: trace, trace hold, trace live, trace trigger, trace recent, trace zoom (8 or 32 active seconds).\n";
             std::cout<<"awakening > inspect > sketch > recover > gather 101 > pack > keep 101 > release 101 > choose 101 > assemble\n"
@@ -435,6 +440,20 @@ int main(int argc,char** argv){
                 "wet, dry shaft, crack, replace, loosen, tighten. scope, freeze scope, live scope, zoom.\n";
         }else if(s.awake&&s.shaft&&(c=="scope"||c=="freeze scope"||c=="live scope"||c=="zoom")){
             if(c=="live scope")frozen=false;
+            if(shore&&s.cuff.active){
+                if(!frozen||!cuffFrozen){
+                    if(!s.cuff.sampled){std::cout<<"Probe grip first.\n";continue;}
+                    trace=s.cuff.trace;frozen=c=="freeze scope";cuffFrozen=frozen;
+                }
+                if(c=="zoom")stride=stride==1?4:1;
+                const int count=stride==1?8:32;
+                const int first=count==32?0:std::max(0,trace.falling-4);
+                std::cout<<(frozen?"Frozen":"Accepted")<<" grip pulse · "<<trace.phase<<" deg · 31.25 ms/sample\n";
+                for(int i=first;i<std::min(32,first+count);++i)
+                    std::cout<<(i==trace.falling?"* ":"  ")<<i<<"  "<<trace.input[i]<<" -> "<<trace.output[i]<<" W\n";
+                continue;
+            }
+            if(cuffFrozen)frozen=cuffFrozen=false;
             if(!frozen)trace=s.winding.sample(s.stock.core.joules?s.book.light.watts:0);
             if(c=="freeze scope")frozen=true;
             if(c=="zoom")stride=stride==1?4:1;
@@ -459,6 +478,8 @@ int main(int argc,char** argv){
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
             std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
+        }else if(shore&&s.awake&&c=="cuff"){
+            std::cout<<s.cuff.page(s)<<"\n";
         }else if(shore&&s.awake&&c=="regulator"){
             std::cout<<s.regulator()<<"\n";
         }else if(shore&&s.awake&&c=="works"){
@@ -468,6 +489,7 @@ int main(int argc,char** argv){
         }else if(c=="book"&&s.awake&&s.sketch){
             if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
             if(shore&&s.twin.joined)std::cout<<s.regulator()<<"\n";
+            if(shore&&s.cuff.active)std::cout<<s.cuff.page(s)<<"\n";
             if(shore&&field.terrain>=35)std::cout<<field.skyPage();
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
@@ -534,10 +556,12 @@ int main(int argc,char** argv){
                 }
                 std::cout<<"Restored installation "<<s.waterBoard<<" pack "<<board->C.Power.StoredJ<<" J\n";
             }else if(image.pending())return 1;
-            ledger.reset();hold.reset();ticket.reset();writable=true;
+            ledger.reset();hold.reset();ticket.reset();writable=true;frozen=cuffFrozen=false;
             if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
         }else{
             auto r=act(c);
+            if(shore&&r.ok&&(c=="strip grip"||c=="refit grip"||c=="cancel cuff"))
+                frozen=cuffFrozen=false;
             if(shore&&s.awake&&r.ok&&(c=="millbank"||c=="cascade"||c=="awakening"||c=="river"))
                 std::cout<<"Read lesson for an optional first walk.\n";
             if(shore&&s.first.branch&&s.awake&&(c=="cancel"||c=="stow"||s.mote)){
