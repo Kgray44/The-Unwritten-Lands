@@ -57,6 +57,17 @@ bool Session::recordCut(const Artisan::HarvestProposal& p){
        <<p.ChipsDry<<" "<<p.StumpWater<<" "<<p.TrunkWater<<" "<<p.ChipsWater;
     cut=p;log.back().command=out.str();return true;
 }
+bool Session::shelter(std::optional<Exposure> sample){
+    if(!sample||sample->rainPermille<250||!host||!awake||!alteration||!works.installed||
+       !works.watching||!works.sensor||works.signal||site.wardJ<10||!site.rainG||
+       log.size()>=6800||save().size()>18000)return false;
+    const auto stamp=sample->stamp("dome");
+    if(works.packet.transfer(stamp,site,site.wardJ,works.wasteJ)!=0)return false;
+    works.watching=false;works.signal=1;works.turning=false;
+    log.push_back({"gutter1 "+std::to_string(sample->crossCmS)+" "+std::to_string(sample->rainPermille),
+        "Garden ward sent one gram to the gutter."});
+    return true;
+}
 bool Session::impound(Confluence::Stroke s){
     if(!host||!awake||!alteration||!sketch||!works.installed||!safeRules()||!s.valid()||
        works.jam||works.signal||s.dropMm<100||log.size()>=6800||save().size()>18000)return false;
@@ -617,6 +628,12 @@ bool Session::restore(const std::string& data){
         }
         if(anchor&&(line=="relay trip"||line=="relay sample")){
             if(!next.relay(line=="relay trip"))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("gutter1 ")){
+            Exposure sample;
+            std::istringstream row(line.substr(8));
+            if(!(row>>sample.crossCmS>>sample.rainPermille)||!next.shelter(sample))return false;
             continue;
         }
         if(anchor&&line.starts_with("jet1 ")){

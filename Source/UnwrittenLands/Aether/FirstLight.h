@@ -72,6 +72,7 @@ struct Session : RuleSet {
     Outing site;
     Works works;
     Id routedMl=0;
+    bool shelter(std::optional<Exposure> sample);
     bool impound(Confluence::Stroke stroke);
     bool millReceipt(Id installation,Id microJ,int irrigation);
     bool jetEnabled=false;

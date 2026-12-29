@@ -22,6 +22,7 @@ struct Works {
             divertedMl==Id(headerMl)+basinMl+gardenMl+rootMl;
     }
     bool turning=false,installed=false,feeding=false,jam=false,sensor=true,automatic=false;
+    bool watching=false,flue=false;
     double wasteJ=0;
     Carrier packet;
     Incline rail;
@@ -32,12 +33,12 @@ struct Works {
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad",
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
-        "open breaker","close breaker","obstruct","clear track","water garden"};
+        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
     bool active(const Outing& s)const{
-        return installed&&(rail.direction||feeding||s.iceG||s.vibrationJ||s.projection||signal||
+        return installed&&((flue&&sensor&&s.fireJ>=10&&heatRoom<=32)||rail.direction||feeding||s.iceG||s.vibrationJ||s.projection||signal||
             (automatic&&sensor&&s.pondG&&!s.iceG&&s.waterHeatJ<=35&&s.dc.cell.StoredJ>=5));
     }
     int water(const Outing& s)const{
@@ -50,6 +51,12 @@ struct Works {
             const int draw=std::min({core,capacity-buffer,int(std::min<Id>(seconds,capacity))*peak});
             buffer+=draw;core-=draw;
             if(!core||buffer==capacity)feeding=false;
+        }
+        if(flue&&sensor){
+            // 10 W damper with an 80% exchanger. Stop before overheating
+            // the room. A missing probe closes the damper without a draw.
+            const int pulses=std::min({int(std::min<Id>(seconds,5)),std::max(0,40-heatRoom)/8,s.fireJ/10});
+            s.fireJ-=10*pulses;heatRoom+=8*pulses;wasteJ+=2*pulses;
         }
         if(automatic&&sensor&&s.pondG&&!s.iceG){
             // A real thermostat duty cycle, 5 W for at most eight seconds.
@@ -73,6 +80,10 @@ struct Works {
             if(cost>0){signal=1;turning=false;}
             return cost;
         }
+        if(c=="arm garden"&&!watching&&sensor&&s.rainG&&s.wardJ>=10){watching=true;return 0;}
+        if(c=="disarm garden"&&watching){watching=false;return 0;}
+        if(c=="open flue"&&!flue&&sensor&&s.fireJ>=10&&heatRoom<=32){flue=true;return 0;}
+        if(c=="close flue"&&flue){flue=false;return 0;}
         if(c=="brake"||c=="release brake"){jam=c=="brake";return 0;}
         if(c=="bank soil"&&s.soilG>=500){s.soilG-=500;s.bermG+=500;wasteJ+=10;return 10;}
         if(c=="pump"&&s.bermG>=500&&!upperG&&s.pondG==5000&&!s.waterHeatJ){
@@ -157,6 +168,9 @@ struct Works {
     double reaction=0;
     std::string report(const Outing& s)const{
         std::ostringstream out;
+        if(flue)out<<(sensor?"flue regulated | ":"flue closed, sensor unknown | ");
+        if(watching)out<<(sensor?"watching rain | ":"ward sensor unknown | ");
+        if(packet.divertedG)out<<"garden gutter "<<packet.divertedG<<" g | ";
         if(divertedMl)out<<"header "<<headerMl<<" mL, basin "<<basinMl<<" mL, garden "<<gardenMl<<" mL, roots "<<rootMl<<" mL | ";
         out<<"buffer "<<buffer<<" J"<<(feeding?" charging":"")<<" | race "<<upperG<<"/"<<s.pondG
            <<" g, "<<cycles<<" turns"<<(jam?" braked":"")<<" | ballast "<<s.bermG<<" g | cell "<<s.dc.cell.StoredJ

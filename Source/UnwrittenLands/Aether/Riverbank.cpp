@@ -55,7 +55,8 @@ struct FRiverbank {
     TWeakObjectPtr<USceneComponent> Leads[2];
     TWeakObjectPtr<USceneComponent> Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
     FVector Column=FVector::ZeroVector;
-    double Fired=-1;
+    TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
+    double Fired=-1,NextWeather=0;
     double Last=-1,Drop=-1,Drive=-1;
     int32 Index=0;
     bool Wait=true;
@@ -524,6 +525,10 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Bell=Shape(Mill,{7,9,79},{9,9,10},Copper);
     R.Cinder=Shape(Mill,{0,0,0},{3,3,3},{255,155,46});
     R.Fire=Shape(Mill,{-12,15,10},{6,6,9},{237,107,17});
+    R.Gutter=Shape(Mill,{-12,-21,7},{12,4,2},{51,128,141},false);
+    R.Shutter=Shape(Mill,{-12,-11,28},{13,16,1},Copper,false);
+    R.Header=Shape(Mill,{-23,0,114},{9,20,6},{63,139,158},false);
+    R.Basin=Shape(Mill,{-23,0,4},{9,20,6},{63,139,158},false);
     R.Crop=Shape(Mill,{-12,-10,13},{5,6,18},{87,130,49});
     auto* Track=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(Track,Mill,{-17,0,8});R.Rail=Track;
@@ -732,6 +737,18 @@ void Step(AIsland& Land,double Time){
         R.Ballast->SetVisibility(M.site.bermG>0);R.Ice->SetVisibility(M.site.iceG>0);
         R.Globe->SetVisibility(M.site.sphereG>0);R.Image->SetVisibility(M.site.projection>0,true);
         R.Fire->SetVisibility(M.site.fireJ>0);
+        if(M.works.watching&&M.works.sensor&&Time>=R.NextWeather){
+            R.NextWeather=Time+1.;
+            const auto Weather=Land.SampleEnvironment(R.Mount->GetComponentLocation());
+            if(Weather.bValid&&M.shelter(Aether::Exposure::measured(Weather.Wind.Y,Weather.Rain))&&HUD)
+                HUD->Notify(TEXT("Garden ward · 1 g in gutter. Rearm for another shower."));
+        }
+        R.Shutter->SetVisibility(M.works.watching&&M.works.sensor&&M.site.wardJ>=10);
+        R.Gutter->SetVisibility(M.works.packet.divertedG>0);
+        R.Header->SetVisibility(M.works.headerMl>0);
+        R.Basin->SetVisibility(M.works.basinMl>0);
+        R.Header->SetRelativeScale3D({.09,.20,.06*M.works.headerMl/30000.});
+        R.Basin->SetRelativeScale3D({.09,.20,.06*M.works.basinMl/30000.});
         const double Phase=(Time-R.Fired)/.16;
         const bool Flying=!Still&&R.Fired>=0&&Phase>=0&&Phase<=1.;
         R.Cinder->SetVisibility(Flying);

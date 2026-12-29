@@ -277,6 +277,11 @@ void SWayfinderMenu::Grimoire()
     Change(TEXT("Read mill and garden"),TEXT("station"),0);
     Change(TEXT("Fill header · hold at brass"),TEXT("ready fill header"),0);
     Change(TEXT("Water drive · hold at battery post 0"),TEXT("ready drive mill"),0);
+    Change(TEXT("Garden ward · charge"),TEXT("ready shield"),0);
+    Change(TEXT("Garden ward · arm rain sensor"),TEXT("ready arm garden"),0);
+    Change(TEXT("Garden ward · disarm"),TEXT("ready disarm garden"),0);
+    Change(TEXT("Hearth · open regulated flue"),TEXT("ready open flue"),0);
+    Change(TEXT("Hearth · close flue"),TEXT("ready close flue"),0);
     Change(TEXT("Garden · use 100 mL"),TEXT("ready water garden"),0);
     Change(TEXT("Stream runner · hold one second"),TEXT("ready run stream"),0);
     Change(TEXT("Test river float · 1 J + 10 J alarm"),TEXT("ready test float"),0);

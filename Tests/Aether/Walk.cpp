@@ -114,6 +114,7 @@ int main(int argc,char** argv){
         }
         if(c=="calm"||c=="showers"||c=="crosswind"||c=="unknown sky"){
             weather=c=="unknown sky"?std::nullopt:Exposure::measured(c=="crosswind"?9.:0.,c=="showers"?1.:0.);
+            if(s.shelter(weather))return {true,"Garden ward diverted 1 g."};
             return {true,"Test weather selected."};
         }
         if(c.starts_with("exposure "))return {false,"Use a fixture weather sample."};
