@@ -1,5 +1,6 @@
 #pragma once
 #include "Custody.h"
+#include "Coupon.h"
 #include "Field.h"
 #include "Winding.h"
 #include "Rules.h"
@@ -35,6 +36,7 @@ struct Session : RuleSet {
     Custody stock;
     Bench bench;
     Winding winding;
+    double couponOutput=0,couponHeat=0;
     Mill mill;
     Lift lift;
     Outing site;

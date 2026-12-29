@@ -200,6 +200,17 @@ Result Session::apply(const std::string& c,Focus f){
     if((c=="aim"||c=="cast"||c=="updraft"||c=="autumn")&&winding.fault())return no(winding.fault());
     if(c=="equip"&&shaft){equipped=true;return yes("Walking staff ready.");}
     if(equipped&&!stock.complete(shaft))return no("Walking only. Stow, seat core and fit focus.");
+    if(c.starts_with("drive ")){
+        Coupon load;
+        if(!sketch||!equipped||!safeRules()||winding.fault())return no("Sketch, equip and clear the winding.");
+        if(!load.read(c.substr(6)))return no("Invalid coupon or test range.");
+        if(load.watts>peak)return no("Coupon exceeds world peak.");
+        if(core<load.watts)return no("Low charge.");
+        core-=load.watts;couponOutput+=load.useful;couponHeat+=load.loss;
+        ++elapsed;site.advance(1);
+        if(bound)lamp-=std::min(lamp,lampW);
+        return {true,load.report()};
+    }
     if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(book.light.watts)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
         if(!stock.held(41))return no("Recover the crystal locally first.");
