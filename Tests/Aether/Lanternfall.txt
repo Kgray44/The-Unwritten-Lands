@@ -1,0 +1,22 @@
+millbank
+inspect
+sketch
+recover
+gather 101
+assemble
+inscribe Wick 1 1
+equip
+light
+aim
+cast
+steer
+bind
+advance 1
+score Lanternfall
+cue 0 lamp 5 4
+cue 0 ring 12 4 1
+cue 4 still 3
+cue 7 lamp 3 5
+engineering
+seal score
+rehearse 2

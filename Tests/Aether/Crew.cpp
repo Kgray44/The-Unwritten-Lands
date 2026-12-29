@@ -35,13 +35,14 @@ int main(int argc,char** argv){
     Tandem tandem;
     StudyPartner partner;
     WingPartner wings;
+    Id lesson=0;
     Id unloadId=0,expected=1;
     auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
         std::ifstream file(path,std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(file),{}};
         if(shore&&!reach.read(bytes,31,32,33,34)){
-            if((!reach.read(bytes,1166,32,35,34)&&!reach.read(bytes,1166,32,36,34))||!s.fall.complete())return 3;
+            if((!reach.read(bytes,1166,32,35,34)&&!reach.read(bytes,1166,32,36,34))||(!s.fall.complete()&&!s.score.selected))return 3;
             Course course;
             if(!course.matches(reach))return 3;
         }
@@ -59,7 +60,8 @@ int main(int argc,char** argv){
     auto& fd=fds[2].fd;
     auto release=[&]{
         if(!shore)return crew.leave(s,guest);
-        const bool released=pad.active()||tandem.handle||partner.nonce||wings.nonce;
+        const bool released=pad.active()||tandem.handle||partner.nonce||wings.nonce||lesson;
+        lesson=0;
         wings={};
         partner={};
         pad.cancel();tandem.clear();
@@ -89,6 +91,13 @@ int main(int argc,char** argv){
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
                 if(shore){
                     if(reach.terrain>=35){
+                        if(lesson){
+                            const bool ok=parsed&&grant==lesson&&serial==1&&(action=="copy"||action=="release");
+                            const auto response=!ok?std::string("refused lesson"):action=="release"?
+                                std::string("ok released"):s.score.live().code();
+                            if(ok)lesson=0;
+                            send(fd,response.data(),response.size(),MSG_NOSIGNAL);continue;
+                        }
                         if(parsed&&wings.nonce){
                             const bool ok=wings.answer(s,guest,grant,serial,action);
                             const std::string response=!ok?"refused wing":action=="release"?"ok released":"ok wing offered";
@@ -148,14 +157,19 @@ int main(int argc,char** argv){
         // actions stay with Walk's terrain, weather and intake checks.
         if(shore&&reach.terrain>=35&&c!="save"&&c!="dismiss"){
             const auto token=handle(++unloadId);
-            if(c=="offer wing"&&fd>=0&&!partner.nonce&&wings.offer(s,{9,1},guest,token)){
+            if(c=="offer score"&&fd>=0&&token&&!lesson&&!partner.nonce&&!wings.nonce&&s.sketch&&
+               s.awake&&s.assistance&&s.safeRules()&&s.score.selected){
+                const auto text="lesson "+std::to_string(token)+" "+s.score.live().name;
+                ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                if(ok)lesson=token;
+            }else if(!lesson&&c=="offer wing"&&fd>=0&&!partner.nonce&&wings.offer(s,{9,1},guest,token)){
                 std::string text="invite "+std::to_string(token)+" "+s.pool.copy();
                 ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
                 if(!ok)wings={};
             }else if(c=="review wing"&&wings.current(s)&&!wings.sketch.empty()){
                 std::cout<<"ok "<<wings.sketch<<std::endl;continue;
             }else if(c=="keep wing"&&fd>=0)ok=wings.keep(s,guest);
-            else if(c=="offer study"&&!wings.nonce&&fd>=0&&partner.offer(s,{9,1},guest,token)){
+            else if(!lesson&&c=="offer study"&&!wings.nonce&&fd>=0&&partner.offer(s,{9,1},guest,token)){
                 std::string text="invite "+std::to_string(token)+" mJ slow/even/quick";
                 for(auto v:partner.marks)text+=" "+std::to_string(v);
                 ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;

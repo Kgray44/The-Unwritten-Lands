@@ -1,4 +1,5 @@
 #include "Course.h"
+#include "ScoreVisit.h"
 #include "LanternWalk.h"
 #include "Aether/MillLeaf.h"
 #include "Aether/BerthSurvey.h"
@@ -232,11 +233,31 @@ int main(int argc,char** argv){
         return s.submit(s.log.size()+1,c);
     };
     std::string path=argv[1], c;
+    int depth=1;
     Winding::Trace trace;bool frozen=false;int stride=1;
     bool writable=!std::filesystem::exists(path);
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
+#ifdef __linux__
+        if(shore&&c.starts_with("visit score ")){
+            if(visitScore(c.substr(12),field))std::cout<<"Copied. Use select score "<<s.score.library.size()<<" after review.\n";
+            else std::cout<<"No copy. Check the invitation, assistance, sketch and library room.\n";
+            continue;
+        }
+#endif
+        if(shore&&s.sketch&&c.starts_with("rehearse ")){
+            std::cout<<s.score.rehearse(c,s)<<"\n";continue;
+        }
+        if(shore&&s.sketch&&(c=="scores"||c=="simple"||c=="advanced"||c=="engineering"||c=="share score")){
+            if(c=="share score"){
+                std::cout<<(s.score.selected?s.score.live().code():"Select a sealed score first.")<<"\n";
+            }else{
+                if(c!="scores")depth=c=="simple"?0:c=="advanced"?1:2;
+                std::cout<<s.score.page(s,depth,s.stock.core.joules);
+            }
+            continue;
+        }
         if(c=="share pool"&&shore&&s.awake&&s.pool.owner){
             const auto code=s.pool.copy();
             std::cout<<(code.empty()?"Pick at least three stars.":code)<<"\n";
@@ -244,6 +265,8 @@ int main(int argc,char** argv){
         }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Lamp scores: arrange Dawn combines current Light and Autumn. Or score Dawn, cue 0 lamp 5 4, cue 0 ring 12 4 1, engineering, seal score. Equip and perform at a dark bound lamp. End score to recover.\n"
+                        "Simple, advanced or engineering (lowercase). Try rehearse 2, undo cue, discard score, revise score 1, replace cue 2 0 ring 12 4 -1, select score 1, share score, learn score1 ...\n";
             std::cout<<"Swallow: finish three petals beside a pool. Try stars1 s2468, wing 125, light pool, send swallow or send twins. Fold pool recalls in flight.\nPoolglass: equip, walk to the water, sound pool, star 1 to star 9, ripple, advance 1, light pool, map, fold pool, clear pool. Use share pool or enter a shape like stars1 r2468 on a surveyed bank.\nKingfisher after Dew Stitch: book, spire spray or fan spray, advance 10, ring cup, stop spray, return spray.\nAfter Dew Stitch: map, north/east/south/west, mark path every 2 m, walk home, bind Light, open path, map, pour path or close path, erase path. Walking costs one second per metre. Resume at the brass.\n";
             std::cout<<"Try millbank or cascade, inspect, sketch, recover, gather 101, assemble, fit wheel, fill header, book. Pulse slow, even and quick with one second between. Sketch the strongest and try dew stitch.\n";
             std::cout<<"Use millbank for a generated work site. After powering the courier, detach core, sling core, cross span, advance 3, dock core, run stream, advance 1, charge dock. Sling and cross again, dock and seat core. Book has the return notes.\n";
@@ -340,6 +363,7 @@ int main(int argc,char** argv){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
+            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules);
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}
