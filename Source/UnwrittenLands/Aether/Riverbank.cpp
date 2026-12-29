@@ -237,6 +237,34 @@ FString Choose(AIsland& Land,FTwig Seen,bool Toggle){
         std::to_string(Seen.History)+" "+std::to_string(Seen.Revision));
     return FString(UTF8_TO_TCHAR(R.reason.c_str()));
 }
+// Called on the game thread by the settlement owner, never by a player RPC.
+// Publish must persist the source retirement and the encoded Waymark field
+// in one transaction. No standing tree is inferred from a foliage mesh.
+bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,const Aether::CherryDelivery& Delivery,
+    TFunctionRef<bool(const Artisan::HarvestProposal&,const TArray<uint8>&)> Publish){
+    if(!IsInGameThread()||!Active(Land)||World!=Land.WorldId||Terrain!=Land.Digest)return false;
+    auto& R=*Land.RiverLight;
+    return R.Trip.settleTree(Terrain,Delivery,[&](const auto& Cut,const std::string& Data){
+        TArray<uint8> Field;
+        return Encode(Field,R.Lamp,Data)&&Publish(Cut,Field);
+    });
+}
+TOptional<FCoreCard> ReadCore(const AIsland& Land){
+    if(!Active(Land))return {};
+    const auto& M=Land.RiverLight->Trip.model;
+    if(!M.shaft||M.equipped||!M.stock.held(41)||M.stock.parent(900)!=9)return {};
+    return FCoreCard{M.stock.graph.World,M.host,M.stock.graph.Revision,M.stock.core.revision,
+        M.bench.staff.Revision,M.stock.core.joules,M.stock.parent(41)==900};
+}
+FString MoveCore(AIsland& Land,FCoreCard Seen){
+    const auto Card=ReadCore(Land);
+    if(!Card.IsSet()||Card->World!=Seen.World||Card->Host!=Seen.Host||Card->Seated!=Seen.Seated)
+        return TEXT("Return to the stowed staff.");
+    auto& M=Land.RiverLight->Trip.model;
+    const auto Result=M.submit(M.log.size()+1,Seen.Seated?"detach core":"seat core",
+        {true,true,true,Seen.Staff,Seen.Revision,Seen.Stock});
+    return FString(UTF8_TO_TCHAR(Result.reason.c_str()));
+}
 FString Pack(const AIsland& Land){
     if(!Active(Land))return {};
     const auto& M=Land.RiverLight->Trip.model;
@@ -247,6 +275,9 @@ FString Pack(const AIsland& Land){
         Result+=FString::Printf(TEXT("#%llu  %s  ·  %s\n"),uint64(Source.item),Source.item==41?TEXT("crystal"):
             Source.item==101?TEXT("scarred cherry"):Source.item==102?TEXT("smooth cherry"):TEXT("cut cherry"),
             M.stock.parent(Source.item)==900?TEXT("fitted"):M.stock.parent(Source.item)==48?TEXT("in regulator"):TEXT("loose"));
+    if(M.cut.DetachedId)
+        Result+=FString::Printf(TEXT("Source %llu · stump %lld g · chips %lld g (wet)\n"),
+            uint64(M.cut.Order.Member),int64(M.cut.StumpDry+M.cut.StumpWater),int64(M.cut.ChipsDry+M.cut.ChipsWater));
     const auto Status=M.status();
     return Result+UTF8_TO_TCHAR(Status.c_str());
 }

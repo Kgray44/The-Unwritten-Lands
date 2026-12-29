@@ -49,6 +49,7 @@ struct Session : RuleSet {
     Quartermaster::FieldCard cherryCard(bool permitted)const{
         return Quartermaster::InspectFieldStack(bench.wood,archive,permitted&&host);
     }
+    Artisan::HarvestProposal cut{};
     // Called only by a trusted host at settlement. Publish must atomically
     // retire the standing source and store this exact prospective journal.
     template<class Publish>
@@ -57,7 +58,7 @@ struct Session : RuleSet {
         if(accepted.Status!=Artisan::HarvestStatus::Ready||!host||!awake||!bank||!safeRules()||
            !delivery.tree.Member||stock.parent(103)||save().size()>18000||log.size()>=6800)return false;
         Session next=*this;
-        if(!next.admit(delivery.tree.Member,accepted.TrunkWater)||
+        if(!next.recordCut(accepted)||
            !publish(accepted,next))return false;
         *this=std::move(next);
         return true;
@@ -129,6 +130,7 @@ private:
     Id invitation=0;
     bool orbitEvent(const std::string& choice);
     bool admit(Id member,int water);
+    bool recordCut(const Artisan::HarvestProposal& receipt);
     bool collect(Id item);
     bool fit(Id item,bool remove=false);
     Result apply(const std::string&, Focus);

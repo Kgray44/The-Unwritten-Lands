@@ -149,6 +149,14 @@ void SWayfinderMenu::GameplayMaterials()
         Add(TEXT("Save field journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Field journal saved."):TEXT("Journal not saved.");Show(Page,Focus);},TEXT("Immutable receipt"));
     }else{
         if(Island&&FirstLight::Active(*Island)){
+            if(const auto Core=FirstLight::ReadCore(*Island);Core.IsSet()){
+                Add(Core->Seated?TEXT("Detach crystal from staff"):TEXT("Seat crystal in staff"),
+                    [this,Seen=Core.GetValue()]{
+                        if(auto* Land=Session->Island())Feedback=FirstLight::MoveCore(*Land,Seen);
+                        Show(Page,Focus);
+                    },FString::Printf(TEXT("#41 · %d / 600 J"),Core->Joules));
+                Rows.Last().Hint=TEXT("Charge stays with the removable crystal.");
+            }
             const auto Members=FirstLight::Twigs(*Island);
             if(!Members.IsEmpty()){
                 const auto Act=[this](FirstLight::FTwig Seen,bool Toggle){

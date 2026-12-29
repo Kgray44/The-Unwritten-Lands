@@ -80,6 +80,19 @@ struct Reach {
         if(!fresh.submit(1,"awakening").ok||!fresh.submit(2,"bank").ok)return false;
         model=std::move(fresh);shore=site;terrain=digest;millis=0;return true;
     }
+    // Host supplies the same terrain revision as the standing survey.
+    // No fall, save or stock publication may happen after a failed callback.
+    template<class Publish>
+    bool settleTree(Id digest,const CherryDelivery& d,Publish publish){
+        if(!digest||digest!=terrain||model.equipped||!viable())return false;
+        return model.receive(d,[&](const auto& receipt,const Session& next){
+            Reach staged=*this;staged.model=next;
+            const auto bytes=staged.bytes();
+            Reach check;
+            return !bytes.empty()&&check.read(bytes,model.origin,model.stock.graph.World,terrain,model.host)&&
+                check.model.cut==receipt&&publish(receipt,bytes);
+        });
+    }
     bool command(const std::string& action,Focus sight={}){
         if(action.starts_with("wire "))return false;
         auto cmd=action=="lay pair"?"wire "+std::to_string(separation()):action;

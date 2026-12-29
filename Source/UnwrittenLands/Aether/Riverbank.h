@@ -5,10 +5,21 @@ class ACharacter;
 class UWaymark;
 struct FIslandSample;
 struct FRiverbank;
+namespace Aether {struct CherryDelivery;}
+namespace Artisan {struct HarvestProposal;}
 namespace FirstLight {
 FString Enable(AIsland& Land,ACharacter& Player);
 FString Page(const AIsland& Land);
 FString Pack(const AIsland& Land);
+struct FCoreCard {
+    uint64 World,Host,Stock,Revision,Staff;
+    int32 Joules;
+    bool Seated;
+};
+TOptional<FCoreCard> ReadCore(const AIsland& Land);
+FString MoveCore(AIsland& Land,FCoreCard Seen);
+bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,const Aether::CherryDelivery& Delivery,
+    TFunctionRef<bool(const Artisan::HarvestProposal&,const TArray<uint8>&)> Publish);
 struct FTrace {
     TArray<FVector2f> Supply,Load;
     FString Reading;

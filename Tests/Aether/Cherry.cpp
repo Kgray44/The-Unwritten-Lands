@@ -9,6 +9,9 @@ int main(int argc,char** argv){
         std::ifstream input(argv[2],std::ios::binary);
         assert(input&&field.read({std::istreambuf_iterator<char>(input),{}},21,22,23,24));
         auto& m=field.model;
+        assert(m.cut.Order.Member==9721&&m.cut.Order.Revision==2&&m.cut.DetachedId==103);
+        assert(m.cut.StumpDry+m.cut.TrunkDry+m.cut.ChipsDry==755);
+        assert(m.cut.StumpWater+m.cut.TrunkWater+m.cut.ChipsWater==22);
         assert(m.stock.complete(103)&&m.stock.sources[3].natural==9721);
         assert(field.command("disassemble"));
         auto card=m.cherryCard(true);
@@ -50,7 +53,15 @@ int main(int argc,char** argv){
     }
     assert(!field.command("settled 9721 20"));
     assert(!m.receive(d,[](const auto&,const auto&){return false;})&&initial==field.bytes());
-    assert(m.receive(d,sink)&&!m.receive(d,sink)&&publications==1);
+    auto publish=[&](const auto& receipt,const std::string& data){
+        Reach restored;
+        assert(restored.read(data,21,22,23,24)&&restored.model.cut==receipt);
+        return sink(receipt,restored.model);
+    };
+    assert(!field.settleTree(22,d,publish)&&!publications);
+    assert(!field.settleTree(23,d,[](const auto&,const auto&){return false;})&&field.bytes()==initial);
+    assert(field.settleTree(23,d,publish)&&!field.settleTree(23,d,publish)&&publications==1);
+    assert(field.bytes().find("cut1 9721 1 2")!=std::string::npos);
     assert(!field.command("choose 101 1101 4")&&field.command("choose 103 1103 4")&&field.command("assemble"));
     assert(m.stock.complete(103)&&!field.bytes().empty());
     if(argc==3){std::ofstream out(argv[2],std::ios::binary);out<<field.bytes();out.close();assert(out);}

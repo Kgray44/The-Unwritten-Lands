@@ -39,6 +39,24 @@ bool Bench::fit(Id item,bool remove){
     prior=plan.Event; wood=plan.Stack; staff=plan.Assembly;
     return true;
 }
+// Retain the original cut and both residual streams. Reload reconstructs
+// accepted custody only. It must never execute the owner's fall a second time.
+bool Session::recordCut(const Artisan::HarvestProposal& p){
+    const auto& o=p.Order;
+    const auto valid=[](std::int64_t g){return g>=0&&g<=50000000;};
+    if(p.Status!=Artisan::HarvestStatus::Ready||p.DetachedId!=103||o.World!=stock.graph.World||
+       !o.Generation||!o.Revision||o.CutHeightMm<1||o.CutHeightMm>18599||
+       o.HeadingDegrees<0||o.HeadingDegrees>=360||o.KerfMm<=0||o.KerfMm>100||
+       o.CutHeightMm+o.KerfMm>18600||!valid(p.StumpDry)||!p.StumpDry||!valid(p.StumpWater)||
+       !valid(p.ChipsDry)||!valid(p.ChipsWater)||!valid(p.TrunkDry)||!valid(p.TrunkWater)||
+       p.TrunkDry+p.TrunkWater!=720||p.StumpDry+p.TrunkDry+p.ChipsDry>50000000||
+       !admit(o.Member,int(p.TrunkWater)))return false;
+    std::ostringstream out;
+    out<<"cut1 "<<o.Member<<" "<<o.Generation<<" "<<o.Revision<<" "<<o.CutHeightMm<<" "
+       <<o.HeadingDegrees<<" "<<o.KerfMm<<" "<<p.StumpDry<<" "<<p.TrunkDry<<" "
+       <<p.ChipsDry<<" "<<p.StumpWater<<" "<<p.TrunkWater<<" "<<p.ChipsWater;
+    cut=p;log.back().command=out.str();return true;
+}
 bool Session::admit(Id member,int water){
     if(!host||!awake||!bank||!safeRules()||member<=900||water<0||water>480||stock.parent(103))return false;
     for(const auto& source:stock.sources)if(source.natural==member)return false;
@@ -552,6 +570,15 @@ bool Session::restore(const std::string& data){
         }
         if(anchor&&line.starts_with("orbit ")){
             if(!next.orbitEvent(line.substr(6)))return false;
+            continue;
+        }
+        if(anchor&&line.starts_with("cut1 ")){
+            std::istringstream record(line.substr(5));
+            Artisan::HarvestProposal p;
+            auto& o=p.Order;o.World=world;p.Status=Artisan::HarvestStatus::Ready;p.DetachedId=103;
+            if(!(record>>o.Member>>o.Generation>>o.Revision>>o.CutHeightMm>>o.HeadingDegrees
+                >>o.KerfMm>>p.StumpDry>>p.TrunkDry>>p.ChipsDry>>p.StumpWater
+                >>p.TrunkWater>>p.ChipsWater)||!next.recordCut(p))return false;
             continue;
         }
         if(anchor&&line.starts_with("settled ")){
