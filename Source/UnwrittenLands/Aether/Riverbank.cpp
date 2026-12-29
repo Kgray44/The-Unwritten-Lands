@@ -8,7 +8,7 @@
 #include "../Hydrology/ShaftPort.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Channel.h"
-#include "../Verdant/Arbor/StandingCut.h"
+#include "../Verdant/Arbor/CanopyCut.h"
 #include <string_view>
 #include "../Horizon.h"
 #include "../Homestead/HomeRules.h"
@@ -299,7 +299,9 @@ bool SettleCherry(AIsland& Land,FGuid World,uint32 Terrain,Verdant::Arbor::Stand
     uint64 Lease,const Aether::CherryDelivery& Delivery,
     TFunctionRef<bool(const Verdant::Arbor::StandingCut&,const TArray<uint8>&)> Publish){
     if(!IsInGameThread()||!Active(Land)||World!=Land.WorldId||Terrain!=Land.Digest)return false;
-    if(!Source.admitsCherry(Terrain,Lease,Delivery.tree))return false;
+    const auto* Valley=Land.ReadyValley();
+    const auto* Trees=Land.ReadyCanopy();
+    if(!Valley||!Trees||!Verdant::Arbor::currentCut(Source,*Valley,*Trees,Terrain,Lease,Delivery.tree))return false;
     auto& R=*Land.RiverLight;
     return R.Trip.settleTree(Terrain,Delivery,[&](const auto& Cut,const std::string& Data){
         TArray<uint8> Field;

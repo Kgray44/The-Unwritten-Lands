@@ -12,6 +12,7 @@ struct StandingCut {
     std::uint32_t form=0;
     Artisan::HarvestProposal retired{};
     bool exclusive=false;
+    std::uint64_t snapshot=0;
 
     bool admitsCherry(std::uint64_t digest,std::uint64_t lease,const Artisan::TreeSurvey& live)const{
         const auto* profile=Stand::Find(form);
