@@ -9,7 +9,7 @@
 #include "Field.h"
 #include "Winding.h"
 #include "Rules.h"
-#include "Manuscript.h"
+#include "SpellScore.h"
 #include "Works.h"
 #include "FallStudy.h"
 #include "Afterrain.h"
@@ -101,9 +101,10 @@ struct Session : RuleSet {
     Confluence::Stroke lastRun;
     Air air;
     Manuscript book;
+    SpellScore score;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
-    bool safeRules()const{return !deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
+    bool safeRules()const{return !score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;
     bool equipped=false, selected=false, aiming=false, bound=false;
@@ -133,7 +134,7 @@ struct Session : RuleSet {
     std::string save() const;
     bool restore(const std::string&);
     bool readExtension(const std::string& data,Id seed,Id world);
-    bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
+    bool canBookmark()const{return (safeRules()||score.running())&&!lift.invited&&log.size()<8192;}
 private:
     Result buildHull(const std::string& c);
     friend struct Reach;

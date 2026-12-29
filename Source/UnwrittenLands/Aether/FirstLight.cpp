@@ -399,7 +399,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -411,7 +411,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
     if(!focus.allowed)return no("Permission denied.");
-    if(focus.expectedPattern&&focus.expectedPattern!=Id(book.light.revision))return no("Stale pattern.");
+    if(focus.expectedPattern&&focus.expectedPattern!=Id(cmd=="perform"?score.selected:book.light.revision))return no("Stale pattern.");
     if(focus.expectedRules&&focus.expectedRules!=revision)return no("Rules changed.");
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
@@ -424,7 +424,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -474,7 +474,19 @@ Result Session::apply(const std::string& c,Focus f){
         if(!air.anchored)air.left=0;
         if(c=="stow")equipped=selected=false;
         winding.stage=0;
-        return yes("Channel closed.");
+        return yes(score.running()?"Lantern score continues. Use end score at the socket.":"Channel closed.");
+    }
+    if(c=="end score"&&!score.running())return no("No active score to recover.");
+    if(score.running()&&!c.starts_with("advance ")&&!c.starts_with("dormant ")){
+        if(c!="end score")return no("Finish the lantern score or end score first.");
+        const int remaining=score.live().remaining(score.age);
+        if(!f.clear||!f.near||!f.aimed||!stock.complete(shaft)||stock.core.item!=score.source||
+           !stock.held(41)||binding!=score.socket||core+remaining>600)
+            return no("Face the original socket with room in the original staff.");
+        core+=remaining;score.returned=remaining;
+        score.age=score.live().duration;
+        score.project(air,lamp,lampW);
+        return yes("Unspent charge returned to the core.");
     }
     RuleSet proposed=*this;
     bool change=proposed.choose(c)||proposed.batch(c);
@@ -532,15 +544,43 @@ Result Session::apply(const std::string& c,Focus f){
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
-        if(!dormant){homeward(seconds);spray.run(works,seconds,path.held()?100:0);}
+        const bool performing=score.running();
+        if(performing&&!dormant){
+            if(binding!=score.socket||!bound||!score.live().refusal(*this).empty())
+                return no("Restore the original binding and rules.");
+            score.age+=int(std::min<Id>(seconds,score.live().duration-score.age));
+            score.project(air,lamp,lampW);
+        }
+        if(!performing&&!dormant){homeward(seconds);spray.run(works,seconds,path.held()?100:0);}
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
             works.settle(site,core,peak,seconds);
             works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
         }
         if(!host)site.sail(air,seconds);
-        air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
+        if(!performing)air.settle(seconds,core);
+        site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");
+    }
+    if(SpellScore::editCommand(c)){
+        if(!host||!sketch||!safeRules()||!(c.starts_with("arrange ")?
+           score.arrange(c.substr(8),book.light,air.draft):score.edit(c)))
+            return no("Check the score name, ordered times, overlapping channels, units and page limits.");
+        return yes("Score page updated. Use scores to review.");
+    }
+    if(c=="perform"){
+        if(!host||!sketch||!score.selected)return no("Select a sealed lantern score first.");
+        if(const auto reason=score.live().refusal(*this);!reason.empty())return no(reason.c_str());
+        if(!f.near||!f.clear||!f.aimed||!bound||!binding||lamp||leadCm||path.held()||pool.charge||
+           spray.left||works.active(site)||works.spar.remaining||!safeRules())
+            return no("Face an unobstructed, dark bound lantern. End other loads first.");
+        if(!equipped||!stock.complete(shaft)||!stock.held(41)||wingMounted||winding.fault())
+            return no("Equip the complete working staff.");
+        if(core<score.live().cost)return no("Insufficient core charge for the whole score.");
+        core-=score.live().cost;
+        score.socket=binding;score.source=stock.core.item;score.age=score.returned=0;score.oldWatts=lampW;
+        score.project(air,lamp,lampW);
+        return yes("Score anchored. Stow freely or end score at this lantern.");
     }
     if(bird.flying()&&(c=="bind"||c=="unbind"||c=="open path"||c=="erase path"))
         return no("The swallow still needs that path and socket.");
@@ -1014,6 +1054,8 @@ std::string Session::status()const{
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
+    if(score.running())out<<" | score "<<score.live().name<<" #"<<score.selected<<" "<<score.age<<"/"
+        <<score.live().duration<<" s, "<<score.live().remaining(score.age)<<" J reserved including lamp";
     if(bird.flying())out<<" | flight "<<bird.flight<<" "<<bird.age<<"/"<<bird.total<<" s";
     else if(bird.delivered)out<<" | delivered "<<bird.delivered<<" J to #"<<bird.socket;
     if(pool.owner)out<<" | pool #"<<pool.identity<<" "<<pool.charge<<" J, "<<pool.spent<<" J emitted";

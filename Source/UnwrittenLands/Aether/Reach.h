@@ -134,7 +134,7 @@ struct Reach {
     // One private response from this installed socket. The world owner
     // resolves the actual lamp and viewer before authorizing the pulse.
     std::optional<double> bearing(Id socket,Id binding,Id wearer,double dx,double dy,bool present){
-        if(!present||!socket||socket!=model.host||wearer!=9||binding!=model.binding||
+        if(model.score.running()||!present||!socket||socket!=model.host||wearer!=9||binding!=model.binding||
            !std::isfinite(dx)||!std::isfinite(dy))return {};
         const double cm=std::hypot(dx,dy);
         if(cm<1||cm>3000||!model.submit(model.log.size()+1,"lamp bearing").ok)return {};
@@ -216,7 +216,7 @@ struct Reach {
     }
     bool tick(Id ms,bool connected=true){
         if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
-        if(!model.awake||(!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
+        if(!model.awake||(!model.score.running()&&!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;
