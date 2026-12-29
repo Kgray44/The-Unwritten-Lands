@@ -15,6 +15,7 @@
 #include "Works.h"
 #include "TwinLoad.h"
 #include "Cuff.h"
+#include "Nightwatch.h"
 #include "FallStudy.h"
 #include "FallLine.h"
 #include "Afterrain.h"
@@ -138,11 +139,12 @@ struct Session : RuleSet {
     Id picked=0, shaft=0, elapsed=0, binding=0;
     int lamp=0, reserve=1200;
     bool guiding()const{return awake&&bound&&lamp>0&&path.held()&&path.socketBinding==binding;}
-    int burnW()const{return lampW+(guiding()?1:0);}
+    int burnW()const{return watch.draw(lampW)+(guiding()?1:0);}
     // Fixed shore loom uses the regulator's one existing storage cell.
     int leadCm=0;
     TwinLoad twin;
     Cuff cuff;
+    Nightwatch watch;
     std::string regulator()const{
         return twin.page(site.dc,stock.core.joules,leadCm,peak,works.sensor,works.jam);
     }

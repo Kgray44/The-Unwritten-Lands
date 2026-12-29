@@ -277,7 +277,7 @@ struct Reach {
     bool tick(Id ms,bool connected=true){
         if(!connected&&(model.watering()||model.arch.active))return true;
         if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
-        if(!model.awake||(!(model.arch.active&&model.arch.wait)&&!model.score.running()&&!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&!model.coilLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
+        if(!model.awake||(!(model.arch.active&&model.arch.wait)&&!model.score.running()&&!model.mote&&(!model.lamp||model.watch.closed())&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&!model.coilLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;
         const Id total=ms+millis;
         if(total>=1000&&!command((connected?"advance ":"dormant ")+std::to_string(total/1000)))return false;

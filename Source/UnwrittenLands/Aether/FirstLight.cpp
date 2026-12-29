@@ -347,7 +347,7 @@ Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view,i
         for(int cm:view.cm)entry<<" "<<cm;
         core.joules-=3;++core.revision;works.wasteJ+=3;pool.ready=elapsed+1;
     }else if(Swallow::send(op)){
-        if(!bound||peak<(op=="send twins"?3:1)||
+        if(watch.engaged()||!bound||peak<(op=="send twins"?3:1)||
            !bird.launch(path,pool,span,op=="send twins",log.size()+1,binding,300-lamp))
             return reject("Check petals, wing, lamp room and energy. Close the guide lens before sending.");
         entry<<" "<<span;
@@ -385,6 +385,7 @@ Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view,i
 }
 void Session::burn(Id seconds){
     if(!bound||!lamp)return;
+    if(watch.engaged()){watch.burn(seconds,lamp);return;}
     const int rate=burnW();
     const int spent=int(std::min<Id>(lamp,seconds*rate));
     // The lamp has priority in the last partial interval.
@@ -460,7 +461,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
             "whisper","tailwind","still","vortex","cushion","tempest","unplug line","gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
             "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
             "fold arch","open path","close path","pour path","erase path","lamp bearing","shed rain","prime soles","clear trail","charge wing","release wing","enable jet","disable jet","seat core","remove focus","fit focus","crank","couple","uncouple","autumn","updraft","gust","pin","favorite","duplicate"};
-        if(!Cuff::action(cmd)&&!TwinLoad::action(cmd)&&!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+        if(!Nightwatch::action(cmd)&&!Cuff::action(cmd)&&!TwinLoad::action(cmd)&&!FirstSteps::edit(cmd)&&!Ribbons::edit(cmd)&&!cmd.starts_with("meter ")&&!SpellScore::editCommand(cmd)&&cmd!="perform"&&cmd!="end score"&&cmd!="expose"&&!cmd.starts_with("fairwind ")&&!cmd.starts_with("exposure ")&&!cmd.starts_with("learn ")&&!Works::recognizes(cmd)&&!Kingfisher::action(cmd)&&!FallStudy::action(cmd)&&!cmd.starts_with("recall ")&&!cmd.starts_with("wire ")&&!cmd.starts_with("rules ")&&std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
            !cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
            !cmd.starts_with("note ")&&!cmd.starts_with("choose ")&&!cmd.starts_with("keep ")&&
            !cmd.starts_with("release "))return no("Unavailable in this world.");
@@ -485,7 +486,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return no("Practice journal limit.");
     // Leave room for depletion, safe shutdown and the owner envelope.
     if(host&&!cmd.starts_with("advance ")&&!cmd.starts_with("dormant ")&&
-       cmd!="cancel cuff"&&cmd!="refit grip"&&cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="release pair"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
+       cmd!="stop watch"&&cmd!="cancel cuff"&&cmd!="refit grip"&&cmd!="fold arch"&&cmd!="end score"&&cmd!="stop spray"&&cmd!="close path"&&cmd!="catch spar"&&cmd!="dock core"&&cmd!="lower core"&&cmd!="stop cart"&&cmd!="unplug line"&&cmd!="release pair"&&cmd!="natural"&&cmd!="unbind"&&cmd!="cancel"&&cmd!="stow"&&
        (log.size()>=6800||save().size()>18000))
         return no("Waymark journal nearly full. Finish and save this outing.");
     const auto prior=stock.core.joules;
@@ -498,6 +499,8 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     return result;
 }
 Result Session::apply(const std::string& c,Focus f){
+    if(watch.engaged()&&(c=="lamp bearing"||c=="open path"||c=="perform"||c=="expose"||c.starts_with("wire ")))
+        return no("Stop watch at the lantern before sharing the socket.");
     if(cuff.active&&!Cuff::action(c)&&!c.starts_with("advance ")&&!c.starts_with("dormant ")&&c!="cancel"&&c!="stow")
         return no("Grip at the stand. Refit grip or cancel cuff first.");
     if(FirstSteps::edit(c))return FirstSteps::change(*this,c);
@@ -590,6 +593,7 @@ Result Session::apply(const std::string& c,Focus f){
         ++proposed.revision;
         static_cast<RuleSet&>(*this)=proposed;
         awake=profile!="natural";
+        if(!awake||!alteration||!links||peak<lampW)watch.isolate();
         if(!assistance||!awake)lift.release();
         site.cancelTrip();
         if(!awake||!alteration)trail={};
@@ -712,6 +716,13 @@ Result Session::apply(const std::string& c,Focus f){
         return no("The swallow still needs that path and socket.");
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
+    if(host&&Nightwatch::action(c)){
+        if(!f.aimed)return no("Face the lantern.");
+        auto next=watch;
+        if(auto why=next.set(*this,c))return no(why);
+        watch=next;
+        return {true,watch.page(*this)};
+    }
     if(host&&Cuff::action(c)){
         if(!f.aimed||equipped)return no("Stow and face the wheel stand.");
         if(auto why=cuff.change(*this,c))return no(why);
@@ -1086,7 +1097,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="unbind"&&bound){
         if(!stock.held(41))return no("Recover the crystal locally first.");
         if(core+lamp>600)return no("No room for residual charge.");
-        path.socketBinding=0;core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
+        watch.release();path.socketBinding=0;core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
     }
     if(equipped&&!aiming&&!mote&&(c.starts_with("fairwind ")||c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
@@ -1206,7 +1217,8 @@ std::string Session::status()const{
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";
-    if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/burnW()<<" s)";
+    if(bound&&watch.engaged())out<<" | binding "<<binding<<" · "<<lamp<<" J · "<<burnW()<<" W · "<<watch.remaining()<<" s to cutoff";
+    else if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/burnW()<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
     if(!host&&(site.canvas||site.suspendedJ||site.helm))
         out<<" | helm "<<site.helm<<" rad, cradle "<<site.surge<<" m, yaw "<<site.yaw

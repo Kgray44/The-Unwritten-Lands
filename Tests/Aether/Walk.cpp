@@ -1,3 +1,4 @@
+#include "Aether/FieldNotes.h"
 #include "Course.h"
 #include "Aether/MillLedge.h"
 #include "Aether/Ribbons.h"
@@ -389,6 +390,7 @@ int main(int argc,char** argv){
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
             for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
             std::cout<<"\n";
+            std::cout<<"Private index: leaves. Nightwatch: bind Light, test bright, advance 4, test low, advance 4, wick. Test a prediction, watch 120 or watch 240. Stop watch restores ordinary burn.\n";
             std::cout<<"Rainproof at millbank or cascade: fill header, advance 1, strip grip, wash grip, advance 1, probe grip, cuff.\n";
             std::cout<<"At brass: fit wheel, lay pair, dock pair, crank, regulator, trim coil / raise coil, turn coil / align coil, open lamp / close lamp, advance 1, release pair.\n";
             std::cout<<"DC probes: trace, trace hold, trace live, trace trigger, trace recent, trace zoom (8 or 32 active seconds).\n";
@@ -440,6 +442,7 @@ int main(int argc,char** argv){
                 "wet, dry shaft, crack, replace, loosen, tighten. scope, freeze scope, live scope, zoom.\n";
         }else if(s.awake&&s.shaft&&(c=="scope"||c=="freeze scope"||c=="live scope"||c=="zoom")){
             if(c=="live scope")frozen=false;
+            if(shore&&(s.watch.history||s.bound))std::cout<<s.watch.page(s)<<"\n";
             if(shore&&s.cuff.active){
                 if(!frozen||!cuffFrozen){
                     if(!s.cuff.sampled){std::cout<<"Probe grip first.\n";continue;}
@@ -478,6 +481,10 @@ int main(int argc,char** argv){
                 <<" | crystal v"<<s.stock.core.revision<<"\n";
         }else if(c=="sera inspect"&&s.site.gifted&&s.stock.parent(414)==10){
             std::cout<<"Maker #"<<s.site.maker<<" | "<<s.site.dedication<<" | gem at #"<<s.stock.parent(415)<<" | "<<s.site.pendantJ<<" J\n";
+        }else if(shore&&s.sketch&&c=="leaves"){
+            std::cout<<fieldNotes(s);
+        }else if(shore&&c=="wick"&&(s.watch.history||(s.awake&&s.sketch))){
+            std::cout<<s.watch.page(s)<<"\n";
         }else if(shore&&s.awake&&c=="cuff"){
             std::cout<<s.cuff.page(s)<<"\n";
         }else if(shore&&s.awake&&c=="regulator"){
@@ -489,6 +496,7 @@ int main(int argc,char** argv){
         }else if(c=="book"&&s.awake&&s.sketch){
             if(shore&&s.first.branch)std::cout<<FirstSteps::page(s);
             if(shore&&s.twin.joined)std::cout<<s.regulator()<<"\n";
+            if(shore&&(s.watch.history||s.bound))std::cout<<s.watch.page(s)<<"\n";
             if(shore&&s.cuff.active)std::cout<<s.cuff.page(s)<<"\n";
             if(shore&&field.terrain>=35)std::cout<<field.skyPage();
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
