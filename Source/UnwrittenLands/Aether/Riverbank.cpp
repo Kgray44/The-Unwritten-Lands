@@ -57,7 +57,7 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
-    TWeakObjectPtr<USceneComponent> Mast,Cabin,Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
+    TWeakObjectPtr<USceneComponent> Mast,Cabin,Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image,PlateGauge;
     FVector Column=FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
     double Fired=-1,NextWeather=0;
@@ -547,6 +547,9 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
     R.Ballast=Shape(Mill,{0,-18,4},{35,9,8},{93,76,52},false);
     R.Weight=Shape(Mill,{8,-10,9},{10,10,12},Copper);
     R.Bell=Shape(Mill,{7,9,79},{9,9,10},Copper);
+    Shape(Mill,{9,-8,55},{17,13,2},Copper,false);
+    Shape(Mill,{10,-8,57},{11,10,2},{198,176,128});
+    R.PlateGauge=Shape(Mill,{17,-8,55},{1,1,1},{224,118,46},false);
     R.Cinder=Shape(Mill,{0,0,0},{3,3,3},{255,155,46});
     R.Fire=Shape(Mill,{-12,15,10},{6,6,9},{237,107,17});
     R.Gutter=Shape(Mill,{-12,-21,7},{12,4,2},{51,128,141},false);
@@ -910,6 +913,8 @@ void Step(AIsland& Land,double Time){
         R.Cinder->SetVisibility(Flying);
         if(Flying)R.Cinder->SetRelativeLocation({-40.+80.*Phase,100.*M.works.packet.drift*Phase*Phase,18.});
         R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.turning||!M.works.signal?0.:360.*T.millis*.001));
+        R.PlateGauge->SetVisibility(M.works.plateJ>0);
+        R.PlateGauge->SetRelativeScale3D({.01,.006*M.works.plateJ,.01});
         R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
         const auto& Rail=M.works.rail;
         const bool TrackVisible=Rail.fitted&&!Rail.vertical;
@@ -1143,6 +1148,10 @@ void Step(AIsland& Land,double Time){
                         const auto& W=M.works;
                         Message=FString::Printf(TEXT("%s · bench %d J · cell %.1f J · upper %d g"),
                             UTF8_TO_TCHAR(Cmd.c_str()),W.buffer,M.site.dc.cell.StoredJ,W.upperG);
+                        if(Cmd=="warm plate"||Cmd=="serve meal"||Cmd=="fridge")
+                            Message=FString::Printf(TEXT("Food %d J · room %d J · plate %d J, losing 1 W"),W.foodHeat,W.heatRoom,W.plateJ);
+                        if(Cmd=="bell"||Cmd=="sustain bell"||Cmd=="damp bell")
+                            Message=FString::Printf(TEXT("Chime %d s · cell %.1f J · sustain at 1 to 6 s"),M.site.vibrationJ,M.site.dc.cell.StoredJ);
                     }
                     if(Cmd.starts_with("cinder ")&&Cmd!="cinder dome")R.Fired=Time;
                     if(Air){
@@ -1171,6 +1180,26 @@ void Step(AIsland& Land,double Time){
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherRecovery,"Unwritten.Aether.HeatRecovery",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherRecovery::RunTest(const FString&)
+{
+    Aether::Reach Site;
+    if(!Site.open(31,32,33,34,{{0,0,0},{300,0,0},{300,80,0},{480,0,0}}))return false;
+    for(auto Cmd:{"inspect","sketch","recover","gather 101","assemble","equip","fit wheel","feed",
+                  "advance 14","stow","bank soil","pump","gate","fridge","warm plate","advance 3"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Site.command(Cmd)))return false;
+    Aether::Reach Reader;
+    if(!TestTrue(TEXT("Restore thermal lot"),Reader.read(Site.bytes(),31,32,33,34)))return false;
+    TestEqual(TEXT("Plate J"),Reader.model.works.plateJ,15);
+    TestTrue(TEXT("Seat the meal"),Reader.command("serve meal"));
+    TestFalse(TEXT("No reheating from spent charge"),Reader.command("serve meal"));
+    TestEqual(TEXT("Food J"),Reader.model.works.foodHeat,95);
+    for(auto Cmd:{"induce","bell","advance 4","sustain bell","damp bell"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Reader.command(Cmd)))return false;
+    TestEqual(TEXT("Damped"),Reader.model.site.vibrationJ,0);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherFieldEquipment,"Unwritten.Aether.FieldEquipment",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherFieldEquipment::RunTest(const FString&)
