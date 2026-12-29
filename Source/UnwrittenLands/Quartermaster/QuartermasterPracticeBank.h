@@ -19,6 +19,15 @@ public:
     AQuartermasterPracticeBank();
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
     static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false,const FString& ReceiptName=FString());
+#if !UE_BUILD_SHIPPING
+    bool StartLight(bool Resume);
+    bool SaveLight() const;
+    bool HasLight() const {return TrialLight.IsValid();}
+private:
+    TSharedPtr<struct FBankLight> TrialLight;
+    void TickLight();
+public:
+#endif
     bool SavePractice() const;
     static bool HasPracticeReceipt();
     static TArray<FString> PracticeReceiptNames();

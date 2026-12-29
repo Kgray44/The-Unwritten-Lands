@@ -72,6 +72,25 @@ void SWayfinderMenu::Developer()
             }, TEXT("Showcase"));
         if (Authority && Island->GetNetMode() == NM_Standalone)
         {
+            if(auto* Player=Session->PC->GetCharacter()){
+                if(auto* Existing=AQuartermasterPracticeBank::Find(*Player)){
+                    if(Existing->HasLight()){
+                        Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
+                            Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel any cast first. A longer journal is protected."));
+                        },TEXT("Solo journal"));
+                    }
+                }else for(bool Resume:{false,true}){
+                    Add(Resume?TEXT("Resume First Light"):TEXT("First Light at the bank"),[this,Resume]{
+                        auto* Walker=Session->PC->GetCharacter();auto* Land=Session->Island();
+                        if(!Walker||!Land)return;
+                        if(auto* Bank=AQuartermasterPracticeBank::Create(*Walker,*Land)){
+                            if(Bank->StartLight(Resume)){Session->HUD->CloseFieldMenu();return;}
+                            Bank->Destroy();
+                        }
+                        Reopen(TEXT("Check clear level dry ground, stowed equipment and the selected journal."));
+                    },TEXT("Solo practice"));
+                }
+            }
             Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); MaterialHistoryReturn=EFieldPage::Developer; Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
             Add(TEXT("Quartermaster delivery bank"),[this]{

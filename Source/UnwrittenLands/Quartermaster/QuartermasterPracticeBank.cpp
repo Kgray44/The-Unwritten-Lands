@@ -201,6 +201,9 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
 }
 bool AQuartermasterPracticeBank::CanUseCrafting(const ACharacter& Player) const
 {
+#if !UE_BUILD_SHIPPING
+    if(TrialLight)return false;
+#endif
     const auto* PC=Cast<AHorizonController>(Player.GetController());
     if(Walker.Get()!=&Player||!PC||!PC->IsLocalController()||!Player.HasAuthority()||GetNetMode()!=NM_Standalone||
        !CraftingTray||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||
@@ -257,6 +260,9 @@ void AQuartermasterPracticeBank::Refresh()
 void AQuartermasterPracticeBank::Tick(float Dt)
 {
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
+#if !UE_BUILD_SHIPPING
+    if(TrialLight){bOffer=false;TickLight();return;}
+#endif
     ++Frame;const auto Fresh=Focus();const auto Offer=Delivery->PaintOffer(Fresh,Frame);bOffer=Offer.Visible;
     const auto Guide=Quartermaster::BankGuide(Delivery->Snapshot(),Offer,Fresh);
     if(CraftingFocused()){
@@ -281,6 +287,9 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
+#if !UE_BUILD_SHIPPING
+    if(TrialLight)return false;
+#endif
     if(Walker.Get()==&Player&&CraftingFocused()){
         auto* PC=Cast<AHorizonController>(Player.GetController());
         if(auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;HUD&&HUD->OpenFieldCrafting())return true;
