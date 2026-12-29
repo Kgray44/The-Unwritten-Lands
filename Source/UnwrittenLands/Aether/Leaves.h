@@ -13,6 +13,10 @@ inline constexpr const char* hull[]={"equip","load","load","trim","hoist","set s
 inline constexpr const char* page[]={"favorite","equip","light","aim","cast","steer","bind","watts 3","watts 5","edit Return 12 4 -1"};
 inline constexpr const char* flight[]={"stow","rig deck","take helm","deck light","sun blind","launch ship",
     "spread sail","free yaw","nose down","nose up","bank left","bank right","trim level","turn port","lock yaw","climb","level","descend","approach","straight","turn starboard","snub rope","reef sail","fly fore","fly right","fly aft","fly left","land ship","leave deck","open blind","charge rig","isolate rig","strike deck"};
+inline constexpr const char* yardSteps[]={"stow","survey log","sling log","land log","saw billet","carve light",
+    "carve stout","shape rudder","rig hull","take helm","launch ship","spread sail","nose down","trim level",
+    "bank right","bank left","free yaw","turn port","straight","turn starboard","climb","level","descend",
+    "approach","leave deck","haul home","reset catches","pack hull","return log","charge rig","isolate rig"};
 inline constexpr Leaf leaves[]={{"First Light",evening},{"Staff bench",craft},{"Wind",sky},{"Mill circuit",station},
-    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page},{"Walkable deck",flight}};
+    {"Tower model",rings},{"Heat and ink",lab},{"Captive hoist",hull},{"Bookmark",page},{"Walkable deck",flight},{"Slipway",yardSteps}};
 }

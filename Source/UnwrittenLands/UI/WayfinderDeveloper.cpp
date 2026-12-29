@@ -83,7 +83,7 @@ void SWayfinderMenu::Developer()
                         Choice(TEXT("Practice actions"),[this,Book](int32 D){
                             if(Book.IsValid())Reopen(Book->EditLight(8,D));
                         },Existing->LightSetting(8));
-                        Rows.Last().Hint=TEXT("Choose Walkable deck for solo flight. Stow, rig on clear ground to your right, then walk to the centre and take the helm.");
+                        Rows.Last().Hint=TEXT("Slipway · build a hull from the measured practice log. See Grimoire for cuts. Walkable deck · supplied solo deck.");
                         const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
                             TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
                         for(int32 Field=0;Field<6;++Field){
