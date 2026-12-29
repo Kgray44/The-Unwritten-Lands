@@ -60,16 +60,20 @@ def smoke(files, temp, base, expected_tree, retain):
             print("FAIL unmodified owner include",raw.stderr[:550])
         else:
             print("Bare header accepted by this compiler, owner drift still held")
+        restored = []
         for name in retain:
             path = Path(name)
             assert path in paths and path.is_relative_to(src) and path.suffix==".h"
+            if path!=rill and path!=src/"Quartermaster/FieldStack.h":
+                continue
+            restored.append(name)
             original = packet.git("show",packet.BASE+":"+name)
             if path==rill:
                 assert (temp/path).read_bytes().replace(
                     b"rows,RockStrike* strike=nullptr) const", b"rows,RockStrike* strike) const")==original
             (temp/path).write_bytes(original)
         subprocess.run(probe, input=reference, text=True, check=True)
-        print("STUDY ONLY with base portable inputs retained", *retain)
+        print("STUDY ONLY with base portable inputs retained", *restored)
     flags += ["-I", temp/src]
     model = temp/"model.o"
     subprocess.run([*flags, "-c", temp/unit, "-o", model], check=True)

@@ -117,6 +117,7 @@ def encode(value):
 
 def packet(head):
     require(re.fullmatch("[a-f0-9]{40}", head) and head==oid("HEAD"), "Use exact checked out head")
+    git("diff", "--exit-code", "--quiet", head, "--", "Tools/AetherPacket.py", CONTRACT, "Tests/Aether/CorePacket.py")
     for parent, child in ((BASE, PRIOR), (PRIOR, PAYLOAD), (PAYLOAD, head)):
         git("merge-base", "--is-ancestor", parent, child)
     git("diff", "--exit-code", PAYLOAD, head, "--", "Source", "Tools/Aether.py", "Tests/Aether/ReturnGuard.cpp")
