@@ -1,0 +1,102 @@
+#pragma once
+#include "FirstLight.h"
+namespace Aether {
+// Centimetres in island space. Stable identity comes from owner IDs,
+// never from this survey, actor pointers or the order of loaded objects.
+struct BankPoint {
+    int x=0,y=0,z=0;
+    bool operator==(const BankPoint&)const=default;
+};
+struct Shore {
+    BankPoint lamp,crystal,twig,water;
+    bool operator==(const Shore&)const=default;
+    bool valid()const{
+        for(auto p:{lamp,crystal,twig,water}){
+            for(auto n:{p.x,p.y,p.z})if(n < -2000000||n>2000000)return false;
+            if(std::hypot(double(p.x)-lamp.x,double(p.y)-lamp.y)>1600||
+                std::abs(double(p.z)-lamp.z)>300)return false;
+        }
+        return std::hypot(crystal.x-twig.x,crystal.y-twig.y)>=60&&
+               std::hypot(water.x-lamp.x,water.y-lamp.y)>=200;
+    }
+};
+struct SurveyPoint {bool valid=false,wet=false;int height=0;};
+template<class Sample>
+bool survey(BankPoint lamp,Id key,Sample sample,Shore& result){
+    // Seed only rotates the search. Never advance the terrain stream.
+    if(!key)return false;
+    for(int i=0;i<16;++i){
+        const double angle=((key%16+i)%16)*Kestrel::Pi/8;
+        auto at=[&](int r,int side){
+            return BankPoint{lamp.x+int(std::round(r*std::cos(angle)-side*std::sin(angle))),
+                lamp.y+int(std::round(r*std::sin(angle)+side*std::cos(angle))),lamp.z};
+        };
+        for(int r=240;r<=1440;r+=120){
+            auto water=at(r,0);
+            auto hit=sample(water);
+            if(!hit.valid)break;
+            if(!hit.wet)continue;
+            water.z=hit.height;
+            auto stone=at(r-120,-55),branch=at(r-120,70);
+            auto a=sample(stone),b=sample(branch);
+            if(!a.valid||!b.valid||a.wet||b.wet||std::abs(a.height-b.height)>35)break;
+            stone.z=a.height;branch.z=b.height;
+            Shore candidate{lamp,stone,branch,water};
+            if(candidate.valid()){result=candidate;return true;}
+            break;
+        }
+    }
+    return false;
+}
+
+struct Reach {
+    Session model;
+    Shore shore{};
+    Id terrain=0;
+    int millis=0;
+    bool viable()const{
+        return model.host&&model.bank&&shore.valid()&&
+            Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
+    }
+    bool open(Id seed,Id world,Id digest,Id socket,Shore site){
+        if(!world||!socket||!site.valid())return false;
+        Session fresh(seed,world,socket);
+        if(!fresh.submit(1,"awakening").ok||!fresh.submit(2,"bank").ok)return false;
+        model=std::move(fresh);shore=site;terrain=digest;millis=0;return true;
+    }
+    bool command(const std::string& action,Focus sight={}){
+        return model.submit(model.log.size()+1,action,sight).ok;
+    }
+    bool tick(Id ms){
+        if(!model.awake||(!model.mote&&!model.lamp&&!model.air.left)){millis=0;return true;}
+        if(ms>1000000000000ULL)return false;
+        const Id total=ms+millis;
+        if(total>=1000&&!command("advance "+std::to_string(total/1000)))return false;
+        millis=int(total%1000);return true;
+    }
+    // Canonical bytes under the Waymark owner's 64 KiB aggregate budget.
+    std::string bytes()const{
+        if(!viable()||!model.canBookmark()||model.equipped)return {};
+        std::string out="BEND1 "+std::to_string(terrain)+" "+std::to_string(millis);
+        for(auto p:{shore.lamp,shore.crystal,shore.twig,shore.water})
+            for(int n:{p.x,p.y,p.z})out+=" "+std::to_string(n);
+        out+="\n"+model.save();
+        return out.size()<=32760?out:std::string{};
+    }
+    bool read(const std::string& data,Id seed,Id world,Id digest,Id socket){
+        if(data.size()>32760||!socket||!data.starts_with("BEND1 "))return false;
+        auto line=data.find('\n');
+        if(line==std::string::npos||line>192)return false;
+        Reach pending;
+        std::istringstream in(data.substr(6,line-6));
+        if(!(in>>pending.terrain>>pending.millis)||pending.terrain!=digest||
+            pending.millis<0||pending.millis>=1000)return false;
+        auto& s=pending.shore;
+        for(auto p:{&s.lamp,&s.crystal,&s.twig,&s.water})if(!(in>>p->x>>p->y>>p->z))return false;
+        auto& m=pending.model;
+        if(!m.restore(data.substr(line+1))||m.origin!=seed||m.host!=socket||
+            m.stock.graph.World!=world||pending.bytes()!=data)return false;
+        *this=std::move(pending);return true;
+    }
+};
+}

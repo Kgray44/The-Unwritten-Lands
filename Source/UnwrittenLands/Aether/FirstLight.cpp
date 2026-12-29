@@ -49,6 +49,17 @@ bool Session::fit(Id item,bool remove){
 static Result no(const char* why){return {false,why};}
 static Result yes(const char* why){return {true,why};}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
+    if(host){
+        // The solo world never accepts developer provisioning, role play
+        // commands, simulated receivers or injection of free charge.
+        static constexpr const char* allowed[]={"awakening","natural","bank","inspect","sketch","recover",
+            "gather 101","gather 102","shape","mount","wind","grip","assemble","disassemble",
+            "equip","stow","light","aim","cast","steer","bind","unbind","cancel","detach core",
+            "seat core","remove focus","fit focus","autumn","updraft","gust","pin","favorite","duplicate"};
+        if(std::find(std::begin(allowed),std::end(allowed),cmd)==std::end(allowed)&&
+           !cmd.starts_with("advance ")&&!cmd.starts_with("inscribe ")&&!cmd.starts_with("edit ")&&
+           !cmd.starts_with("note "))return no("Unavailable in this world.");
+    }
     if(actor!=practiceActor(cmd))return no("This staff belongs to another explorer.");
     if(!serial||serial>log.size()+1)return no("Out of order.");
     if(serial<=log.size()){
@@ -110,7 +121,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(!alteration&&(c=="earth"||c=="kindle"||c=="freeze"))return no("World protection prevents this change.");
     if(!assistance&&(c=="invite"||c=="invite beam"||c=="join"))return no("Assistance disabled.");
     if(c=="bank"&&bank)return yes("The stream is quiet. The broken fitting remains.");
-    if(c=="bank"){bank=true;return yes("A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
+    if(c=="bank"){bank=true;return yes(host?"Inspect the broken brass near the water.":"A pebble drops. Inspect the broken brass. Cherry #101 scarred, #102 smooth, #100 protected.");}
     if(c=="prepared"&&!crystal&&!inspected&&!picked){
         if(!f.near||!f.clear)return no("Bench out of reach.");
         auto oldStock=stock;auto oldBench=bench;
@@ -282,7 +293,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="bind"){
         if(mote!=2)return no("Steer a free light here.");
         lampW=book.light.watts;lampEdition=book.light.revision;lamp=std::min({core,300,book.light.request()});core-=lamp;bound=true;binding=log.size()+1;mote=0;
-        return yes("Bank lantern #7 now draws only its own reserve.");
+        return yes(host?"Lantern charged. Staff draw stopped.":"Bank lantern #7 now draws only its own reserve.");
     }
     return no(core?"Unavailable step. Try help.":"Core empty.");
 }
@@ -315,8 +326,8 @@ std::string Session::status()const{
     if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
     if(stock.sources[0].event.History)out<<" | core #41 "<<stock.core.joules<<" J at #"<<stock.parent(41);
     if(stock.parent(900)==10)out<<" | Sera holds staff";
-    if(bound)out<<" | lamp #7 binding "<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
-    else if(bank)out<<" | lamp #7 free";
+    if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
+    else if(bank)out<<(host?" | socket free":" | lamp #7 free");
     if(lift.invited)out<<" | rig "<<lift.source<<" J "<<(lift.raised?"holding at 10 W":"grounded");
     if(lift.bay.Count)out<<" | #505 seated in #600";
     if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";
@@ -325,7 +336,9 @@ std::string Session::status()const{
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{
-    std::string out="AE2 "+std::to_string(origin)+" "+std::to_string(stock.graph.World)+"\n";
+    std::string out=(host?"AE3 ":"AE2 ")+std::to_string(origin)+" "+std::to_string(stock.graph.World);
+    if(host)out+=" "+std::to_string(host);
+    out+="\n";
     for(auto& r:log)out+=r.command+"\n";
     // Detect accidental edits and torn records. This is not authentication.
     std::uint32_t sum=2166136261u;
@@ -346,13 +359,15 @@ bool Session::restore(const std::string& data){
     std::istringstream in(data);
     std::string line;
     if(!std::getline(in,line))return false;
-    Id seed=31,world=1;
+    Id seed=31,world=1,anchor=0;
     const bool legacy=line=="AE1";
     if(!legacy){
         std::istringstream header(line);std::string version;
-        if(!(header>>version>>seed>>world)||version!="AE2"||!world)return false;
+        if(!(header>>version>>seed>>world)||!world)return false;
+        if(version=="AE3"){if(!(header>>anchor)||!anchor)return false;}
+        else if(version!="AE2")return false;
     }
-    Session next(seed,world);
+    Session next(seed,world,anchor);
     while(std::getline(in,line)){
         if(line.starts_with("END ")){
             if(legacy){

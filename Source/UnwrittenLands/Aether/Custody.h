@@ -86,7 +86,7 @@ struct Custody {
         ++pending.core.revision;
         *this=pending;return true;
     }
-    static Custody practice(Id world,Id seed){
+    static Custody stockFor(Id world,Id seed,Id site=0){
         using namespace Quartermaster;
         Custody result;
         auto& g=result.graph;g.World=world;g.Revision=1;
@@ -96,14 +96,16 @@ struct Custody {
         g.Nodes[g.Count++]={Staff,Maker,{50,2500,{1450,50,50}},room,true};
         for(Id twig:{101,102})g.Nodes[g.Count++]={twig,Bank,{720,1200,{1400,38,38}}};
         for(Id part:parts)g.Nodes[g.Count++]={part,part==41?Workshop:Kit,{40,20,{50,20,20}}};
+        const Id place=site?site:7;
+        result.sources={Source{Workshop,41,71,channel(seed,place,41)},
+            Source{Bank,101,70,channel(seed,place,101)},Source{Bank,102,70,channel(seed,place,102)}};
+        if(site)return result; // No practice receiver, repair, chemistry or cargo stock.
         const PackLimits hold{100000,100000,{500,500,500},{500,500,1000}};
         for(Id support:{299,300,305,306})g.Nodes[g.Count++]={support,0,{100,100,{100,100,100}},hold,true};
         for(Id box:{301,302,303,304})g.Nodes[g.Count++]={box,299,{25000,15625,{250,250,250}}};
         g.Nodes[g.Count++]={307,305,{500,250,{100,50,50}}};
         g.Nodes[g.Count++]={400,0,{1200,4000,{300,300,300}},room,true};
         for(Id repair:{401,402,403})g.Nodes[g.Count++]={repair,Kit,{150,200,{100,50,50}}};
-        result.sources={Source{Workshop,41,71,channel(seed,7,41)},
-            Source{Bank,101,70,channel(seed,7,101)},Source{Bank,102,70,channel(seed,7,102)}};
         return result;
     }
 };
