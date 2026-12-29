@@ -276,6 +276,7 @@ Result Session::apply(const std::string& c,Focus f){
             works.settle(site,core,peak,seconds);
             works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
         }
+        if(!host)site.sail(air,seconds);
         air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");
     }
@@ -313,6 +314,12 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="inspect"){inspected=true;return yes(crystal?"Empty setting.":"Loose crystal. Sketch the winding.");}
     if(c=="sketch"&&inspected){sketch=true;return yes("Ink plate: Light. Recover crystal and gather a branch.");}
     if(c=="recover"&&sketch&&!crystal&&collect(41)){return yes("Core #41 recovered once.");}
+    if(!host&&(c=="set sail"||c=="furl"||c=="port helm"||c=="starboard helm"||c=="centre helm")){
+        if(!shaft||!f.aimed||!alteration)return no("Face the cradle and check permissions.");
+        if(c=="set sail"||c=="furl")site.canvas=c=="set sail";
+        else site.helm=c=="centre helm"?0.:c=="port helm"?-.55:.55;
+        return yes("Helm set. Hoist, direct fairwind along the berth, then inspect the tether.");
+    }
     if(c=="gift staff"&&!site.invited&&!site.suspendedJ&&!lift.invited&&shaft&&!equipped&&stock.move(900,9,10))return yes("Sera holds the assembled staff.");
     if(c=="sera return staff"&&stock.move(900,10,9))return yes("Staff returned intact.");
     if(stock.parent(900)!=9&&c!="unbind"&&!c.starts_with("sera "))return no("Staff held by Sera.");
@@ -585,6 +592,9 @@ std::string Session::status()const{
     if(stock.parent(900)==10)out<<" | Sera holds staff";
     if(bound)out<<(host?" | placed lantern, binding ":" | lamp #7 binding ")<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
     else if(bank)out<<(host?" | socket free":" | lamp #7 free");
+    if(!host&&(site.canvas||site.suspendedJ||site.helm))
+        out<<" | helm "<<site.helm<<" rad, cradle "<<site.surge<<" m, yaw "<<site.yaw
+           <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl

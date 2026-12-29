@@ -57,6 +57,9 @@ struct FBankLight
         auto* Optional=Palette.FindRef(Event).Get();
         Accent->SetMaterial(0,Optional?Optional:DefaultFinish.Get());
     }
+    USceneComponent* Berth=nullptr;
+    UStaticMeshComponent* Sail=nullptr;
+    UStaticMeshComponent* Rudder=nullptr;
     USceneComponent* Shaft=nullptr;
     UPointLightComponent* Glow=nullptr;
     UPointLightComponent* Hearth=nullptr;
@@ -178,6 +181,14 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Twig->SetRelativeRotation(FRotator(0,0,90));
     T->Smooth=Piece(GetRootComponent(),{-44,30,7},{4,4,136},{134,76,41},false,true);
     T->Smooth->SetRelativeRotation(FRotator(0,0,90));
+    // One tenth scale captive model. Never a walkable or stock surface.
+    T->Berth=Anchor(GetRootComponent(),{8,28,109});
+    Piece(T->Berth,{0,0,0},{40,12,4},Cherry,false);
+    for(double Side:{-15.,15.})Piece(T->Berth,{Side,0,3},{5,10,5},Brass,false);
+    Piece(T->Berth,{0,0,13},{1,1,24},Cherry,false);
+    T->Sail=Piece(T->Berth,{0,0,16},{1,16,10},{218,198,157},false);
+    T->Rudder=Piece(T->Berth,{-18,0,7},{7,1,10},Cherry,false);
+    T->Berth->SetVisibility(false,true);
     T->Shaft=Anchor(GetRootComponent(),FVector::ZeroVector);
     Piece(T->Shaft,{0,0,-18},{3,3,115},Cherry,false,true);
     Piece(T->Shaft,{2,0,48},{3,3,19},Cherry,false,true)->SetRelativeRotation(FRotator(12,0,0));
@@ -281,7 +292,7 @@ void AQuartermasterPracticeBank::TickLight()
         T.Last+=Seconds;
     }
     if(!M.awake){
-        T.Last=Now;T.Wait=true;T.Glow->SetVisibility(false,true);T.Hearth->SetVisibility(false,true);
+        T.Berth->SetVisibility(false,true);T.Last=Now;T.Wait=true;T.Glow->SetVisibility(false,true);T.Hearth->SetVisibility(false,true);
         T.Shaft->SetVisibility(false,true);T.Twig->SetVisibility(false);T.Smooth->SetVisibility(false);T.Crystal->SetVisibility(false);
         for(auto* Petal:T.Petals)Petal->SetVisibility(false);
         for(auto* Ray:T.Curtain)Ray->SetVisibility(false);
@@ -334,6 +345,12 @@ void AQuartermasterPracticeBank::TickLight()
             HUD->Notify(FString::Printf(TEXT("%s   > %s\n%s"),*Message,UTF8_TO_TCHAR(Steps[T.Choice]),UTF8_TO_TCHAR(State.c_str())));
         }
     }
+    const bool ShowBerth=M.site.canvas||M.site.suspendedJ||M.site.helm!=0;
+    if(ShowBerth!=T.Berth->IsVisible())T.Berth->SetVisibility(ShowBerth,true);
+    T.Sail->SetVisibility(ShowBerth&&M.site.canvas);
+    T.Berth->SetRelativeLocationAndRotation(FVector(8+10*M.site.surge,28,M.site.suspendedJ?110:109),
+        FRotator(0,FMath::RadiansToDegrees(M.site.yaw),0));
+    T.Rudder->SetRelativeRotation(FRotator(0,FMath::RadiansToDegrees(M.site.helm),0));
     T.Crystal->SetVisibility(M.stock.parent(41)==Aether::Custody::Workshop);
     T.Smooth->SetVisibility(M.stock.parent(102)==Aether::Custody::Bank);
     T.Twig->SetVisibility(M.stock.parent(101)==Aether::Custody::Bank);

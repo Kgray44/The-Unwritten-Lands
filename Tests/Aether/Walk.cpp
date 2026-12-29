@@ -206,7 +206,7 @@ int main(int argc,char** argv){
             std::cout<<"Bench coupons: assay cherry natural light fresh 0 5. Replace assay with drive for a paid 1 s test.\n"
                 "cherry/ash/willow/oak/maple/birch/yew, natural/lightning/mineral/gem/fossil/glass/shed/grown/composite, "
                 "light/air/water/hold/coil, fresh/ancient/struck, grain 0..90 degrees, request 1..60 W.\n";
-            std::cout<<"Cradle: load, unload, trim, hoist, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
+            std::cout<<"Cradle: load, unload, trim, hoist, set sail, port helm, fairwind 0, advance 10, starboard helm, advance 10, dock. Linked parcel: invite link > sera board > clear > link. occupy, vacate, stream out, stream in, sera disconnect, cancel link.\n";
             std::cout<<"Test pan: permit > timber, pond, rain, windward or snow > kindle. dry > condense. cool > freeze > cross (500 g sled) > advance 22 > survey.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > turn beam, shift beam, align beam > install (or lower, sera leave), load, unload, mix > expose > write\n"
