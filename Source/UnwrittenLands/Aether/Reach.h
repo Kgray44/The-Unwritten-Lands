@@ -83,8 +83,32 @@ struct Reach {
         const auto& a=shore.crystal;const auto& b=shore.lamp;
         return int(std::ceil(std::hypot(double(a.x)-b.x,double(a.y)-b.y,double(a.z)-b.z-5.)));
     }
+    // Compare the same packet over the actual route without reserving
+    // light or advancing the world. Sight and depth are checked on send.
+    std::string skyPage()const{
+        const auto& s=model;
+        const auto& p=s.pool;
+        if(!p.owner)return p.leaf();
+        std::ostringstream page;
+        if(!s.bird.flying())page<<p.leaf()<<"\n";
+        else page<<"Poolglass #"<<p.identity<<"   ·   core #"<<p.source<<"   ·   "
+                 <<p.charge<<" J aloft   ·   "<<p.spent<<" J emitted\n";
+        page<<s.bird.leaf(p,s.path);
+        if(!s.bird.flying()&&s.bound&&p.charge){
+            for(bool pair:{false,true}){
+                auto preview=s.bird;
+                if(!preview.launch(s.path,p,separation(),pair,s.log.size()+1,s.binding,300))continue;
+                const int due=p.charge-preview.total*preview.rate();
+                page<<(pair?"Twins":"Solo")<<"   ·   "<<preview.total<<" s to lantern   ·   "<<due<<" J available";
+                if(due>300-s.lamp)page<<"   ·   wait for "<<due+s.lamp-300<<" J of room";
+                if(preview.rate()>s.peak)page<<"   ·   peak too low";
+                page<<"\n";
+            }
+        }
+        return page.str();
+    }
     bool viable()const{
-        return model.works.spar.valid(model.stock)&&model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
+        return (!model.bird.flying()||model.bird.span==separation())&&model.works.spar.valid(model.stock)&&model.host&&model.bank&&shore.valid()&&(!model.leadCm||model.leadCm==separation())&&
             model.inventory(true).Status==Quartermaster::HistoryStatus::Complete&&
             Quartermaster::ValidateGraph(model.stock.graph)==Quartermaster::PackResult::Ready;
     }
@@ -118,12 +142,12 @@ struct Reach {
     }
     // Caller owns the explorer position, dry footing, clearance and water readings.
     template<class Read>
-    Result weave(Id actor,Id serial,Focus f,Poolglass::Point feet,const std::string& op,Read read){
-        if(actor!=Custody::Maker||!Poolglass::action(op)||!serial||!viable())
+    Result weave(Id actor,Id serial,Focus f,Poolglass::Point feet,const std::string& op,Read read,bool clearFlight=false){
+        if(actor!=Custody::Maker||(!Poolglass::action(op)&&!Swallow::send(op)&&!Swallow::drawing(op))||!serial||!viable())
             return {false,"Only the maker can change the pool."};
         if(serial<=model.log.size()){
             const auto& r=model.log[serial-1];
-            if(r.command=="sky1 "+op||(op=="sound pool"&&r.command.starts_with("sky1 sound pool ")))
+            if(r.command=="sky1 "+op||(Swallow::send(op)&&r.command.starts_with("sky1 "+op+" "))||(op=="sound pool"&&r.command.starts_with("sky1 sound pool ")))
                 return {true,r.message};
             return {false,"Conflicting study receipt."};
         }
@@ -136,11 +160,12 @@ struct Reach {
         const auto& p=model.pool;
         if(!p.owner||feet.distance(p.site.bank)>55||std::abs(feet.z-p.site.bank.z)>20)
             return {false,"Return to your sounding place. Read the book for its bearing."};
-        if(op=="light pool")for(int i=0;i<9;++i)if(p.selected(i)){
+        if(Swallow::send(op)&&!clearFlight)return {false,"Check the original lamp and every petal."};
+        if(op=="light pool"||Swallow::send(op))for(int i=0;i<9;++i)if(p.selected(i)||(op=="send twins"&&(Swallow::drawing(model.bird.wing)&(1<<i)))){
             const int cm=read(p.site.east(i),p.site.north(i));
             if(cm<3||cm>500)return {false,"Water missing or blocked. Redraw the affected stars."};
         }
-        return model.drawPool(op,{});
+        return model.drawPool(op,{},Swallow::send(op)?separation():0);
     }
     // Only a trusted site owner supplies the local ground and swept clearance.
     // The terminal survey and Island use the same placement and cost checks.

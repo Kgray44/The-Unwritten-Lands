@@ -286,10 +286,34 @@ Result Session::changeSpar(const std::string& c){
     if(c=="lower core"||c=="dock core")return yes(spar.far?"Crystal seated at regulator. Charge from the cell or crank.":"Core returned. Seat it in your staff.");
     return {true,"Station accepted. "+std::to_string(cost)+" J drawn."};
 }
-Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view){
+bool Session::acceptWing(const std::string& code){
+    if(!host||!awake||!assistance||!links||!alteration||equipped||!safeRules()||pool.charge||
+       pool.owner!=Custody::Maker||!Swallow::fits(pool,code)||log.size()>=6700||save().size()>17500)return false;
+    bird.wing=code;bird.artist=Custody::Guest;
+    log.push_back({"partner1 "+code,"Second wing copied."});
+    return true;
+}
+void Session::homeward(Id seconds){
+    if(!bird.flying()){
+        if(links&&alteration&&peak>=pool.watts())pool.settle(seconds);
+        burn(seconds);
+        return;
+    }
+    const int part=int(std::min<Id>(seconds,bird.total-bird.age));
+    burn(part);
+    bird.age+=part;
+    pool.charge-=part*bird.rate();
+    pool.spent+=part*bird.rate();
+    if(!bird.flying()){
+        bird.delivered=pool.charge;lamp+=pool.charge;pool.charge=0;
+        burn(seconds-part);
+    }
+}
+Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view,int span){
     auto reject=[](const char* s){return Result{false,s};};
     if(!host||!awake||!sketch||!safeRules()||!equipped||!stock.complete(shaft)||wingMounted||
-       !Poolglass::action(op)||log.size()>=6800||save().size()>18000)
+       (!Poolglass::action(op)&&!Swallow::send(op)&&!Swallow::drawing(op))||
+       log.size()>=8192||(op!="fold pool"&&(log.size()>=6800||save().size()>18000)))
         return reject("Equip the assembled staff and end active channels.");
     auto& core=stock.core;
     const bool placing=op=="sound pool";
@@ -306,11 +330,21 @@ Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view){
         entry<<" "<<view.bank.x<<" "<<view.bank.y<<" "<<view.bank.z<<" "<<view.x<<" "<<view.y;
         for(int cm:view.cm)entry<<" "<<cm;
         core.joules-=3;++core.revision;works.wasteJ+=3;pool.ready=elapsed+1;
+    }else if(Swallow::send(op)){
+        if(!bound||peak<(op=="send twins"?3:1)||
+           !bird.launch(path,pool,span,op=="send twins",log.size()+1,binding,300-lamp))
+            return reject("Check petals, wing, lamp room and energy. Close the guide lens before sending.");
+        entry<<" "<<span;
     }else if(op=="fold pool"){
         if(!pool.charge||core.joules>600-pool.charge)return reject("No light to recover or insufficient core room.");
+        if(bird.flying()){bird.total=bird.age;bird.socket=0;}
         core.joules+=pool.charge;++core.revision;pool.charge=0;
     }else if(pool.charge)return reject("Fold the light before editing.");
-    else if(op=="clear pool")pool={};
+    else if(op=="clear pool"){pool={};bird={};}
+    else if(Swallow::drawing(op)){
+        if(!Swallow::fits(pool,op))return reject("Pick three wet squares with exactly one shared star.");
+        bird.wing=op;bird.artist=Custody::Maker;
+    }
     else if(const int mask=Poolglass::edition(op)){
         for(int i=0;i<9;++i)if((mask&(1<<i))&&!pool.site.cm[i])
             return reject("This shape extends beyond the water. Your study is unchanged.");
@@ -328,7 +362,8 @@ Result Session::drawPool(const std::string& op,const Poolglass::Sounding& view){
         if(!pool.site.cm[i]||(!pool.selected(i)&&pool.size()>=6))return reject("Choose a measured square, six stars at most.");
         pool.stars^=1<<i;
     }
-    const std::string note=op=="clear pool"?"Pool cleared.":pool.leaf();
+    if(!bird.wing.empty()&&!Swallow::fits(pool,bird.wing)){bird.wing.clear();bird.artist=0;}
+    const std::string note=op=="clear pool"?"Pool cleared.":pool.leaf()+"\n"+bird.leaf(pool,path);
     log.push_back({entry.str(),note});
     return {true,note};
 }
@@ -345,6 +380,7 @@ Result Session::recordPetal(Afterrain::Mark p){
        !stock.complete(shaft)||winding.fault()||wingMounted||works.signal||works.spar.remaining||
        peak<3||stock.core.joules<3||log.size()>=6700||save().size()>17500)
         return {false,"Learn Dew Stitch, equip a sound staff and allow 3 J and one clear second."};
+    if(bird.flying())return {false,"Wait for delivery."};
     if(!path.fits(p))return {false,"Close the lens. Leave 1.5 to 4 m between marks. Avoid old petals and steep banks."};
     path.points[path.count++]=p;
     stock.core.joules-=3;++stock.core.revision;
@@ -451,6 +487,7 @@ Result Session::apply(const std::string& c,Focus f){
         }
     }
     if(change){
+        if(bird.flying())return no("Let the swallow land or fold it at the bank first.");
         if(!works.rail.docked())return no("Lower the cabin before changing world rules.");
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
         if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
@@ -495,8 +532,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(yard.step==Slipway::Mounted&&flying&&!deck.stopReason.empty())yard.check=true;
         trail.seconds-=int(std::min<Id>(trail.seconds,seconds));
         elapsed+=seconds;
-        if(!dormant&&links&&alteration&&peak>=pool.watts())pool.settle(seconds);
-        if(!dormant){burn(seconds);spray.run(works,seconds,path.held()?100:0);}
+        if(!dormant){homeward(seconds);spray.run(works,seconds,path.held()?100:0);}
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
             works.settle(site,core,peak,seconds);
@@ -506,6 +542,8 @@ Result Session::apply(const std::string& c,Focus f){
         air.settle(seconds,core);site.advance(seconds);lift.advance(seconds);
         return yes("World interval settled.");
     }
+    if(bird.flying()&&(c=="bind"||c=="unbind"||c=="open path"||c=="erase path"))
+        return no("The swallow still needs that path and socket.");
     if(!f.near)return no("Move closer.");
     if(!f.clear)return no("Blocked from staff tip.");
     if(!host&&Slipway::action(c)){
@@ -976,6 +1014,8 @@ std::string Session::status()const{
            <<" rad, work "<<site.incidentJ<<" J, damped "<<site.damperJ<<" J";
     if(trail.armed||trail.seconds)out<<" | soles "<<(trail.armed?"armed":"idle")<<", mantle "<<trail.seconds<<" s";
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
+    if(bird.flying())out<<" | flight "<<bird.flight<<" "<<bird.age<<"/"<<bird.total<<" s";
+    else if(bird.delivered)out<<" | delivered "<<bird.delivered<<" J to #"<<bird.socket;
     if(pool.owner)out<<" | pool #"<<pool.identity<<" "<<pool.charge<<" J, "<<pool.spent<<" J emitted";
     if(spray.left||spray.passedMl)out<<" | spray "<<spray.flow<<" mL/s "<<spray.left<<" s | spring "<<spray.springJ<<" J | bell "<<site.vibrationJ<<" s";
     if(path.held())out<<" | lens 100 mL, guide "<<path.guideJ<<" J";
@@ -1088,6 +1128,10 @@ bool Session::restore(const std::string& data){
             if(!(row>>stroke.inlet>>stroke.tail>>stroke.millilitres>>stroke.dropMm)||!(tank?next.impound(stroke):next.runWheel(stroke)))return false;
             continue;
         }
+        if(anchor&&line.starts_with("partner1 ")){
+            if(!next.acceptWing(line.substr(9)))return false;
+            continue;
+        }
         if(anchor&&line.starts_with("sky1 ")){
             Poolglass::Sounding view;
             auto op=line.substr(5);
@@ -1097,7 +1141,14 @@ bool Session::restore(const std::string& data){
                 for(auto& cm:view.cm)if(!(row>>cm))return false;
                 op="sound pool";
             }
-            if(!next.drawPool(op,view).ok)return false;
+            int span=0;
+            if(op.starts_with("send ")){
+                auto split=op.rfind(' ');
+                std::istringstream row(op.substr(split+1));
+                if(!(row>>span))return false;
+                op.resize(split);
+            }
+            if(!next.drawPool(op,view,span).ok)return false;
             continue;
         }
         if(anchor&&line.starts_with("petal1 ")){

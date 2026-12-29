@@ -9,6 +9,7 @@
 #include "Tandem.h"
 #include "Aether/StudyPartner.h"
 #include "Course.h"
+#include "Aether/WingPartner.h"
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -33,6 +34,7 @@ int main(int argc,char** argv){
     Unloading pad;
     Tandem tandem;
     StudyPartner partner;
+    WingPartner wings;
     Id unloadId=0,expected=1;
     auto status=[&]{return shore||s.yard.step!=Slipway::Empty?s.status():s.deck.status(s.lift.source);};
     if(std::filesystem::exists(path)){
@@ -57,7 +59,8 @@ int main(int argc,char** argv){
     auto& fd=fds[2].fd;
     auto release=[&]{
         if(!shore)return crew.leave(s,guest);
-        const bool released=pad.active()||tandem.handle||partner.nonce;
+        const bool released=pad.active()||tandem.handle||partner.nonce||wings.nonce;
+        wings={};
         partner={};
         pad.cancel();tandem.clear();
         offer.reset();
@@ -86,6 +89,11 @@ int main(int argc,char** argv){
                 const bool parsed=n<128&&(in>>grant>>serial)&&std::getline(in>>std::ws,action)&&in.eof();
                 if(shore){
                     if(reach.terrain>=35){
+                        if(parsed&&wings.nonce){
+                            const bool ok=wings.answer(s,guest,grant,serial,action);
+                            const std::string response=!ok?"refused wing":action=="release"?"ok released":"ok wing offered";
+                            send(fd,response.data(),response.size(),MSG_NOSIGNAL);continue;
+                        }
                         const bool ok=parsed&&partner.answer(s,guest,grant,serial,action);
                         const std::string response=!ok?"refused study":action=="release"?"ok released":
                             s.fall.learned?"ok pattern learned":"ok hypothesis crossed out";
@@ -140,7 +148,14 @@ int main(int argc,char** argv){
         // actions stay with Walk's terrain, weather and intake checks.
         if(shore&&reach.terrain>=35&&c!="save"&&c!="dismiss"){
             const auto token=handle(++unloadId);
-            if(c=="offer study"&&fd>=0&&partner.offer(s,{9,1},guest,token)){
+            if(c=="offer wing"&&fd>=0&&!partner.nonce&&wings.offer(s,{9,1},guest,token)){
+                std::string text="invite "+std::to_string(token)+" "+s.pool.copy();
+                ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
+                if(!ok)wings={};
+            }else if(c=="review wing"&&wings.current(s)&&!wings.sketch.empty()){
+                std::cout<<"ok "<<wings.sketch<<std::endl;continue;
+            }else if(c=="keep wing"&&fd>=0)ok=wings.keep(s,guest);
+            else if(c=="offer study"&&!wings.nonce&&fd>=0&&partner.offer(s,{9,1},guest,token)){
                 std::string text="invite "+std::to_string(token)+" mJ slow/even/quick";
                 for(auto v:partner.marks)text+=" "+std::to_string(v);
                 ok=send(fd,text.data(),text.size(),MSG_NOSIGNAL)>0;
