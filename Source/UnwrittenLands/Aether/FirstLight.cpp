@@ -391,6 +391,31 @@ Result Session::recordPetal(Afterrain::Mark p){
     log.push_back({line.str(),note});
     return {true,note};
 }
+std::string Session::waterPage()const{
+    const bool draft=!score.running()&&!score.draft.name.empty();
+    if(!draft&&!score.selected)return {};
+    const auto& sheet=draft?score.draft:score.live();
+    if(!sheet.hydraulic())return {};
+    Rainwright trial{works,site,fall,spray};
+    const int age=score.running()?score.age:0;
+    std::string out="Rainwright   /   local workshop\n"+trial.report();
+    if(const auto* error=trial.settle(sheet,age,sheet.duration-age,stock,elapsed))
+        return out+"Forecast blocked. "+error+"\n";
+    return out+"Forecast at close\n"+trial.report();
+}
+std::string Session::rehearsal(const std::string& command)const{
+    auto result=score.rehearse(command,*this);
+    if(!result.starts_with("Rehearsal "))return result;
+    const auto& sheet=!score.running()&&!score.draft.name.empty()?score.draft:score.live();
+    if(!sheet.hydraulic())return result;
+    const int age=score.running()?score.age:0;
+    std::istringstream in(command.substr(9));
+    int t=0;in>>t;
+    if(t<age)return "Water already delivered. Choose the current or a later second.";
+    Rainwright trial{works,site,fall,spray};
+    if(const auto* error=trial.settle(sheet,age,t-age,stock,elapsed))return result+"\n"+error;
+    return result+"\n"+trial.report();
+}
 Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
     if(host){
         // The solo world never accepts developer provisioning, role play
@@ -478,11 +503,13 @@ Result Session::apply(const std::string& c,Focus f){
     }
     if(c=="end score"&&!score.running())return no("No active score to recover.");
     if(score.running()&&!c.starts_with("advance ")&&!c.starts_with("dormant ")){
-        if(c!="end score")return no("Finish the lantern score or end score first.");
+        const bool interlock=watering()&&(c=="brake"||c=="disconnect probe");
+        if(!interlock&&c!="end score")return no("Finish the lantern score or end score first.");
         const int remaining=score.live().remaining(score.age);
         if(!f.clear||!f.near||!f.aimed||!stock.complete(shaft)||stock.core.item!=score.source||
            !stock.held(41)||binding!=score.socket||core+remaining>600)
             return no("Face the original socket with room in the original staff.");
+        if(interlock&&works.propose(c,site,stock,links,elapsed)!=0)return no("Check the mill interlock.");
         core+=remaining;score.returned=remaining;
         score.age=score.live().duration;
         score.project(air,lamp,lampW);
@@ -534,6 +561,14 @@ Result Session::apply(const std::string& c,Focus f){
         const auto end=c.data()+c.size();
         auto p=std::from_chars(c.data()+8,end,seconds);
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
+        const bool waterStep=watering()&&!dormant;
+        if(score.running()&&!dormant&&(binding!=score.socket||!bound||!score.live().refusal(*this).empty()))
+            return no("Restore the original binding and rules.");
+        if(waterStep){
+            Rainwright next{works,site,fall,spray};
+            if(const auto* error=next.settle(score.live(),score.age,seconds,stock,elapsed))return no(error);
+            works=next.station;site=next.lot;fall=next.field;spray=next.cup;
+        }
         if(!dormant&&!supply(seconds))return no("Check the regulator and lead contacts.");
         if(deck.charging){
             const int pulses=int(std::min<Id>(deck.charging,seconds));
@@ -546,8 +581,6 @@ Result Session::apply(const std::string& c,Focus f){
         elapsed+=seconds;
         const bool performing=score.running();
         if(performing&&!dormant){
-            if(binding!=score.socket||!bound||!score.live().refusal(*this).empty())
-                return no("Restore the original binding and rules.");
             score.age+=int(std::min<Id>(seconds,score.live().duration-score.age));
             score.project(air,lamp,lampW);
         }
@@ -555,11 +588,12 @@ Result Session::apply(const std::string& c,Focus f){
         if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         if(works.installed){
             works.settle(site,core,peak,seconds);
-            works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
+            if(!waterStep)works.wasteJ+=std::min<Id>(site.vibrationJ,seconds)+std::min<Id>(site.projection,seconds);
         }
         if(!host)site.sail(air,seconds);
         if(!performing)air.settle(seconds,core);
-        site.advance(seconds);lift.advance(seconds);
+        if(!waterStep)site.advance(seconds);
+        lift.advance(seconds);
         return yes("World interval settled.");
     }
     if(SpellScore::editCommand(c)){
@@ -577,6 +611,10 @@ Result Session::apply(const std::string& c,Focus f){
         if(!equipped||!stock.complete(shaft)||!stock.held(41)||wingMounted||winding.fault())
             return no("Equip the complete working staff.");
         if(core<score.live().cost)return no("Insufficient core charge for the whole score.");
+        if(score.live().hydraulic()){
+            Rainwright trial{works,site,fall,spray};
+            if(const auto* error=trial.settle(score.live(),0,score.live().duration,stock,elapsed))return no(error);
+        }
         core-=score.live().cost;
         score.socket=binding;score.source=stock.core.item;score.age=score.returned=0;score.oldWatts=lampW;
         score.project(air,lamp,lampW);
@@ -1056,10 +1094,11 @@ std::string Session::status()const{
     if(wingMounted)out<<" | wing "<<(wingReady?15:0)<<" J, "<<wingShots<<" launches";
     if(score.running())out<<" | score "<<score.live().name<<" #"<<score.selected<<" "<<score.age<<"/"
         <<score.live().duration<<" s, "<<score.live().remaining(score.age)<<" J reserved including lamp";
+    if(watering())out<<" | spring "<<spray.springJ<<" J | nozzle "<<nozzle()<<" mL/s, roots "<<works.rootMl<<" mL, bell "<<site.vibrationJ<<" s";
     if(bird.flying())out<<" | flight "<<bird.flight<<" "<<bird.age<<"/"<<bird.total<<" s";
     else if(bird.delivered)out<<" | delivered "<<bird.delivered<<" J to #"<<bird.socket;
     if(pool.owner)out<<" | pool #"<<pool.identity<<" "<<pool.charge<<" J, "<<pool.spent<<" J emitted";
-    if(spray.left||spray.passedMl)out<<" | spray "<<spray.flow<<" mL/s "<<spray.left<<" s | spring "<<spray.springJ<<" J | bell "<<site.vibrationJ<<" s";
+    if(!watering()&&(spray.left||spray.passedMl))out<<" | spray "<<spray.flow<<" mL/s "<<spray.left<<" s | spring "<<spray.springJ<<" J | bell "<<site.vibrationJ<<" s";
     if(path.held())out<<" | lens 100 mL, guide "<<path.guideJ<<" J";
     if(jetEnabled)out<<" | stern assist 15 W, "<<jetPulses<<" paid s";
     if(works.divertedMl)out<<" | header "<<works.headerMl<<" mL, basin "<<works.basinMl

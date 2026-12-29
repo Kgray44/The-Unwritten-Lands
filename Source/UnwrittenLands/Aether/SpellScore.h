@@ -12,13 +12,26 @@ struct SpellScore {
         int seconds=0,value=0,turn=0;
         bool optical()const{return kind=="lamp";}
         bool on(int t)const{return t>=start&&t<start+seconds;}
-        int watts()const{return optical()?value:kind=="whisper"?1:10;}
+        int flow()const{return kind=="spire"?100:kind=="fan"?200:0;}
+        bool water()const{return flow()||kind=="dew"||kind=="chime";}
+        int lane()const{return optical()?0:water()?2:1;}
+        int watts()const{
+            if(water())return flow()?2:kind=="dew"?4:0;
+            return optical()?value:kind=="whisper"?1:10;
+        }
+        // A valve uses one opening pulse. Gravity supplies the jet.
+        int rate(int t)const{return on(t)&&(!flow()||t==start)?watts():0;}
+        int remaining(int t)const{
+            const int duration=flow()?1:seconds;
+            return watts()*std::clamp(start+duration-t,0,duration);
+        }
         bool read(std::istream& in){
             if(!(in>>start>>kind)||start<0||start>=60)return false;
             if(optical()||kind=="ring"){
                 if(!(in>>value)||value<1||value>30)return false;
-            }else if(kind!="still"&&kind!="whisper"&&kind!="vortex"&&kind!="cushion")return false;
+            }else if(!water()&&kind!="still"&&kind!="whisper"&&kind!="vortex"&&kind!="cushion")return false;
             if(!(in>>seconds)||seconds<1||seconds>60-start)return false;
+            if(water())return flow()?seconds<=10:seconds==1;
             if(kind=="ring")return (in>>turn)&&Pattern{"Ring",value,seconds,turn}.valid();
             return optical()?value*seconds<=300:seconds<=12;
         }
@@ -38,26 +51,34 @@ struct SpellScore {
         bool copied=false;
         int load(int t)const{
             int w=0;
-            for(const auto& c:cues)if(c.on(t))w+=c.watts();
+            for(const auto& c:cues)w+=c.rate(t);
             return w;
         }
         int remaining(int t)const{
             int j=0;
-            for(const auto& c:cues)j+=c.watts()*std::clamp(c.start+c.seconds-t,0,c.seconds);
+            for(const auto& c:cues)j+=c.remaining(t);
             return j;
         }
+        bool hydraulic()const{
+            for(const auto& c:cues)if(c.water())return true;
+            return false;
+        }
+        const Cue* waterAt(int t)const{
+            for(const auto& c:cues)if(c.water()&&c.on(t))return &c;
+            return nullptr;
+        }
         std::string code()const{
-            std::string s="score1 "+name;
+            std::string s=(hydraulic()?"score2 ":"score1 ")+name;
             for(const auto& c:cues)s+=" "+c.text();
             return s;
         }
         bool append(const Cue& c){
             if(cues.size()>=6||(!cues.empty()&&c.start<cues.back().start))return false;
-            for(const auto& prior:cues)if(prior.optical()==c.optical()&&prior.on(c.start))return false;
-            if(cost+c.watts()*c.seconds>600||code().size()+1+c.text().size()>90)return false;
+            for(const auto& prior:cues)if(prior.lane()==c.lane()&&prior.on(c.start))return false;
+            if(cost+c.remaining(0)>600||code().size()+1+c.text().size()>90)return false;
             cues.push_back(c);
             duration=std::max(duration,c.start+c.seconds);
-            cost+=c.watts()*c.seconds;
+            cost+=c.remaining(0);
             complexity+=c.kind=="ring"?c.seconds*c.value:c.seconds;
             for(int i=c.start;i<c.start+c.seconds;++i)peak=std::max(peak,load(i));
             return true;
@@ -67,7 +88,7 @@ struct SpellScore {
             if(!r.links||!r.alteration)return "World forbids anchored spells.";
             if(peak>r.peak)return "Combined peak exceeds world watts.";
             if(complexity>r.complexity)return "Reduce radius or duration for this world.";
-            for(const auto& c:cues)if(!c.optical()&&!r.weather)return "Local air disabled.";
+            for(const auto& c:cues)if(c.lane()==1&&!r.weather)return "Local air disabled.";
             return {};
         }
     };
@@ -81,7 +102,7 @@ struct SpellScore {
     static bool editCommand(const std::string& s){
         return s.starts_with("replace cue ")||s.starts_with("arrange ")||s.starts_with("score ")||s.starts_with("cue ")||s=="undo cue"||
             s=="seal score"||s=="discard score"||s.starts_with("select score ")||
-            s.starts_with("revise score ")||s.starts_with("learn score1 ");
+            s.starts_with("revise score ")||s.starts_with("learn score1 ")||s.starts_with("learn score2 ");
     }
     // Simple starts with the two already learned patterns. Keep the
     // geometry, spin and intensity and trim Light to the wind envelope.
@@ -132,7 +153,7 @@ struct SpellScore {
         if(s=="seal score"&&!draft.cues.empty()){
             library.push_back(draft);selected=int(library.size());draft={};return true;
         }
-        if(!s.starts_with("learn score1 ")||s.size()>96)return false;
+        if((!s.starts_with("learn score1 ")&&!s.starts_with("learn score2 "))||s.size()>96)return false;
         std::istringstream in(s.substr(13));
         Sheet next;
         if(!(in>>next.name)||!Pattern{next.name}.valid())return false;
@@ -158,6 +179,9 @@ struct SpellScore {
             int ordinal=0;
             if(depth>=1)for(const auto& c:p.cues){
                 o<<++ordinal<<". "<<c.start<<"–"<<c.start+c.seconds<<" s  "<<c.kind<<"   "<<c.watts()<<" W";
+                if(c.flow())o<<" opening only   "<<c.flow()*c.seconds<<" mL";
+                if(c.kind=="dew")o<<"   100 mL to roots";
+                if(c.kind=="chime")o<<"   needs 1 J in the cup";
                 if(c.kind=="ring")o<<"   "<<c.value<<" m "<<(c.turn==1?"clockwise":"counterclockwise")
                     <<"   front at +2 s "<<Pattern{"Ring",c.value,c.seconds,c.turn}.front(2)<<" m";
                 o<<"\n";
@@ -214,7 +238,7 @@ struct SpellScore {
     void project(Air& air,int& lamp,int& watts){
         lamp=0;watts=oldWatts;air.left=0;air.anchored=false;
         if(age>=live().duration){socket=0;return;}
-        for(const auto& c:live().cues)if(c.on(age)){
+        for(const auto& c:live().cues)if(!c.water()&&c.on(age)){
             int left=c.start+c.seconds-age;
             if(c.optical()){watts=c.value;lamp=left*watts;}
             else{

@@ -44,6 +44,6 @@ inline bool visitScore(const std::string& path,Aether::Reach& recipient){
     if(send(link.fd,message.data(),message.size(),MSG_NOSIGNAL)!=ssize_t(message.size()))return false;
     auto data=link.read();
     if(answer!="copy")return false;
-    return data.starts_with("score1 "+name+" ")&&recipient.command("learn "+data);
+    return (data.starts_with("score1 "+name+" ")||data.starts_with("score2 "+name+" "))&&recipient.command("learn "+data);
 }
 #endif

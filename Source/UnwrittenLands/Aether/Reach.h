@@ -215,6 +215,7 @@ struct Reach {
         return !d||clearRoute(d,clear)||command("stop cart");
     }
     bool tick(Id ms,bool connected=true){
+        if(!connected&&model.watering())return true;
         if(!connected&&!model.mote&&!model.air.left&&!model.trail.seconds&&model.elapsed>=model.works.rail.nextHook&&!model.works.active(model.site))return true;
         if(!model.awake||(!model.score.running()&&!model.mote&&!model.lamp&&model.elapsed>=model.pool.ready&&!(model.pool.charge&&model.links&&model.alteration&&model.peak>=model.pool.watts())&&!model.air.left&&!model.trail.seconds&&!model.lineLive()&&model.elapsed>=model.works.rail.nextHook&&!model.spray.left&&!model.works.active(model.site))){millis=0;return true;}
         if(ms>1000000000000ULL)return false;

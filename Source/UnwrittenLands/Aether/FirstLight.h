@@ -9,7 +9,7 @@
 #include "Field.h"
 #include "Winding.h"
 #include "Rules.h"
-#include "SpellScore.h"
+#include "Rainwright.h"
 #include "Works.h"
 #include "FallStudy.h"
 #include "Afterrain.h"
@@ -102,6 +102,14 @@ struct Session : RuleSet {
     Air air;
     Manuscript book;
     SpellScore score;
+    bool watering()const{return score.running()&&score.live().hydraulic();}
+    int nozzle()const{
+        if(!watering())return spray.left?spray.flow:0;
+        const auto* c=score.live().waterAt(score.age);
+        return c?c->flow():0;
+    }
+    std::string waterPage()const;
+    std::string rehearsal(const std::string& command)const;
     LightPlan sharedLight;
     int lampW=5,lampEdition=0;
     bool safeRules()const{return !score.running()&&!deck.busy()&&!deck.charging&&!works.feeding&&!works.rail.direction&&!site.suspendedJ&&!lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}

@@ -54,7 +54,8 @@ int main(int argc,char** argv){
                 return {false,"Walk back to the brass at L before working at the station."};
             if(c=="open path"&&!walk.intact())return {false,"Survey changed. Erase the marks at the lamp."};
         }
-        if(field.terrain==35&&(FallStudy::action(c)||Kingfisher::action(c))&&s.works.divertedMl){
+        if(field.terrain==35&&(FallStudy::action(c)||Kingfisher::action(c)||
+            (c=="perform"&&s.score.selected&&s.score.live().hydraulic()))&&s.works.divertedMl){
             if(!course)return {false,"No inlet survey."};
             Confluence::RunOfRiver check(course->q);
             const auto local=course->first(check);
@@ -247,14 +248,14 @@ int main(int argc,char** argv){
         }
 #endif
         if(shore&&s.sketch&&c.starts_with("rehearse ")){
-            std::cout<<s.score.rehearse(c,s)<<"\n";continue;
+            std::cout<<s.rehearsal(c)<<"\n";continue;
         }
         if(shore&&s.sketch&&(c=="scores"||c=="simple"||c=="advanced"||c=="engineering"||c=="share score")){
             if(c=="share score"){
                 std::cout<<(s.score.selected?s.score.live().code():"Select a sealed score first.")<<"\n";
             }else{
                 if(c!="scores")depth=c=="simple"?0:c=="advanced"?1:2;
-                std::cout<<s.score.page(s,depth,s.stock.core.joules);
+                std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage();
             }
             continue;
         }
@@ -265,6 +266,7 @@ int main(int argc,char** argv){
         }else if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"Rainwright: after Dew Stitch, try cue 0 spire 8, cue 8 chime 1, cue 9 dew 1. Fan takes 200 mL/s. Check scores before performing.\n";
             std::cout<<"Lamp scores: arrange Dawn combines current Light and Autumn. Or score Dawn, cue 0 lamp 5 4, cue 0 ring 12 4 1, engineering, seal score. Equip and perform at a dark bound lamp. End score to recover.\n"
                         "Simple, advanced or engineering (lowercase). Try rehearse 2, undo cue, discard score, revise score 1, replace cue 2 0 ring 12 4 -1, select score 1, share score, learn score1 ...\n";
             std::cout<<"Swallow: finish three petals beside a pool. Try stars1 s2468, wing 125, light pool, send swallow or send twins. Fold pool recalls in flight.\nPoolglass: equip, walk to the water, sound pool, star 1 to star 9, ripple, advance 1, light pool, map, fold pool, clear pool. Use share pool or enter a shape like stars1 r2468 on a surveyed bank.\nKingfisher after Dew Stitch: book, spire spray or fan spray, advance 10, ring cup, stop spray, return spray.\nAfter Dew Stitch: map, north/east/south/west, mark path every 2 m, walk home, bind Light, open path, map, pour path or close path, erase path. Walking costs one second per metre. Resume at the brass.\n";
@@ -363,7 +365,7 @@ int main(int argc,char** argv){
             if(!shore)std::cout<<s.yard.report(s.stock)<<"\n";
             else if(s.fall.learned)std::cout<<s.spray.leaf(s.works,s.site,s.peak)<<s.path.leaf(s.guiding())<<"\n"<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
             else std::cout<<s.fall.leaf(s.works,s.site)<<millLeaf(s)<<"\n";
-            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules);
+            if(shore)std::cout<<s.score.page(s,depth,s.stock.core.joules)<<s.waterPage();
             std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
             if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}

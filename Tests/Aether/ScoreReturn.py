@@ -48,54 +48,56 @@ with tempfile.TemporaryDirectory() as folder:
     for token in ("Rehearsal Lanternfall","2.96667 -0.966667","0 J left","still"):
         assert token in preview,preview[-700:]
     assert author.read_bytes()==signed
-    def pilot(cmd,expected="ok "):
-        host.stdin.write(cmd+"\n")
-        host.stdin.flush()
-        reply=host.stdout.readline()
-        assert reply.startswith(expected),(cmd,reply)
-
-    with subprocess.Popen([crew,endpoint,author,"--shore"],stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE,text=True) as host:
-        try:
-            assert host.stdout.readline().startswith("ready")
-            with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as probe:
-                probe.settimeout(5)
-                probe.connect(endpoint)
-                assert probe.recv(512)==b"connected"
-                pilot("offer score")
-                invite=probe.recv(512).decode().split()
-                assert len(invite)==3 and invite[0]=="lesson" and invite[2]=="Lanternfall"
-                for bad in ("2 copy","1 perform","1 save","1 end score","1 advance 1"):
-                    probe.sendall((invite[1]+" "+bad).encode())
-                    assert probe.recv(512).startswith(b"refused")
-                pilot("dismiss")
-                probe.sendall((invite[1]+" 1 copy").encode())
-                assert probe.recv(512).startswith(b"refused")
-            assert host.stdout.readline().startswith("disconnect")
-            for answer in ("decline","copy"):
-                with subprocess.Popen([exe,reader,"--shore"],text=True,stdin=subprocess.PIPE,
-                                      stdout=subprocess.PIPE) as guest:
-                    guest.stdin.write(f"resume\nvisit score {endpoint}\n")
-                    guest.stdin.flush()
-                    while True:
-                        line=guest.stdout.readline()
-                        assert line,line
-                        if "Connected." in line:
-                            break
-                    pilot("offer score")
-                    pilot("offer score","refused")
-                    out,_=guest.communicate(f"{answer}\nscores\nsave\nquit\n",timeout=30)
-                    assert guest.returncode==0 and "Saved" in out and "Private" not in out
-                    assert ("Copied." in out)==(answer=="copy") and "599 J at #900" in out,out[-500:]
-                    if answer=="decline":
-                        assert reader.read_bytes()==pristine
-                assert host.stdout.readline().startswith("disconnect")
-            pilot("save")
-            assert author.read_bytes()==signed
-        finally:
-            host.stdin.write("quit\n")
+    def teach(name):
+        def pilot(cmd,expected="ok "):
+            host.stdin.write(cmd+"\n")
             host.stdin.flush()
-    assert host.returncode==0
+            reply=host.stdout.readline()
+            assert reply.startswith(expected),(cmd,reply)
+
+        with subprocess.Popen([crew,endpoint,author,"--shore"],stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE,text=True) as host:
+            try:
+                assert host.stdout.readline().startswith("ready")
+                with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as probe:
+                    probe.settimeout(5)
+                    probe.connect(endpoint)
+                    assert probe.recv(512)==b"connected"
+                    pilot("offer score")
+                    invite=probe.recv(512).decode().split()
+                    assert len(invite)==3 and invite[0]=="lesson" and invite[2]==name
+                    for bad in ("2 copy","1 perform","1 save","1 end score","1 advance 1"):
+                        probe.sendall((invite[1]+" "+bad).encode())
+                        assert probe.recv(512).startswith(b"refused")
+                    pilot("dismiss")
+                    probe.sendall((invite[1]+" 1 copy").encode())
+                    assert probe.recv(512).startswith(b"refused")
+                assert host.stdout.readline().startswith("disconnect")
+                for answer in ("decline","copy"):
+                    with subprocess.Popen([exe,reader,"--shore"],text=True,stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE) as guest:
+                        guest.stdin.write(f"resume\nvisit score {endpoint}\n")
+                        guest.stdin.flush()
+                        while True:
+                            line=guest.stdout.readline()
+                            assert line,line
+                            if "Connected." in line:
+                                break
+                        pilot("offer score")
+                        pilot("offer score","refused")
+                        out,_=guest.communicate(f"{answer}\nscores\nsave\nquit\n",timeout=30)
+                        assert guest.returncode==0 and "Saved" in out and "Private" not in out
+                        assert ("Copied." in out)==(answer=="copy") and "599 J at #900" in out,out[-500:]
+                        if answer=="decline":
+                            assert reader.read_bytes()==pristine
+                    assert host.stdout.readline().startswith("disconnect")
+                pilot("save")
+                assert author.read_bytes()==signed
+            finally:
+                host.stdin.write("quit\n")
+                host.stdin.flush()
+        assert host.returncode==0
+    teach("Lanternfall")
     second=play(author,"revise score 1","replace cue 2 0 ring 12 4 -1",
                 "seal score","equip","perform","advance 2","sample","stow")
     assert "2.96667 0.966667" in second,second[-800:]
@@ -113,3 +115,49 @@ with tempfile.TemporaryDirectory() as folder:
     assert "494 J at #900" in play(author,"advance 10","scores")
     print("PASS declined, dismissed, malformed and duplicate invitations. Private author notes excluded.")
     print("PASS two journals, opposite spin at 6 m, 105 J committed, 70 J delivered and 35 J returned.")
+
+    # A copied hydraulic score has no right to the teacher's workshop.
+    author=Path(folder)/"lower"
+    reader=Path(folder)/"upper"
+    design=(root/"Tests/Aether/Rainwright.txt").read_text().splitlines()[1:]
+    page=play(author,*design,"note Private wheel setting","stow")
+    assert "score2 Rainwright" in page and "bell 1 s" in page
+    play(reader,*start)
+    pristine=reader.read_bytes()
+    signed=author.read_bytes()
+    teach("Rainwright")
+    bare=play(reader,"select score 1","equip","perform","stow","scores")
+    assert "Fit the wheel" in bare and "599 J at #900" in bare,bare[-1000:]
+    local=play(reader,"fit wheel","fill header","advance 1","equip","pulse slow","advance 1",
+               "pulse even","advance 1","pulse quick","sketch slow","advance 1","stow")
+    assert "593 J at #900" in local,local[-700:]
+    for journal,ml,pump,bell in ((reader,1073,48,4),(author,13501,4,1)):
+        before=journal.read_bytes()
+        preview=play(journal,"rehearse 9")
+        assert journal.read_bytes()==before and f"Header {ml-800} mL" in preview,preview[-850:]
+        mid=play(journal,"equip","perform","advance 4","stow")
+        assert "31 J reserved" in mid and "548 J at #900" in mid and "basin 400 mL" in mid,mid[-700:]
+        frozen=journal.read_bytes()
+        play(journal,"natural","return spray","unbind","perform","learn score2 Bad 0 fan 99")
+        assert frozen==journal.read_bytes()
+        ring=play(journal,"advance 5","scores")
+        assert "19 J reserved" in ring and "basin 800 mL" in ring and f"bell {bell} s   ·   struck {bell} J" in ring,ring[-1000:]
+        end=play(journal,"advance 1","advance 3","scores")
+        assert f"Header {ml-900} mL" in end and "roots 100 mL" in end and "Shoot 12" in end,end[-1000:]
+        if journal==reader:
+            refused=play(journal,"equip","perform","stow")
+            assert "Refused" in refused and "548 J at #900" in refused,refused[-600:]
+        out=play(journal,"equip",*(["return spray","advance 1"]*4),"return spray","stow","scores")
+        assert f"Header {ml-100} mL" in out and f"{548-pump} J at #900" in out,out[-900:]
+        if journal==author:
+            blocked=play(journal,"revise score 1","replace cue 1 0 fan 8","seal score","equip","perform","stow","scores")
+            assert "Cup needs 1 J" in blocked and "544 J at #900" in blocked and "Header 13401 mL" in blocked
+            # Shorten the fan and undo the bell by replacing it with light.
+            used=play(journal,"revise score 2","replace cue 1 0 fan 4","replace cue 3 8 lamp 1 1",
+                      "seal score","equip","perform","advance 10","end score","stow","scores")
+            assert "513 J at #900" in used and "roots 200 mL" in used and "Shoot 14" in used,used[-800:]
+            assert "Recovered 15 J" in used and "Header 12501 mL" in used
+            exhausted=play(journal,"equip","perform","stow","scores")
+            assert "Dew needs" in exhausted and "513 J at #900" in exhausted and "Header 12501 mL" in exhausted
+        print(next(x for x in ring.splitlines() if "struck" in x))
+        print(f"PASS Rainwright local header {ml} mL, 45 J committed, roots 100 mL, return 800 mL for {pump} J")
