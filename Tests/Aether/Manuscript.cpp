@@ -20,5 +20,20 @@ int main(){
     Session read;
     assert(read.restore(s.save())&&read.book.note==s.book.note&&read.lampEdition==4&&read.lampW==4);
     assert(read.sharedLight.name=="Dusk"&&read.book.light.name=="Sun");
+    Session other(91,92,93);
+    auto learn=[&](const std::string& c){return other.submit(other.log.size()+1,c).ok;};
+    assert(learn("awakening")&&learn("bank")&&learn("inspect")&&learn("sketch"));
+    auto leaf=s.book.share(s.air.draft);
+    assert(leaf.find("Mill")==std::string::npos&&learn("learn "+leaf));
+    assert(other.book.light.name=="Light"&&other.book.copies.size()==1&&learn("recall 1"));
+    assert(other.book.note.empty()&&other.book.light.name=="Sun"&&other.stock.parent(41)==Custody::Workshop);
+    const auto before=other.save();
+    for(auto invalid:{"learn leaf2 Sun 5 30 East 1 2 1","learn leaf1 Sun 40000 1 East 1 2 1",
+        "learn leaf1 Sun 5 30 East 9999999999999999 1 1","learn leaf1 Sun 5 30 East 1 2 1 extra",
+        "learn leaf1 Sun 5 30 East 24 6 1","learn leaf1 Sun 5 30 East 4 3 0"})
+        assert(!learn(invalid)&&other.save()==before);
+    assert(learn("inscribe North 1 4")&&other.book.copies[0].light.name=="Sun");
+    assert(other.restore(other.save())&&learn("recall 1")&&other.book.light.watts==10);
+    std::cout<<"PASS bounded leaf exchange without annotations, core or mutable references\n";
     std::cout<<"PASS named editions, bookmark, independent shared revision, rule gates and bound 4 W load\n";
 }

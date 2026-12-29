@@ -22,6 +22,7 @@ TArray<FTwig> Twigs(const AIsland& Land);
 FString Choose(AIsland& Land,FTwig Seen,bool Toggle);
 FString Tune(AIsland& Land,FName Setting,int32 Direction=0);
 bool Sketched(const AIsland& Land);
+FString Share(const AIsland& Land);
 FString Edit(AIsland& Land,const FString& Action,int Delta=0);
 bool Active(const AIsland& Land);
 void Step(AIsland& Land,double Time);

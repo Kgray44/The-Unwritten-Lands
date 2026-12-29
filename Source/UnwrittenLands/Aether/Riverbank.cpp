@@ -278,12 +278,42 @@ FString Page(const AIsland& Land){
     auto PageText=M.book.page(M.air.draft,M.stock.held(41)?M.stock.core.joules:0);
     return Hint+UTF8_TO_TCHAR(PageText.c_str())+TEXT("\n")+Pack(Land);
 }
+static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
+    "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
+    "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
+    "stow","favorite","equip","light","aim","cast","steer","bind","stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
+static constexpr int32 WorkStart=UE_ARRAY_COUNT(Actions);
+static constexpr int32 ActionCount=WorkStart+1+UE_ARRAY_COUNT(Aether::Works::actions);
+static const char* ActionAt(int32 Index){
+    if(Index<WorkStart)return Actions[Index];
+    if(Index==WorkStart+1)return "equip";
+    return Aether::Works::actions[Index-WorkStart-(Index>WorkStart?1:0)];
+}
+FString Share(const AIsland& Land){
+    if(!Sketched(Land))return {};
+    const auto& M=Land.RiverLight->Trip.model;
+    const auto Code=M.book.share(M.air.draft);
+    return FString(UTF8_TO_TCHAR(Code.c_str()));
+}
 FString Edit(AIsland& Land,const FString& Action,int D){
     if(!Active(Land))return TEXT("No active bank.");
     auto& T=Land.RiverLight->Trip;
     const auto& M=T.model;
     if(!M.sketch)return TEXT("Sketch the winding first.");
     auto& R=*Land.RiverLight;
+    if(Action.StartsWith(TEXT("ready "))){
+        const FString Which=Action.Mid(6);
+        for(int32 I=0;I<ActionCount;++I)if(Which==UTF8_TO_TCHAR(ActionAt(I))){
+            R.Index=Which==TEXT("feed")&&!M.equipped?WorkStart+1:I;
+            R.Wait=true;
+            return FString::Printf(TEXT("Selected %s. Close the journal and confirm in the world."),*Which);
+        }
+        return TEXT("Unknown field action.");
+    }
+    if(Action==TEXT("station")){
+        const auto Reading=M.works.report(M.site);
+        return FString(UTF8_TO_TCHAR(Reading.c_str()));
+    }
     if(Action==TEXT("scope")||Action==TEXT("freeze")||Action==TEXT("zoom")||Action==TEXT("trigger")){
         R.TraceOpen=Action!=TEXT("scope")||!R.TraceOpen;
         if(Action==TEXT("freeze")){
@@ -305,9 +335,11 @@ FString Edit(AIsland& Land,const FString& Action,int D){
         " "+std::to_string(L.watts)+" "+std::to_string(L.seconds);
     else if(Action.StartsWith(TEXT("wind ")))Cmd="edit "+std::string(TCHAR_TO_UTF8(*Action.Mid(5)))+
         " "+std::to_string(P.radius)+" "+std::to_string(P.duration)+" "+std::to_string(P.spin);
-    else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note "))||Action.StartsWith(TEXT("recall ")))
+    else if(Action==TEXT("pin")||Action==TEXT("favorite")||Action==TEXT("duplicate")||Action.StartsWith(TEXT("note "))||Action.StartsWith(TEXT("recall "))||Action.StartsWith(TEXT("learn ")))
         Cmd=TCHAR_TO_UTF8(*Action);
     if(!T.command(Cmd))return TEXT("Outside the safe range, or no free bookmark. Earlier edition retained.");
+    if(Cmd.starts_with("learn "))return FString::Printf(TEXT("Copied to edition %d. Use /recall %d to equip its patterns."),
+        int32(M.book.copies.size()),int32(M.book.copies.size()));
     return TEXT("Edition recorded. Bound lanterns keep their original settings.");
 }
 void Wind(const AIsland& Land,FVector Point,FIslandSample& Sample){
@@ -436,15 +468,6 @@ static bool FreeKeys(const AHorizonController& PC,const FRiverbank& R){
         if(Key==R.Act||Key==R.Next||Key==R.Back)return false;
     }
     return true;
-}
-static constexpr const char* Actions[]={"inspect","sketch","recover","gather 101","assemble",
-    "equip","light","aim","cast","steer","bind","stow","unbind","couple","crank","uncouple","equip","autumn","updraft","gust",
-    "stow","lay pair","crank","unplug line","equip","whisper","tailwind","still","vortex","cushion","tempest",
-    "stow","detach core","seat core","remove focus","fit focus","disassemble","gather 102","shape","mount","wind","grip","assemble"};
-static constexpr int32 ActionCount=UE_ARRAY_COUNT(Actions)+UE_ARRAY_COUNT(Aether::Works::actions);
-static const char* ActionAt(int32 Index){
-    constexpr int32 N=UE_ARRAY_COUNT(Actions);
-    return Index<N?Actions[Index]:Aether::Works::actions[Index-N];
 }
 static bool RaceAccepts(const AIsland& Land,const FRiverbank& R){
     using namespace Confluence::PortV1;
@@ -618,7 +641,8 @@ void Step(AIsland& Land,double Time){
                         R.Column=C->GetActorLocation();
                         R.Column.Z=Land.SampleEnvironment(R.Column).FloorZ;
                     }
-                    if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%ActionCount;
+                    if(Cmd=="fit wheel"&&M.equipped)R.Index=WorkStart+2;
+                    else if(!Crank||(!M.leadCm&&M.stock.core.joules==600))R.Index=(R.Index+1)%ActionCount;
                 }
             }
         }

@@ -23,6 +23,14 @@ struct Manuscript {
     std::string note;
     std::vector<Edition> copies;
     int bookmark=-1;
+    // Public pattern data only. Leave custody, location, private annotation
+    // and local edition identity out of a gift.
+    std::string share(const Pattern& p)const{
+        std::ostringstream out;
+        out<<"leaf1 "<<light.name<<" "<<light.watts<<" "<<light.seconds<<" "
+           <<p.name<<" "<<p.radius<<" "<<p.duration<<" "<<p.spin;
+        return out.str();
+    }
     std::string page(const Pattern& p,int charge)const{
         std::ostringstream out;
         out<<light.name<<" v"<<light.revision<<" | "<<light.watts<<" W for up to "<<light.seconds
@@ -35,6 +43,18 @@ struct Manuscript {
     bool edit(const std::string& command,Pattern& wind,const RuleSet& rules){
         std::istringstream in(command);
         std::string verb,extra;in>>verb;
+        if(verb=="learn"){
+            if(copies.size()>=16||command.size()>96)return false;
+            std::string version;
+            Manuscript draft;
+            Pattern air;
+            if(!(in>>version>>draft.light.name>>draft.light.watts>>draft.light.seconds
+                 >>air.name>>air.radius>>air.duration>>air.spin)||in>>extra||
+               !draft.light.valid(rules.peak)||!air.valid()||air.radius*air.duration>rules.complexity||
+               command!="learn "+draft.share(air))return false;
+            copies.push_back({draft.light,air,{}});
+            return true;
+        }
         if(verb=="inscribe"){
             LightPlan p;
             if(!(in>>p.name>>p.watts>>p.seconds)||in>>extra||!p.valid(rules.peak))return false;

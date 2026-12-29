@@ -272,6 +272,15 @@ void SWayfinderMenu::Grimoire()
         });
         Rows.Last().Hint=Detail;
     };
+    Change(TEXT("Read mill and garden"),TEXT("station"),0);
+    Change(TEXT("Prepare · staff"),TEXT("ready equip"),0);
+    Change(TEXT("Prepare · fit wheel"),TEXT("ready fit wheel"),0);
+    Change(TEXT("Prepare · regulator"),TEXT("ready lay pair"),0);
+    Change(TEXT("Prepare · wind"),TEXT("ready autumn"),0);
+    Change(TEXT("Prepare · heat and water"),TEXT("ready ember"),0);
+    Change(TEXT("Prepare · cold store"),TEXT("ready fridge"),0);
+    Change(TEXT("Prepare · lifting"),TEXT("ready raise weight"),0);
+    Change(TEXT("Prepare · linked pads"),TEXT("ready mark pad"),0);
     Change(TEXT("Light   +1 W"),TEXT("Power"),1);
     Change(TEXT("Light   −1 W"),TEXT("Power"),-1);
     Change(TEXT("Lantern   +5 s"),TEXT("Time"),1);
@@ -306,14 +315,18 @@ void SWayfinderMenu::Grimoire()
             + SVerticalBox::Slot().AutoHeight()[ SNew(FieldJournal::SCrystalPlate,Ink,FirstLight::Scope(*Land))
                 .Visibility(Learned?EVisibility::Visible:EVisibility::Hidden) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0,14)[ Words(FirstLight::Page(*Land),15) ]
-            + SVerticalBox::Slot().AutoHeight().Padding(0,8)[ Words(TEXT("Margin note   ·   Enter to record"),13) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Copy a pattern · no private notes"),13) ]
+            + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsReadOnly(true)
+                .Text(FText::FromString(FirstLight::Share(*Land))) ]
+            + SVerticalBox::Slot().AutoHeight().Padding(0,5)[ Words(TEXT("Enter a note, /learn leaf1 … or /ready feed"),13) ]
             + SVerticalBox::Slot().AutoHeight()[ SNew(SEditableTextBox).IsEnabled(Learned)
                 .HintText(FText::FromString(TEXT("Note, /light Dusk, /wind East or /recall 1")))
                 .OnTextCommitted_Lambda([this,Epoch](const FText& Text,ETextCommit::Type Reason){
                     if(Reason!=ETextCommit::OnEnter||Generation!=Epoch||Page!=EFieldPage::Grimoire)return;
                     if(auto* Current=Session->Island()){
                         const FString Input=Text.ToString();
-                        const FString Edit=Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
+                        const FString Edit=(Input.StartsWith(TEXT("/learn "))||Input.StartsWith(TEXT("/ready ")))?
+                            Input.Mid(1):Input.StartsWith(TEXT("/light "))?FString(TEXT("name "))+Input.Mid(7):
                             Input.StartsWith(TEXT("/recall "))?Input.Mid(1):
                             Input.StartsWith(TEXT("/wind "))?FString(TEXT("wind "))+Input.Mid(6):FString(TEXT("note "))+Input;
                         LeafMessage=FirstLight::Edit(*Current,Edit);

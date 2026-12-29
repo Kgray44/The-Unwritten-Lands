@@ -65,6 +65,29 @@ with tempfile.TemporaryDirectory() as tmp:
         if expected not in result.stdout or "Refused" in result.stdout:
             raise SystemExit(result.stdout)
         print("PASS", expected)
+    def shore_walk(name, steps):
+        result = subprocess.run([exe, folder / name, "--shore"], text=True, check=True, capture_output=True,
+                                input="\n".join(steps + ["quit"]) + "\n")
+        if "Refused" in result.stdout:
+            raise SystemExit(result.stdout)
+        return result.stdout
+
+    start = ["awakening", "inspect", "sketch"]
+    author = shore_walk("author", start + ["inscribe Gold 4 30", "edit East 10 4 -1", "note Secret", "share"])
+    leaf = next(line[2:] for line in author.splitlines() if line.startswith("> leaf1 "))
+    if leaf != "leaf1 Gold 4 30 East 10 4 -1":
+        raise SystemExit("Unexpected shared edition")
+    shore_walk("reader", start + ["learn " + leaf, "save"])
+    copy = shore_walk("reader", ["resume", "recall 1", "book"])
+    if "Gold v2" not in copy or "East v2" not in copy or "Secret" in copy:
+        raise SystemExit(copy)
+    print("PASS separate author and reader, cold edition recovery")
+    shore_walk("race", start + ["recover", "gather 101", "assemble", "fit wheel", "equip",
+                                 "feed", "advance 14", "bank soil", "pump", "stow", "save"])
+    race = shore_walk("race", ["resume", "gate", "works", "lay pair", "advance 3"])
+    if "cell 21.6 J" not in race or "lamp work 20." not in race:
+        raise SystemExit(race)
+    print("PASS cold race through placed electrical load")
     outing = folder / "Dusk"
     for script, check in [
         ("awakening bank inspect sketch recover gather_101 shape mount wind grip assemble "

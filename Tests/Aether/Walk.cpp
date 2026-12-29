@@ -54,7 +54,10 @@ int main(int argc,char** argv){
     std::cout<<(shore?"First Light | shore fixture, simulated seats":"First Light | isolated practice")<<" | help, awakening, natural or resume\n";
     while(std::cout<<"> "&&std::getline(std::cin,c)){
         if(c=="quit")return 0;
-        if(shore&&c=="help"){
+        if(c=="share"&&s.awake&&s.sketch){
+            std::cout<<s.book.share(s.air.draft)<<"\n";
+        }else if(shore&&c=="help"){
+            std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
             for(auto cmd:Works::actions)std::cout<<cmd<<" | ";
             std::cout<<"\n";
