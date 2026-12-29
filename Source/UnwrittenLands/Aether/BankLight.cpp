@@ -199,9 +199,42 @@ FString AQuartermasterPracticeBank::LightPage() const
 {
     if(!TrialLight||!TrialLight->Model.sketch)return TEXT("An empty leaf. Inspect and sketch the broken fitting.");
     const auto& M=TrialLight->Model;
-    return FString::Printf(TEXT("Light   %d W   ·   %g s in hand\nAutumn   %d m over %d s   ·   %s\n%s"),
-        M.lightW,double(M.stock.core.joules)/M.lightW,M.air.draft.radius,M.air.draft.duration,
-        M.air.draft.spin==1?TEXT("clockwise"):TEXT("counterclockwise"),UTF8_TO_TCHAR(M.status().c_str()));
+    const auto Page=M.book.page(M.air.draft,M.stock.core.joules);
+    return UTF8_TO_TCHAR(Page.c_str());
+}
+FString AQuartermasterPracticeBank::LightSetting(int32 Field)const
+{
+    if(!TrialLight)return {};
+    const auto& M=TrialLight->Model;
+    if(!M.sketch)return TEXT("Sketch first");
+    if(Field==0)return FString::Printf(TEXT("%d W"),M.book.light.watts);
+    if(Field==1)return FString::Printf(TEXT("%d s"),M.book.light.seconds);
+    if(Field==2)return FString::Printf(TEXT("%d m"),M.air.draft.radius);
+    if(Field==3)return FString::Printf(TEXT("%d s"),M.air.draft.duration);
+    if(Field==4)return M.air.draft.spin==1?TEXT("Clockwise"):TEXT("Counterclockwise");
+    return UTF8_TO_TCHAR(M.profile.c_str());
+}
+FString AQuartermasterPracticeBank::EditLight(int32 Field,int32 Delta)
+{
+    if(!TrialLight||!Walker.IsValid()||!HasAuthority()||GetNetMode()!=NM_Standalone||!TrialLight->Site.IsValid()||
+        TrialLight->Site->WorldId!=TrialLight->WorldKey)return TEXT("Return to your bank.");
+    auto& M=TrialLight->Model;
+    const int D=Delta>0?1:-1;
+    const auto& P=M.air.draft;
+    const auto& L=M.book.light;
+    std::string Command;
+    if(Field==5){
+        const auto& Profiles=Aether::RuleSet::names;
+        const int At=int(std::find(Profiles.begin(),Profiles.end(),M.profile)-Profiles.begin());
+        Command=Profiles[(At+D+6)%6];
+    }else if(!M.sketch||!M.awake)return TEXT("Awaken and sketch the fitting first.");
+    else if(Field==6)Command="pin";
+    else if(Field==7)Command="favorite";
+    else if(Field<2)Command="inscribe "+L.name+" "+std::to_string(L.watts+(Field==0?D:0))+" "+std::to_string(L.seconds+(Field==1?5*D:0));
+    else Command="edit "+P.name+" "+std::to_string(P.radius+(Field==2?D:0))+" "+
+        std::to_string(P.duration+(Field==3?D:0))+" "+std::to_string(Field==4?-P.spin:P.spin);
+    auto R=M.submit(M.log.size()+1,Command);
+    return R.ok?LightPage():FString(UTF8_TO_TCHAR(R.reason.c_str()));
 }
 bool AQuartermasterPracticeBank::PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const
 {
@@ -222,9 +255,15 @@ void AQuartermasterPracticeBank::TickLight()
     auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
-    if(Seconds>0){
+    if(Seconds>0&&M.awake){
         if((M.mote||M.lamp||M.air.left)&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
         T.Last+=Seconds;
+    }
+    if(!M.awake){
+        T.Last=Now;T.Wait=true;T.Glow->SetVisibility(false,true);T.Hearth->SetVisibility(false,true);
+        T.Shaft->SetVisibility(false,true);T.Twig->SetVisibility(false);T.Crystal->SetVisibility(false);
+        for(auto* Petal:T.Petals)Petal->SetVisibility(false);
+        return;
     }
     const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
     const auto* Camera=C->FindComponentByClass<UFieldCamera>();
@@ -244,7 +283,7 @@ void AQuartermasterPracticeBank::TickLight()
     const auto Clear=[&](FVector From,FVector To){return !GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Query);};
     const bool Facing=FVector::DotProduct(View.Vector(),(T.Socket-Eye).GetSafeNormal())>.985;
     const Aether::Focus Sight{Clear(Grip,Tip)&&Clear(Tip,T.Socket),FVector::Dist(Tip,T.Socket)<480.,Facing};
-    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom","detach core","seat core","remove focus","fit focus","disassemble","gather 102"};
+    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom","detach core","seat core","remove focus","fit focus","disassemble","gather 102","favorite"};
     if(Available){
         const bool Next=PC->WasInputKeyJustPressed(T.Next),Confirm=PC->WasInputKeyJustPressed(T.Confirm);
         const bool Cancel=PC->WasInputKeyJustPressed(T.Cancel);

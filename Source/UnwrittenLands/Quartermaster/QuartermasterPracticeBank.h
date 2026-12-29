@@ -24,6 +24,8 @@ public:
     bool StartLight(const AIsland& Land,bool Resume);
     bool SaveLight() const;
     FString LightPage() const;
+    FString EditLight(int32 Field,int32 Delta);
+    FString LightSetting(int32 Field) const;
     bool PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const;
     bool HasLight() const {return TrialLight.IsValid();}
 private:

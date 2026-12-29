@@ -26,11 +26,13 @@ int main(int argc,char** argv){
                 "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
                 "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
             std::cout<<"Stow before detach core, seat core, remove focus, fit focus, gift staff or sera return staff. Use provenance to trace custody.\n";
+            std::cout<<"After sketch: duplicate, inscribe Dusk 4 30, note Near the mill, pin, recall 1, favorite, book, teach.\n"
+                "rules or preview custom. In custom: peak 1..60, complexity 1..144, weather/assist/links/alter 0 or 1.\n";
             std::cout<<"After gather: shape > mount > wind > grip > assemble or just assemble. cancel abandons staging.\n"
                 "wet, dry shaft, crack, replace, loosen, tighten. scope, freeze scope, live scope, zoom.\n";
         }else if(s.awake&&s.shaft&&(c=="scope"||c=="freeze scope"||c=="live scope"||c=="zoom")){
             if(c=="live scope")frozen=false;
-            if(!frozen)trace=s.winding.sample(s.stock.core.joules?s.lightW:0);
+            if(!frozen)trace=s.winding.sample(s.stock.core.joules?s.book.light.watts:0);
             if(c=="freeze scope")frozen=true;
             if(c=="zoom")stride=stride==1?4:1;
             std::cout<<"Bench preview W. phase "<<trace.phase<<" degrees. Falling trigger "<<trace.falling<<" / 32.\n";
@@ -38,7 +40,6 @@ int main(int argc,char** argv){
                 int at=(std::max(0,trace.falling)+i*stride)%32;
                 std::cout<<at<<"  "<<trace.input[at]<<" -> "<<trace.output[at]<<" W\n";
             }
-            std::cout<<"rules or preview custom. In custom: peak 1..60, complexity 1..144, weather/assist/links/alter 0 or 1.\n";
         }else if(c=="rules")std::cout<<s.describeRules()<<"\n";
         else if(c.starts_with("preview ")){
             Session next=s;
@@ -53,8 +54,9 @@ int main(int argc,char** argv){
         }else if(c=="survey"&&s.awake){
             std::cout<<s.site.readout()<<"\n";
         }else if(c=="book"&&s.awake&&s.sketch){
+            std::cout<<s.book.page(s.air.draft,s.stock.core.joules)<<"\n";
             auto show=[](const Pattern& p){std::cout<<p.name<<" v"<<p.revision<<" "<<p.radius<<" m / "<<p.duration<<" s spin "<<p.spin<<"\n";};
-            show(s.air.draft);if(s.air.shared)show(s.air.copy);
+            if(s.air.shared){std::cout<<"Shared "<<s.sharedLight.name<<" v"<<s.sharedLight.revision<<" / ";show(s.air.copy);}
         }else if(c=="sample"&&s.awake){
             Kestrel::AirFacts facts{1,1,double(s.elapsed),{2,0,0},1,0,0,0,1};
             for(auto point:{Kestrel::Vec{6,0,1},{6,0,3},{0,0,20},{40,0,20}}){

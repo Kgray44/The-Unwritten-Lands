@@ -3,6 +3,7 @@
 #include "Field.h"
 #include "Winding.h"
 #include "Rules.h"
+#include "Manuscript.h"
 #include "Outing.h"
 #include <string>
 #include <vector>
@@ -18,7 +19,7 @@ struct Bench {
     bool fit(Id item, bool remove=false);
 };
 struct Result { bool ok; std::string reason; };
-struct Focus { bool clear=true, near=true, aimed=true; Id expectedStaff=0,expectedCore=0,expectedStock=0; bool allowed=true; Id expectedRules=0; };
+struct Focus { bool clear=true, near=true, aimed=true; Id expectedStaff=0,expectedCore=0,expectedStock=0; bool allowed=true; Id expectedRules=0,expectedPattern=0; };
 // The terminal can play both roles. A native connection supplies its own identity.
 inline Id practiceActor(const std::string& c){
     return c.starts_with("sera ")||c=="join"||c=="accept"||c=="decline"||c=="revoke"?10:9;
@@ -37,7 +38,9 @@ struct Session : RuleSet {
     Lift lift;
     Outing site;
     Air air;
-    int lightW=5,lampW=5;
+    Manuscript book;
+    LightPlan sharedLight;
+    int lampW=5,lampEdition=0;
     bool safeRules()const{return !lift.raised&&!site.crossing&&!mote&&!aiming&&!air.left;}
     std::string describeRules()const;
     bool awake=false, bank=false, inspected=false, sketch=false;

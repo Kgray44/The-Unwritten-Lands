@@ -56,6 +56,7 @@ Result Session::submit(Id serial,const std::string& cmd,Focus focus,Id actor){
         return r.command==cmd?Result{true,r.message}:no("Conflicting receipt.");
     }
     if(!focus.allowed)return no("Permission denied.");
+    if(focus.expectedPattern&&focus.expectedPattern!=Id(book.light.revision))return no("Stale pattern.");
     if(focus.expectedRules&&focus.expectedRules!=revision)return no("Rules changed.");
     if(focus.expectedStock&&focus.expectedStock!=stock.graph.Revision)return no("Stale custody.");
     if(focus.expectedCore&&focus.expectedCore!=stock.core.revision)return no("Stale crystal.");
@@ -117,7 +118,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(p.ec!=std::errc{}||p.ptr!=end||seconds>1000000000)return no("Expected whole seconds, 0 to 1e9.");
         elapsed+=seconds;
         if(bound)lamp-=int(std::min<Id>(lamp,seconds*lampW));
-        if(mote){core-=int(std::min<Id>(core,seconds*lightW));if(!core)mote=0;}
+        if(mote){core-=int(std::min<Id>(core,seconds*book.light.watts));if(!core)mote=0;}
         air.settle(seconds,core);site.advance(seconds);
         return yes("World interval settled.");
     }
@@ -147,7 +148,8 @@ Result Session::apply(const std::string& c,Focus f){
         return {true,std::string(c=="overlap"?"Shared aperture reserved. Second draw refused. ":"")+"10 s bench load received "+std::to_string(input)+" J. Cumulative lighting "+
             std::to_string(mill.lighting)+" J, loss "+std::to_string(mill.heat)+" J, buffer "+std::to_string(mill.buffer)+" J."};
     }
-    if(c=="teach"&&sketch){air.copy=air.draft;air.shared=true;return yes("Edition copied to practice companion.");}
+    if(sketch&&safeRules()&&book.edit(c,air.draft,*this))return yes("Manuscript updated.");
+    if(c=="teach"&&sketch){sharedLight=book.light;air.copy=air.draft;air.shared=true;return yes("Edition copied to practice companion.");}
     if(c.starts_with("edit ")&&sketch&&!mote&&!aiming){
         std::istringstream in(c.substr(5));std::string extra;
         Pattern p;
@@ -158,7 +160,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c.starts_with("watts ")&&!mote&&!aiming){
         int w=0;auto end=c.data()+c.size();auto r=std::from_chars(c.data()+6,end,w);
         if(r.ec!=std::errc{}||r.ptr!=end||w<1||w>peak)return no("Outside world peak.");
-        lightW=w;return yes("Light revision saved.");
+        book.light.watts=w;book.light.seconds=std::min(book.light.seconds,600/w);++book.light.revision;return yes("Light revision saved.");
     }
     if(c=="recharge"&&crystal&&stock.held(41)&&!mote&&!air.left&&!aiming){
         int amount=std::min(600-core,reserve);
@@ -190,7 +192,7 @@ Result Session::apply(const std::string& c,Focus f){
     if((c=="aim"||c=="cast"||c=="updraft"||c=="autumn")&&winding.fault())return no(winding.fault());
     if(c=="equip"&&shaft){equipped=true;return yes("Walking staff ready.");}
     if(equipped&&!stock.complete(shaft))return no("Walking only. Stow, seat core and fit focus.");
-    if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(lightW)+" W. Aim at lantern."};}
+    if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(book.light.watts)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
         if(!stock.held(41))return no("Recover the crystal locally first.");
         if(core+lamp>600)return no("No room for residual charge.");
@@ -231,12 +233,13 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="accept"&&mote==3){mote=4;return yes("Orbit.");}
     if((c=="decline"&&mote==3)||(c=="revoke"&&mote==4)){mote=1;return yes("Free above water.");}
     if(!f.aimed)return no("Face the socket.");
-    if(c=="aim"&&!mote&&(!air.left||air.anchored)&&lightW<=peak){aiming=true;return yes("Clear. Release with cast.");}
-    if(c=="cast"&&aiming&&core>=lightW){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
+    if(c=="aim"&&book.light.watts>peak)return no("Reduce Light watts to the world peak.");
+    if(c=="aim"&&!mote&&(!air.left||air.anchored)&&book.light.watts<=peak){aiming=true;return yes("Clear. Release with cast.");}
+    if(c=="cast"&&aiming&&core>=book.light.watts){aiming=false;mote=1;return yes("A golden light leaves the tip.");}
     if(c=="steer"&&mote==1){mote=2;return yes("Mote beside brass socket.");}
     if(c=="bind"){
         if(mote!=2)return no("Steer a free light here.");
-        lampW=lightW;lamp=std::min(core,300);core-=lamp;bound=true;binding=log.size()+1;mote=0;
+        lampW=book.light.watts;lampEdition=book.light.revision;lamp=std::min({core,300,book.light.request()});core-=lamp;bound=true;binding=log.size()+1;mote=0;
         return yes("Bank lantern #7 now draws only its own reserve.");
     }
     return no(core?"Unavailable step. Try help.":"Core empty.");

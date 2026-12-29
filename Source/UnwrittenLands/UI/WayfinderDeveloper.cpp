@@ -79,6 +79,18 @@ void SWayfinderMenu::Developer()
                             if(Weak.IsValid())Reopen(Weak->LightPage());
                         },TEXT("Field notes"));
                         Rows.Last().Hint=Existing->LightPage();
+                        const TWeakObjectPtr<AQuartermasterPracticeBank> Book=Existing;
+                        const TCHAR* Labels[]={TEXT("Light power"),TEXT("Lantern duration"),TEXT("Autumn radius"),
+                            TEXT("Sweep time"),TEXT("Spin"),TEXT("Practice rules")};
+                        for(int32 Field=0;Field<6;++Field){
+                            Choice(Labels[Field],[this,Book,Field](int32 D){
+                                if(Book.IsValid())Reopen(Book->EditLight(Field,D));
+                            },Existing->LightSetting(Field));
+                            Rows.Last().Hint=Field==5?TEXT("Solo host only. Applies at a safe step. Natural suspends the lamp. Select Awakening to reset."):
+                                TEXT("Change a discovered pattern. Existing lanterns retain the edition they received.");
+                        }
+                        Add(TEXT("Bookmark both patterns"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(6,0));});
+                        Add(TEXT("Recall bookmark"),[this,Book]{if(Book.IsValid())Reopen(Book->EditLight(7,0));});
                         Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
                             Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel the cast and check journal integrity."));
                         },TEXT("Solo journal"));
