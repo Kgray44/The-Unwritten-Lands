@@ -83,7 +83,9 @@ void SWayfinderMenu::Developer()
                         Choice(TEXT("Practice actions"),[this,Book](int32 D){
                             if(Book.IsValid())Reopen(Book->EditLight(8,D));
                         },Existing->LightSetting(8));
-                        Rows.Last().Hint=TEXT("Lift shop · make the coils before Slipway. Slipway alone supplies a kit. Walkable deck supplies the whole craft.");
+                        Rows.Last().Hint=Existing->LightSetting(8)==TEXT("Scribe mill")?
+                            TEXT("Face the brass cup with your staff. Repeat Guide ink. Open both leaves together. Cover to pause the light."):
+                            TEXT("Lift shop · make the coils before Slipway. Slipway alone supplies a kit. Walkable deck supplies the whole craft.");
                         const auto Record=Existing->LightSetting(9);
                         if(!Record.IsEmpty()){
                             Choice(TEXT("Lift shop · trace a part"),[this,Book](int32 D){

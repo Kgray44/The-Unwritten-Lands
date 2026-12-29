@@ -67,6 +67,10 @@ struct FBankLight
     UPointLightComponent* Hearth=nullptr;
     USceneComponent* Deck=nullptr;
     USceneComponent* HullEnds=nullptr;
+    USceneComponent* InkTable=nullptr;
+    UStaticMeshComponent* InkArm=nullptr;
+    UStaticMeshComponent* InkScript[2]{};
+    UStaticMeshComponent* InkTime[2]{};
     USceneComponent* CutList=nullptr;
     UStaticMeshComponent* Bobbin[2]{};
     USceneComponent* Windings[2]{};
@@ -344,6 +348,17 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
     T->Deck=Anchor(GetRootComponent(),DeckDatum(0,0));
     // A measured cut diagram at one tenth scale. Never count the
     // presentation pieces as loose or harvestable material.
+    // A bench diagram. The marks remain after the two exposure bars run out.
+    T->InkTable=Anchor(GetRootComponent(),{4,12,101});
+    Piece(T->InkTable,{0,0,4},{10,10,8},Brass,false,true);
+    T->InkArm=Piece(T->InkTable,{0,0,9},{12,2,1},Cherry,false);
+    for(int I=0;I<2;++I){
+        const double X=I?15.:-15.;
+        Piece(T->InkTable,{X,0,1},{16,21,1},{243,219,163},false);
+        T->InkScript[I]=Piece(T->InkTable,{X,-3,2},{10,1,.5},{60,39,28},false);
+        T->InkTime[I]=Piece(T->InkTable,{X,3,2},{1,1.5,.5},{239,165,48},false);
+    }
+    T->InkTable->SetVisibility(false,true);
     T->CutList=Anchor(GetRootComponent(),{4,12,101});
     T->YardStock=Piece(T->CutList,{0,0,8},{46,15,14},Cherry,false);
     T->YardBlade=Piece(T->CutList,{0,11,3},{14,2,1},Brass,false);
@@ -436,6 +451,11 @@ FString AQuartermasterPracticeBank::LightPage() const
     const auto& M=TrialLight->Model;
     const auto Page=M.book.page(M.air.draft,M.stock.core.joules);
     FString Text=UTF8_TO_TCHAR(Page.c_str());
+    if(Aether::leaves[TrialLight->LeafIndex].actions.data()==Aether::inkSteps){
+        const auto Sheet=M.site.press.page(M.site);
+        return Text+FString(TEXT("\nFace the brass cup. Repeat Guide ink or choose individual strokes.\n"))+
+            UTF8_TO_TCHAR(Sheet.c_str());
+    }
     if(Aether::leaves[TrialLight->LeafIndex].actions.data()==Aether::liftSteps){
         const auto Sheet=M.yard.shop.report();
         Text+=TEXT("\nLift shop · detached stock and supplied cradle. Two strokes per form. Align both brass needles before testing.");
@@ -567,6 +587,7 @@ void AQuartermasterPracticeBank::TickLight()
             if(!Safe)M.submit(M.log.size()+1,"lost footing");
         }
         const bool Timed=D.aloft||D.light||D.shade||D.charging||M.mote||M.lamp||M.air.left||
+            M.site.press.glowing()||M.elapsed<M.site.press.ready||
             M.site.aurora||M.site.iceG||(M.site.written&&!M.site.inkG&&M.site.inkJ);
         if(Timed&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){
             if(D.busy())M.submit(M.log.size()+1,"lost footing");
@@ -576,6 +597,18 @@ void AQuartermasterPracticeBank::TickLight()
     }
     FollowDeck(*this,T,*C,Now);
     const auto YardStage=M.yard.step;
+    const auto& Press=M.site.press;
+    const bool InkOpen=M.awake&&Aether::leaves[T.LeafIndex].actions.data()==Aether::inkSteps;
+    if(T.InkTable->IsVisible()!=InkOpen)T.InkTable->SetVisibility(InkOpen,true);
+    if(InkOpen){
+        T.InkArm->SetRelativeRotation(FRotator(0.,Press.turnJ*11.25,0.));
+        for(int I=0;I<2;++I){
+            const auto& Page=Press.leaves[I];
+            T.InkScript[I]->SetVisibility(Page.lot!=0);
+            T.InkTime[I]->SetVisibility(Press.open&&Page.left>0);
+            T.InkTime[I]->SetRelativeScale3D(FVector(.008*FMath::Max(1,Page.left),.015,.005));
+        }
+    }
     const bool ShopOpen=Aether::leaves[T.LeafIndex].actions.data()==Aether::liftSteps;
     const bool ShowCuts=M.awake&&(ShopOpen||Aether::leaves[T.LeafIndex].actions.data()==Aether::yardSteps);
     if(T.CutList->IsVisible()!=ShowCuts)T.CutList->SetVisibility(ShowCuts,true);
@@ -701,6 +734,13 @@ void AQuartermasterPracticeBank::TickLight()
                     }
                     if(Action=="leave deck")Target.clear=Settled;
                 }
+                if(InkOpen&&Aether::InkPress::action(Action)){
+                    const FVector Cup=T.InkTable->GetComponentLocation()+FVector(0,0,10);
+                    Target.near=FVector::Dist(C->GetActorLocation(),Cup)<=330.;
+                    Target.clear=!M.deck.busy()&&Clear(Eye,Cup)&&(M.equipped?
+                        Clear(Grip,Tip)&&Clear(Tip,Cup):Clear(Grip,Cup));
+                    Target.aimed=FVector::DotProduct(View.Vector(),(Cup-Eye).GetSafeNormal())>.93;
+                }
                 auto R=M.submit(M.log.size()+1,Action,Target);
                 Message=UTF8_TO_TCHAR(R.reason.c_str());
                 if(Action=="rig hull"&&R.ok)Message=TEXT("Hull fitted 4.2 m to the right. Stand on the brass plate.");
@@ -716,6 +756,22 @@ void AQuartermasterPracticeBank::TickLight()
                 if(!Cancel&&R.ok){
                     T.Choice=(T.Choice+1)%int32(Steps.size());
                     // Never advance directly from commissioning to dismantling.
+                    if(InkOpen&&Aether::InkPress::action(Action)){
+                        const auto Suggest=[&](std::string_view Command){
+                            const auto Item=std::find(Steps.begin(),Steps.end(),Command);
+                            if(Item!=Steps.end())T.Choice=int32(Item-Steps.begin());
+                        };
+                        if(Action=="guide ink"&&Press.active())Suggest("guide ink");
+                        if(Action=="ink1 long")Suggest("guide ink");
+                        if(Action.starts_with("grind ")){
+                            if(Press.job.Done)Suggest("blend ink");
+                            else Suggest(Press.job.ProgressJ==12?"grind slow":Action.c_str());
+                        }
+                        if(Action=="charge ink")Suggest(Press.next(M.site));
+                        if(Action=="print ink")Suggest("open folio");
+                        Message=Press.active()?TEXT("Lot clamped. Wait one second after each powered step."):
+                            TEXT("Check both leaves in the Grimoire.");
+                    }
                     if(Action=="prove coils")T.Choice=0;
                     if(Action=="carve light")++T.Choice;
                     if(Action=="leave deck"&&Steps.data()==Aether::yardSteps&&!M.deck.x&&!M.deck.y)
@@ -724,7 +780,11 @@ void AQuartermasterPracticeBank::TickLight()
                     else if(Action=="haul home"&&!M.yard.check)++T.Choice;
                 }
             }
-            if(ShopOpen){
+            if(InkOpen){
+                HUD->Notify(FString::Printf(TEXT("%s   > %s\nGrind %d / 16 J · cup %d J · core %d J · leaves %d and %d s"),
+                    *Message,UTF8_TO_TCHAR(Steps[T.Choice]),Press.job.Done?16:int(Press.job.ProgressJ),
+                    M.site.inkJ,M.stock.core.joules,Press.leaves[0].left,Press.leaves[1].left));
+            }else if(ShopOpen){
                 const auto& Shop=M.yard.shop;
                 if(Message.StartsWith(TEXT("Yard |"))||Message.StartsWith(TEXT("Lift shop |")))
                     Message=Shop.reversed?TEXT("Opposed fields. Swap leads at the right coil."):
@@ -803,6 +863,30 @@ void AQuartermasterPracticeBank::TickLight()
 
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherScribeMill,"Unwritten.Aether.Alchemy.ScribeMill",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FAetherScribeMill::RunTest(const FString&)
+{
+    auto Book=MakeUnique<Aether::Session>();
+    const auto Do=[&](const char* Cmd){return Book->submit(Book->log.size()+1,Cmd).ok;};
+    for(auto Cmd:{"awakening","bank","inspect","sketch","recover","gather 101","assemble","equip"})
+        if(!TestTrue(UTF8_TO_TCHAR(Cmd),Do(Cmd)))return false;
+    for(int Recipe:{1,5}){
+        if(!Do(Aether::inkSteps[Recipe]))return false;
+        for(int Step=0;Step<7;++Step){
+            if(!Do(Aether::inkSteps[2]))return false;
+            if(!Book->site.press.active())break;
+            if(Book->elapsed<Book->site.press.ready&&(!TestFalse(TEXT("Wait for drive"),Do("guide ink"))||!Do("advance 1")))return false;
+        }
+    }
+    if(!Do("open folio")||!Do("advance 8"))return false;
+    auto Copy=MakeUnique<Aether::Session>();
+    if(!Copy->restore(Book->save()))return false;
+    TestTrue(TEXT("One spent page, eight seconds left on the other"),Copy->site.press.leaves[0].left==0&&
+        Copy->site.press.leaves[1].left==8&&Copy->stock.core.joules==530);
+    TestFalse(TEXT("No third lot"),Copy->submit(Copy->log.size()+1,"reserve ink").ok);
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAetherLiftShop,"Unwritten.Aether.LiftShop",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FAetherLiftShop::RunTest(const FString&)
