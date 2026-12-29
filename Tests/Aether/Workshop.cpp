@@ -61,6 +61,14 @@ int main(int argc,char** argv){
     assert(tap.hold(w,g,aim(1),m,19)&&!tap.contact.Item);
     tap.hold(w,g,hit,m,20);assert(tap.contact.Item);
     tap.hold(w,{},hit,m,20.25);assert(!tap.contact.Item);
+    // Reusing the exact active inventory row after a detach must fail.
+    const Aether::Focus seenCard{true,true,true,m.bench.staff.Revision,m.stock.core.revision,m.stock.graph.Revision};
+    assert(r.command("detach core",seenCard)&&!r.command("seat core",seenCard));
+    assert(tap.hold(w,g,hit,m,20.5)&&!tap.contact.Item&&p.StoredJ==before);
+    assert(r.command("seat core")&&!r.command("detach core",seenCard));
+    Aether::RuleSet low;assert(low.choose("whispers"));
+    assert(r.command(low.command())&&tap.hold(w,g,hit,m,20.75)&&!tap.contact.Item&&p.StoredJ==before);
+    assert(r.command("awakening"));
     tap.hold(w,g,hit,m,21);tap.hold(w,g,hit,m,22);
     assert(p.StoredJ==before);
     for(int i=1;i<=4;++i)tap.hold(w,g,hit,m,22+i*.25);

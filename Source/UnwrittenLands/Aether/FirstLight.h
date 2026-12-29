@@ -54,7 +54,7 @@ struct Session : RuleSet {
     // retire the standing source and store this exact prospective journal.
     template<class Publish>
     bool receive(const CherryDelivery& delivery,Publish publish){
-        auto accepted=delivery.verify(stock.graph.World,stock.graph.Revision);
+        auto accepted=delivery.verifySettlement(stock.graph.World,stock.graph.Revision);
         if(accepted.Status!=Artisan::HarvestStatus::Ready||!host||!awake||!bank||!safeRules()||
            !delivery.tree.Member||stock.parent(103)||save().size()>18000||log.size()>=6800)return false;
         Session next=*this;

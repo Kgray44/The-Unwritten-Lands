@@ -88,9 +88,9 @@ struct Reach {
         return model.receive(d,[&](const auto& receipt,const Session& next){
             Reach staged=*this;staged.model=next;
             const auto bytes=staged.bytes();
-            Reach check;
-            return !bytes.empty()&&check.read(bytes,model.origin,model.stock.graph.World,terrain,model.host)&&
-                check.model.cut==receipt&&publish(receipt,bytes);
+            Reach restored;
+            return !bytes.empty()&&restored.read(bytes,model.origin,model.stock.graph.World,terrain,model.host)&&
+                restored.model.cut==receipt&&publish(receipt,bytes);
         });
     }
     bool command(const std::string& action,Focus sight={}){

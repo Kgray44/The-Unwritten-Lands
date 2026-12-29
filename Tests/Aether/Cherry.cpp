@@ -33,6 +33,7 @@ int main(int argc,char** argv){
     d.settled={103,2,true,true,false};
     d.stockRevision=m.stock.graph.Revision;
     d.cherry=d.reachable=true;
+    assert(d.verifySettlement(22,d.stockRevision).DetachedId==103);
     auto initial=field.bytes();
     int publications=0;
     auto sink=[&](const auto& receipt,const Session& next){

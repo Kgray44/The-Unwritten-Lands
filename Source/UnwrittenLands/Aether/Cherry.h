@@ -12,7 +12,7 @@ struct CherryDelivery {
     Artisan::SettledEvidence settled;
     std::uint64_t stockRevision=0;
     bool cherry=false,reachable=false;
-    Artisan::HarvestProposal verify(std::uint64_t world,std::uint64_t revision)const{
+    Artisan::HarvestProposal verifySettlement(std::uint64_t world,std::uint64_t revision)const{
         using namespace Artisan;
         if(!cherry||!reachable||!world||world!=tree.World||revision!=stockRevision||
            settled.NewId!=103||tree.Member<=900||!settled.SettledSupport)return {};
