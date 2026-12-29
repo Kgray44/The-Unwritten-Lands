@@ -57,6 +57,7 @@ struct FBankLight
     UPointLightComponent* Glow=nullptr;
     UPointLightComponent* Hearth=nullptr;
     FVector Socket;
+    TArray<UStaticMeshComponent*> Petals;
     double Last=0;
     int32 Choice=0;
     bool Wait=true;
@@ -109,7 +110,7 @@ int32 LatestLight(const FString& Name,FLightRecord& Out)
 }
 bool AQuartermasterPracticeBank::SaveLight() const
 {
-    if(!TrialLight||TrialLight->Model.mote||TrialLight->Model.aiming)return false;
+    if(!TrialLight||TrialLight->Model.mote||TrialLight->Model.aiming||TrialLight->Model.air.left)return false;
     const auto& Name=TrialLight->Journal;
     FLightRecord Prior;
     const int32 Latest=LatestLight(Name,Prior);
@@ -178,7 +179,30 @@ bool AQuartermasterPracticeBank::StartLight(const AIsland& Land,bool Resume)
         Source->SetVisibility(false,true);
     }
     T->Hearth->SetWorldLocation(T->Socket);
+    for(int I=0;I<18;++I){
+        auto* Petal=Piece(GetRootComponent(),{0,0,5},{5,2,.35},{238,168,149},false,true);
+        Petal->SetVisibility(false);T->Petals.Add(Petal);
+    }
     TrialLight=T;return true;
+}
+FString AQuartermasterPracticeBank::LightPage() const
+{
+    if(!TrialLight||!TrialLight->Model.sketch)return TEXT("An empty leaf. Inspect and sketch the broken fitting.");
+    const auto& M=TrialLight->Model;
+    return FString::Printf(TEXT("Light   %d W   ·   %g s in hand\nAutumn   %d m over %d s   ·   %s\n%s"),
+        M.lightW,double(M.core)/M.lightW,M.air.draft.radius,M.air.draft.duration,
+        M.air.draft.spin==1?TEXT("clockwise"):TEXT("counterclockwise"),UTF8_TO_TCHAR(M.status().c_str()));
+}
+bool AQuartermasterPracticeBank::PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const
+{
+    if(!TrialLight||!TrialLight->Site.IsValid()||!TrialLight->Model.air.left)return false;
+    const auto& T=*TrialLight;
+    const double Fraction=GetWorld()->GetTimeSeconds()-T.Last;
+    const FVector Local=(At-GetActorLocation())*.01;
+    const auto Air=T.Model.air.sample({1,1,GetWorld()->GetTimeSeconds(),{Wind.X,Wind.Y,0},Exposure,0,0,0,1},
+        {Local.X,Local.Y,Local.Z},true,Fraction);
+    if(!Air.Valid)return false;
+    Out=FVector(Air.Wind.x,Air.Wind.y,Air.Wind.z);return true;
 }
 void AQuartermasterPracticeBank::TickLight()
 {
@@ -189,7 +213,7 @@ void AQuartermasterPracticeBank::TickLight()
     const double Now=GetWorld()->GetTimeSeconds();
     const int32 Seconds=FMath::FloorToInt(Now-T.Last);
     if(Seconds>0){
-        if((M.mote||M.lamp)&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
+        if((M.mote||M.lamp||M.air.left)&&!M.submit(M.log.size()+1,"advance "+std::to_string(Seconds)).ok){Destroy();return;}
         T.Last+=Seconds;
     }
     const auto* Wing=C->FindComponentByClass<UKestrelPractice>();
@@ -210,7 +234,7 @@ void AQuartermasterPracticeBank::TickLight()
     const auto Clear=[&](FVector From,FVector To){return !GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Query);};
     const bool Facing=FVector::DotProduct(View.Vector(),(T.Socket-Eye).GetSafeNormal())>.985;
     const Aether::Focus Sight{Clear(Grip,Tip)&&Clear(Tip,T.Socket),FVector::Dist(Tip,T.Socket)<480.,Facing};
-    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow"};
+    static const char* Steps[]={"inspect","sketch","recover","gather 101","assemble","equip","light","aim","cast","steer","bind","unbind","recharge","stow","autumn","updraft","edit Return 12 4 -1","watts 3","watts 5","whispers","awakening","arcane","mythic","custom"};
     if(Available){
         const bool Next=PC->WasInputKeyJustPressed(T.Next),Confirm=PC->WasInputKeyJustPressed(T.Confirm);
         const bool Cancel=PC->WasInputKeyJustPressed(T.Cancel);
@@ -236,7 +260,21 @@ void AQuartermasterPracticeBank::TickLight()
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const bool Still=Pref&&Pref->Options.ReducedMotion;
     T.Hearth->SetIntensity(Still?850.f:850.f+24.f*FMath::Sin(Now*2.));
-    T.Cue(FName(!M.equipped?TEXT("Shutdown"):!M.core?TEXT("Depleted"):M.mote==2?TEXT("GuidedMote"):
+    for(int I=0;I<T.Petals.Num();++I){
+        auto* Petal=T.Petals[I];
+        if(!M.air.left||Still){Petal->SetVisibility(false);continue;}
+        const double Age=M.air.life-M.air.left+Now-T.Last;
+        const double Angle=I*2.39996-Age*.45*M.air.pulse.spin;
+        const double Radius=M.air.anchored?80.+I*7.:100.*M.air.pulse.front(Age);
+        FVector P=GetActorLocation()+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
+        const auto Environment=T.Site->SampleEnvironment(P);
+        P.Z=Environment.FloorZ+15.+(M.air.anchored?200.:40.)*FMath::Sin(UE_PI*Age/M.air.life);
+        FVector Breeze;
+        const bool Valid=Environment.bValid&&PracticeAir(P,Environment.Wind,1.,Breeze);
+        Petal->SetVisibility(Valid);
+        if(Valid)Petal->SetWorldLocationAndRotation(P+Breeze*8.,FRotator(15.,FMath::RadiansToDegrees(Angle),Age*85.));
+    }
+    T.Cue(FName(M.air.left?TEXT("WindImpulse"):!M.equipped?TEXT("Shutdown"):!M.core?TEXT("Depleted"):M.mote==2?TEXT("GuidedMote"):
         M.mote?TEXT("Release"):M.aiming?TEXT("TipReady"):M.bound?TEXT("SocketSettle"):
         M.selected?TEXT("WindingPulse"):TEXT("ChargeStart")));
     if(M.mote){

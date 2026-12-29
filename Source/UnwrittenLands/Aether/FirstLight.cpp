@@ -140,7 +140,7 @@ Result Session::apply(const std::string& c,Focus f){
     if(c=="light"&&equipped){selected=true;return {true,"Light "+std::to_string(lightW)+" W. Aim at lantern."};}
     if(c=="unbind"&&bound){
         if(core+lamp>600)return no("No room for residual charge.");
-        core+=lamp;lamp=0;bound=false;return yes("Charge recovered.");
+        core+=lamp;lamp=0;bound=false;binding=0;return yes("Socket released. Remaining charge recovered.");
     }
     if(equipped&&!aiming&&!mote&&(c=="updraft"||c=="whisper"||c=="vortex"||c=="still"||c=="tempest"||
         c=="tailwind"||c=="cushion"||c=="gust"||c=="autumn")){
@@ -194,8 +194,15 @@ std::string Outing::readout()const{
 }
 std::string Session::status()const{
     if(!awake)return "Natural";
-    return profile+" "+std::to_string(peak)+" W peak | Cherry #"+std::to_string(shaft)+" core #41 "+std::to_string(core)+" J | lamp #7 binding "+
-        std::to_string(binding)+" "+std::to_string(lamp)+" J ("+std::to_string(lamp/lampW)+" s) | "+std::to_string(elapsed)+" s";
+    std::ostringstream out;
+    out<<profile<<" "<<peak<<" W peak";
+    if(shaft)out<<" | cherry #"<<shaft<<(equipped?" in hand":" stowed");
+    if(crystal)out<<" | core #41 "<<core<<" J";
+    if(bound)out<<" | lamp #7 binding "<<binding<<" "<<lamp<<" J ("<<double(lamp)/lampW<<" s)";
+    else if(bank)out<<" | lamp #7 free";
+    if(air.left)out<<" | "<<air.kind<<" "<<air.left<<" s";
+    out<<" | "<<elapsed<<" s";
+    return out.str();
 }
 // Bounded practice journal. Replay only accepted deterministic local changes, never external effects.
 std::string Session::save()const{

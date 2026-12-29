@@ -23,6 +23,8 @@ public:
     static AQuartermasterPracticeBank* CreateLight(ACharacter& Player,AIsland& Island,bool Resume);
     bool StartLight(const AIsland& Land,bool Resume);
     bool SaveLight() const;
+    FString LightPage() const;
+    bool PracticeAir(const FVector& At,const FVector2D& Wind,double Exposure,FVector& Out) const;
     bool HasLight() const {return TrialLight.IsValid();}
 private:
     TSharedPtr<struct FBankLight> TrialLight;

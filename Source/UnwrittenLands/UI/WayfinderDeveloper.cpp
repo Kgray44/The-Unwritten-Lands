@@ -75,6 +75,10 @@ void SWayfinderMenu::Developer()
             if(auto* Player=Session->PC->GetCharacter()){
                 if(auto* Existing=AQuartermasterPracticeBank::Find(*Player)){
                     if(Existing->HasLight()){
+                        Add(TEXT("Grimoire · First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
+                            if(Weak.IsValid())Reopen(Weak->LightPage());
+                        },TEXT("Field notes"));
+                        Rows.Last().Hint=Existing->LightPage();
                         Add(TEXT("Save First Light"),[this,Weak=TWeakObjectPtr<AQuartermasterPracticeBank>(Existing)]{
                             Reopen(Weak.IsValid()&&Weak->SaveLight()?TEXT("Practice journal verified."):TEXT("Cancel the cast and check journal integrity."));
                         },TEXT("Solo journal"));
@@ -101,7 +105,7 @@ void SWayfinderMenu::Developer()
             if(auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr){
                 if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
                     const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
-                    Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
+                    if(!Bank->HasLight())Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
                 }else{
                     const auto DeliveryNames=AQuartermasterPracticeBank::PracticeReceiptNames();
                     if(!DeliveryNames.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){

@@ -64,11 +64,12 @@ struct Air {
         }
         left=std::max(0,left-interval);
     }
-    Kestrel::AirResult sample(Kestrel::AirFacts facts,Kestrel::Vec p,bool current)const{
-        const double age=life-left;
+    Kestrel::AirResult sample(Kestrel::AirFacts facts,Kestrel::Vec p,bool current,double fraction=0)const{
+        if(!(fraction>=0&&fraction<1))return {};
+        const double age=life-left+fraction;
         if(left&&anchored){
-            if(facts.Seconds<age)return {};
-            Kestrel::Thermal column{71,{0,0,0},{},facts.Seconds-age,double(life),10,40,4};
+            if(facts.Seconds+1e-9<age)return {};
+            Kestrel::Thermal column{71,{0,0,0},{},std::max(0.,facts.Seconds-age),double(life),10,40,4};
             facts.Heating=facts.Exposure;
             return Kestrel::SampleAir(facts,p,current,{&column,1});
         }
