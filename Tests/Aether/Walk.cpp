@@ -1,5 +1,6 @@
 #include "Course.h"
 #include "WaterBench.h"
+#include "Aether/WorkshopTap.h"
 #include "Aether/Reach.h"
 #include "Aether/Orbit.h"
 #include <cassert>
@@ -32,7 +33,7 @@ int main(int argc,char** argv){
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
         }
-        if(c=="drive mill"||c=="isolate mill"||c=="link mill"){
+        if(c=="fit cradle"||c=="hold post"||c=="drive mill"||c=="isolate mill"||c=="link mill"){
             using namespace Ingenuity::Forge::Spatial;
             using Ingenuity::Forge::Wire;
             if(!s.awake||!s.works.installed||s.origin!=1166||s.equipped)
@@ -58,6 +59,29 @@ int main(int argc,char** argv){
                 return {true,"Test installation wired. Flywheel, 40:20 gears, generator and battery."};
             }
             if(!board)return {false,"Use link mill first."};
+            if(c=="fit cradle"){
+                if(!fitCradle(*board,g))return {false,"Isolate the mill and check the lamp branch."};
+                return {true,"Open switch and lamp wired to pack. Use hold post."};
+            }
+            if(c=="hold post"){
+                auto next=s;
+                if(!next.submit(next.log.size()+1,"advance 1").ok)return {false,"Cannot advance."};
+                auto& p=board->C.Power;
+                const auto i=board->C.Built.Index(p.CellId);
+                if(i<0)return {false,"Battery missing."};
+                const Ingenuity::Forge::Vec eye{-150,65,198};
+                const auto axis=board->C.Built.Parts[i].Post(0)-eye;
+                WorkshopTap tap;
+                const auto before=p.ExportedJ;
+                for(int k=0;k<=4;++k){
+                    auto hit=WalkInstall::Aim(*board,g,eye,eye,axis*(1./axis.Norm()),{});
+                    auto message=tap.hold(*board,g,hit,next,k*.25);
+                    if(message&&!tap.contact.Item&&p.ExportedJ==before)return {false,message};
+                }
+                if(p.ExportedJ==before)return {false,"Check the selected post."};
+                s=std::move(next);
+                return {true,"8 J to staff. Pack "+std::to_string(p.StoredJ)+" J."};
+            }
             if(c=="isolate mill"){
                 while(board->C.Built.Wires){
                     auto id=board->C.Built.Cables[0].Id;
@@ -81,7 +105,7 @@ int main(int argc,char** argv){
             auto flow=c=="fill high"?course->steepest(*ledger):course->first(*ledger);
             if(!flow.valid())return {false,"Insufficient fall or spring flow."};
             if(c=="stream survey")return {true,std::to_string(ledger->base())+" mL/s spring, "+
-                std::to_string(flow.dropMm)+" mm fall, "+std::to_string(s.routedMl)+" mL returned so far."};
+                std::to_string(s.works.divertedMl?s.works.fallMm:flow.dropMm)+" mm fall, "+std::to_string(s.routedMl)+" mL returned so far."};
             auto next=field;
             if(!next.command("advance 1"))return {false,"Could not settle one second."};
             auto result=Turbine::run(next,{},[&](auto take){
@@ -133,7 +157,7 @@ int main(int argc,char** argv){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
-            std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving.\n";
+            std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";

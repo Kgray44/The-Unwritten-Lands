@@ -72,6 +72,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if expected not in result.stdout or "Refused" in result.stdout or "Original kept" in result.stdout:
             raise SystemExit(result.stdout)
         print("PASS installation", expected)
+    # Run the same installed assembly from the upper intake through
+    # switch isolation to the staff, then load only the paired journal.
+    climbing = ("river inspect sketch recover gather_101 assemble equip fit_wheel feed advance_1 stow "
+                "link_mill fill_high " + ("fill_high " * 6 + "drive_mill ") * 6 +
+                "stream_survey isolate_mill fit_cradle hold_post save quit")
+    for steps, expected in [(climbing, ("5207 mm fall", "8 J to staff", "Saved")),
+                            ("resume works quit", ("Restored installation 57 pack 1.076", "593 J", "header 821 mL"))]:
+        result = subprocess.run([exe, folder / "high", "--shore"], text=True, check=True, capture_output=True,
+                                input=steps.replace(" ", "\n").replace("_", " ")+"\n")
+        if any(word not in result.stdout for word in expected) or "Refused" in result.stdout:
+            raise SystemExit(result.stdout)
+        print("PASS high intake", *expected)
     for steps, expected in [
         ("awakening prepared equip light aim cast steer bind advance_20 save quit", "binding 8 200 J"),
         ("resume advance_39", "binding 8 5 J"),

@@ -73,8 +73,6 @@ struct Session : RuleSet {
     Works works;
     Id routedMl=0;
     bool shelter(std::optional<Exposure> sample);
-    bool impound(Confluence::Stroke stroke);
-    bool millReceipt(Id installation,Id microJ,int irrigation);
     bool jetEnabled=false;
     Id jetPulses=0,lastHull=0;
     Id waterBoard=0,millMicroJ=0;
@@ -113,6 +111,9 @@ struct Session : RuleSet {
     bool canBookmark()const{return safeRules()&&!lift.invited&&log.size()<8192;}
 private:
     friend struct Turbine;
+    friend struct WaterWorkshop;
+    bool impound(Confluence::Stroke stroke);
+    bool millReceipt(Id installation,Id microJ,int irrigation);
     bool runWheel(Confluence::Stroke stroke);
     friend struct Channel;
     bool relay(bool high){

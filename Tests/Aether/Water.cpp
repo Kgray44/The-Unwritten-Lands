@@ -39,6 +39,10 @@ int main(int argc,char** argv){
     auto before=r.bytes();
     assert(!WaterWorkshop::turn(*board,denied,old,rev,m)&&!WaterWorkshop::turn(*board,g,old,rev+1,m));
     assert(before==r.bytes()&&!board->C.Power.InputJ&&!r.command("wheel2 57 1 100"));
+    // Force a refusal at publication after both simulated half steps.
+    m.waterBoard=66;
+    assert(!turn()&&board->View.Seen==old&&!board->C.Power.InputJ&&w.headerMl==13501&&!w.gardenMl);
+    m.waterBoard=0;
     assert(turn());
     std::cout<<"PASS shaft "<<board->C.Power.InputJ<<" J stored "<<board->C.Power.StoredJ<<" J garden "<<w.gardenMl<<" mL\n";
     assert(w.headerMl==8501&&w.gardenMl==200&&w.basinMl==4800&&w.balanced());
@@ -53,7 +57,13 @@ int main(int argc,char** argv){
     assert(rig.capture(*board,g,{32,34,57,1}));
     if(argc==3)std::ofstream(argv[2],std::ios::binary)<<rig.pair(r.bytes());
     assert(fill(2000)&&r.tick(1000)&&!fill(3000)&&ledger.takenMl()==27002);
-    // A second independent world with a different surveyed inlet.
+    // A refused overfill leaves the same second for an in-stream load.
+    assert(ledger.turn(3000,s,[&](auto shot){
+        assert(!ledger.turn(4000,shot,[](auto){return true;}));
+        return true;
+    }));
+    assert(ledger.takenMl()==40503&&ledger.tailMl()==13501);
+    // Re-run from an empty bank at a different surveyed inlet.
     r=empty;
     s=course.steepest(ledger);
     board=std::make_unique<MR::Workbench>();

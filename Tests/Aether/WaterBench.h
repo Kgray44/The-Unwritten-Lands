@@ -21,3 +21,25 @@ inline bool fitMill(Aether::MR::Workbench& board,Aether::MR::Grant g){
     const auto gen=put(Kind::Generator,-27,-20),pack=put(Kind::Battery,33,65,198);
     return gen&&pack&&place(Wire{0,gen,pack,1,0})&&place(Wire{0,pack,gen,1,0});
 }
+
+// Isolate the turbine before connecting a new branch to the same pack.
+// The switch is open. A real lamp, never a short, sits on its return.
+inline bool fitCradle(Aether::MR::Workbench& w,Aether::MR::Grant g){
+    using namespace Ingenuity::Forge;
+    using namespace Ingenuity::Forge::Spatial;
+    if(w.C.Built.Wires||!w.C.Power.CellId)return false;
+    auto candidate=std::make_unique<Workbench>();
+    candidate->C=w.C;candidate->Refresh(g);
+    auto place=[&](Request request)->Id{
+        auto p=candidate->Preview(g,candidate->View.Seen,request);
+        return p.State.Status==Result::Preview&&candidate->Submit(g,p.Key).Status==Result::Committed?p.Item:0;
+    };
+    auto part=[&](Kind k,double y){
+        for(int i=0;i<w.C.Built.Count;++i)if(w.C.Built.Parts[i].Type==k)return w.C.Built.Parts[i].Id;
+        auto p=Make(k);p.Pos={33.,y,198.};return place(Placement{p});
+    };
+    const auto pack=w.C.Power.CellId,knife=part(Kind::Switch,112),lamp=part(Kind::Lamp,185);
+    if(!knife||!lamp||!place(Wire{0,pack,knife,0,0})||!place(Wire{0,knife,lamp,1,0})||
+       !place(Wire{0,lamp,pack,1,1}))return false;
+    w.C=std::move(candidate->C);w.Refresh(g);return true;
+}
