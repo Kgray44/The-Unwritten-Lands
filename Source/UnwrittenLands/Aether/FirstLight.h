@@ -29,6 +29,7 @@ struct Session : RuleSet {
     explicit Session(Id seed=31,Id world=1):origin(seed),stock(Custody::practice(world,seed)){
         bench.wood.World=bench.staff.World=world;
         for(auto& h:bench.history)h.World=world;
+        site.plot.World=world;
     }
     Id origin;
     Custody stock;

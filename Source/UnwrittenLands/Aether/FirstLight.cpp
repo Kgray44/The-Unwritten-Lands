@@ -219,11 +219,22 @@ Result Session::apply(const std::string& c,Focus f){
     if(!mote&&!aiming&&!air.left){
         auto next=site;
         const bool wearer=c.starts_with("sera ");
+        if(!wearer&&(c=="coil"||c=="bench lamp")){
+            if(site.dc.cell.Tripped)return no("Breaker open. Disconnect, reset breaker, tune and contact.");
+            if(!site.dc.contact)return no("Open circuit. Restore contact.");
+            if(site.dc.separationCm>site.dc.cutCm)return no("Lead cannot reach. Reroute or return cell.");
+            if(c=="coil"&&!equipped)return no("Equip first.");
+        }
         int cost=next.propose(wearer?c.substr(5):c,wearer);
         if(cost>=0){
             if(cost&&winding.fault())return no(winding.fault());
             if(cost&&(!equipped||cost>core))return no("Equip and check core charge.");
             site=next;core-=cost;
+            if(c=="coil"||c=="bench lamp"||c=="grow"){
+                ++elapsed;site.advance(1);
+                if(bound)lamp-=std::min(lamp,lampW);
+            }
+            if(site.dc.cell.Tripped&&c=="coil")return yes("Overcurrent. Breaker tripped before any work.");
             return {true,"Practice receiver, "+std::to_string(cost)+" J from staff. "+site.readout()};
         }
     }
@@ -247,7 +258,9 @@ Result Session::apply(const std::string& c,Focus f){
 std::string Outing::readout()const{
     std::ostringstream s;
     s<<"pond/sphere/ice "<<pondG<<"/"<<sphereG<<"/"<<iceG<<" g | fire "<<fireJ<<" J | soil "<<soilG<<" g | roots "
-        <<plantWaterG<<" g water | cell "<<batteryJ<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
+        <<plantWaterG<<" g water | growth "<<plot.VolumeCm3<<" cm3 | cell "<<dc.cell.StoredJ
+        <<" J, current "<<(dc.amps()?std::to_string(*dc.amps()):"unknown")<<" A, losses "<<dc.heat
+        <<" J, lamp "<<dc.light<<" J | vibration "<<vibrationJ<<" J | ward "<<wardJ<<" J | impulse "
         <<reactionNs<<" Ns | image "<<projection<<" s | "<<(away?"far":"home")<<" | ink "<<inkG<<" g "<<inkJ<<" J "
         <<(written?"legible":"vessel")<<" | pendant "<<(gifted?"Sera":"maker")<<" "<<pendantJ<<" J petals "<<petals
         <<" s | tower "<<bearing<<"/4 sky "<<aurora<<" s | moorings "<<liftLeft<<"/"<<liftRight<<" N";

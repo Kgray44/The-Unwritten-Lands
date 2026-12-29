@@ -20,7 +20,7 @@ if args.sanitize:
 with tempfile.TemporaryDirectory() as tmp:
     folder = pathlib.Path(tmp)
     journal = folder / "light"
-    names = ["Checks", "Custody", "Manuscript", "Field", "Outing", "Wing"]
+    names = ["Checks", "Custody", "Manuscript", "Receiver", "Field", "Outing", "Wing"]
     if (src / "Compass/WorldRules.h").exists() and (src / "Artisan/BankGather.h").exists() and (root / "Tests/Aether/Compass.cpp").exists():
         flags.extend(["-DAETHER_WITH_BANK_GATHER=1", "-DAETHER_WITH_COMPASS=1"])
         names.append("Compass")

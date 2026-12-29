@@ -22,6 +22,7 @@ int main(int argc,char** argv){
             std::cout<<"whispers, arcane, mythic, custom > peak 10, watts 5, unplug, connect, jam, repair, mill, overlap\n"
                 "sketch > teach > edit Return 12 4 -1 > book > equip > autumn > advance 2 > sample\n"
                 "whisper, gust, updraft, tailwind, still, vortex, cushion, tempest. Updraft lasts 20 s.\n";
+            std::cout<<"Bench circuit: coil, bench lamp, move cell, reroute, disconnect, contact, sensor off/on, detune, overdrive, reset breaker, tune. Plant: shade, restore habitat, grow.\n";
             std::cout<<"Fixture receivers (survey to inspect): permit, protect, kindle, dry, sphere, return, freeze, cross, exit, earth, grow, coil, ring, ward, intercept, tower, clear, block, link\n"
                 "invite beam > join > lift > sling > lift > install (or drop), load, unload, mix > expose > write\n"
                 "pendant > gift > sera chain > sera petals, bearing > seat > wire > align > coil twice > aurora\n";
