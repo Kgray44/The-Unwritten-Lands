@@ -1,4 +1,5 @@
 """Exercise only the ordinary patch against the pinned base in a private temporary index."""
+import argparse
 import json
 from pathlib import Path
 import shutil
@@ -20,7 +21,7 @@ def refused(function, *args):
     raise AssertionError("unexpected admission")
 
 
-def smoke(files, temp):
+def smoke(files, temp, base, expected_tree):
     cc = shutil.which("g++") or shutil.which("clang++")
     if not cc:
         raise SystemExit("A C++20 compiler is required.")
@@ -34,8 +35,9 @@ def smoke(files, temp):
     deps = subprocess.check_output([*flags, "-I", src, "-MM", unit, *tests], cwd=root, text=True)
     paths = {(root/name).resolve().relative_to(root) for name in deps.split()
              if not name.endswith(":") and name!=chr(92)}
-    with packet.isolated_index(packet.BASE) as env:
+    with packet.isolated_index(base) as env:
         packet.git("apply", "--cached", "-", data=files["01-ordinary.patch"], env=env)
+        assert packet.git("write-tree","--missing-ok",env=env).decode().strip()==expected_tree
         for path in sorted(paths):
             target = temp/path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +46,8 @@ def smoke(files, temp):
             else:
                 assert path.is_relative_to(src) and path.suffix in (".h",".inl",".cpp")
                 target.write_bytes(packet.git("show", ":"+str(path), env=env))
+        packet.git("apply", "--cached", "--reverse", "-", data=files["01-ordinary.patch"], env=env)
+        assert packet.git("write-tree","--missing-ok",env=env).decode().strip()==packet.oid(base+"^{tree}")
     flags += ["-I", temp/src]
     model = temp/"model.o"
     subprocess.run([*flags, "-c", temp/unit, "-o", model], check=True)
@@ -56,6 +60,9 @@ def smoke(files, temp):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--review", choices=["170","181"], help="Pinned source study only, never owner admission")
+    args = parser.parse_args()
     head = packet.oid("HEAD")
     files = packet.packet(head)
     manifest = json.loads(files["manifest.json"])
@@ -76,7 +83,22 @@ def main():
             (temp/name).write_bytes(body)
         (temp/"extra").touch()
         refused(packet.verify, temp, files)
-        smoke(files, temp)
+        base, tree = packet.BASE, manifest["trees"][1]
+        if args.review:
+            stamp = manifest["review_only"][args.review]
+            base, tree = stamp["commit"], stamp["ordinary_tree"]
+            if stamp["holds"]:
+                try:
+                    packet.preflight(base, files)
+                except ValueError as error:
+                    assert all(path in str(error) for path in stamp["holds"])
+                    print("HELD", error)
+                else:
+                    raise AssertionError("Pinned owner changes must block admission")
+            else:
+                print("Other candidate changes to review", len(packet.preflight(base,files)))
+            print("REVIEW ONLY", base, tree)
+        smoke(files, temp, base, tree)
     print("PASS preimage conflicts, duplicate classification, unexpected content, truncation and reverse trees")
 
 

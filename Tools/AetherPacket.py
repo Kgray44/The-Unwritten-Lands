@@ -132,7 +132,7 @@ def packet(head):
         paths = [p for p,d in delta.items() if d["part"]==part]
         patch = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--full-index",
                     "--src-prefix=a/", "--dst-prefix=b/", BASE, head, "--", *paths)
-        require(patch and b"\0" not in patch and b"Binary files " not in patch, "Non-text or empty part")
+        require(patch and b"\0" not in patch and b"\nBinary files " not in patch, "Non-text or empty part")
         patch.decode("utf-8")
         parts[part+".patch"] = patch
     trees = replay(parts, head, delta)
