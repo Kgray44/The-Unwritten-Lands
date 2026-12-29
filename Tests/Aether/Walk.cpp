@@ -166,6 +166,7 @@ int main(int argc,char** argv){
         }else if(shore&&c=="help"){
             std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
             std::cout<<"After assembly try charge wing, glide or glide rain, release wing. This is a 20 m flight bench.\n";
+            std::cout<<"Mill freight: fit wheel, equip, feed, advance 14, bank soil, fit track, stow, open breaker, rig cabin, load cart, trim cart, close breaker, raise cabin, advance 4. Lower cabin and advance 4 to unload.\n";
             std::cout<<"Storage: fit wheel > fill header (or fill high seven times) > link mill > drive mill > water garden > isolate mill > save. After resume use link mill before driving. For 10 J in the pack, isolate mill > fit cradle > hold post.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";

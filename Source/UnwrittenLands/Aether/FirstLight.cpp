@@ -237,6 +237,7 @@ Result Session::apply(const std::string& c,Focus f){
         }
     }
     if(change){
+        if(!works.rail.docked())return no("Lower the cabin before changing world rules.");
         if(!safeRules())return no("Finish the channel, clear the crossing or lower the load first.");
         if(!c.starts_with("rules "))proposed.tick=std::max(tick,elapsed);
         ++proposed.revision;
@@ -285,6 +286,7 @@ Result Session::apply(const std::string& c,Focus f){
         if(!sketch||!f.aimed)return no("Sketch and face the brass station.");
         if(works.rail.direction&&c!="stop cart"&&c!="open breaker"&&c!="obstruct")
             return no("Stop the cart before changing the load or supply.");
+        if((c=="raise cabin"||c=="lower cabin")&&!works.rail.vertical)return no("Isolate the empty car at home and rig cabin.");
         if(c=="isolate"){works.feeding=false;return yes("Charger isolated.");}
         if(c=="feed"){
             if(!works.installed||!equipped||!stock.complete(shaft)||!safeRules()||
@@ -298,7 +300,7 @@ Result Session::apply(const std::string& c,Focus f){
         auto lot=site;
         auto graph=stock;
         const int cost=staged.propose(c,lot,graph,links);
-        if(cost<0&&(c=="depart"||c=="reverse cart"))
+        if(cost<0&&(c=="depart"||c=="reverse cart"||c=="raise cabin"||c=="lower cabin"))
             return no("Check direction and clearance. Trim to keep both supports below 8 N.");
         if(cost<0)return no("Check support, water, contact, destination and available materials.");
         if(cost>works.buffer)return no("Insufficient bench reserve. Feed from the staff.");

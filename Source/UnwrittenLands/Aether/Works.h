@@ -33,7 +33,7 @@ struct Works {
         "induce","bell","shield","raise weight","release weight","lower weight","image",
         "mark pad","send parcel","block pad","clear pad","open pad","close pad",
         "fit track","load cart","trim cart","depart","unload cart","reverse cart","stop cart",
-        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue"};
+        "open breaker","close breaker","obstruct","clear track","water garden","arm garden","disarm garden","open flue","close flue","rig cabin","raise cabin","lower cabin","restore track"};
     static bool recognizes(std::string_view cmd){
         return std::find(std::begin(actions),std::end(actions),cmd)!=std::end(actions);
     }
@@ -180,8 +180,8 @@ struct Works {
            <<" | food "<<foodHeat<<" J, room "<<heatRoom<<" J | plant "<<s.plot.VolumeCm3
            <<" cm3 | pawl "<<weightJ<<" J, ward "<<s.wardJ<<" J, support "<<reaction
            <<" Ns | bell "<<s.vibrationJ<<" J, image "<<s.projection<<" s | parcel "<<(s.away?"far":"near");
-        if(rail.fitted)out<<" | cart "<<rail.stop<<"/4 "<<(rail.direction?"moving":"latched")
-            <<" supports "<<rail.leftN<<"/"<<rail.rightN<<" N, brake "<<rail.brakeHeat<<" J";
+        if(rail.fitted)out<<(rail.vertical?" | captive cabin ":" | cart ")<<rail.stop<<"/4 "<<(rail.direction?"moving":"latched")
+            <<" height "<<rail.elevation(rail.stop)<<" m, supports "<<rail.leftN<<"/"<<rail.rightN<<" N, brake "<<rail.brakeHeat<<" J";
         if(packet.radiated)out<<" | offset "<<packet.drift<<" m, delivered "<<packet.received
             <<" J, rain "<<packet.intercepted<<" J, snow "<<s.snowG<<" g, runoff "<<s.runoffG<<" g";
         if(packet.divertedG)out<<" | garden drain "<<packet.divertedG<<" g";

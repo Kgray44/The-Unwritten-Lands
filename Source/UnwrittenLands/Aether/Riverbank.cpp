@@ -55,7 +55,7 @@ struct FRiverbank {
     TArray<TWeakObjectPtr<USceneComponent>> Ripples,Reeds;
     TWeakObjectPtr<UPointLightComponent> Spark,Pool;
     TWeakObjectPtr<USceneComponent> Leads[2];
-    TWeakObjectPtr<USceneComponent> Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
+    TWeakObjectPtr<USceneComponent> Mast,Cabin,Rail,Cart,Cinder,Mill,Runner,Upper,Lower,Ice,Globe,Crop,Ballast,Parcel,Weight,Bell,Fire,Image;
     FVector Column=FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> Gutter,Shutter,Header,Basin;
     double Fired=-1,NextWeather=0;
@@ -554,6 +554,17 @@ static bool Build(AIsland& Land,FRiverbank& R,UHomestead& Homes){
         Shape(Track,{Offset,Side*15.,10},{1.5,36,1.5},Copper,false)
             ->SetRelativeRotation(FRotator(0,0,Side*33.69));
     R.Cart=Shape(Track,{0,-30,2},{14,15,3},Cherry,false);
+    auto* Mast=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Mast,Mill,{-17,-30,8});R.Mast=Mast;
+    auto* Cabin=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
+    Place(Cabin,Mast,{0,0,2});R.Cabin=Cabin;
+    for(double Side:{-1.,1.}){
+        Shape(Mast,{Side*12,0,113},{1,1,226},Copper,false);
+        Shape(Cabin,{Side*10,0,8},{1,14,16},Cherry,false);
+    }
+    Shape(Mast,{0,0,226},{26,3,3},Copper,false);
+    Shape(Cabin,{0,0,0},{22,16,2},Cherry,false);
+    Shape(Cabin,{0,0,17},{23,17,2},Copper,false);
     R.Parcel=Shape(Mill,{10,0,10},{8,8,8},{189,166,119},false);
     auto* Wheel=NewObject<USceneComponent>(&Land,NAME_None,RF_Transient);
     Place(Wheel,Mill,{12,0,48});R.Runner=Wheel;
@@ -773,7 +784,21 @@ void Step(AIsland& Land,double Time){
             Position(Land,T.shore.lamp)+FVector(0,0,20),ECC_Visibility,Query);
     };
     const bool Connected=M.leadCm?PathClear():Open;
+    auto CabinClear=[&](int From,int To){
+        const auto Base=Position(Land,T.shore.crystal)+FVector(-49,-30,18);
+        const auto A=Base+FVector(0,0,50.*From);
+        const auto B=Base+FVector(0,0,50.*To);
+        const auto Sky=Land.SampleEnvironment(B);
+        if(!Sky.bValid||Sky.FloorZ>Base.Z-13||(Sky.Water.Valid&&Sky.Water.SurfaceZ>Base.Z-13)||
+           !Aether::Incline::weather(Sky.Wind.X,Sky.Wind.Y,Sky.Rain))return false;
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(AetherCabin),false);
+        const auto Box=FCollisionShape::MakeBox(FVector(14,11,12));
+        for(auto Channel:{ECC_Pawn,ECC_Visibility})
+            if(Land.GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,Channel,Box,Query))return false;
+        return true;
+    };
     auto SpanClear=[&](int From,int To){
+        if(M.works.rail.vertical)return CabinClear(From,To);
         const auto Centre=[&](int Stop){
             return Position(Land,T.shore.crystal)+FVector(-49.,-30.+15.*Stop,13.+100.*Aether::Incline::height(Stop));
         };
@@ -843,10 +868,15 @@ void Step(AIsland& Land,double Time){
         R.Runner->SetRelativeRotation(FRotator(0,0,Still||!M.works.turning||!M.works.signal?0.:360.*T.millis*.001));
         R.Bell->SetRelativeRotation(FRotator(0,0,Still?0.:M.site.vibrationJ*FMath::Sin(Time*15)));
         const auto& Rail=M.works.rail;
-        if(R.Rail->IsVisible()!=Rail.fitted)R.Rail->SetVisibility(Rail.fitted,true);
+        const bool TrackVisible=Rail.fitted&&!Rail.vertical;
+        if(R.Rail->IsVisible()!=TrackVisible)R.Rail->SetVisibility(TrackVisible,true);
+        if(R.Mast->IsVisible()!=Rail.vertical)R.Mast->SetVisibility(Rail.vertical,true);
+        R.Cabin->SetRelativeLocation({0,0,2.+50.*Rail.stop});
         const auto Car=FVector(0,-30.+Rail.stop*15.,2.+Rail.height(Rail.stop)*100.);
         R.Cart->SetRelativeLocation(Car);
-        R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?Car+FVector(-17,Rail.centered?0.:5.,14):
+        R.Parcel->SetRelativeLocation(M.stock.parent(307)==54?
+            (Rail.vertical?FVector(-17.+(Rail.centered?0.:5.),-30.,16.+50.*Rail.stop):
+                Car+FVector(-17,Rail.centered?0.:5.,14)):
             FVector(-17,M.site.away?30.:-30.,14));
         R.Weight->SetRelativeLocation({8,-10,M.works.weightJ?60.:9.});
         R.Crop->SetRelativeScale3D({.05,.06,.018*M.site.plot.VolumeCm3});
@@ -1020,6 +1050,10 @@ void Step(AIsland& Land,double Time){
             if(JetSelected)Message=TEXT("Board alone with stern assist enabled. Hold confirm in deep water.");
             else if(BowSelected)Message=TEXT("Board alone with a stowed staff. Release then hold confirm for a bow light.");
             else if(SocketAction&&(!Present||(!Open&&Cmd!="unbind")))Message=TEXT("Replace the lantern or switch off its ordinary flame. Check the light limit.");
+            else if(Cmd=="rig cabin"&&!CabinClear(0,4))
+                Message=TEXT("Need a dry, sheltered 2.3 m vertical clearance over the home pad.");
+            else if((Cmd=="raise cabin"||Cmd=="lower cabin")&&!T.clearRoute(Cmd=="raise cabin"?1:-1,SpanClear))
+                Message=TEXT("Check cabin stops, wind, rain and people along the guide.");
             else if((Cmd=="depart"||Cmd=="reverse cart")&&!T.clearRoute(Cmd=="depart"?1:-1,SpanClear))
                 Message=TEXT("Check direction, water and people along the track.");
             else if(Cmd=="fit wheel"&&!FitsTray(Land,R,*C))Message=TEXT("The mill requires dry, level ground and overhead clearance.");
