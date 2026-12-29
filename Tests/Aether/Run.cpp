@@ -1,5 +1,5 @@
 #include "Aether/Channel.h"
-#include "CoastDischarge.h"
+#include "Course.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -16,35 +16,16 @@ int main(int argc,char** argv){
         assert(m.site.dc.light>20.9&&!m.site.dc.cell.StoredJ);
         std::cout<<"PASS cold generated allocation, lamp "<<m.site.dc.light<<" J\n";return 0;
     }
-    // Same v7 generation path as Tests/Confluence/ReachFields.
-    const Field f{1166,512.,84.};
-    std::vector<double> h(257*257);
-    for (int k=0;k<257*257;k++) h[k]=100.*TerrainHeight(f,7,4.*(k%257-128),4.*(k/257-128));
-    auto height=[&](int k){return h.at(k);};
-    auto land=[&](double x,double y) {
-        const auto q=RillFace(x*.25,y*.25);
-        const int k=(q.Y+128)*257+q.X+128;
-        return q.At(h.at(k),h.at(k+q.Step),h.at(k+257*q.Step))*.01;
-    };
-    const auto route=TraceCreek(f,7,true,height);
-    Catchment basin;
-    basin.Gather(route,height);
-    Rill r;
-    r.Build(f,route,height,true,true,true);
-    r.FocusRapids();
-    Discharge q;
-    q.Build(f,r,land,true,&route,&basin);
+    Course course;
+    const auto& q=course.q;
     assert(q.End>1 && q.Spring>0. && q.Rate>q.Spring);
     Confluence::RunOfRiver book(q);
     assert(book.base()>0);
     assert(!Confluence::RunOfRiver{}.propose(0,1,1).valid());
     assert(!book.propose(0,1,NAN).valid()&&!book.propose(0,q.End,1).valid());
-    Confluence::Stroke s;
-    for(int i=0;i<q.End&&!s.valid();++i)
-        for(int j=i+1;j<q.End&&r.Path[j].Along-r.Path[i].Along<=12.;++j){
-            s=book.propose(i,j,r.Path[i].Z-r.Path[j].Z);
-            if(s.valid())break;
-        }
+    auto s=course.first(book);
+    auto excess=s;++excess.millilitres;
+    assert(!excess.valid());
     assert(s.valid()&&s.millilitres<=book.base()/10);
     assert(shore.open(1166,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}));
     for(auto cmd:{"inspect","sketch","recover","gather 101","assemble","fit wheel","brake"})assert(shore.command(cmd));

@@ -1,3 +1,4 @@
+#include "Course.h"
 #include "Aether/Reach.h"
 #include "Aether/Orbit.h"
 #include <cassert>
@@ -10,6 +11,8 @@ int main(int argc,char** argv){
     const bool shore=argc==3&&std::string(argv[2])=="--shore";
     if(argc!=2&&!shore)return 2;
     Reach field;
+    std::optional<Course> course;
+    std::optional<Confluence::RunOfRiver> ledger;
     Session& s=field.model;
     Orbit consent(1);
     std::optional<Exposure> weather=Exposure{0,0};
@@ -21,8 +24,26 @@ int main(int argc,char** argv){
     auto act=[&](std::string c)->Result{
         if(!shore)return s.submit(s.log.size()+1,c,{},practiceActor(c));
         if(!s.host){
+            if(c=="river")return {field.open(1166,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),
+                "Coast v7 seed 1166, test bank and wheel. Try stream survey."};
             if(c!="awakening")return {false,"Natural. Choose awakening or resume."};
             return {field.open(31,32,33,34,{{},{300,0,0},{300,80,0},{480,0,0}}),"Surveyed test bank."};
+        }
+        if(c=="stream survey"||c=="run stream"){
+            if(!s.awake||s.origin!=1166)return {false,"Start a river journal first."};
+            if(!course)course.emplace();
+            if(!ledger)ledger.emplace(course->q);
+            auto flow=course->first(*ledger);
+            if(!flow.valid())return {false,"Insufficient fall or spring flow."};
+            if(c=="stream survey")return {true,std::to_string(ledger->base())+" mL/s spring, "+
+                std::to_string(flow.dropMm)+" mm fall, "+std::to_string(s.routedMl)+" mL returned so far."};
+            auto next=field;
+            if(!next.command("advance 1"))return {false,"Could not settle one second."};
+            auto result=Turbine::run(next,{},[&](auto take){
+                return ledger->turn(next.model.elapsed*1000,flow,take);
+            });
+            if(result.ok)field=std::move(next);
+            return result;
         }
         if(c=="invite"){
             auto offer=consent.invite(s,maker,maker,sera,{});
@@ -64,6 +85,7 @@ int main(int argc,char** argv){
         if(c=="share"&&s.awake&&s.sketch){
             std::cout<<s.book.share(s.air.draft)<<"\n";
         }else if(shore&&c=="help"){
+            std::cout<<"For a new generated supply use river instead of awakening. Then inspect through assemble, fit wheel, stream survey, run stream. Each accepted turn takes one second.\n";
             std::cout<<"Use share to print an edition. A second explorer can learn leaf1 ... then recall 1.\n";
             std::cout<<"Test weather: calm, showers, crosswind, unknown sky. Try cinder basin, cinder snow, cinder hearth, cinder dome.\n";
             std::cout<<"Shore works: fit wheel > equip > feed > advance 14 > bank soil > pump > gate > works. Stow or isolate stops charging.\n";
@@ -167,10 +189,10 @@ int main(int argc,char** argv){
             std::ifstream in(path,std::ios::binary);
             if(!in||std::filesystem::file_size(path)>900000)return 1;
             std::string data{std::istreambuf_iterator<char>(in),{}};
-            if(!(shore?field.read(data,31,32,33,34):s.restore(data)&&!s.host)){
+            if(!(shore?(field.read(data,31,32,33,34)||field.read(data,1166,32,33,34)):s.restore(data)&&!s.host)){
                 std::cerr<<"Invalid or missing journal. Original preserved.\n";return 1;
             }
-            hold.reset();ticket.reset();writable=true;
+            ledger.reset();hold.reset();ticket.reset();writable=true;
         }else{
             auto r=act(c);
             std::cout<<(r.ok?"":"Refused: ")<<r.reason<<"\n";

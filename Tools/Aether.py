@@ -54,6 +54,15 @@ with tempfile.TemporaryDirectory() as tmp:
             raise SystemExit(result.stdout)
         print("PASS shore", expected)
     for steps, expected in [
+        ("river inspect sketch recover gather_101 assemble fit_wheel stream_survey run_stream save quit", "13501 mL returned"),
+        ("resume run_stream stream_survey quit", "27002 mL returned so far"),
+    ]:
+        result = subprocess.run([exe, folder / "river", "--shore"], text=True, check=True, capture_output=True,
+                                input=steps.replace(" ", "\n").replace("_", " ")+"\n")
+        if expected not in result.stdout or "Refused" in result.stdout:
+            raise SystemExit(result.stdout)
+        print("PASS stream", expected)
+    for steps, expected in [
         ("awakening prepared equip light aim cast steer bind advance_20 save quit", "binding 8 200 J"),
         ("resume advance_39", "binding 8 5 J"),
         ("resume advance_40", "binding 8 0 J"),

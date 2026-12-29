@@ -12,7 +12,7 @@ struct Stroke {
     int inlet=-1,tail=-1,millilitres=0,dropMm=0;
     double grossJ()const{return millilitres*.001*9.80665*(dropMm*.001);}
     bool valid()const{return inlet>=0&&tail>inlet&&tail<65536&&millilitres>0&&millilitres<=15000&&
-        dropMm>0&&dropMm<=12000&&grossJ()*.8>=34.;}
+        dropMm>0&&dropMm<=12000&&millilitres==int(std::ceil(34.e6/(9.80665*dropMm*.8)))&&grossJ()*.8>=34.;}
 };
 class RunOfRiver {
     int end=0,baseMl=0;
@@ -47,7 +47,7 @@ public:
     template<class Receiver>
     bool turn(std::uint64_t nowMs,Stroke s,Receiver accept){
         if(busy||nowMs<lastMs||nowMs-lastMs<1000||!s.valid()||s.tail>=end||
-           s.millilitres>baseMl/10||s.millilitres!=int(std::ceil(34.e6/(9.80665*s.dropMm*.8)))||
+           s.millilitres>baseMl/10||
            withdrawn>UINT64_MAX-std::uint64_t(s.millilitres))return false;
         busy=true;
         const bool paid=accept(s);
