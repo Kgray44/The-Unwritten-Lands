@@ -407,16 +407,24 @@ inline Readout advance(State& s,const Hull& h,const Water (&water)[Contacts],
     s.trim+=dt*s.rates.y;
     s.yaw=std::remainder(s.yaw+dt*s.rates.z,2*Pi);
     s.keel=s.keel+s.velocity*dt;
+    // The load receipt includes contact before integration. Correct only
+    // residual penetration at the new position/attitude, not the maximum
+    // already observed: a separating hull may have climbed out by itself.
+    double residual=0.;
     for (int i=0;i<Contacts;++i)
     for (int j=0;j<Slices;++j)
     {
         const auto& line=lines(i,j);
-        r.ground=std::max(r.ground,water[i].bed-s.bottom({line.x,h.design.arms[i][j],0.})-line.rocker);
+        residual=std::max(residual,water[i].bed-s.bottom({line.x,h.design.arms[i][j],0.})-line.rocker);
+    }
+    r.ground=std::max(r.ground,residual);
+    if (residual>0.)
+    {
+        s.keel.z+=residual;
+        s.velocity.z=std::max(0.,s.velocity.z);
     }
     if (r.ground>0.)
     {
-        s.keel.z+=r.ground;
-        s.velocity.z=std::max(0.,s.velocity.z);
         const double friction=std::exp(-7.*dt);
         s.velocity.x*=friction;
         s.velocity.y*=friction;
