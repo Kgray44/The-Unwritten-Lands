@@ -237,6 +237,7 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
     Out.Turn=R.Turn;
     Out.Socket=0;
     double Score=DBL_MAX;
+    double HeightError=DBL_MAX;
     for (const auto& S : Ledger.Pieces)
     {
         if (R.Kind==K::Deck && Mode==EHomeAlignment::Free) break;
@@ -249,7 +250,16 @@ FString UHomestead::Propose(const AHorizonController& PC,const FHomeRequest& R,F
         const double Margin=Snap(R.Kind) ? 32. : 0.;
         if (FMath::Abs(V.X)>B.X+Margin || FMath::Abs(V.Y)>B.Y+Margin) continue;
         const double Cost=V.SizeSquared2D()-(OnTable ? 100000. : 0.);
-        if (Cost<Score) { Out.Base=S.Id; Score=Cost; }
+        // A tabletop is not the intended destination merely because its
+        // footprint covers the aim. Use the real hit's elevation for loose
+        // top-placeable objects: a floor, tabletop and bench can overlap
+        // horizontally, but offer different physical resting surfaces.
+        // Structural socket fitting keeps its previous horizontal ranking.
+        const bool SurfaceObject=Top(R.Kind);
+        const double Error=SurfaceObject ?
+            FMath::Abs(R.Aim.Z-(S.At.Z+(OnTable ? Height(S.Kind) : 0.))) : 0.;
+        if (SurfaceObject ? (Error<HeightError || (Error==HeightError && Cost<Score)) : Cost<Score)
+        { Out.Base=S.Id; Score=Cost; HeightError=Error; }
     }
     if (Mode==EHomeAlignment::Socket && !Out.Base.IsValid()) return TEXT("Point at a footing or deck");
     if (Snap(R.Kind) && Out.Base.IsValid()) Out.Socket=R.Turn%4;
