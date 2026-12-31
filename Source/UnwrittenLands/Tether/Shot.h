@@ -31,6 +31,23 @@ public:
     // supplies the checked, nonzero muzzle-to-target offset and cm units.
     static Point LowArc(Point Offset,Point GravityCmS2,double ReachCm)
     {
+        // Solve the real low ballistic trajectory for an in-range point.
+        // If u=t², |Offset - G*u/2|² = Speed²*u. Use the stable
+        // smaller root to avoid subtracting nearly equal large terms.
+        const double Distance2=Offset.Dot(Offset);
+        const double Gravity2=GravityCmS2.Dot(GravityCmS2);
+        const double Q=SpeedCmS*SpeedCmS+Offset.Dot(GravityCmS2);
+        const double Discriminant=Q*Q-Gravity2*Distance2;
+        if (Distance2>0. && Offset.Size()<=ReachCm && Q>0. && Discriminant>=0. &&
+            std::isfinite(Discriminant))
+        {
+            const double Time2=2.*Distance2/(Q+std::sqrt(Discriminant));
+            if (Time2>0. && std::isfinite(Time2))
+                return Offset-GravityCmS2*(.5*Time2);
+        }
+        // Preserve the original unpromised direction for no feasible
+        // in-range solution. Live range, obstruction, and catch checks
+        // remain mandatory, including for a mathematically feasible aim.
         Point Aim = Offset;
         for (int I=0; I<3; ++I)
         {
