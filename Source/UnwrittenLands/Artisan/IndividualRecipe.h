@@ -69,7 +69,26 @@ inline IndividualRecipePlan PlanIndividualRecipe(const RecipeSpec& R,CraftIdenti
                     if(Parent)return PackResult::Invalid;
                     Parent=&Candidate;
                 }
-                if(!Parent||Parent->World!=I.World||Parent->Item!=Ref.Item||Parent->Material!=Input.Stack->Material)return PackResult::Invalid;
+                if(!Parent||Parent->World!=I.World||Parent->Item!=Ref.Item||Parent->Material!=Input.Stack->Material||
+                   !ValidItemHistory(*Parent))return PackResult::Invalid;
+                // The exact stack revision is necessary but not sufficient:
+                // a recovered shelf image can predate a committed transfer,
+                // installation or destructive craft recorded in the archive.
+                // Only a current loose terminal event may be consumed. A
+                // Removed event is deliberately eligible after retrieval.
+                if(Parent->Kind==HistoryKind::Installed)return PackResult::Stale;
+                for(const auto& Later:Archive){
+                    if(Later.World!=I.World||&Later==Parent)continue;
+                    if(Later.Count>Later.Parents.size())return PackResult::Invalid;
+                    if(Later.Item==Ref.Item&&Later.Sequence>=Parent->Sequence)return PackResult::Stale;
+                    for(std::size_t L=0;L<Later.Count;++L){
+                        const auto Edge=Later.Parents[L];
+                        if(Edge.History!=Ref.History)continue;
+                        if(Edge.Item!=Ref.Item||!ValidItemHistory(Later)||
+                           Later.Sequence<=Parent->Sequence)return PackResult::Invalid;
+                        return PackResult::Stale;
+                    }
+                }
                 H.Parents[H.Count++]=Ref;
             }
         }
