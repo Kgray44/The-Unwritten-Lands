@@ -56,6 +56,11 @@ private:
         // Stay in front of the deepest crank and safely above the shoes.
         Distance=std::max(Distance,156./(std::cos(Azimuth)*std::cos(Elevation)));
         Elevation=std::max(Elevation,std::asin(std::clamp((38.-Pivot.Z)/Distance,-1.,1.)));
+        // Raising the eye above a low pivot can reduce its horizontal
+        // clearance. Recheck the front after the floor constraint. This
+        // only extends the radius when the resulting elevation is positive,
+        // so it cannot lower the eye below the cleared floor.
+        Distance=std::max(Distance,156./(std::cos(Azimuth)*std::cos(Elevation)));
     }
 };
 }
